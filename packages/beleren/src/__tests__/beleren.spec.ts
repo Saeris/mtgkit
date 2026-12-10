@@ -169,10 +169,14 @@ describe("@mtgkit/beleren", () => {
               : [join(path, entry.name).replaceAll("\\", "/")]
         );
       const files = list("");
+      // Yarn packs a CHANGELOG.md whatever `files` says, and Bumpy writes one at the first release.
       expect(
         files
           .filter(
-            (file) => !/^(?:files\/[\w-]+\.woff2?|[\w-]+\.css)$/.test(file)
+            (file) =>
+              !/^(?:files\/[\w-]+\.woff2?|[\w-]+\.css|CHANGELOG\.md)$/.test(
+                file
+              )
           )
           .toSorted()
       ).toEqual([
