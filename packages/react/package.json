@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/react",
   "description": "React components for Magic: The Gathering set symbols (Keyrune) and mana and card symbols (Mana), rendered as SVG.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "react",
     "keyrune",

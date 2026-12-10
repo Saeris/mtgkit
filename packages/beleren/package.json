@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/beleren",
   "description": "Self-host Beleren, the Magic: The Gathering typeface, laid out like a Fontsource package.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "beleren",
     "font",

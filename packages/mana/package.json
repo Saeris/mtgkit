@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/mana",
   "description": "Magic: The Gathering mana and card symbols from Mana as SVG: icon data, sprite sheet, stylesheet and metadata.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "mana",
     "mana symbols",
