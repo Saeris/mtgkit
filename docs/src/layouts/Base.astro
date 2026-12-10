@@ -1,0 +1,85 @@
+---
+import { Font } from "astro:assets";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import "../styles/global.css";
+
+interface Props {
+  /** The page's own title; the site name is appended. */
+  title: string;
+  description: string;
+  /** Social card image, relative to the site. */
+  image?: string | undefined;
+}
+
+const { title, description, image = "/og.png" } = Astro.props;
+const site = Astro.site ?? new URL("https://mtgkit.dev");
+const fullTitle = title === "mtgkit" ? title : `${title} · mtgkit`;
+// The path without its query: a browser view such as `/icons/?q=leg&icon=keyrune:leg` is the same static page as `/icons/`, and says so. (The icon's own page is the canonical home of its details, but a static page cannot name it per query.)
+const canonicalUrl = new URL(Astro.url.pathname, site).href;
+const imageUrl = new URL(image, site).href;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline>
+      // Before first paint: the theme toggle's stored choice, or the system's (modern-web-guidance: dark-mode-toggle).
+      try {
+        document.querySelector('meta[name="color-scheme"]').content =
+          localStorage.getItem("color-scheme") ?? "light dark";
+      } catch {}
+    </script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="sitemap" href="/sitemap.xml" />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1419" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="mtgkit" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <Font cssVariable="--font-beleren" preload />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>
+
+<style is:global>
+  @layer components {
+    .skip-link {
+      position: fixed;
+      z-index: 100;
+      inset-block-start: 0.5rem;
+      inset-inline-start: 0.5rem;
+      padding: 0.5rem 1rem;
+      border-radius: var(--radius-m);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+      translate: 0 -200%;
+
+      &:focus-visible {
+        translate: 0 0;
+      }
+    }
+  }
+</style>

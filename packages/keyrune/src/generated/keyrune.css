@@ -1,0 +1,118 @@
+/* Generated from Keyrune 3.19.0 by Andrew Gioia (https://github.com/andrewgioia/keyrune); do not edit, run `vp run generate`. Keyrune's glyphs are GPL-3.0 and its fonts SIL OFL 1.1, see KEYRUNE-LICENSE.md. Set symbols are trademarks of Wizards of the Coast. */
+
+@layer mtgkit {
+  /* Every icon: an inline box, middle aligned like a glyph of upstream's font. */
+  .ss {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  /* Sprite and inline icons draw themselves: iconElement sets height="1em" and the viewBox gives the width. Nothing here sets their height or width, because author CSS beats an SVG's attributes and would defeat a caller's own height or width. The stroke geometry is upstream's 0.1em -webkit-text-stroke on the 1024-unit em, painted under the fill. */
+  svg.ss:not([width]) {
+    width: auto;
+  }
+  svg.ss {
+    overflow: visible;
+    stroke-width: 102.4px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+  }
+
+  /* sharedDefs(): the page's one copy of the gradients, out of the layout but not display: none, which would stop it painting in Chromium. */
+  svg.ss-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  /* CSS image icons: one em tall, like a glyph. icons.css sets the aspect ratio (--ss-w) and the image. Today the image is a mask over the text colour (or a gradient); the image itself is also the background, kept at zero size until linked parameters can colour it (see the end of this file). */
+  :where(.ss:not(svg)) {
+    height: 1em;
+    width: calc(var(--ss-w, 1) * 1em);
+    background-color: currentColor;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 0 0;
+    mask-position: center;
+    mask-repeat: no-repeat;
+    mask-size: contain;
+  }
+
+  .ss-2x { font-size: 2em; }
+  .ss-3x { font-size: 3em; }
+  .ss-4x { font-size: 4em; }
+  .ss-5x { font-size: 5em; }
+  .ss-6x { font-size: 6em; }
+
+  /* Fixed width, unless the caller gave the <svg> a width of its own. */
+  .ss.ss-fw:not([width]) { width: calc(18em / 14); }
+
+  /* Duo symbols (upstream duo.less): the symbol turns white unless a rarity colours it, and the inner layer shows, black (white for common). Must precede the rarity colours. */
+  .ss-duo {
+    color: #fff;
+    --ss-unduo: none;
+    --ss-duo: var(--ss-fill, currentColor);
+    --ss-duo-stroke: var(--ss-stroke, none);
+    --ss-inner: #000;
+    --ss-highlight: #fff;
+  }
+  .ss-duo.ss-common { --ss-inner: #fff; }
+
+  /* Borders (upstream border.less): a black outline (white for common), or a dedicated border glyph, white over the symbol unless uncommon or above, black under it. */
+  .ss-border {
+    --ss-stroke: #000;
+    --ss-border: #fff;
+    --ss-outline: #000;
+    --ss-unbordered: none;
+    --ss-bordered: var(--ss-fill, currentColor);
+  }
+  .ss-border.ss-common { --ss-stroke: #fff; }
+  .ss-border:is(.ss-uncommon, .ss-rare, .ss-mythic, .ss-timeshifted, .ss-foil) { --ss-border: #000; }
+
+  /* Rarities (upstream rarities.less), each colour read through a theme token (--ss-rarity-rare, …) that this file never sets. `.ss-grad` paints the symbol with the rarity's gradient: a paint server in the sprite, or in the inline icon's own <defs>. Foil comes last and wins over a rarity, as upstream. */
+  .ss-common { color: var(--ss-rarity-common, #1a1718); }
+  .ss-grad { --ss-fill: url(#ss-grad-common); }
+  .ss.ss-grad:not(svg) { background: linear-gradient(90deg, #302b2c 0%, #474040 50%, #302b2c 100%); }
+  .ss-uncommon { color: var(--ss-rarity-uncommon, #707883); }
+  .ss-grad.ss-uncommon { --ss-fill: url(#ss-grad-uncommon); }
+  .ss.ss-grad.ss-uncommon:not(svg) { background: linear-gradient(90deg, #5a6572 0%, #9e9e9e 50%, #5a6572 100%); }
+  .ss-rare { color: var(--ss-rarity-rare, #a58e4a); }
+  .ss-grad.ss-rare { --ss-fill: url(#ss-grad-rare); }
+  .ss.ss-grad.ss-rare:not(svg) { background: linear-gradient(90deg, #876a3b 0%, #dfbd6b 50%, #876a3b 100%); }
+  .ss-mythic { color: var(--ss-rarity-mythic, #bf4427); }
+  .ss-grad.ss-mythic { --ss-fill: url(#ss-grad-mythic); }
+  .ss.ss-grad.ss-mythic:not(svg) { background: linear-gradient(90deg, #b21f0f 0%, #f38300 50%, #b21f0f 100%); }
+  .ss-timeshifted { color: var(--ss-rarity-timeshifted, #652978); }
+  .ss-grad.ss-timeshifted { --ss-fill: url(#ss-grad-timeshifted); }
+  .ss.ss-grad.ss-timeshifted:not(svg) { background: linear-gradient(90deg, #652978 0%, #c09ac5 50%, #652978 100%); }
+  .ss-foil { color: var(--ss-rarity-foil, #a6dced); }
+  .ss-grad.ss-foil { --ss-fill: url(#ss-grad-foil); }
+  .ss.ss-grad.ss-foil:not(svg) { background: linear-gradient(135deg, #ea8d66 0%, #ea8d66 15%, #fdef8a 28%, #8bcc93 42%, #a6dced 55%, #6f75aa 68%, #e599c2 84%, #e599c2 100%); }
+
+  /* Per-set colours that differ from the defaults above, from upstream's stylesheet. */
+  .ss-duo.ss-clb.ss-uncommon { --ss-inner: #fff; }
+  .ss-duo.ss-clb.ss-rare { --ss-inner: #fff; }
+  .ss-duo.ss-clb.ss-mythic { --ss-inner: #fff; }
+
+  /* Linked parameters (only in Firefox Nightly and Safari Technology Preview behind flags as of 2026): a CSS image icon with a duo or border layer paints its image as the background and passes each layer's colour into it. Untested in a browser that supports it; inert elsewhere. Gradients keep the mask. */
+  @supports (link-parameters: param(--ss-fill, red)) {
+    .ss-duo:not(svg) {
+      --ss-color: #fff;
+      --ss-duo: var(--ss-color);
+    }
+    .ss-common:not(svg) { --ss-color: var(--ss-rarity-common, #1a1718); }
+    .ss-uncommon:not(svg) { --ss-color: var(--ss-rarity-uncommon, #707883); }
+    .ss-rare:not(svg) { --ss-color: var(--ss-rarity-rare, #a58e4a); }
+    .ss-mythic:not(svg) { --ss-color: var(--ss-rarity-mythic, #bf4427); }
+    .ss-timeshifted:not(svg) { --ss-color: var(--ss-rarity-timeshifted, #652978); }
+    .ss-foil:not(svg) { --ss-color: var(--ss-rarity-foil, #a6dced); }
+    .ss-border:not(svg) { --ss-bordered: var(--ss-color, CanvasText); }
+    .ss:is(.ss-duo, .ss-border):not(svg, .ss-grad) {
+      mask-image: none;
+      background-color: transparent;
+      background-size: contain;
+      link-parameters: param(--ss-fill, var(--ss-color, CanvasText)), param(--ss-stroke, var(--ss-stroke, none)), param(--ss-border, var(--ss-border, none)), param(--ss-outline, var(--ss-outline, none)), param(--ss-inner, var(--ss-inner, none)), param(--ss-highlight, var(--ss-highlight, none)), param(--ss-unbordered, var(--ss-unbordered, var(--ss-color, CanvasText))), param(--ss-bordered, var(--ss-bordered, none)), param(--ss-unduo, var(--ss-unduo, var(--ss-color, CanvasText))), param(--ss-duo, var(--ss-duo, none)), param(--ss-duo-stroke, var(--ss-duo-stroke, none));
+    }
+  }
+}

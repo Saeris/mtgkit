@@ -1,0 +1,176 @@
+---
+import { Keyrune, Mana } from "@mtgkit/astro";
+import Logo from "../components/Logo.astro";
+import Base from "../layouts/Base.astro";
+import { families, keyruneIcon, manaIcon } from "../lib/icons";
+import styles from "../styles/home.module.css";
+
+const keyrune = families.keyrune.entries.length;
+const mana = families.mana.entries.length;
+
+const installs = [
+  { id: "react", label: "React", pkg: "@mtgkit/react" },
+  { id: "vue", label: "Vue", pkg: "@mtgkit/vue" },
+  { id: "svelte", label: "Svelte", pkg: "@mtgkit/svelte" },
+  { id: "astro", label: "Astro", pkg: "@mtgkit/astro" },
+  { id: "html", label: "HTML", pkg: undefined }
+];
+
+const rarities = ["common", "uncommon", "rare", "mythic"] as const;
+const showcaseSets = ["dom", "eld", "khm", "neo", "one", "mkm"];
+
+const features = [
+  {
+    title: "SVG, not a font",
+    text: "Every icon is a real <svg> that sizes and colours like text. No icon font to load, no flash of missing glyphs, every layer styleable."
+  },
+  {
+    title: "Every framework",
+    text: "Components for React, Vue, Svelte and Astro that render the same markup from the same props, and framework-free cores for everything else."
+  },
+  {
+    title: "Sprite or inline",
+    text: "Pass a code for one cached sprite, or import icon data and bundle only what you use. The same props either way."
+  },
+  {
+    title: "Accessible by default",
+    text: "Decorative icons are hidden from screen readers; give one a title and it becomes a named image."
+  }
+];
+---
+
+<Base
+  title="mtgkit"
+  description={`Magic: The Gathering set symbols and mana symbols as SVG for React, Vue, Svelte, Astro and plain HTML. Browse all ${keyrune + mana} icons and copy SVG or code.`}
+>
+  <div class={styles.home}>
+    <section class={styles.hero} aria-labelledby="hero-title">
+      <Logo class={styles.logo} />
+      <h1 class={styles.title} id="hero-title">
+        Every set symbol and mana symbol, as SVG.
+      </h1>
+      <p class={styles.lede}>
+        {keyrune} set symbols and {mana} mana and card symbols from Andrew
+        Gioia's Keyrune and Mana, for React, Vue, Svelte, Astro and plain HTML.
+        Find one, restyle it, copy it.
+      </p>
+      <div class={styles.actions}>
+        <a class={styles.primary} href="/icons/">Browse the icons</a>
+        <a class={styles.secondary} href="/guides/getting-started/"
+          >Get started</a
+        >
+      </div>
+
+      <div class={styles.install}>
+        <div
+          class={styles.installTabs}
+          role="radiogroup"
+          aria-label="Framework"
+        >
+          {
+            installs.map((install, index) => (
+              <label>
+                <input
+                  type="radio"
+                  name="install"
+                  value={install.id}
+                  checked={index === 0}
+                />
+                <span>{install.label}</span>
+              </label>
+            ))
+          }
+        </div>
+        {
+          installs.map((install) => (
+            <div class={styles.command} data-install={install.id}>
+              <code id={`install-${install.id}`}>
+                {install.pkg
+                  ? `npm install ${install.pkg} @mtgkit/keyrune @mtgkit/mana`
+                  : "npm install @mtgkit/keyrune @mtgkit/mana"}
+              </code>
+              <button
+                type="button"
+                class={styles.copy}
+                data-copy={`install-${install.id}`}
+                hidden
+              >
+                Copy
+              </button>
+            </div>
+          ))
+        }
+      </div>
+      <p class="visually-hidden" role="status" data-copy-status></p>
+    </section>
+
+    <section class={styles.showcase} aria-label="A few of the icons">
+      <a class={styles.sheet} href="/icons/keyrune/?rarity=mythic&gradient=1">
+        <span class={styles.sheetLabel}>Set symbols, every rarity</span>
+        <span class={styles.row}>
+          {
+            rarities.map((rarity) => (
+              <Keyrune
+                icon={keyruneIcon("leg")}
+                rarity={rarity}
+                gradient={rarity !== "common"}
+              />
+            ))
+          }
+          <Keyrune icon={keyruneIcon("leg")} foil />
+        </span>
+        <span class={styles.row}>
+          {showcaseSets.map((set) => (
+            <Keyrune icon={keyruneIcon(set)} rarity="rare" gradient />
+          ))}
+        </span>
+      </a>
+      <a class={styles.sheet} href="/icons/mana/?cost=1">
+        <span class={styles.sheetLabel}>Mana costs, hybrids, loyalty</span>
+        <span class={styles.row}>
+          <Mana icon={manaIcon("2")} cost shadow />
+          <Mana icon={manaIcon("w")} cost shadow />
+          <Mana icon={manaIcon("u")} cost shadow />
+          <Mana icon={manaIcon("b")} cost shadow />
+          <Mana icon={manaIcon("r")} cost shadow />
+          <Mana icon={manaIcon("g")} cost shadow />
+        </span>
+        <span class={styles.row}>
+          <Mana icon={manaIcon("wu")} cost />
+          <Mana icon={manaIcon("2b")} cost />
+          <Mana icon={manaIcon("gp")} cost />
+          <Mana icon={manaIcon("tap")} cost />
+          <Mana icon={manaIcon("loyalty-up")} loyalty={2} />
+          <Mana icon={manaIcon("loyalty-down")} loyalty={3} />
+        </span>
+      </a>
+    </section>
+
+    <section class={styles.features} aria-labelledby="features-title">
+      <h2 class="visually-hidden" id="features-title">Why mtgkit</h2>
+      <ul>
+        {
+          features.map((feature) => (
+            <li>
+              <h3>{feature.title}</h3>
+              <p>{feature.text}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class={styles.cta} aria-labelledby="cta-title">
+      <h2 id="cta-title">Need the Legends symbol?</h2>
+      <p>
+        Search by name, code or card-text notation, set the rarity, and copy SVG
+        or a snippet for your framework. Press <kbd>/</kbd> to search from any page.
+      </p>
+      <a class={styles.primary} href="/icons/?q=legends">Find it</a>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import "../scripts/copy";
+</script>

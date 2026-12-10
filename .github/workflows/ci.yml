@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; runs on `main` are never cancelled, so every commit there gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: Check & Test (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Active LTS and Current track the Node release calendar automatically.
+        # Previous LTS is pinned; bump it once per year when a new even-numbered
+        # Node major reaches LTS status.
+        node-version: ["24", "lts", "latest"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: true
+
+      # The type-aware linter resolves workspace packages through their built `types` export, not tsconfig's `@mtgkit/source` condition. An unbuilt package doesn't fail the check: its types silently become `any`, and every type assertion that goes through it passes vacuously. So build every workspace before checking. Building all of them, not only the packages, also runs the checks that live in build tasks (svelte-check, vue-tsc, `astro check` for the Astro package and the docs site) and builds the docs site and the Figma plugin, which nothing else in CI does.
+      - run: vp run -r build
+
+      - run: vp check
+      - run: vp test

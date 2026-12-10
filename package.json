@@ -1,0 +1,44 @@
+{
+  "name": "mtgkit",
+  "private": true,
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git"
+  },
+  "workspaces": [
+    "docs",
+    "packages/*",
+    "plugins/*",
+    "tools/*"
+  ],
+  "type": "module",
+  "fledgling": {
+    "provider": "github",
+    "workflow": "release.yml",
+    "environment": "publish",
+    "publish": true
+  },
+  "devDependencies": {
+    "@mtgkit/icon-pipeline": "workspace:*",
+    "@mtgkit/keyrune": "workspace:*",
+    "@saeris/configs": "^1.7.0",
+    "@types/fontkit": "catalog:",
+    "@types/node": "^26.6.11",
+    "@varlock/bumpy": "^1.19.0",
+    "@vitest/coverage-v8": "catalog:",
+    "fontkit": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "resolutions": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vitest": "5.1.1"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "packageManager": "yarn@4.19.0"
+}

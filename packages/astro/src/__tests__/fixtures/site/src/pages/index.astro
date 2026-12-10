@@ -1,0 +1,18 @@
+---
+import { Keyrune, Mana } from "@mtgkit/astro";
+import { ssLeg } from "@mtgkit/keyrune/icons";
+import { msW } from "@mtgkit/mana/icons";
+---
+
+<html lang="en">
+  <head>
+    <title>mtgkit</title>
+  </head>
+  <body>
+    <Keyrune set="leg" rarity="m" title="Legends" />
+    <Keyrune set="leg" sprite="/custom/keyrune.svg" />
+    <Keyrune icon={ssLeg} />
+    <Mana symbol="w" cost />
+    <Mana icon={msW} />
+  </body>
+</html>

@@ -1,0 +1,137 @@
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 40;
+    border-block-end: 1px solid var(--border);
+    background: color-mix(in oklch, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px) saturate(1.4);
+    view-transition-name: site-header;
+
+    /* The five colours of Magic as a hairline along the top edge. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: 0;
+      block-size: 3px;
+      background: var(--wubrg);
+    }
+  }
+
+  .inner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-s);
+    max-inline-size: var(--page-max);
+    min-block-size: var(--header-height);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+    padding-block-start: 3px;
+  }
+
+  .home {
+    display: flex;
+    flex: none;
+    color: light-dark(#284558, #e8ebef);
+    border-radius: var(--radius-s);
+  }
+
+  .logo {
+    display: block;
+    block-size: 1.65rem;
+    inline-size: auto;
+  }
+
+  .nav {
+    display: flex;
+    gap: 0.25rem;
+
+    a {
+      padding: 0.4rem 0.7rem;
+      border-radius: var(--radius-m);
+      color: var(--fg-muted);
+      font-weight: 600;
+      text-decoration: none;
+
+      &[aria-current="page"] {
+        color: var(--fg);
+        background: var(--surface-2);
+      }
+
+      &:active {
+        scale: 0.97;
+      }
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .nav a:hover {
+      color: var(--fg);
+      background: var(--surface-2);
+    }
+  }
+
+  .search {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .actions {
+    display: flex;
+    flex: none;
+    gap: 0.125rem;
+  }
+
+  .iconLink {
+    display: grid;
+    place-items: center;
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
+    border-radius: var(--radius-m);
+    color: var(--fg-muted);
+
+    svg {
+      width: 1.25rem;
+      height: 1.25rem;
+      fill: currentColor;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .iconLink:hover {
+      color: var(--fg);
+      background: var(--surface-2);
+    }
+  }
+
+  /* Narrow screens: the logo and links on one row, the search and actions on the next. */
+  @media (width < 48rem) {
+    .inner {
+      flex-wrap: wrap;
+      align-content: center;
+      gap: 0.5rem;
+      block-size: var(--header-height);
+    }
+
+    /* Tighter links, so the logo and the links share a row down to 320px. */
+    .nav a {
+      padding-inline: 0.5rem;
+    }
+
+    /* Too wide to share the first row (whatever the width), narrow enough to leave room for the actions on the second. */
+    .search {
+      order: 1;
+      flex: 1 1 calc(100% - 6rem);
+      min-inline-size: 0;
+    }
+
+    .actions {
+      order: 2;
+    }
+  }
+}

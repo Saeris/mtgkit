@@ -1,0 +1,416 @@
+---
+// The sticker sheet: a toolbar whose controls restyle the whole sheet through CSS (radio buttons, checkboxes and selects read with :has(), no per-icon script), and every icon of the chosen families, grouped by category, rendered at build time in sprite mode. src/scripts/browser.ts adds search filtering, the newest-first order of set symbols, the detail panel, keyboard movement and URL state on top; without it the sheet still renders, the controls still restyle it (the order control stays hidden), and every icon links to its own page.
+import { Keyrune, Mana } from "@mtgkit/astro";
+import { rarities } from "@mtgkit/keyrune";
+import {
+  families,
+  iconPath,
+  rarityColors,
+  type FamilyInfo
+} from "../../lib/icons";
+import type { Family } from "../../lib/snippets";
+import Details from "./Details.astro";
+import styles from "./IconBrowser.module.css";
+
+interface Props {
+  /** Which families the sheet shows, in order. */
+  show: readonly Family[];
+}
+
+const { show } = Astro.props;
+const shown: FamilyInfo[] = show.map((id) => families[id]);
+const hasKeyrune = show.includes("keyrune");
+const hasMana = show.includes("mana");
+const total = shown.reduce((sum, family) => sum + family.entries.length, 0);
+const allFamilies = show.length > 1;
+
+const familyLinks = [
+  { href: "/icons/", label: "All", current: allFamilies },
+  {
+    href: "/icons/keyrune/",
+    label: "Set symbols",
+    current: !allFamilies && hasKeyrune
+  },
+  { href: "/icons/mana/", label: "Mana", current: !allFamilies && hasMana }
+];
+
+const sizes = [
+  { value: "s", label: "S", description: "Small" },
+  { value: "m", label: "M", description: "Medium" },
+  { value: "l", label: "L", description: "Large" },
+  { value: "xl", label: "XL", description: "Extra large" }
+];
+
+// Ink colours for the sheet. Mid-tones of Magic's five colours and colourless, readable on both light and dark paper.
+const inks = [
+  { value: "w", label: "White", color: "#c9a227" },
+  { value: "u", label: "Blue", color: "#2f7fd1" },
+  { value: "b", label: "Black", color: "#5b4b57" },
+  { value: "r", label: "Red", color: "#d4472f" },
+  { value: "g", label: "Green", color: "#2e8f55" },
+  { value: "c", label: "Colorless", color: "#8c8680" }
+];
+
+const capitalise = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+const rarityStyle = Object.entries(rarityColors)
+  .map(([name, color]) => `--rarity-${name}: ${color}`)
+  .join("; ");
+const inkStyle = inks
+  .map(({ value, color }) => `--ink-${value}: ${color}`)
+  .join("; ");
+
+const groups = shown.flatMap((family) => family.groups);
+// The category filter is a <select> read with :has(); one rule per category hides the others.
+const categoryRules = groups
+  .map(
+    ({ id }) =>
+      `[data-browser]:has(select[name="category"] option[value="${id}"]:checked) [data-cat]:not([data-cat="${id}"]){display:none}`
+  )
+  .join("");
+---
+
+<div
+  class={styles.browser}
+  data-browser
+  data-families={show.join(" ")}
+  style={`${rarityStyle}; ${inkStyle}`}
+>
+  <style is:inline set:html={categoryRules}></style>
+  <form class={styles.toolbar} data-toolbar aria-label="Icon styles">
+    <nav class={styles.families} aria-label="Icon family">
+      {
+        familyLinks.map((link) => (
+          <a
+            href={link.href}
+            aria-current={link.current ? "page" : undefined}
+            data-keep-query
+          >
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    {
+      hasKeyrune && (
+        <div
+          class={styles.group}
+          role="group"
+          aria-labelledby="tb-keyrune"
+          data-for="keyrune"
+        >
+          <span class={styles.groupLabel} id="tb-keyrune">
+            {allFamilies ? "Sets" : "Style"}
+          </span>
+          <label class={styles.select}>
+            <span class="visually-hidden">Rarity</span>
+            <select name="rarity">
+              <option value="">No rarity</option>
+              {rarities.map((rarity) => (
+                <option value={rarity}>{capitalise(rarity)}</option>
+              ))}
+            </select>
+          </label>
+          <label class={styles.chip}>
+            <input type="checkbox" name="gradient" value="1" />
+            Gradient
+          </label>
+          <label class={styles.chip}>
+            <input type="checkbox" name="foil" value="1" />
+            Foil
+          </label>
+        </div>
+      )
+    }
+
+    {
+      hasMana && (
+        <div
+          class={styles.group}
+          role="group"
+          aria-labelledby="tb-mana"
+          data-for="mana"
+        >
+          <span class={styles.groupLabel} id="tb-mana">
+            {allFamilies ? "Mana" : "Style"}
+          </span>
+          <label class={styles.chip}>
+            <input type="checkbox" name="cost" value="1" />
+            Cost
+          </label>
+          <label class={styles.chip}>
+            <input type="checkbox" name="shadow" value="1" />
+            Shadow
+          </label>
+        </div>
+      )
+    }
+
+    <div class={styles.group} role="radiogroup" aria-labelledby="tb-size">
+      <span class={styles.groupLabel} id="tb-size">Size</span>
+      <span class={styles.segmented}>
+        {
+          sizes.map((size) => (
+            <label title={size.description}>
+              <input
+                type="radio"
+                name="size"
+                value={size.value}
+                checked={size.value === "m"}
+                aria-label={size.description}
+              />
+              <span aria-hidden="true">{size.label}</span>
+            </label>
+          ))
+        }
+      </span>
+    </div>
+
+    <div class={styles.group} role="radiogroup" aria-labelledby="tb-ink">
+      <span class={styles.groupLabel} id="tb-ink">Colour</span>
+      <span class={styles.swatches}>
+        <label class={styles.swatch} title="Text colour">
+          <input
+            type="radio"
+            name="ink"
+            value=""
+            checked
+            aria-label="Text colour"
+          />
+          <span class={styles.swatchAuto}></span>
+        </label>
+        {
+          inks.map((ink) => (
+            <label class={styles.swatch} title={ink.label}>
+              <input
+                type="radio"
+                name="ink"
+                value={ink.value}
+                aria-label={ink.label}
+                data-color={ink.color}
+              />
+              <span style={`background: ${ink.color}`} />
+            </label>
+          ))
+        }
+      </span>
+      <label class={styles.customColor} title="Custom colour" data-custom hidden>
+        <span class="visually-hidden">Custom colour</span>
+        <input type="color" name="color" value="#7a5cc4" />
+      </label>
+    </div>
+
+    <div
+      class={styles.group}
+      role="radiogroup"
+      aria-labelledby="tb-backdrop"
+    >
+      <span class={styles.groupLabel} id="tb-backdrop">Paper</span>
+      <span class={styles.segmented}>
+        <label title="Follow the page">
+          <input
+            type="radio"
+            name="paper"
+            value=""
+            checked
+            aria-label="Follow the page"
+          />
+          <span aria-hidden="true">Auto</span>
+        </label>
+        <label title="Light paper">
+          <input type="radio" name="paper" value="light" aria-label="Light" />
+          <span aria-hidden="true">Light</span>
+        </label>
+        <label title="Dark paper">
+          <input type="radio" name="paper" value="dark" aria-label="Dark" />
+          <span aria-hidden="true">Dark</span>
+        </label>
+      </span>
+    </div>
+
+    {
+      hasKeyrune && (
+        <div
+          class={styles.group}
+          role="radiogroup"
+          aria-labelledby="tb-sort"
+          data-sort
+          hidden
+        >
+          <span class={styles.groupLabel} id="tb-sort">
+            Order
+          </span>
+          <span class={styles.segmented}>
+            <label title="By category">
+              <input
+                type="radio"
+                name="sort"
+                value=""
+                checked
+                aria-label="By category"
+              />
+              <span aria-hidden="true">Category</span>
+            </label>
+            <label
+              title={`${allFamilies ? "Set symbols by" : "By"} release date, newest first`}
+            >
+              <input
+                type="radio"
+                name="sort"
+                value="newest"
+                aria-label="By release date, newest first"
+              />
+              <span aria-hidden="true">Newest</span>
+            </label>
+          </span>
+        </div>
+      )
+    }
+
+    <label class={styles.select}>
+      <span class="visually-hidden">Category</span>
+      <select name="category">
+        <option value="">All categories</option>
+        {
+          shown.map((family) => (
+            <optgroup label={family.label}>
+              {family.groups.map((group) => (
+                <option value={group.id}>{group.name}</option>
+              ))}
+            </optgroup>
+          ))
+        }
+      </select>
+    </label>
+
+    <output class={styles.count} data-count aria-live="off"
+      >{total} icons</output
+    >
+  </form>
+
+  <div class={styles.sheet} data-sheet>
+    <noscript>
+      <p class={styles.notice}>
+        Search needs JavaScript, so the sheet shows every icon. Use the category
+        filter above, or your browser’s find in page.
+      </p>
+    </noscript>
+    <p class={styles.notice} data-search-failed hidden>
+      Search could not load, so the sheet shows every icon. <button
+        type="button"
+        class={styles.linkButton}
+        data-retry-search>Try again</button
+      >
+    </p>
+    <div class={styles.empty} data-empty hidden>
+      <p class={styles.emptyTitle}>
+        No icon matches <q data-empty-query></q>.
+      </p>
+      <p data-empty-guides hidden>
+        These guides do: <span data-guide-links></span>
+      </p>
+      <p>
+        Search covers names, codes, aliases, categories and card-text notation
+        such as <code>2/W</code>. Try a shorter word, or <button
+          type="button"
+          class={styles.linkButton}
+          data-clear-search>clear the search</button
+        >.
+      </p>
+    </div>
+    <ul class:list={[styles.grid, styles.results]} data-results hidden></ul>
+
+    {
+      shown.map((family) => (
+        <section
+          class={styles.family}
+          data-family={family.id}
+          aria-labelledby={`family-${family.id}`}
+        >
+          <h2
+            class:list={[styles.familyHeading, !allFamilies && "visually-hidden"]}
+            id={`family-${family.id}`}
+          >
+            {capitalise(family.noun)}
+          </h2>
+          {family.id === "keyrune" && (
+            <ul
+              class:list={[styles.grid, styles.results]}
+              aria-label="By release date, newest first"
+              data-newest
+              hidden
+            />
+          )}
+          {family.groups.map((group) => (
+            <section
+              class={styles.category}
+              data-cat={group.id}
+              aria-labelledby={group.id}
+            >
+              <h3 class={styles.categoryHeading} id={group.id}>
+                {group.name}
+                <span class={styles.categoryCount}>
+                  {group.entries.length}
+                </span>
+              </h3>
+              <ul class={styles.grid}>
+                {group.entries.map((entry) => (
+                  <li
+                    class={styles.cell}
+                    data-id={`${entry.family}:${entry.code}`}
+                    data-cat={group.id}
+                    data-released={entry.released}
+                    data-aliases={entry.aliases.join(" ") || undefined}
+                    data-cost={entry.costable ? "" : undefined}
+                    data-notation={entry.notation}
+                  >
+                    <a class={styles.item} href={iconPath(entry)}>
+                      <span class={styles.glyph} data-glyph>
+                        {entry.family === "keyrune" ? (
+                          <Keyrune set={entry.code} />
+                        ) : entry.costable ? (
+                          <>
+                            <Mana symbol={entry.code} data-variant="plain" />
+                            <Mana
+                              symbol={entry.code}
+                              cost
+                              data-variant="cost"
+                            />
+                            <Mana
+                              symbol={entry.code}
+                              shadow
+                              data-variant="shadow"
+                            />
+                          </>
+                        ) : (
+                          <Mana symbol={entry.code} />
+                        )}
+                      </span>
+                      <span class={styles.name} data-name>
+                        {entry.name}
+                      </span>
+                      <code class={styles.code}>{entry.code}</code>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </section>
+      ))
+    }
+  </div>
+
+  <template data-details-template>
+    <li class={styles.panelItem} data-panel>
+      <Details level={4} />
+    </li>
+  </template>
+  <p class="visually-hidden" role="status" data-announce></p>
+</div>
+
+<script>
+  import "../../scripts/browser";
+</script>

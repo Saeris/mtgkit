@@ -1,0 +1,28 @@
+---
+// The root <svg> is rendered here so that extra attributes land on it; its children are the core's own markup (`serialize`), so they match renderToString exactly. `class` and `class:list` are flattened (with clsx, as Astro does for any element) into the core's `class`, which the core reads: Mana's `ms-grad` and `ms-mechanic` add a gradient.
+import {
+  iconElement,
+  propNames,
+  serialize,
+  type ManaProps as CoreProps
+} from "@mtgkit/mana";
+import { clsx } from "clsx";
+import { children, partition } from "./markup";
+import { sprites } from "./sprites";
+import type { ManaProps } from "./types";
+
+type Props = ManaProps;
+
+const { class: className, "class:list": classList, ...props } = Astro.props;
+// The core's props, by the core's own list; everything else is an attribute for the <svg>.
+const [core, attributes] = partition(props, propNames);
+const own = { ...core, class: clsx(className, classList) };
+// The cast is sound: the keys are the core's own, from a props type built on the core's.
+const root = iconElement(
+  (core.icon ? own : { ...own, sprite: core.sprite ?? sprites.mana }) as CoreProps
+);
+// One object, so that an attribute the caller passes replaces the core's rather than being written twice.
+const svg = { ...root.attributes, ...attributes };
+---
+
+<svg {...svg} set:html={children(root, serialize)} />

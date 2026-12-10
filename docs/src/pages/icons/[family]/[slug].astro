@@ -1,0 +1,40 @@
+---
+// One page per icon: the no-JavaScript and search-engine target of every icon in the browser. The browser opens the same details in place.
+import type { GetStaticPaths, InferGetStaticPropsType } from "astro";
+import Details from "../../../components/browser/Details.astro";
+import Base from "../../../layouts/Base.astro";
+import { families, familyIds } from "../../../lib/icons";
+import page from "../../../styles/page.module.css";
+
+export const getStaticPaths = (() =>
+  familyIds.flatMap((family) =>
+    families[family].entries.map((entry) => ({
+      params: { family, slug: entry.slug },
+      props: { entry }
+    }))
+  )) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { entry } = Astro.props;
+const family = families[entry.family];
+const kind = entry.family === "keyrune" ? "set symbol" : "symbol";
+const browse =
+  entry.family === "keyrune"
+    ? { href: "/icons/keyrune/", label: "All set symbols" }
+    : { href: "/icons/mana/", label: "All mana symbols" };
+---
+
+<Base
+  title={`${entry.name} ${kind}`}
+  description={`The ${entry.name} ${kind} (${entry.code}) from ${family.pkg}: copy it as SVG, a React, Vue, Svelte or Astro component, a sprite <use> or a CSS class.`}
+>
+  <div class:list={[page.page, page.narrow]}>
+    <header class={page.head}>
+      <a class={page.back} href={`${browse.href}?icon=${entry.code}`}
+        >← {browse.label}</a
+      >
+    </header>
+    <Details entry={entry} level={1} />
+  </div>
+</Base>

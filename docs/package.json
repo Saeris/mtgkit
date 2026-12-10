@@ -1,0 +1,30 @@
+{
+  "name": "@mtgkit/docs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build:site": "vp run -t build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@mtgkit/astro": "workspace:*",
+    "@mtgkit/beleren": "workspace:*",
+    "@mtgkit/icon-search": "workspace:*",
+    "@mtgkit/keyrune": "workspace:*",
+    "@mtgkit/mana": "workspace:*",
+    "astro": "catalog:",
+    "minisearch": "catalog:"
+  },
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "wrangler": "^4.171.0"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

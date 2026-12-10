@@ -1,0 +1,668 @@
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  /* ── State: every toolbar control becomes custom properties on the browser, read by the cells. No script restyles an icon. ── */
+
+  .browser {
+    --glyph: 2.25rem;
+    --cell: 7.25rem;
+    --toolbar-height: 3.75rem;
+    --sticky-top: calc(var(--header-height) + var(--toolbar-height));
+    --k-grad: url(#ss-grad-common);
+
+    &:has(input[name="size"][value="s"]:checked) {
+      --glyph: 1.5rem;
+      --cell: 5.75rem;
+    }
+    &:has(input[name="size"][value="l"]:checked) {
+      --glyph: 3.25rem;
+      --cell: 9rem;
+    }
+    &:has(input[name="size"][value="xl"]:checked) {
+      --glyph: 4.75rem;
+      --cell: 11.5rem;
+    }
+
+    /* Keyrune rarity: the colour the core's .ss-{rarity} sets, and the gradient .ss-grad would use (the sprite holds the paint servers). */
+    &:has(select[name="rarity"] option[value="common"]:checked) {
+      --k-color: var(--rarity-common);
+      --k-grad: url(#ss-grad-common);
+    }
+    &:has(select[name="rarity"] option[value="uncommon"]:checked) {
+      --k-color: var(--rarity-uncommon);
+      --k-grad: url(#ss-grad-uncommon);
+    }
+    &:has(select[name="rarity"] option[value="rare"]:checked) {
+      --k-color: var(--rarity-rare);
+      --k-grad: url(#ss-grad-rare);
+    }
+    &:has(select[name="rarity"] option[value="mythic"]:checked) {
+      --k-color: var(--rarity-mythic);
+      --k-grad: url(#ss-grad-mythic);
+    }
+    &:has(select[name="rarity"] option[value="timeshifted"]:checked) {
+      --k-color: var(--rarity-timeshifted);
+      --k-grad: url(#ss-grad-timeshifted);
+    }
+    &:has(input[name="gradient"]:checked) {
+      --k-fill: var(--k-grad);
+    }
+    /* Foil implies the gradient and wins over a rarity, as the core does. */
+    &:has(input[name="foil"]:checked) {
+      --k-color: var(--rarity-foil);
+      --k-fill: url(#ss-grad-foil);
+    }
+
+    /* Ink */
+    &:has(input[name="ink"][value="w"]:checked) {
+      --ink: var(--ink-w);
+    }
+    &:has(input[name="ink"][value="u"]:checked) {
+      --ink: var(--ink-u);
+    }
+    &:has(input[name="ink"][value="b"]:checked) {
+      --ink: var(--ink-b);
+    }
+    &:has(input[name="ink"][value="r"]:checked) {
+      --ink: var(--ink-r);
+    }
+    &:has(input[name="ink"][value="g"]:checked) {
+      --ink: var(--ink-g);
+    }
+    &:has(input[name="ink"][value="c"]:checked) {
+      --ink: var(--ink-c);
+    }
+    &[data-custom-ink] {
+      --ink: var(--ink-custom);
+    }
+  }
+
+  /* Set symbols take the rarity colour, else the ink, else the text colour; a gradient replaces the fill. */
+  .cell[data-id^="keyrune:"] svg,
+  [data-details][data-id^="keyrune:"] [data-preview] svg {
+    color: var(--k-color, var(--ink, currentColor));
+    --ss-fill: var(--k-fill);
+  }
+
+  /* Mana symbols keep the core's colours (a cost glyph is #111 on its circle) unless an ink is chosen, as a style="color" would. */
+  .browser:is(
+      :has(input[name="ink"]:not([value=""]):checked),
+      [data-custom-ink]
+    )
+    :is(
+      .cell[data-id^="mana:"],
+      [data-details][data-id^="mana:"] [data-preview]
+    )
+    svg {
+    color: var(--ink);
+  }
+
+  /* Mana cost and shadow: cost symbols carry all three drawings; the toolbar picks one. */
+  .glyph > [data-variant="cost"],
+  .glyph > [data-variant="shadow"] {
+    display: none;
+  }
+
+  .browser:has(input[name="cost"]:checked) .glyph {
+    > [data-variant="plain"] {
+      display: none;
+    }
+    > [data-variant="cost"] {
+      display: inline-block;
+    }
+  }
+
+  .browser:has(input[name="shadow"]:checked) .glyph {
+    > [data-variant="plain"],
+    > [data-variant="cost"] {
+      display: none;
+    }
+    > [data-variant="shadow"] {
+      display: inline-block;
+    }
+  }
+
+  /* Paper: the sheet can be read on light or dark paper whatever the page's theme (rarity common is near-black, Mana's loyalty symbols are #111). */
+  .browser:has(input[name="paper"][value="light"]:checked) .sheet {
+    color-scheme: light;
+  }
+  .browser:has(input[name="paper"][value="dark"]:checked) .sheet {
+    color-scheme: dark;
+  }
+
+  /* ── Toolbar ── */
+
+  .toolbar {
+    position: sticky;
+    inset-block-start: var(--header-height);
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    padding: 0.6rem var(--gutter);
+    border-block-end: 1px solid var(--border);
+    background: color-mix(in oklch, var(--bg) 92%, transparent);
+    backdrop-filter: blur(12px) saturate(1.4);
+    font-size: var(--step--1);
+  }
+
+  .families {
+    display: flex;
+    padding: 0.2rem;
+    border-radius: var(--radius-m);
+    background: var(--surface-3);
+
+    a {
+      padding: 0.3rem 0.75rem;
+      border-radius: calc(var(--radius-m) - 0.2rem);
+      color: var(--fg-muted);
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+
+      &[aria-current="page"] {
+        background: var(--surface);
+        color: var(--fg);
+        box-shadow: var(--shadow-s);
+      }
+
+      &:active {
+        scale: 0.97;
+      }
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .families a:not([aria-current]):hover {
+      color: var(--fg);
+    }
+  }
+
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .groupLabel {
+    color: var(--fg-muted);
+    font-size: var(--step--2);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  /* Native inputs stay in the accessibility tree and the tab order; the label draws the control. */
+  .chip input,
+  .segmented input,
+  .swatch input {
+    position: absolute;
+    opacity: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+  }
+
+  .chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-block-size: 2rem;
+    padding: 0.2rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    cursor: pointer;
+    white-space: nowrap;
+
+    &::before {
+      content: "";
+      inline-size: 0.55rem;
+      block-size: 0.55rem;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 50%;
+    }
+
+    &:has(input:checked) {
+      border-color: var(--accent);
+      background: var(--accent-subtle);
+      color: var(--fg);
+
+      &::before {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    &:active {
+      scale: 0.97;
+    }
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 0.15rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+
+    label {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-inline-size: 2rem;
+      min-block-size: 1.75rem;
+      padding-inline: 0.5rem;
+      border-radius: calc(var(--radius-m) - 0.15rem);
+      color: var(--fg-muted);
+      font-weight: 600;
+      cursor: pointer;
+
+      &:has(input:checked) {
+        background: var(--accent);
+        color: var(--accent-fg);
+      }
+
+      &:has(input:focus-visible) {
+        outline: 2px solid var(--focus);
+        outline-offset: 1px;
+      }
+    }
+  }
+
+  .swatches {
+    display: inline-flex;
+    gap: 0.3rem;
+  }
+
+  .swatch {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    border-radius: 50%;
+    cursor: pointer;
+
+    > span {
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px oklch(0 0 none / 0.15);
+    }
+
+    &:has(input:checked) {
+      box-shadow: 0 0 0 2px var(--fg);
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .swatchAuto {
+    background: linear-gradient(
+      135deg,
+      var(--fg) 0 50%,
+      var(--surface) 50% 100%
+    );
+  }
+
+  .customColor {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    border-radius: 50%;
+    background: conic-gradient(
+      oklch(0.7 0.2 0),
+      oklch(0.7 0.2 90),
+      oklch(0.7 0.2 180),
+      oklch(0.7 0.2 270),
+      oklch(0.7 0.2 360)
+    );
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    input {
+      inline-size: 100%;
+      block-size: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .browser[data-custom-ink] .customColor {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--fg);
+  }
+
+  .select select {
+    min-block-size: 2rem;
+    padding: 0.2rem 1.75rem 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat right 0.5rem center / 0.9rem;
+    color: var(--fg);
+    font-size: var(--step--1);
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .count {
+    margin-inline-start: auto;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Narrow screens: one row that scrolls sideways, with a fade at the edge to show there is more. The fade is painted over the controls by a sticky end piece; a mask would fade the toolbar's own background too and let the sheet show through it. */
+  @media (width < 64rem) {
+    .toolbar {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-inline-end: 0;
+      overscroll-behavior-x: contain;
+
+      &::after {
+        content: "";
+        position: sticky;
+        inset-inline-end: 0;
+        align-self: stretch;
+        inline-size: 3rem;
+        margin-block: -0.6rem;
+        background: linear-gradient(to right, transparent, var(--bg));
+        pointer-events: none;
+      }
+    }
+
+    .toolbar > *,
+    .toolbar::after {
+      flex: none;
+    }
+
+    .count {
+      display: none;
+    }
+  }
+
+  /* ── Sheet ── */
+
+  .sheet {
+    position: relative;
+    max-inline-size: var(--page-max);
+    margin-inline: auto;
+    padding: var(--space-m) var(--gutter) var(--space-l);
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: var(--radius-l);
+  }
+
+  .family + .family {
+    margin-block-start: var(--space-xl);
+  }
+
+  .familyHeading {
+    margin: var(--space-s) 0 var(--space-xs);
+    font-size: var(--step-3);
+  }
+
+  .category {
+    margin-block-end: var(--space-m);
+
+    /* Below the first group, skip layout and paint until a group nears the viewport. The remembered size keeps the scrollbar steady. */
+    & + & {
+      content-visibility: auto;
+      contain-intrinsic-size: auto none auto 32rem;
+    }
+  }
+
+  .categoryHeading {
+    position: sticky;
+    inset-block-start: var(--sticky-top);
+    z-index: 5;
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 0 calc(var(--gutter) * -1) 0.5rem;
+    padding: 0.55rem var(--gutter) 0.45rem;
+    /* Opaque: the sheet scrolls under it, and a see-through heading lets the names behind it show. The sheet's own background, so it follows the paper control. */
+    background: var(--bg);
+    font-size: var(--step-1);
+  }
+
+  .categoryCount {
+    padding: 0.05rem 0.5rem;
+    border-radius: var(--radius-full);
+    background: var(--surface-3);
+    color: var(--fg-muted);
+    font-family: var(--font-body);
+    font-size: var(--step--2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr));
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .results {
+    padding-block-start: var(--space-s);
+  }
+
+  .cell[hidden] {
+    display: none;
+  }
+
+  .item {
+    position: relative;
+    display: grid;
+    grid-template-rows: calc(var(--glyph) * 1.55) auto auto;
+    justify-items: center;
+    align-content: start;
+    gap: 0.2rem;
+    block-size: 100%;
+    padding: 0.8rem 0.4rem 0.6rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-m);
+    color: inherit;
+    text-align: center;
+    text-decoration: none;
+
+    &:active {
+      scale: 0.97;
+    }
+
+    &[aria-current="true"] {
+      border-color: var(--accent);
+      background: var(--accent-subtle);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .item:hover {
+      border-color: var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-s);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .item {
+      transition:
+        scale 140ms var(--ease-out),
+        background-color 140ms var(--ease-out),
+        box-shadow 140ms var(--ease-out);
+    }
+  }
+
+  .glyph {
+    display: grid;
+    place-items: center;
+    max-inline-size: 100%;
+    font-size: var(--glyph);
+    line-height: 1;
+
+    svg {
+      max-inline-size: calc(var(--cell) - 1.5rem);
+    }
+  }
+
+  .name {
+    display: -webkit-box;
+    overflow: clip;
+    font-size: var(--step--2);
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .code {
+    color: var(--fg-muted);
+    font-size: var(--step--2);
+  }
+
+  /* Phones: a denser sheet. Smaller cells, and the name moves out of sight (it stays the link's accessible name, and the panel shows it on selection); the code stays, on one line. */
+  @media (width < 40rem) {
+    .browser {
+      --cell: 4.5rem;
+    }
+    .browser:has(input[name="size"][value="s"]:checked) {
+      --cell: 3.75rem;
+    }
+    .browser:has(input[name="size"][value="l"]:checked) {
+      --cell: 6rem;
+    }
+    .browser:has(input[name="size"][value="xl"]:checked) {
+      --cell: 8.5rem;
+    }
+
+    /* The page already has a gutter; a second one inside the sheet costs a column. */
+    .sheet {
+      padding-inline: 0;
+    }
+
+    .categoryHeading {
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+
+    .item {
+      padding: 0.5rem 0.2rem 0.4rem;
+    }
+
+    .name {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .code {
+      max-inline-size: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  /* The detail panel takes a full row of the grid, under the selected icon's row. */
+  .panelItem {
+    grid-column: 1 / -1;
+    margin-block: 0.25rem 0.75rem;
+    /* Scrolled into view below the sticky header, toolbar and category heading, not under them. */
+    scroll-margin-block: calc(var(--sticky-top) + 3rem) var(--space-s);
+  }
+
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    padding: var(--space-xl) var(--space-m);
+    color: var(--fg-muted);
+    text-align: center;
+
+    &[hidden] {
+      display: none;
+    }
+
+    p {
+      max-inline-size: 46ch;
+      margin: 0;
+    }
+  }
+
+  /* A notice above the sheet: search is unavailable, the icons are all shown. */
+  .notice {
+    margin: 0 0 var(--space-s);
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    color: var(--fg-muted);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .emptyTitle {
+    color: var(--fg);
+    font-family: var(--font-display);
+    font-size: var(--step-2);
+  }
+
+  .linkButton {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}

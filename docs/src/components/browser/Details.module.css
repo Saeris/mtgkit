@@ -1,0 +1,379 @@
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  /* The article is the container and the layout inside it responds to its width (a container query cannot restyle the container itself). */
+  .details {
+    container-type: inline-size;
+    overflow: clip;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    box-shadow: var(--shadow-m);
+    color: var(--fg);
+    text-align: start;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
+  }
+
+  @container (width < 40rem) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Under .layout to outrank the .stage rule that follows. */
+    .layout > .stage {
+      min-block-size: 10rem;
+      border-inline-end: 0;
+      border-block-end: 1px solid var(--border);
+    }
+
+    /* Long lines scroll sideways; give the copy button a strip of its own so it never covers them. */
+    .layout .snippet pre {
+      padding-block-start: 3rem;
+    }
+  }
+
+  /* The stage: the icon large on a faint grid, like a cutting mat. */
+  .stage {
+    display: grid;
+    place-items: center;
+    min-block-size: 14rem;
+    padding: var(--space-l);
+    border-inline-end: 1px solid var(--border);
+    background:
+      linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 1.5rem 1.5rem,
+      linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 1.5rem
+        1.5rem,
+      var(--surface-2);
+    background-position: center;
+  }
+
+  .preview {
+    display: grid;
+    place-items: center;
+    max-inline-size: 100%;
+    font-size: clamp(5rem, 3rem + 6vw, 8rem);
+    line-height: 1;
+    cursor: grab;
+
+    svg {
+      max-inline-size: 100%;
+    }
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  .info {
+    display: grid;
+    align-content: start;
+    gap: var(--space-s);
+    padding: var(--space-m);
+  }
+
+  .heading {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-s);
+  }
+
+  .name {
+    margin: 0;
+    font-size: var(--step-3);
+
+    /* Focus moves here when the panel opens, so a screen reader hears the name; a pointer user does not need a ring for it. */
+    &:focus:not(:focus-visible) {
+      outline-color: transparent;
+    }
+  }
+
+  .close {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-inline-size: 2.25rem;
+    min-block-size: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    color: var(--fg-muted);
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    svg {
+      width: 1.1rem;
+      height: 1.1rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.25;
+      stroke-linecap: round;
+    }
+
+    &:active {
+      scale: 0.96;
+    }
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    margin: 0;
+    font-size: var(--step--1);
+
+    > div[hidden] {
+      display: none;
+    }
+
+    dt {
+      color: var(--fg-muted);
+      font-size: var(--step--2);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    dd {
+      margin: 0;
+    }
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+
+    &[hidden] {
+      display: none;
+    }
+
+    button,
+    .permalink {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-block-size: 2.25rem;
+      padding: 0.3rem 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-m);
+      background: var(--surface);
+      color: var(--fg);
+      font-size: var(--step--1);
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+
+      &:active {
+        scale: 0.97;
+      }
+
+      &[data-copied] {
+        border-color: var(--success);
+        color: var(--success);
+      }
+
+      &[data-failed] {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+    }
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .permalink[hidden] {
+      display: none;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .actions :is(button, .permalink):hover {
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+    }
+
+    .actions .primary:hover {
+      background: color-mix(in oklch, var(--accent), var(--fg) 15%);
+    }
+
+    .close:hover {
+      color: var(--fg);
+      background: var(--surface-2);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .actions :is(button, .permalink),
+    .close {
+      transition:
+        scale 140ms var(--ease-out),
+        background-color 140ms var(--ease-out);
+    }
+  }
+
+  .snippets {
+    display: grid;
+    gap: 0;
+    min-inline-size: 0;
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-block-end: -1px;
+
+    label {
+      position: relative;
+      padding: 0.35rem 0.7rem;
+      border: 1px solid transparent;
+      border-block-end: 0;
+      border-radius: var(--radius-m) var(--radius-m) 0 0;
+      color: var(--fg-muted);
+      font-size: var(--step--1);
+      font-weight: 600;
+      cursor: pointer;
+
+      &:has(input:checked) {
+        border-color: var(--border);
+        background: var(--code-bg);
+        color: var(--fg);
+      }
+
+      &:has(input:focus-visible) {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+      }
+    }
+
+    input {
+      position: absolute;
+      opacity: 0;
+      inline-size: 1px;
+      block-size: 1px;
+      margin: 0;
+    }
+  }
+
+  .snippet {
+    position: relative;
+    display: none;
+
+    pre {
+      margin: 0;
+      padding: 0.9rem 1rem;
+      padding-inline-end: 5rem;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 0 var(--radius-m) var(--radius-m) var(--radius-m);
+      background: var(--code-bg);
+      font-size: var(--step--1);
+      line-height: 1.55;
+      white-space: pre;
+      tab-size: 2;
+    }
+  }
+
+  /* The checked format's snippet shows; no script involved. Only the snippet block: its copy button carries the same data-format and stays hidden until script can copy. */
+  .details:has(input[value="react"]:checked) .snippet[data-format="react"],
+  .details:has(input[value="vue"]:checked) .snippet[data-format="vue"],
+  .details:has(input[value="svelte"]:checked) .snippet[data-format="svelte"],
+  .details:has(input[value="astro"]:checked) .snippet[data-format="astro"],
+  .details:has(input[value="core"]:checked) .snippet[data-format="core"],
+  .details:has(input[value="sprite"]:checked) .snippet[data-format="sprite"],
+  .details:has(input[value="css"]:checked) .snippet[data-format="css"] {
+    display: block;
+  }
+
+  .copySnippet {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-end: 0.5rem;
+    min-block-size: 2rem;
+    padding: 0.2rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: var(--step--2);
+    font-weight: 600;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &[data-copied] {
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    &[data-failed] {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    &:active {
+      scale: 0.97;
+    }
+  }
+
+  /* What the exports carry: currentColor, or the colours chosen. */
+  .exportNote {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .note {
+    margin: 0.5rem 0 0;
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  /* The status line under the actions: visible feedback and the live region in one (modern-web-guidance: copy-button). */
+  .toast {
+    min-block-size: 1.5em;
+    margin: 0;
+    color: var(--success);
+    font-size: var(--step--1);
+    font-weight: 600;
+
+    &[data-failed] {
+      color: var(--danger);
+    }
+  }
+}

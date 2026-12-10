@@ -1,0 +1,18 @@
+---
+// The lockup from public/logo-light.svg (written by the root `vp run logo` task), inlined with its one fill turned into currentColor, so a single copy follows the theme, including the manual override, which a <picture> with a prefers-color-scheme source cannot. The two files stay in public for the README and anyone who links them.
+import logo from "../../public/logo-light.svg?raw";
+
+interface Props {
+  class?: string | undefined;
+}
+
+const { class: className } = Astro.props;
+const markup = logo
+  .replace(/\s(?:width|height)="[^"]*"/gu, "")
+  .replace(/fill="#[0-9a-f]+"/iu, 'fill="currentColor"')
+  .replace(/role="img" aria-label="[^"]*"/u, 'aria-hidden="true"')
+  .replace(/<title>[^<]*<\/title>/u, "")
+  .replace("<svg ", `<svg class="${className ?? ""}" `);
+---
+
+<Fragment set:html={markup} />

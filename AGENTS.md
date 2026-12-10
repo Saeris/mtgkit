@@ -1,0 +1,146 @@
+# General Rules of Contribution
+
+These rules apply to every task in this project unless explicitly overridden.
+Bias: caution over speed on non-trivial work. Use judgment on trivial tasks.
+
+## Rule 1 — Think Before Coding
+
+State assumptions explicitly. If uncertain, ask rather than guess.
+Present multiple interpretations when ambiguity exists.
+Push back when a simpler approach exists.
+Stop when confused. Name what's unclear.
+
+## Rule 2 — Simplicity First
+
+Minimum code that solves the problem. Nothing speculative.
+No features beyond what was asked. No abstractions for single-use code.
+Test: would a senior engineer say this is overcomplicated? If yes, simplify.
+
+## Rule 3 — Surgical Changes
+
+Touch only what you must. Clean up only your own mess.
+Don't "improve" adjacent code, comments, or formatting.
+Don't refactor what isn't broken. Match existing style.
+
+## Rule 4 — Goal-Driven Execution
+
+Define success criteria. Loop until verified.
+Don't follow steps. Define success and iterate.
+Strong success criteria let you loop independently.
+
+## Rule 5 — Use the model only for judgment calls
+
+Use me for: classification, drafting, summarization, extraction.
+Do NOT use me for: routing, retries, deterministic transforms.
+If code can answer, code answers.
+
+## Rule 6 — Surface conflicts, don't average them
+
+If two patterns contradict, pick one (more recent / more tested).
+Explain why. Flag the other for cleanup.
+Don't blend conflicting patterns.
+
+## Rule 7 — Read before you write
+
+Before adding code, read exports, immediate callers, shared utilities.
+"Looks orthogonal" is dangerous. If unsure why code is structured a way, ask.
+
+## Rule 8 — Tests verify intent, not just behavior
+
+Tests must encode WHY behavior matters, not just WHAT it does.
+A test that can't fail when business logic changes is wrong.
+
+## Rule 9 — Checkpoint after every significant step
+
+Summarize what was done, what's verified, what's left.
+Don't continue from a state you can't describe back.
+If you lose track, stop and restate.
+
+## Rule 10 — Match the codebase's conventions, even if you disagree
+
+Conformance > taste inside the codebase.
+If you genuinely think a convention is harmful, surface it. Don't fork silently.
+
+## Rule 11 — Fail loud
+
+"Completed" is wrong if anything was skipped silently.
+"Tests pass" is wrong if any were skipped.
+Default to surfacing uncertainty, not hiding it.
+
+## Rule 12 — Soft-wrap markdown-format prose
+
+Do not hard-wrap lines in markdown-format text: markdown files, code comments, and commit/PR messages. Write each paragraph as a single soft-wrapped line and let the editor wrap it. Hard line breaks belong only where they are semantic (list items, headings, code blocks).
+
+# What Only a Human Can Do
+
+Agents prepare these but never run them: each one needs the owner's accounts, and some are public and permanent. They are listed in the order to do them, so that each step's prerequisites come before it.
+
+1. Confirm the `@mtgkit` scope exists on npm (the owner has claimed it, as an organisation): no name in it can be claimed without it.
+2. Give the repository (`Saeris/mtgkit`; the old `Saeris/react-keyrune` stays as an archive) a `BUMPY_GH_TOKEN` secret: a [fine-grained token](https://github.com/settings/personal-access-tokens) for this repository only, with read and write access to Contents and Pull requests. It must be a repository secret, not a secret of the `publish` environment: the `version-pr` job that reads it does not run in that environment. Without it, the version PR Bumpy opens does not trigger CI, so under the ruleset below it could never merge. The `publish` environment itself needs no secrets; GitHub creates it the first time the `publish` job runs, and creating it beforehand lets you restrict it to `main`.
+3. Claim new npm names and configure trusted publishing with [fledgling](https://github.com/dmno-dev/fledgling): the owner runs `npm login` (2FA is required), then `npx fledgling add <package> --dry-run` to review the plan and `npx fledgling add <package> --yes` to apply it. Always name the package; without a name, fledgling targets every public package in the workspace. Use `npx` here, not `vp dlx`, which can swallow `--dry-run`. There are seven names to claim: `@mtgkit/keyrune`, `@mtgkit/mana`, `@mtgkit/react`, `@mtgkit/vue`, `@mtgkit/svelte`, `@mtgkit/astro` and `@mtgkit/beleren`; do it before the first version PR is merged, because the `publish` job has no token to fall back on. fledgling reads one `fledgling` block, in the root `package.json` (it ignores blocks in the packages' own); its `workflow` and `environment` must match `.github/workflows/release.yml` (`release.yml`, `publish`). It takes the repository from the git `origin` remote, which must be `Saeris/mtgkit`; from a clone whose `origin` is anything else (the old `Saeris/react-keyrune`, a fork), pass `--repo Saeris/mtgkit`, or npm will trust the wrong repository.
+4. Protect `main` with a ruleset (Settings → Rules → Rulesets, targeting the default branch): require a pull request before merging, and require the status checks `Check & Test (Node 24)`, `Check & Test (Node lts)`, `Check & Test (Node latest)` and `Release Plan`, so that no pull request, Bumpy's version PR included, merges before CI passes. A check can only be picked once it has run on a pull request. Neither release job is blocked by it: Bumpy pushes its own `bumpy/version-packages` branch, and the publish job pushes only tags.
+5. Connect the repository to Cloudflare Workers Builds (Workers & Pages → Create → Import a repository), point `mtgkit.dev` at the Worker (a custom domain under its Settings → Domains & Routes), and retire the old Vercel project. Do it before the first npm release: every published package's `homepage` is its guide on `mtgkit.dev`. The build settings (the Worker's Settings → Build):
+   - Worker name `mtgkit`, which must match `name` in `docs/wrangler.jsonc`, and production branch `main`.
+   - Root directory: `docs`.
+   - Build command: `yarn install --immutable && yarn build:site`.
+   - Deploy command: `yarn wrangler deploy`.
+   - Preview builds of other branches are optional (Branch control → Enable Preview Builds); if enabled, set the non-production branch deploy command to `yarn wrangler preview`. Preview URLs are public; their `workers.dev` URLs send `X-Robots-Tag: noindex`. If the dashboard insists on its documented `npx wrangler preview`, use that, and check that the build log shows Wrangler 4.135.0 or later.
+   - Build variables: `NODE_VERSION` = `24`, so Node changes only when this does (the build image's default is Node 24 today and moves to the next LTS on Cloudflare's schedule; a `.node-version` file would also pin every contributor's Node, because Vite+ reads it), and `SKIP_DEPENDENCY_INSTALL` = `1`, because the build command installs the whole Yarn workspace itself: the site depends on `workspace:` and `catalog:` packages that only Yarn resolves, and Cloudflare does not document where its own install runs when the root directory is a subfolder.
+   - Build watch paths (optional), include: `docs/*`, `packages/*`, `tools/*`, `scripts/*`, `package.json`, `yarn.lock`, `.yarnrc.yml`, `.yarn/*`, `vite.config.ts`, `tsconfig.json`, so that a change to only the Figma plugin or the workflows does not rebuild the site.
+   - Leave the API token on the one Cloudflare generates.
+6. Try the Figma plugin in the Figma desktop app (Plugins → Development → Import plugin from manifest → `plugins/figma/dist/manifest.json`, then the manual checks in `plugins/figma/README.md`), publish it to the Community from the app, and copy the id Figma assigns into `plugins/figma/figma.manifest.ts` before pushing the first `figma-v*` tag. This does not depend on the npm release.
+7. Merge the "🐸 Versioned release" PR that Bumpy opens once bump files reach `main`: that publishes the packages. If one fails, re-run the failed job (or run the Release workflow from the Actions tab): what is already on npm is skipped, and `scripts/npm-publish.mjs` says per package whether it published, skipped or failed.
+8. Then archive the absorbed `react-keyrune`, `react-mana`, `vue-keyrune` and `vue-mana` repositories and deprecate the old npm packages with a pointer to their mtgkit replacements.
+
+<!--VITE PLUS START-->
+
+# Using Vite+, the Unified Toolchain for the Web
+
+This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
+
+Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
+
+## Review Checklist
+
+- [ ] Run `vp install` after pulling remote changes and before getting started.
+- [ ] Run `vp check` and `vp test` to format, lint, type check and test changes.
+- [ ] Check if there are `vite.config.ts` tasks or `package.json` scripts necessary for validation, run via `vp run <script>`.
+
+<!--VITE PLUS END-->
+
+<!--WALLABY START-->
+
+# Using Wallaby for Test Feedback
+
+Wallaby runs continuously and gives near-instant test feedback. Prefer it over a fresh `vp test` run — results are already computed and streamed. There are two surfaces:
+
+- **MCP tools** (`mcp__wallaby__*`) — use when Wallaby is alive in the editor. No process spawn, lowest latency.
+- **Wallaby CLI** (`npx -y @wallabyjs/cli ...`) — May 2026 addition. Works headless, with no editor session and no MCP server. Use when MCP returns no data, when working in a worktree, or when you want a single Markdown report you can grep.
+
+Docs: https://wallabyjs.com/docs/features/mcp/ (MCP tools) and https://wallabyjs.com/whatsnew/cli.html (CLI). The Wallaby `SKILL.md` is the canonical workflow.
+
+## Workflow (in order)
+
+1. **Get failures** — `mcp__wallaby__wallaby_failingTests`, or `npx -y @wallabyjs/cli run --skill` headless. The result includes test name, file, error, stack trace, and runtime logs.
+2. **(Optional) Trace coverage** — `mcp__wallaby__wallaby_coveredLinesForTest` with the failing test's ID, only if step 1's stack trace doesn't make the cause obvious.
+3. **(Optional) Inspect runtime values** — `mcp__wallaby__wallaby_runtimeValues` / `wallaby_runtimeValuesByTest`, or `npx -y @wallabyjs/cli inspect "{path:'src/x.ts',location:{fragment:'...'},expression:'...'}"` headless. Skip if the cause is already clear.
+4. **Fix the code.**
+5. **Verify** — re-run step 1 to confirm the fix and check for regressions. `wallaby_testById` works for a single targeted check.
+6. **(Snapshots)** — `wallaby_updateTestSnapshots` / `wallaby_updateFileSnapshots` (preferred) or `--snapshots` on the CLI. Only when the change is intentional.
+
+## CLI specifics
+
+- Always pass `--skill` to `run` — it keeps the Wallaby instance alive between invocations so follow-up calls reuse cached results.
+- `run` with no args reports the whole project; pass test file paths to scope to specific files.
+- Reports are Markdown with named sections (`Failing Tests`, `All Tests`, `Coverage`, `Runtime Values`). For large reports, `grep -Pzo` for specific tests or files instead of reading the whole file.
+- Non-zero exit code usually means failing tests, but can also mean CLI/Wallaby itself failed — check the report's `Fatal Error` / `Global Errors` sections.
+- `npx -y @wallabyjs/cli run --update` updates Wallaby if the CLI reports a compatibility error.
+
+## Rules
+
+- Prefer Wallaby (MCP or CLI) over `vp test` for read-only inspection. Both produce correct results; Wallaby is faster.
+- A clean Wallaby report ≡ a clean `vp test` run. Trust it.
+- If MCP returns `<No data available>`, Wallaby is restarting; fall back to `npx -y @wallabyjs/cli run --skill` rather than `vp test` — same source of truth, headless.
+- Never call `wallaby_updateProjectSnapshots`/`--snapshots` (without a path) casually — it rewrites every snapshot. Prefer file-scoped or test-scoped variants.
+
+<!--WALLABY END-->

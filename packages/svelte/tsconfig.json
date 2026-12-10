@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    // A DOM library: the props are SVG attributes, and the tests render into a DOM (happy-dom), start a Vite server and build bundles in Node.
+    "lib": ["ESNext", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release run at a time, and a running one is never cancelled. A run that is still waiting can be replaced by a newer push's run, which plans from the newer `main` and so covers it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Works out what `ci release` would do, with no write access or publish credentials.
+  plan:
+    name: Plan
+    # Forks of this repository must never release.
+    if: github.repository == 'Saeris/mtgkit'
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tags tell Bumpy which versions are already released.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "lts"
+          cache: true
+
+      # Every Bumpy step runs the version in yarn.lock (installed by setup-vp), not whatever npm serves today.
+      - id: plan
+        run: vp exec bumpy ci plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Opens or updates the version PR. Bumpy pushes its branch and opens the PR with BUMPY_GH_TOKEN, so that CI runs on it; the job's own token (`contents` and `pull-requests` write) is the fallback when that secret is missing. It builds nothing and publishes nothing.
+  version-pr:
+    name: Version PR
+    needs: [plan]
+    if: needs.plan.outputs.mode == 'version-pr'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the version branch when BUMPY_GH_TOKEN is missing
+      pull-requests: write # open or update the version PR when BUMPY_GH_TOKEN is missing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Bumpy puts the token into the remote URL itself for each push, so the checkout keeps none.
+          persist-credentials: false
+
+      # No dependency cache in the jobs that hold write tokens: a cache is shared state that other runs write.
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "lts"
+
+      - run: vp exec bumpy ci release --expect-mode version-pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMPY_GH_TOKEN: ${{ secrets.BUMPY_GH_TOKEN }}
+
+  # The only job with id-token, scoped to an environment that npm's trusted publisher can be pinned to. `contents: write` is for the git tags and GitHub releases Bumpy creates; it does not need BUMPY_GH_TOKEN (nothing has to trigger on those tags), so the long-lived token stays out of the job that runs the packages' builds.
+  # Each package builds and publishes itself through its `bumpy.publishCommand` (scripts/npm-publish.mjs), so only the packages being released are built.
+  publish:
+    name: Publish
+    needs: [plan]
+    if: needs.plan.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: write # the git tags and GitHub releases
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Bumpy puts the token into the remote URL itself to push the tags, so the checkout keeps none.
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "lts"
+          registry-url: "https://registry.npmjs.org"
+
+      - run: vp exec bumpy ci release --expect-mode publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Yarn 4 corrupts the tarball path Bumpy captures from stdout if color codes are enabled. NO_COLOR alone is not enough for Yarn 4.
+          NO_COLOR: "1"
+          YARN_ENABLE_COLORS: "false"

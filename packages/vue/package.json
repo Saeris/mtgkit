@@ -1,0 +1,71 @@
+{
+  "name": "@mtgkit/vue",
+  "description": "Vue components for Magic: The Gathering set symbols (Keyrune) and mana and card symbols (Mana), rendered as SVG.",
+  "version": "0.0.0",
+  "keywords": [
+    "vue",
+    "vue3",
+    "nuxt",
+    "component",
+    "keyrune",
+    "mana",
+    "set symbols",
+    "mana symbols",
+    "magic the gathering",
+    "mtg",
+    "svg",
+    "icons"
+  ],
+  "homepage": "https://mtgkit.dev/guides/vue/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/vue"
+  },
+  "files": [
+    "dist",
+    "global.d.ts"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./global": {
+      "types": "./global.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
+  "dependencies": {
+    "@mtgkit/keyrune": "workspace:^",
+    "@mtgkit/mana": "workspace:^"
+  },
+  "peerDependencies": {
+    "vue": "^3.4"
+  },
+  "devDependencies": {
+    "@vue/server-renderer": "catalog:",
+    "happy-dom": "^21.0.4",
+    "typescript": "catalog:",
+    "vue": "catalog:",
+    "vue-tsc": "^3.4.0"
+  }
+}

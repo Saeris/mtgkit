@@ -1,0 +1,26 @@
+---
+import { Mana } from "@mtgkit/astro";
+import Base from "../layouts/Base.astro";
+import { manaIcon } from "../lib/icons";
+import page from "../styles/page.module.css";
+---
+
+<Base
+  title="Page not found"
+  description="This page does not exist. Search the icons or start from the guides."
+>
+  <div class:list={[page.page, page.narrow]}>
+    <header class={page.head}>
+      <p class={page.eyebrow}>404</p>
+      <h1 class={page.title}>
+        This page fizzled <Mana icon={manaIcon("untap")} />
+      </h1>
+      <p class={page.lede}>
+        Nothing lives at this address. Try the search above (press <kbd>/</kbd>),
+        browse <a href="/icons/">all the icons</a>, or start from the <a
+          href="/guides/">guides</a
+        >.
+      </p>
+    </header>
+  </div>
+</Base>

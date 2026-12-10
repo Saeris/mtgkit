@@ -1,0 +1,66 @@
+{
+  "name": "@mtgkit/beleren",
+  "description": "Self-host Beleren, the Magic: The Gathering typeface, laid out like a Fontsource package.",
+  "version": "0.0.0",
+  "keywords": [
+    "beleren",
+    "font",
+    "font family",
+    "typeface",
+    "fontsource",
+    "css",
+    "magic the gathering",
+    "mtg"
+  ],
+  "homepage": "https://mtgkit.dev/guides/beleren/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/beleren"
+  },
+  "files": [
+    "*.css",
+    "index.d.css.ts",
+    "files",
+    "metadata.json",
+    "unicode.json",
+    "LICENSE.md"
+  ],
+  "type": "module",
+  "main": "index.css",
+  "types": "index.d.css.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.css.ts",
+      "default": "./index.css"
+    },
+    "./*": "./*.css",
+    "./*.css": "./*.css",
+    "./files/*": "./files/*",
+    "./metadata.json": "./metadata.json",
+    "./unicode.json": "./unicode.json",
+    "./LICENSE.md": "./LICENSE.md",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
+  "devDependencies": {
+    "@types/fontkit": "catalog:",
+    "fontkit": "catalog:",
+    "ttf2woff": "^3.0.0",
+    "wawoff2": "^2.0.1"
+  }
+}

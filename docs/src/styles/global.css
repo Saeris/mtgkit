@@ -1,0 +1,290 @@
+/* Layer order: the cores' stylesheets put themselves in `mtgkit`, placed here below the site's own rules, so the site can restyle an icon without fighting their specificity. Components (CSS modules) are in `components`. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@import "@mtgkit/keyrune/css";
+@import "@mtgkit/mana/css";
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  :root {
+    interpolate-size: allow-keywords;
+    scrollbar-gutter: stable;
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100svh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  img,
+  video {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+    font-size: max(16px, 1em);
+  }
+
+  button {
+    font: inherit;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    /* The page follows the system unless the theme toggle pinned a scheme in the <meta> (Theme.astro). */
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    /* Families */
+    --font-display: var(--font-beleren), "Beleren", Georgia, serif;
+    --font-body:
+      system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --font-mono:
+      ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+
+    /* One fluid scale for type and space (good-css: foundations). */
+    --narrow: 20;
+    --wide: 80;
+    --size-narrow: 1;
+    --size-wide: 1.0625;
+    --ratio-narrow: 1.2;
+    --ratio-wide: 1.25;
+    --fluid: clamp(
+      0rem,
+      (100vw - var(--narrow) * 1rem) / (var(--wide) - var(--narrow)),
+      1rem
+    );
+    --at-narrow: calc(var(--size-narrow) * (1rem - var(--fluid)));
+    --at-wide: calc(var(--size-wide) * var(--fluid));
+    --step--2: calc(var(--step--1) / var(--ratio-narrow));
+    --step--1: calc(var(--step-0) / var(--ratio-narrow));
+    --step-0: calc(var(--at-narrow) + var(--at-wide));
+    --step-1: calc(
+      var(--at-narrow) * var(--ratio-narrow) + var(--at-wide) *
+        var(--ratio-wide)
+    );
+    --step-2: calc(
+      var(--at-narrow) * pow(var(--ratio-narrow), 2) + var(--at-wide) *
+        pow(var(--ratio-wide), 2)
+    );
+    --step-3: calc(
+      var(--at-narrow) * pow(var(--ratio-narrow), 3) + var(--at-wide) *
+        pow(var(--ratio-wide), 3)
+    );
+    --step-4: calc(
+      var(--at-narrow) * pow(var(--ratio-narrow), 4) + var(--at-wide) *
+        pow(var(--ratio-wide), 4)
+    );
+    --step-5: calc(
+      var(--at-narrow) * pow(var(--ratio-narrow), 5) + var(--at-wide) *
+        pow(var(--ratio-wide), 5)
+    );
+    --space-3xs: 0.25rem;
+    --space-2xs: 0.5rem;
+    --space-xs: 0.75rem;
+    --space-s: 1rem;
+    --space-m: 1.5rem;
+    --space-l: 2rem;
+    --space-xl: 3rem;
+    --space-section: clamp(3rem, 1.5rem + 5vw, 6rem);
+
+    /* Colour. The neutrals lean towards the slate of the logo (#284558). */
+    --slate: oklch(0.385 0.052 236);
+    --bg: light-dark(oklch(0.985 0.004 240), oklch(0.165 0.014 245));
+    --surface: light-dark(oklch(1 0 none), oklch(0.205 0.017 245));
+    --surface-2: light-dark(oklch(0.965 0.007 240), oklch(0.245 0.02 245));
+    --surface-3: light-dark(oklch(0.93 0.01 240), oklch(0.29 0.022 245));
+    --border: light-dark(oklch(0.9 0.012 240), oklch(0.32 0.022 245));
+    --border-strong: light-dark(oklch(0.78 0.018 240), oklch(0.45 0.025 245));
+    --fg: light-dark(oklch(0.26 0.035 240), oklch(0.94 0.008 250));
+    --fg-muted: light-dark(oklch(0.47 0.025 240), oklch(0.74 0.016 250));
+    --accent: light-dark(var(--slate), oklch(0.82 0.07 230));
+    --accent-fg: light-dark(oklch(1 0 none), oklch(0.18 0.02 245));
+    --accent-subtle: color-mix(in oklch, var(--accent) 12%, transparent);
+    --focus: light-dark(oklch(0.52 0.16 255), oklch(0.78 0.13 245));
+    --success: light-dark(oklch(0.5 0.13 150), oklch(0.78 0.14 150));
+    --danger: light-dark(oklch(0.52 0.19 28), oklch(0.75 0.15 28));
+    --code-bg: light-dark(oklch(0.97 0.006 240), oklch(0.19 0.016 245));
+
+    /* Magic's five colours, from the cost circles of the Mana core (mana.css), and the logo's two. */
+    --mana-w: #f0f2c0;
+    --mana-u: #b5cde3;
+    --mana-b: #aca29a;
+    --mana-r: #db8664;
+    --mana-g: #93b483;
+    --wubrg: linear-gradient(
+      90deg,
+      var(--mana-w) 0 20%,
+      var(--mana-u) 20% 40%,
+      var(--mana-b) 40% 60%,
+      var(--mana-r) 60% 80%,
+      var(--mana-g) 80% 100%
+    );
+
+    /* Shape and depth */
+    --radius-s: 0.375rem;
+    --radius-m: 0.625rem;
+    --radius-l: 1rem;
+    --radius-full: 999px;
+    --shadow-s: 0 1px 2px
+      light-dark(oklch(0.3 0.03 240 / 0.08), oklch(0 0 none / 0.4));
+    --shadow-m:
+      0 1px 2px light-dark(oklch(0.3 0.03 240 / 0.06), oklch(0 0 none / 0.35)),
+      0 8px 24px light-dark(oklch(0.3 0.03 240 / 0.1), oklch(0 0 none / 0.45));
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+    /* Layout */
+    --header-height: 3.5rem;
+    --page-max: 88rem;
+    --gutter: clamp(1rem, 0.5rem + 2vw, 2rem);
+
+    /* Narrow screens: the header has a second row for the search field (Header.module.css). */
+    @media (width < 48rem) {
+      --header-height: 6.5rem;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 100%;
+    line-height: 1.6;
+    scroll-padding-block-start: calc(var(--header-height) + var(--space-s));
+  }
+
+  body {
+    font-size: var(--step-0);
+    display: flex;
+    flex-direction: column;
+  }
+
+  main {
+    flex: 1;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0.005em;
+  }
+
+  a {
+    color: var(--accent);
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+
+  :focus-visible {
+    outline: max(2px, 0.1em) solid var(--focus);
+    outline-offset: 0.2em;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  kbd {
+    display: inline-block;
+    padding: 0.05em 0.4em;
+    border: 1px solid var(--border-strong);
+    border-block-end-width: 2px;
+    border-radius: var(--radius-s);
+    background: var(--surface);
+    font-size: 0.8em;
+    line-height: 1.4;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--focus) 30%, transparent);
+  }
+
+  /* Cross-document navigations fade, and the header stays put (it carries a view-transition-name). */
+  @view-transition {
+    navigation: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+}
+
+@layer utilities {
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

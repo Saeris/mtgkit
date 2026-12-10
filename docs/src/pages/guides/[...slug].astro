@@ -1,0 +1,106 @@
+---
+import type { GetStaticPaths } from "astro";
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import {
+  groupGuides,
+  guidePath,
+  orderedGuides,
+  type Guide
+} from "../../lib/guides";
+import styles from "../../styles/guide.module.css";
+
+export const getStaticPaths = (async () => {
+  const guides = await orderedGuides();
+  return guides.map((guide, index) => ({
+    params: { slug: guide.id },
+    props: {
+      guide,
+      guides,
+      previous: guides[index - 1],
+      next: guides[index + 1]
+    }
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  guide: Guide;
+  guides: Guide[];
+  previous: Guide | undefined;
+  next: Guide | undefined;
+}
+
+const { guide, guides, previous, next } = Astro.props;
+const { Content, headings } = await render(guide);
+const toc = headings.filter(({ depth }) => depth === 2);
+---
+
+<Base title={guide.data.title} description={guide.data.description}>
+  <div class={styles.layout}>
+    <nav class={styles.sidebar} aria-label="Guides">
+      {
+        groupGuides(guides).map(({ section, guides: items }) => (
+          <section>
+            <h2 class={styles.sectionTitle}>{section}</h2>
+            <ul>
+              {items.map((item) => (
+                <li>
+                  <a
+                    href={guidePath(item)}
+                    aria-current={item.id === guide.id ? "page" : undefined}
+                  >
+                    {item.data.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </nav>
+
+    <article class={styles.article}>
+      <header class={styles.head}>
+        <p class={styles.eyebrow}>{guide.data.section}</p>
+        <h1 class={styles.title}>{guide.data.title}</h1>
+        <p class={styles.lede}>{guide.data.description}</p>
+      </header>
+      <div class={styles.prose}>
+        <Content />
+      </div>
+      <nav class={styles.pager} aria-label="Previous and next guide">
+        {
+          previous && (
+            <a href={guidePath(previous)} rel="prev">
+              <span>Previous</span>
+              {previous.data.title}
+            </a>
+          )
+        }
+        {
+          next && (
+            <a href={guidePath(next)} rel="next" class={styles.next}>
+              <span>Next</span>
+              {next.data.title}
+            </a>
+          )
+        }
+      </nav>
+    </article>
+
+    {
+      toc.length > 1 && (
+        <nav class={styles.toc} aria-label="On this page">
+          <h2 class={styles.sectionTitle}>On this page</h2>
+          <ul>
+            {toc.map((heading) => (
+              <li>
+                <a href={`#${heading.slug}`}>{heading.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+  </div>
+</Base>

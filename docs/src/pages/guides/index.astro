@@ -1,0 +1,42 @@
+---
+import Base from "../../layouts/Base.astro";
+import { groupGuides, guidePath, orderedGuides } from "../../lib/guides";
+import page from "../../styles/page.module.css";
+import styles from "../../styles/guides-index.module.css";
+
+const groups = groupGuides(await orderedGuides());
+---
+
+<Base
+  title="Guides"
+  description="Install and use mtgkit's set and mana symbols in React, Vue, Svelte, Astro or plain HTML: setup, rendering modes, serving the sprites, accessibility and migrating from v1."
+>
+  <div class:list={[page.page, page.narrow]}>
+    <header class={page.head}>
+      <h1 class={page.title}>Guides</h1>
+      <p class={page.lede}>
+        Everything you need to put set and mana symbols on a page, from the
+        first install to serving the sprites.
+      </p>
+    </header>
+    {
+      groups.map(({ section, guides }) => (
+        <section class={styles.section} aria-labelledby={`section-${section}`}>
+          <h2 class={styles.sectionTitle} id={`section-${section}`}>
+            {section}
+          </h2>
+          <ul class={styles.cards}>
+            {guides.map((guide) => (
+              <li>
+                <a class={styles.card} href={guidePath(guide)}>
+                  <span class={styles.cardTitle}>{guide.data.title}</span>
+                  <span class={styles.cardText}>{guide.data.description}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </div>
+</Base>

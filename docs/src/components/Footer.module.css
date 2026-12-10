@@ -1,0 +1,68 @@
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .footer {
+    margin-block-start: var(--space-section);
+    border-block-start: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+  }
+
+  .inner {
+    display: grid;
+    gap: var(--space-l);
+    max-inline-size: var(--page-max);
+    margin-inline: auto;
+    padding: var(--space-xl) var(--gutter);
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: var(--space-m);
+
+    h2 {
+      margin: 0 0 0.5rem;
+      color: var(--fg);
+      font-family: var(--font-body);
+      font-size: var(--step--1);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    ul {
+      display: grid;
+      gap: 0.35rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    a {
+      color: var(--fg-muted);
+      text-decoration: none;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .columns a:hover {
+      color: var(--fg);
+      text-decoration: underline;
+    }
+  }
+
+  .legal {
+    max-inline-size: 70ch;
+
+    p {
+      margin: 0 0 0.75rem;
+    }
+
+    a {
+      color: inherit;
+    }
+  }
+}

@@ -1,0 +1,77 @@
+.grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Figma has no scrollbar token or primitive, so this approximates its own panels: a thin translucent thumb on no track, in the icon colour so it follows the theme. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--figma-color-icon-tertiary) transparent;
+}
+
+.grid--empty {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--figma-color-text-secondary);
+  text-align: center;
+}
+
+.grid__canvas {
+  position: relative;
+}
+
+.grid__row {
+  position: absolute;
+  inset: 0 8px auto;
+  display: flex;
+}
+
+.grid__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--figma-color-text);
+}
+
+.grid__count {
+  font-weight: 400;
+  color: var(--figma-color-text-tertiary);
+}
+
+/* Border box, so a cell is exactly the 44px the column count in IconGrid.tsx assumes, padding included. */
+.grid__cell {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  padding: 2px;
+}
+
+.grid__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--figma-color-icon);
+  cursor: grab;
+}
+
+.grid__icon:hover {
+  background: var(--figma-color-bg-hover);
+}
+
+.grid__icon:focus-visible {
+  outline: 2px solid var(--figma-color-border-selected);
+  outline-offset: -2px;
+}
+
+.grid__icon svg {
+  width: auto;
+  max-width: 34px;
+  height: 24px;
+  overflow: visible;
+  pointer-events: none;
+}

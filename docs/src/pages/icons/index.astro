@@ -1,0 +1,25 @@
+---
+import IconBrowser from "../../components/browser/IconBrowser.astro";
+import Base from "../../layouts/Base.astro";
+import { families } from "../../lib/icons";
+import page from "../../styles/page.module.css";
+
+const keyrune = families.keyrune.entries.length;
+const mana = families.mana.entries.length;
+---
+
+<Base
+  title="Icons"
+  description={`Browse all ${keyrune + mana} Magic: The Gathering set symbols and mana symbols in mtgkit. Search, restyle, and copy SVG or a component snippet for React, Vue, Svelte or Astro.`}
+>
+  <div class={page.page}>
+    <header class={page.head}>
+      <h1 class={page.title}>Icons</h1>
+      <p class={page.lede}>
+        {keyrune} set symbols and {mana} mana and card symbols. Choose an icon for
+        its details and a snippet you can copy.
+      </p>
+    </header>
+    <IconBrowser show={["keyrune", "mana"]} />
+  </div>
+</Base>

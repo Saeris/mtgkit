@@ -1,0 +1,293 @@
+/* The home page: the lockup and headline, install commands, two sticker sheets of icons, the features and a way into the browser. */
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .home {
+    inline-size: min(100% - 2 * var(--gutter), 72rem);
+    margin-inline: auto;
+    padding-block: var(--space-section);
+  }
+
+  .hero {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-m);
+    text-align: center;
+
+    & > * {
+      margin: 0;
+    }
+  }
+
+  .logo {
+    inline-size: min(100%, 26rem);
+    block-size: auto;
+    color: light-dark(#284558, #e8ebef);
+  }
+
+  .title {
+    max-inline-size: 22ch;
+    font-size: var(--step-5);
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+
+  .lede {
+    max-inline-size: 60ch;
+    color: var(--fg-muted);
+    font-size: var(--step-1);
+    text-wrap: pretty;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-xs);
+  }
+
+  .primary,
+  .secondary {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding: 0.5rem 1.25rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-m);
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out);
+  }
+
+  .primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+
+    &:hover {
+      background: color-mix(in oklch, var(--accent), var(--fg) 15%);
+    }
+  }
+
+  .secondary {
+    border-color: var(--border-strong);
+    color: var(--fg);
+
+    &:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  /* The framework tabs are radios; :has() shows the matching command without script. */
+  .install {
+    inline-size: min(100%, 40rem);
+    margin-block-start: var(--space-s);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    text-align: start;
+    box-shadow: var(--shadow-s);
+  }
+
+  .installTabs {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.4rem;
+    overflow-x: auto;
+    border-block-end: 1px solid var(--border);
+
+    label {
+      position: relative;
+      padding: 0.3rem 0.75rem;
+      border-radius: var(--radius-s);
+      color: var(--fg-muted);
+      font-size: var(--step--1);
+      font-weight: 600;
+      cursor: pointer;
+
+      &:hover {
+        color: var(--fg);
+      }
+
+      &:has(:checked) {
+        background: var(--surface-2);
+        color: var(--fg);
+      }
+
+      &:has(:focus-visible) {
+        outline: 2px solid var(--focus);
+      }
+    }
+
+    input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  .command {
+    display: none;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-s);
+
+    code {
+      flex: 1;
+      min-inline-size: 0;
+      overflow-x: auto;
+      font-size: var(--step--1);
+      white-space: nowrap;
+
+      &::before {
+        content: "$ ";
+        color: var(--fg-muted);
+      }
+    }
+  }
+
+  .install:has([value="react"]:checked) [data-install="react"],
+  .install:has([value="vue"]:checked) [data-install="vue"],
+  .install:has([value="svelte"]:checked) [data-install="svelte"],
+  .install:has([value="astro"]:checked) [data-install="astro"],
+  .install:has([value="html"]:checked) [data-install="html"] {
+    display: flex;
+  }
+
+  .copy {
+    flex: none;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: var(--step--1);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-2);
+    }
+
+    &[data-copied] {
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  /* Two sticker sheets on a cutting mat, the same backdrop as the detail panel's preview. */
+  .showcase {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: var(--space-m);
+    margin-block-start: var(--space-section);
+  }
+
+  .sheet {
+    display: grid;
+    gap: var(--space-s);
+    padding: var(--space-m);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background-color: var(--surface-2);
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 1.5rem 1.5rem;
+    color: var(--fg);
+    text-decoration: none;
+    transition: border-color 150ms var(--ease-out);
+
+    &:hover {
+      border-color: var(--accent);
+    }
+  }
+
+  .sheetLabel {
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+    font-weight: 600;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6em;
+    font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.5rem);
+  }
+
+  /* Four features in one, two or four columns, never three with one left over. */
+  .features {
+    container-type: inline-size;
+    margin-block-start: var(--space-section);
+
+    ul {
+      --columns: 1;
+      display: grid;
+      grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+      gap: var(--space-l);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      padding-block-start: var(--space-s);
+      border-block-start: 3px solid;
+      border-image: var(--wubrg) 1;
+    }
+
+    h3 {
+      margin: 0 0 var(--space-2xs);
+      font-size: var(--step-1);
+    }
+
+    p {
+      margin: 0;
+      color: var(--fg-muted);
+    }
+  }
+
+  @container (width >= 32rem) {
+    .features ul {
+      --columns: 2;
+    }
+  }
+
+  @container (width >= 60rem) {
+    .features ul {
+      --columns: 4;
+    }
+  }
+
+  .cta {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-s);
+    margin-block-start: var(--space-section);
+    padding: var(--space-xl) var(--space-m);
+    border-radius: var(--radius-l);
+    background: var(--surface-2);
+    text-align: center;
+
+    & > * {
+      margin: 0;
+    }
+
+    h2 {
+      font-size: var(--step-3);
+    }
+
+    p {
+      max-inline-size: 55ch;
+      color: var(--fg-muted);
+    }
+  }
+}

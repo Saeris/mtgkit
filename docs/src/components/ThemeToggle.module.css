@@ -1,0 +1,80 @@
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .toggle {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--fg-muted);
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:active {
+      scale: 0.96;
+    }
+
+    svg {
+      width: 1.25rem;
+      height: 1.25rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .toggle:hover {
+      color: var(--fg);
+      background: var(--surface-2);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .toggle {
+      transition:
+        scale 160ms var(--ease-out),
+        background-color 160ms var(--ease-out);
+    }
+  }
+
+  /* Show the action that switches away from the scheme being rendered. */
+  .toDark,
+  .toLight {
+    display: grid;
+  }
+  .toLight {
+    display: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+      .toDark {
+        display: none;
+      }
+      .toLight {
+        display: grid;
+      }
+    }
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    .toDark {
+      display: none;
+    }
+    .toLight {
+      display: grid;
+    }
+  }
+}

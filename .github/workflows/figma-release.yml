@@ -1,0 +1,118 @@
+name: Figma plugin release
+
+# Figma has no official publish API, so this workflow does NOT publish to the Figma Community. It builds the plugin in plugins/figma and attaches a ready-to-import `plugin.zip` (manifest.json + code.js + index.html) to a GitHub Release. To ship to Community, download that zip and publish from the Figma desktop app (Plugins → Development → Publish); see the `figma-plugin-publishing` skill.
+#
+# Triggers on a pushed tag like `figma-v1.2.3` (a prefix npm package releases never use), or manually from the Actions tab for a `figma-v*` tag that already exists (to rebuild a release or retry a failed one). A release needs a tag, so the manual run takes one instead of building whatever branch it was started from.
+
+on:
+  push:
+    tags: ["figma-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing figma-v* tag to build and release, such as figma-v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One run per tag, queued rather than cancelled: a release is never interrupted halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs the build scripts with a read-only token, and nothing it does can write to the repository.
+  build:
+    name: Build plugin.zip
+    # Forks of this repository must never release.
+    if: github.repository == 'Saeris/mtgkit'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      previous-tag: ${{ steps.previous.outputs.previous-tag }}
+    steps:
+      - name: Resolve the tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^figma-v[0-9A-Za-z.+-]+$ ]]; then
+            echo "::error::'$TAG' is not a figma-v* tag"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          # The whole history and its tags, to find the previous plugin release.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the previous plugin release
+        id: previous
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          # The tag just below this one in version order; empty for the first plugin release.
+          previous=$(git tag --list 'figma-v*' --sort=-v:refname | awk -v tag="$TAG" 'found { print; exit } $0 == tag { found = 1 }')
+          echo "previous-tag=$previous" >> "$GITHUB_OUTPUT"
+
+      # No dependency cache: this job builds a release artifact, and a cache is shared state that other runs write.
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "lts"
+
+      # The same sequence as ci.yml, and for the same reason: the type-aware linter reads workspace packages' built types (and the docs site's generated `.astro` types, which only its build writes), and anything unbuilt silently types as `any`, or fails the check outright.
+      - run: vp run -r build
+      - run: vp check
+      - run: vp test
+
+      # Bundle exactly the three files Figma loads, flat at the zip root.
+      - name: Package plugin.zip
+        working-directory: plugins/figma
+        run: |
+          zip -j plugin.zip dist/manifest.json dist/code.js dist/index.html
+          unzip -l plugin.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-zip
+          path: plugins/figma/plugin.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that can write, and it runs no project code: it downloads the zip and publishes the release.
+  release:
+    name: Attach plugin.zip to the release
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release and upload the asset
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-zip
+
+      # The notes point at the plugin's README and compare with the previous `figma-v*` tag, not with the latest release, which is usually an npm package's. A re-run replaces the asset on the existing release.
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PREVIOUS: ${{ needs.build.outputs.previous-tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" plugin.zip --clobber
+            exit 0
+          fi
+          {
+            echo "The mtgkit Icons Figma plugin, ready to import: download \`plugin.zip\`, unzip it, and in the Figma desktop app choose Plugins → Development → Import plugin from manifest. See the [plugin's README](https://github.com/$GH_REPO/blob/$TAG/plugins/figma/README.md) for what it does and how it is released."
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "Changes since the previous plugin release: [$PREVIOUS...$TAG](https://github.com/$GH_REPO/compare/$PREVIOUS...$TAG)"
+            fi
+          } > notes.md
+          gh release create "$TAG" plugin.zip --verify-tag --title "Figma plugin ${TAG#figma-}" --notes-file notes.md

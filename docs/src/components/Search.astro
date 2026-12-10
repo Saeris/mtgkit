@@ -1,0 +1,52 @@
+---
+// The site search field (src/scripts/search.ts drives it). Without JavaScript the form still sends `q` to the icon browser, and a note under the focused field says that search itself needs script. The script adds the combobox semantics where it runs a listbox, and shows the `/` hint.
+import { families } from "../lib/icons";
+import styles from "./Search.module.css";
+
+const total = families.keyrune.entries.length + families.mana.entries.length;
+---
+
+<search class={styles.search} data-search>
+  <form action="/icons/" method="get" class={styles.form}>
+    <label for="site-search" class="visually-hidden">Search icons and guides</label
+    >
+    <svg class={styles.glass} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="m20 20-3.5-3.5"></path>
+    </svg>
+    <input
+      id="site-search"
+      class={styles.input}
+      type="search"
+      name="q"
+      placeholder={`Search ${total} icons`}
+      autocomplete="off"
+      spellcheck="false"
+      enterkeyhint="search"
+    />
+    <kbd class={styles.hint} aria-hidden="true" hidden>/</kbd>
+  </form>
+  <noscript>
+    <p class={styles.noscript}>
+      Search needs JavaScript. The icon browser still lists every icon by
+      category.
+    </p>
+  </noscript>
+  <p class={styles.failed} data-search-failed hidden>
+    Search could not load.
+    <button type="button" data-retry-search>Try again</button>
+  </p>
+  <ul
+    id="site-search-results"
+    class={styles.listbox}
+    role="listbox"
+    aria-label="Search results"
+    hidden
+  >
+  </ul>
+  <p role="status" class="visually-hidden"></p>
+</search>
+
+<script>
+  import "../scripts/search";
+</script>

@@ -1,0 +1,14 @@
+// The docs site on Cloudflare Workers: a static site, so there is no Worker script, only the files Astro builds into `dist`. Workers Builds runs its commands from this folder (its root directory is `docs`): `yarn install --immutable && yarn build:site` installs the whole Yarn workspace and builds the site with the packages it depends on, in order, then `yarn wrangler deploy` uploads it on `main` and `yarn wrangler preview` on other branches. AGENTS.md ("What Only a Human Can Do") lists every dashboard setting.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Must be the Worker's name in the Cloudflare dashboard, or Workers Builds refuses the deploy.
+  "name": "mtgkit",
+  "compatibility_date": "2026-12-09",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths get the site's 404.html with a 404 status, instead of an empty response. Cache headers come from `_headers` and redirects from `_redirects`, both in `public/` and copied into `dist`.
+    "not_found_handling": "404-page"
+  },
+  // Worker Previews require this block (Cloudflare documents it as required, empty or not); `wrangler preview` uses it for the Previews Workers Builds makes of branches other than `main`, when preview builds are enabled. It is empty because a static site has no variables or bindings to keep apart from production: the `assets` above apply to Previews too.
+  "previews": {}
+}

@@ -1,0 +1,4916 @@
+{
+  "upstreamVersion": "3.19.0",
+  "fallbackSet": "pmtg1",
+  "categories": [
+    "Core",
+    "Expansions",
+    "Command Zone",
+    "Reprint",
+    "Beginner",
+    "Duel Decks",
+    "From the Vault",
+    "Premium Deck Series",
+    "Signature Spellbook",
+    "Global Series",
+    "Guild Kits",
+    "Other Supplemental Products",
+    "Promotional",
+    "Secret Lairs",
+    "Digital",
+    "Un-serious",
+    "Unofficial"
+  ],
+  "rarities": {
+    "common": {
+      "color": "#1a1718",
+      "gradient": {
+        "angle": 90,
+        "stops": [
+          [
+            0,
+            "#302b2c"
+          ],
+          [
+            0.5,
+            "#474040"
+          ],
+          [
+            1,
+            "#302b2c"
+          ]
+        ]
+      }
+    },
+    "uncommon": {
+      "color": "#707883",
+      "gradient": {
+        "angle": 90,
+        "stops": [
+          [
+            0,
+            "#5a6572"
+          ],
+          [
+            0.5,
+            "#9e9e9e"
+          ],
+          [
+            1,
+            "#5a6572"
+          ]
+        ]
+      }
+    },
+    "rare": {
+      "color": "#a58e4a",
+      "gradient": {
+        "angle": 90,
+        "stops": [
+          [
+            0,
+            "#876a3b"
+          ],
+          [
+            0.5,
+            "#dfbd6b"
+          ],
+          [
+            1,
+            "#876a3b"
+          ]
+        ]
+      }
+    },
+    "mythic": {
+      "color": "#bf4427",
+      "gradient": {
+        "angle": 90,
+        "stops": [
+          [
+            0,
+            "#b21f0f"
+          ],
+          [
+            0.5,
+            "#f38300"
+          ],
+          [
+            1,
+            "#b21f0f"
+          ]
+        ]
+      }
+    },
+    "timeshifted": {
+      "color": "#652978",
+      "gradient": {
+        "angle": 90,
+        "stops": [
+          [
+            0,
+            "#652978"
+          ],
+          [
+            0.5,
+            "#c09ac5"
+          ],
+          [
+            1,
+            "#652978"
+          ]
+        ]
+      }
+    },
+    "foil": {
+      "color": "#a6dced",
+      "gradient": {
+        "angle": 135,
+        "stops": [
+          [
+            0,
+            "#ea8d66"
+          ],
+          [
+            0.15,
+            "#ea8d66"
+          ],
+          [
+            0.28,
+            "#fdef8a"
+          ],
+          [
+            0.42,
+            "#8bcc93"
+          ],
+          [
+            0.55,
+            "#a6dced"
+          ],
+          [
+            0.68,
+            "#6f75aa"
+          ],
+          [
+            0.84,
+            "#e599c2"
+          ],
+          [
+            1,
+            "#e599c2"
+          ]
+        ]
+      }
+    }
+  },
+  "sets": [
+    {
+      "code": "lea",
+      "name": "Limited Edition Alpha",
+      "category": "Core",
+      "released": "1993-08-05",
+      "icon": "lea",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "leb",
+      "name": "Limited Edition Beta",
+      "category": "Core",
+      "released": "1993-10-04",
+      "icon": "leb",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "2ed",
+      "name": "Unlimited Edition",
+      "category": "Core",
+      "released": "1993-12-01",
+      "icon": "2ed",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "3ed",
+      "name": "Revised Edition",
+      "category": "Core",
+      "released": "1994-04-11",
+      "icon": "3ed",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "4ed",
+      "name": "Fourth Edition",
+      "category": "Core",
+      "released": "1995-04-01",
+      "icon": "4ed",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "psum",
+      "name": "Summer Magic / Edgar",
+      "category": "Core",
+      "released": "1994-06-21",
+      "icon": "psum",
+      "viewBox": "0 0 912 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "5ed",
+      "name": "Fifth Edition",
+      "category": "Core",
+      "released": "1997-03-24",
+      "icon": "5ed",
+      "viewBox": "0 0 736 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "6ed",
+      "name": "Classic Sixth Edition",
+      "category": "Core",
+      "released": "1999-04-21",
+      "icon": "6ed",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "7ed",
+      "name": "Seventh Edition",
+      "category": "Core",
+      "released": "2001-04-11",
+      "icon": "7ed",
+      "viewBox": "0 0 704 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "8ed",
+      "name": "Eighth Edition",
+      "category": "Core",
+      "released": "2003-07-28",
+      "icon": "8ed",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "9ed",
+      "name": "Ninth Edition",
+      "category": "Core",
+      "released": "2005-07-29",
+      "icon": "9ed",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "10e",
+      "name": "Tenth Edition",
+      "category": "Core",
+      "released": "2007-07-13",
+      "icon": "10e",
+      "viewBox": "0 0 848 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m10",
+      "name": "Magic 2010",
+      "category": "Core",
+      "released": "2009-07-17",
+      "icon": "m10",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m11",
+      "name": "Magic 2011",
+      "category": "Core",
+      "released": "2010-07-16",
+      "icon": "m11",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m12",
+      "name": "Magic 2012",
+      "category": "Core",
+      "released": "2011-07-15",
+      "icon": "m12",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m13",
+      "name": "Magic 2013",
+      "category": "Core",
+      "released": "2012-07-13",
+      "icon": "m13",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m14",
+      "name": "Magic 2014",
+      "category": "Core",
+      "released": "2013-07-19",
+      "icon": "m14",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m15",
+      "name": "Magic 2015",
+      "category": "Core",
+      "released": "2014-07-18",
+      "icon": "m15",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bcore",
+      "name": "Core background",
+      "category": "Core",
+      "icon": "bcore",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ori",
+      "name": "Magic Origins",
+      "category": "Core",
+      "released": "2015-07-17",
+      "icon": "ori",
+      "viewBox": "0 0 901 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m19",
+      "name": "Core Set 2019",
+      "category": "Core",
+      "released": "2018-07-13",
+      "icon": "m19",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m20",
+      "name": "Core Set 2020",
+      "category": "Core",
+      "released": "2019-07-12",
+      "icon": "m20",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "1e",
+      "name": "Alpha (MODO)",
+      "category": "Core",
+      "released": "1993-08-05",
+      "icon": "1e",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "2e",
+      "name": "Beta (MODO)",
+      "category": "Core",
+      "released": "1993-10-04",
+      "icon": "2e",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "2u",
+      "name": "Unlimited (MODO)",
+      "category": "Core",
+      "released": "1993-12-01",
+      "icon": "2u",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "3e",
+      "name": "Revised (MODO)",
+      "category": "Core",
+      "released": "1994-04-11",
+      "icon": "3e",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m21",
+      "name": "Core Set 2021",
+      "category": "Core",
+      "released": "2020-07-03",
+      "icon": "m21",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xdnd",
+      "name": "Adventures in the Forgotten Realms",
+      "category": "Core",
+      "released": "2021-07-23",
+      "icon": "afr",
+      "viewBox": "0 0 760 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "afr",
+      "name": "Adventures in the Forgotten Realms",
+      "category": "Core",
+      "released": "2021-07-23",
+      "icon": "afr",
+      "viewBox": "0 0 760 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "fdn",
+      "name": "Foundations",
+      "category": "Core",
+      "released": "2024-11-15",
+      "icon": "fdn",
+      "viewBox": "0 0 860 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "arn",
+      "name": "Arabian Nights",
+      "category": "Expansions",
+      "released": "1993-12-17",
+      "icon": "arn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "atq",
+      "name": "Antiquities",
+      "category": "Expansions",
+      "released": "1994-03-04",
+      "icon": "atq",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "leg",
+      "name": "Legends",
+      "category": "Expansions",
+      "released": "1994-06-01",
+      "icon": "leg",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "drk",
+      "name": "The Dark",
+      "category": "Expansions",
+      "released": "1994-08-01",
+      "icon": "drk",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "fem",
+      "name": "Fallen Empires",
+      "category": "Expansions",
+      "released": "1994-11-01",
+      "icon": "fem",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "hml",
+      "name": "Homelands",
+      "category": "Expansions",
+      "released": "1995-10-01",
+      "icon": "hml",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ice",
+      "name": "Ice Age",
+      "category": "Expansions",
+      "released": "1995-06-03",
+      "icon": "ice",
+      "viewBox": "0 0 868 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ice2",
+      "name": "Ice Age (Original)",
+      "category": "Expansions",
+      "released": "1995-06-03",
+      "icon": "ice2",
+      "viewBox": "0 0 900 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "all",
+      "name": "Alliances",
+      "category": "Expansions",
+      "released": "1996-06-10",
+      "icon": "all",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "csp",
+      "name": "Coldsnap",
+      "category": "Expansions",
+      "released": "2006-07-21",
+      "icon": "csp",
+      "viewBox": "0 0 576 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mir",
+      "name": "Mirage",
+      "category": "Expansions",
+      "released": "1996-10-08",
+      "icon": "mir",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "vis",
+      "name": "Visions",
+      "category": "Expansions",
+      "released": "1997-02-03",
+      "icon": "vis",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "wth",
+      "name": "Weatherlight",
+      "category": "Expansions",
+      "released": "1997-06-09",
+      "icon": "wth",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "tmp",
+      "name": "Tempest",
+      "category": "Expansions",
+      "released": "1997-10-14",
+      "icon": "tmp",
+      "viewBox": "0 0 917 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sth",
+      "name": "Stronghold",
+      "category": "Expansions",
+      "released": "1998-03-02",
+      "icon": "sth",
+      "viewBox": "0 0 811 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "exo",
+      "name": "Exodus",
+      "category": "Expansions",
+      "released": "1998-06-15",
+      "icon": "exo",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "usg",
+      "name": "Urza's Saga",
+      "category": "Expansions",
+      "released": "1998-10-12",
+      "icon": "usg",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ulg",
+      "name": "Urza's Legacy",
+      "category": "Expansions",
+      "released": "1999-02-15",
+      "icon": "ulg",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "uds",
+      "name": "Urza's Destiny",
+      "category": "Expansions",
+      "released": "1999-06-07",
+      "icon": "uds",
+      "viewBox": "0 0 725 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mmq",
+      "name": "Mercadian Masques",
+      "category": "Expansions",
+      "released": "1999-10-04",
+      "icon": "mmq",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "nem",
+      "name": "Nemesis",
+      "category": "Expansions",
+      "released": "2000-02-14",
+      "icon": "nem",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "nms",
+      "name": "Nemesis",
+      "category": "Expansions",
+      "released": "2000-02-14",
+      "icon": "nem",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pcy",
+      "name": "Prophecy",
+      "category": "Expansions",
+      "released": "2000-06-05",
+      "icon": "pcy",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "inv",
+      "name": "Invasion",
+      "category": "Expansions",
+      "released": "2000-10-02",
+      "icon": "inv",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pls",
+      "name": "Planeshift",
+      "category": "Expansions",
+      "released": "2001-02-05",
+      "icon": "pls",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "apc",
+      "name": "Apocalypse",
+      "category": "Expansions",
+      "released": "2001-06-04",
+      "icon": "apc",
+      "viewBox": "0 0 672 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ody",
+      "name": "Odyssey",
+      "category": "Expansions",
+      "released": "2001-10-01",
+      "icon": "ody",
+      "viewBox": "0 0 597 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "tor",
+      "name": "Torment",
+      "category": "Expansions",
+      "released": "2002-02-04",
+      "icon": "tor",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "jud",
+      "name": "Judgment",
+      "category": "Expansions",
+      "released": "2002-05-27",
+      "icon": "jud",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ons",
+      "name": "Onslaught",
+      "category": "Expansions",
+      "released": "2002-10-07",
+      "icon": "ons",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "lgn",
+      "name": "Legions",
+      "category": "Expansions",
+      "released": "2003-02-03",
+      "icon": "lgn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "scg",
+      "name": "Scourge",
+      "category": "Expansions",
+      "released": "2003-05-26",
+      "icon": "scg",
+      "viewBox": "0 0 876 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mrd",
+      "name": "Mirrodin",
+      "category": "Expansions",
+      "released": "2003-10-02",
+      "icon": "mrd",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dst",
+      "name": "Darksteel",
+      "category": "Expansions",
+      "released": "2004-02-06",
+      "icon": "dst",
+      "viewBox": "0 0 704 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "5dn",
+      "name": "Fifth Dawn",
+      "category": "Expansions",
+      "released": "2004-06-04",
+      "icon": "5dn",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "chk",
+      "name": "Champions of Kamigawa",
+      "category": "Expansions",
+      "released": "2004-10-01",
+      "icon": "chk",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bok",
+      "name": "Betrayers of Kamigawa",
+      "category": "Expansions",
+      "released": "2005-02-04",
+      "icon": "bok",
+      "viewBox": "0 0 942 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sok",
+      "name": "Saviors of Kamigawa",
+      "category": "Expansions",
+      "released": "2005-06-03",
+      "icon": "sok",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rav",
+      "name": "Ravnica: City of Guilds",
+      "category": "Expansions",
+      "released": "2005-10-07",
+      "icon": "rav",
+      "viewBox": "0 0 555 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gpt",
+      "name": "Guildpact",
+      "category": "Expansions",
+      "released": "2006-02-03",
+      "icon": "gpt",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dis",
+      "name": "Dissension",
+      "category": "Expansions",
+      "released": "2006-05-05",
+      "icon": "dis",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "tsp",
+      "name": "Time Spiral",
+      "category": "Expansions",
+      "released": "2006-10-06",
+      "icon": "tsp",
+      "viewBox": "0 0 747 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "plc",
+      "name": "Planar Chaos",
+      "category": "Expansions",
+      "released": "2007-02-02",
+      "icon": "plc",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "fut",
+      "name": "Future Sight",
+      "category": "Expansions",
+      "released": "2007-05-04",
+      "icon": "fut",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "lrw",
+      "name": "Lorwyn",
+      "category": "Expansions",
+      "released": "2007-10-12",
+      "icon": "lrw",
+      "viewBox": "0 0 661 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mor",
+      "name": "Morningtide",
+      "category": "Expansions",
+      "released": "2008-02-01",
+      "icon": "mor",
+      "viewBox": "0 0 917 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "shm",
+      "name": "Shadowmoor",
+      "category": "Expansions",
+      "released": "2008-05-02",
+      "icon": "shm",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "eve",
+      "name": "Eventide",
+      "category": "Expansions",
+      "released": "2008-07-25",
+      "icon": "eve",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ala",
+      "name": "Shards of Alara",
+      "category": "Expansions",
+      "released": "2008-10-03",
+      "icon": "ala",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "con",
+      "name": "Conflux",
+      "category": "Expansions",
+      "released": "2009-02-06",
+      "icon": "con",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "arb",
+      "name": "Alara Reborn",
+      "category": "Expansions",
+      "released": "2009-04-30",
+      "icon": "arb",
+      "viewBox": "0 0 752 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "zen",
+      "name": "Zendikar",
+      "category": "Expansions",
+      "released": "2009-10-02",
+      "icon": "zen",
+      "viewBox": "0 0 725 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "wwk",
+      "name": "Worldwake",
+      "category": "Expansions",
+      "released": "2010-02-05",
+      "icon": "wwk",
+      "viewBox": "0 0 725 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "roe",
+      "name": "Rise of the Eldrazi",
+      "category": "Expansions",
+      "released": "2010-04-23",
+      "icon": "roe",
+      "viewBox": "0 0 981 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "som",
+      "name": "Scars of Mirrodin",
+      "category": "Expansions",
+      "released": "2010-10-01",
+      "icon": "som",
+      "viewBox": "0 0 875 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mbs",
+      "name": "Mirrodin Besieged",
+      "category": "Expansions",
+      "released": "2011-02-04",
+      "icon": "mbs",
+      "viewBox": "0 0 789 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "nph",
+      "name": "New Phyrexia",
+      "category": "Expansions",
+      "released": "2011-05-13",
+      "icon": "nph",
+      "viewBox": "0 0 704 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "isd",
+      "name": "Innistrad",
+      "category": "Expansions",
+      "released": "2011-09-30",
+      "icon": "isd",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dka",
+      "name": "Dark Ascension",
+      "category": "Expansions",
+      "released": "2012-02-03",
+      "icon": "dka",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "avr",
+      "name": "Avacyn Restored",
+      "category": "Expansions",
+      "released": "2012-05-04",
+      "icon": "avr",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rtr",
+      "name": "Return to Ravnica",
+      "category": "Expansions",
+      "released": "2012-10-05",
+      "icon": "rtr",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gtc",
+      "name": "Gatecrash",
+      "category": "Expansions",
+      "released": "2013-02-01",
+      "icon": "gtc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dgm",
+      "name": "Dragon's Maze",
+      "category": "Expansions",
+      "released": "2013-05-03",
+      "icon": "dgm",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ths",
+      "name": "Theros",
+      "category": "Expansions",
+      "released": "2013-09-27",
+      "icon": "ths",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bng",
+      "name": "Born of the Gods",
+      "category": "Expansions",
+      "released": "2014-02-07",
+      "icon": "bng",
+      "viewBox": "0 0 875 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "jou",
+      "name": "Journey into Nyx",
+      "category": "Expansions",
+      "released": "2014-05-02",
+      "icon": "jou",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ktk",
+      "name": "Khans of Tarkir",
+      "category": "Expansions",
+      "released": "2014-09-26",
+      "icon": "ktk",
+      "viewBox": "0 0 811 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "frf",
+      "name": "Fate Reforged",
+      "category": "Expansions",
+      "released": "2015-01-23",
+      "icon": "frf",
+      "viewBox": "0 0 1003 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dtk",
+      "name": "Dragons of Tarkir",
+      "category": "Expansions",
+      "released": "2015-03-27",
+      "icon": "dtk",
+      "viewBox": "0 0 754 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bfz",
+      "name": "Battle for Zendikar",
+      "category": "Expansions",
+      "released": "2015-10-02",
+      "icon": "bfz",
+      "viewBox": "0 0 631 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ogw",
+      "name": "Oath of the Gatewatch",
+      "category": "Expansions",
+      "released": "2016-01-22",
+      "icon": "ogw",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "soi",
+      "name": "Shadows over Innistrad",
+      "category": "Expansions",
+      "released": "2016-04-08",
+      "icon": "soi",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "emn",
+      "name": "Eldritch Moon",
+      "category": "Expansions",
+      "released": "2016-07-22",
+      "icon": "emn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "kld",
+      "name": "Kaladesh",
+      "category": "Expansions",
+      "released": "2016-09-30",
+      "icon": "kld",
+      "viewBox": "0 0 952 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "aer",
+      "name": "Aether Revolt",
+      "category": "Expansions",
+      "released": "2017-01-20",
+      "icon": "aer",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "akh",
+      "name": "Amonkhet",
+      "category": "Expansions",
+      "released": "2017-04-28",
+      "icon": "akh",
+      "viewBox": "0 0 944 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "hou",
+      "name": "Hour of Devastation",
+      "category": "Expansions",
+      "released": "2017-07-14",
+      "icon": "hou",
+      "viewBox": "0 0 909 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xln",
+      "name": "Ixalan",
+      "category": "Expansions",
+      "released": "2017-09-29",
+      "icon": "xln",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rix",
+      "name": "Rivals of Ixalan",
+      "category": "Expansions",
+      "released": "2018-01-19",
+      "icon": "rix",
+      "viewBox": "0 0 944 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dom",
+      "name": "Dominaria",
+      "category": "Expansions",
+      "released": "2018-04-27",
+      "icon": "dom",
+      "viewBox": "0 0 780 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "grn",
+      "name": "Guilds of Ravnica",
+      "category": "Expansions",
+      "released": "2018-10-05",
+      "icon": "grn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gk1",
+      "name": "GRN Guild Kit",
+      "category": "Expansions",
+      "released": "2018-11-02",
+      "icon": "grn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rna",
+      "name": "Ravnica Allegiance",
+      "category": "Expansions",
+      "released": "2019-01-25",
+      "icon": "rna",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gk2",
+      "name": "RNA Guild Kit",
+      "category": "Expansions",
+      "released": "2019-02-15",
+      "icon": "rna",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "war",
+      "name": "War of the Spark",
+      "category": "Expansions",
+      "released": "2019-05-03",
+      "icon": "war",
+      "viewBox": "0 0 860 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "eld",
+      "name": "Throne of Eldraine",
+      "category": "Expansions",
+      "released": "2019-10-04",
+      "icon": "eld",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "thb",
+      "name": "Theros Beyond Death",
+      "category": "Expansions",
+      "released": "2020-01-24",
+      "icon": "thb",
+      "viewBox": "0 0 916 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "iko",
+      "name": "Ikoria: Lair of Behemoths",
+      "category": "Expansions",
+      "released": "2020-04-24",
+      "icon": "iko",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "znr",
+      "name": "Zendikar Rising",
+      "category": "Expansions",
+      "released": "2020-09-25",
+      "icon": "znr",
+      "viewBox": "0 0 912 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xkld",
+      "name": "Kaldheim",
+      "category": "Expansions",
+      "released": "2021-02-05",
+      "icon": "khm",
+      "viewBox": "0 0 800 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "khm",
+      "name": "Kaldheim",
+      "category": "Expansions",
+      "released": "2021-02-05",
+      "icon": "khm",
+      "viewBox": "0 0 800 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xssm",
+      "name": "Strixhaven: School of Mages",
+      "category": "Expansions",
+      "released": "2021-04-23",
+      "icon": "stx",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "stx",
+      "name": "Strixhaven: School of Mages",
+      "category": "Expansions",
+      "released": "2021-04-23",
+      "icon": "stx",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mid",
+      "name": "Innistrad: Midnight Hunt",
+      "category": "Expansions",
+      "released": "2021-09-24",
+      "icon": "mid",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "vow",
+      "name": "Innistrad: Crimson Vow",
+      "category": "Expansions",
+      "released": "2021-11-19",
+      "icon": "vow",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "neo",
+      "name": "Kamigawa: Neon Dynasty",
+      "category": "Expansions",
+      "released": "2022-02-18",
+      "icon": "neo",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "snc",
+      "name": "Streets of New Capenna",
+      "category": "Expansions",
+      "released": "2022-04-29",
+      "icon": "snc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dmu",
+      "name": "Dominaria United",
+      "category": "Expansions",
+      "released": "2022-09-09",
+      "icon": "dmu",
+      "viewBox": "0 0 847 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bro",
+      "name": "The Brothers' War",
+      "category": "Expansions",
+      "released": "2022-11-18",
+      "icon": "bro",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "one",
+      "name": "Phyrexia: All Will Be One",
+      "category": "Expansions",
+      "released": "2023-02-10",
+      "icon": "one",
+      "viewBox": "0 0 945 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mom",
+      "name": "March of the Machine",
+      "category": "Expansions",
+      "released": "2023-04-21",
+      "icon": "mom",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mat",
+      "name": "March of the Machine: The Aftermath",
+      "category": "Expansions",
+      "released": "2023-05-12",
+      "icon": "mat",
+      "viewBox": "0 0 901 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "woe",
+      "name": "Wilds of Eldraine",
+      "category": "Expansions",
+      "released": "2023-09-08",
+      "icon": "woe",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "lci",
+      "name": "The Lost Caverns of Ixalan",
+      "category": "Expansions",
+      "released": "2023-11-17",
+      "icon": "lci",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mkm",
+      "name": "Murders at Karlov Manor",
+      "category": "Expansions",
+      "released": "2024-02-09",
+      "icon": "mkm",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "otj",
+      "name": "Outlaws of Thunder Junction",
+      "category": "Expansions",
+      "released": "2024-04-19",
+      "icon": "otj",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "blb",
+      "name": "Bloomburrow",
+      "category": "Expansions",
+      "released": "2024-08-02",
+      "icon": "blb",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dsk",
+      "name": "Duskmourn: House of Horror",
+      "category": "Expansions",
+      "released": "2024-09-27",
+      "icon": "dsk",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dft",
+      "name": "Aetherdrift",
+      "category": "Expansions",
+      "released": "2025-02-14",
+      "icon": "dft",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "tdm",
+      "name": "Tarkir: Dragonstorm",
+      "category": "Expansions",
+      "released": "2025-04-11",
+      "icon": "tdm",
+      "viewBox": "0 0 976 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "fin",
+      "name": "Final Fantasy",
+      "category": "Expansions",
+      "released": "2025-06-13",
+      "icon": "fin",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "eoe",
+      "name": "Edge of Eternities",
+      "category": "Expansions",
+      "released": "2025-08-01",
+      "icon": "eoe",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "spm",
+      "name": "Marvel's Spider-Man",
+      "category": "Expansions",
+      "released": "2025-09-26",
+      "icon": "spm",
+      "viewBox": "0 0 887 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "tla",
+      "name": "Avatar: The Last Airbender",
+      "category": "Expansions",
+      "released": "2025-11-21",
+      "icon": "tla",
+      "viewBox": "0 0 811 1024",
+      "layers": [
+        "outline",
+        "symbol-flat",
+        "highlight"
+      ]
+    },
+    {
+      "code": "ecl",
+      "name": "Lorwyn Eclipsed",
+      "category": "Expansions",
+      "released": "2026-01-23",
+      "icon": "ecl",
+      "viewBox": "0 0 981 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "tmt",
+      "name": "Teenage Mutant Ninja Turtles",
+      "category": "Expansions",
+      "released": "2026-03-06",
+      "icon": "tmt",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "outline",
+        "symbol-flat",
+        "highlight"
+      ]
+    },
+    {
+      "code": "sos",
+      "name": "Secrets of Strixhaven",
+      "category": "Expansions",
+      "released": "2026-04-24",
+      "icon": "sos",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "msh",
+      "name": "Marvel Super Heroes",
+      "category": "Expansions",
+      "released": "2026-06-26",
+      "icon": "msh",
+      "viewBox": "0 0 574 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "hob",
+      "name": "The Hobbit",
+      "category": "Expansions",
+      "released": "2026-08-14",
+      "icon": "hob",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "fra",
+      "name": "Reality Fracture",
+      "category": "Expansions",
+      "released": "2026-10-02",
+      "icon": "fra",
+      "viewBox": "0 0 847 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "van",
+      "name": "Vanguard Series",
+      "category": "Command Zone",
+      "released": "1997-05-01",
+      "icon": "van",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "hop",
+      "name": "Planechase",
+      "category": "Command Zone",
+      "released": "2009-09-04",
+      "icon": "hop",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "arc",
+      "name": "Archenemy",
+      "category": "Command Zone",
+      "released": "2010-06-18",
+      "icon": "arc",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "cmd",
+      "name": "Commander 2011",
+      "category": "Command Zone",
+      "released": "2011-06-17",
+      "icon": "cmd",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "pc2",
+      "name": "Planechase 2012",
+      "category": "Command Zone",
+      "released": "2012-06-01",
+      "icon": "pc2",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "cm1",
+      "name": "Commander's Arsenal",
+      "category": "Command Zone",
+      "released": "2012-11-02",
+      "icon": "cm1",
+      "viewBox": "0 0 661 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "c13",
+      "name": "Commander 2013",
+      "category": "Command Zone",
+      "released": "2013-11-01",
+      "icon": "c13",
+      "viewBox": "0 0 789 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "cns",
+      "name": "Conspiracy",
+      "category": "Command Zone",
+      "released": "2014-06-06",
+      "icon": "cns",
+      "viewBox": "0 0 683 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "c14",
+      "name": "Commander 2014",
+      "category": "Command Zone",
+      "released": "2014-11-07",
+      "icon": "c14",
+      "viewBox": "0 0 981 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "c15",
+      "name": "Commander 2015",
+      "category": "Command Zone",
+      "released": "2015-11-13",
+      "icon": "c15",
+      "viewBox": "0 0 990 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "cn2",
+      "name": "Conspiracy: Take the Crown",
+      "category": "Command Zone",
+      "released": "2016-08-26",
+      "icon": "cn2",
+      "viewBox": "0 0 844 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "c16",
+      "name": "Commander 2016",
+      "category": "Command Zone",
+      "released": "2016-11-11",
+      "icon": "c16",
+      "viewBox": "0 0 689 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "pca",
+      "name": "Planechase Anthology",
+      "category": "Command Zone",
+      "released": "2016-11-25",
+      "icon": "pca",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "cma",
+      "name": "Commander Anthology",
+      "category": "Command Zone",
+      "released": "2017-06-09",
+      "icon": "cma",
+      "viewBox": "0 0 784 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "e01",
+      "name": "Archenemy: Nicol Bolas",
+      "category": "Command Zone",
+      "released": "2017-06-16",
+      "icon": "e01",
+      "viewBox": "0 0 840 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ann",
+      "name": "Archenemy: Nicol Bolas",
+      "category": "Command Zone",
+      "released": "2017-06-16",
+      "icon": "e01",
+      "viewBox": "0 0 840 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "e02",
+      "name": "Explorers of Ixalan",
+      "category": "Command Zone",
+      "released": "2017-11-24",
+      "icon": "e02",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "c17",
+      "name": "Commander 2017",
+      "category": "Command Zone",
+      "released": "2017-08-25",
+      "icon": "c17",
+      "viewBox": "0 0 780 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "cm2",
+      "name": "Commander Anthology Volume II",
+      "category": "Command Zone",
+      "released": "2018-06-08",
+      "icon": "cm2",
+      "viewBox": "0 0 740 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bbd",
+      "name": "Battlebond",
+      "category": "Command Zone",
+      "released": "2018-06-08",
+      "icon": "bbd",
+      "viewBox": "0 0 1000 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "c18",
+      "name": "Commander 2018",
+      "category": "Command Zone",
+      "released": "2018-08-10",
+      "icon": "c18",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "c19",
+      "name": "Commander 2019",
+      "category": "Command Zone",
+      "released": "2019-08-23",
+      "icon": "c19",
+      "viewBox": "0 0 904 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "c20",
+      "name": "Commander 2020",
+      "category": "Command Zone",
+      "released": "2020-04-17",
+      "icon": "c20",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "znc",
+      "name": "Zendikar Rising Commander",
+      "category": "Command Zone",
+      "released": "2020-09-25",
+      "icon": "znc",
+      "viewBox": "0 0 928 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "cc1",
+      "name": "Commander Collection: Green",
+      "category": "Command Zone",
+      "released": "2020-12-04",
+      "icon": "cc1",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "cmr",
+      "name": "Commander Legends",
+      "category": "Command Zone",
+      "released": "2020-11-20",
+      "icon": "cmr",
+      "viewBox": "0 0 932 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "cmc",
+      "name": "Commander Legends Decks",
+      "category": "Command Zone",
+      "released": "2020-11-20",
+      "icon": "cmr",
+      "viewBox": "0 0 932 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "khc",
+      "name": "Kaldheim Commander",
+      "category": "Command Zone",
+      "released": "2021-02-05",
+      "icon": "khc",
+      "viewBox": "0 0 760 1024",
+      "layers": [
+        "symbol-unduo",
+        "symbol-duo",
+        "highlight"
+      ]
+    },
+    {
+      "code": "c21",
+      "name": "Commander 2021",
+      "category": "Command Zone",
+      "released": "2021-04-23",
+      "icon": "c21",
+      "viewBox": "0 0 848 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "afc",
+      "name": "Forgotten Realms Commander",
+      "category": "Command Zone",
+      "released": "2021-07-23",
+      "icon": "afc",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "mic",
+      "name": "Midnight Hunt Commander",
+      "category": "Command Zone",
+      "released": "2021-09-24",
+      "icon": "mic",
+      "viewBox": "0 0 860 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "voc",
+      "name": "Crimson Vow Commander",
+      "category": "Command Zone",
+      "released": "2021-11-19",
+      "icon": "voc",
+      "viewBox": "0 0 778 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "cc2",
+      "name": "Commander Collection: Black",
+      "category": "Command Zone",
+      "released": "2022-01-28",
+      "icon": "cc2",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "nec",
+      "name": "Neon Dynasty Commander",
+      "category": "Command Zone",
+      "released": "2022-02-18",
+      "icon": "nec",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ncc",
+      "name": "New Capenna Commander",
+      "category": "Command Zone",
+      "released": "2022-04-29",
+      "icon": "ncc",
+      "viewBox": "0 0 751 1024",
+      "layers": [
+        "symbol-unduo",
+        "symbol-duo",
+        "inner"
+      ]
+    },
+    {
+      "code": "clb",
+      "name": "Commander Legends: Battle for Baldur's Gate",
+      "category": "Command Zone",
+      "released": "2022-06-10",
+      "icon": "clb",
+      "viewBox": "0 0 689 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "dmc",
+      "name": "Dominaria United Commander",
+      "category": "Command Zone",
+      "released": "2022-09-09",
+      "icon": "dmc",
+      "viewBox": "0 0 833 1024",
+      "layers": [
+        "outline",
+        "symbol-unduo-flat",
+        "symbol-duo-flat",
+        "highlight"
+      ]
+    },
+    {
+      "code": "40k",
+      "name": "Warhammer 40,000 Commander",
+      "category": "Command Zone",
+      "released": "2022-10-07",
+      "icon": "40k",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "outline",
+        "symbol-unduo-flat",
+        "symbol-duo-flat",
+        "highlight"
+      ]
+    },
+    {
+      "code": "brc",
+      "name": "The Brothers' War Commander",
+      "category": "Command Zone",
+      "released": "2022-11-18",
+      "icon": "brc",
+      "viewBox": "0 0 976 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "onc",
+      "name": "Phyrexia: All Will Be One Commander",
+      "category": "Command Zone",
+      "released": "2023-02-10",
+      "icon": "onc",
+      "viewBox": "0 0 879 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "moc",
+      "name": "March of the Machine Commander",
+      "category": "Command Zone",
+      "released": "2023-04-21",
+      "icon": "moc",
+      "viewBox": "0 0 870 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "scd",
+      "name": "Starter Commander Decks",
+      "category": "Command Zone",
+      "released": "2022-12-02",
+      "icon": "scd",
+      "viewBox": "0 0 887 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "cmm",
+      "name": "Commander Masters",
+      "category": "Command Zone",
+      "released": "2023-08-04",
+      "icon": "cmm",
+      "viewBox": "0 0 1007 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ltc",
+      "name": "Tales of Middle-earth Commander",
+      "category": "Command Zone",
+      "released": "2023-06-23",
+      "icon": "ltc",
+      "viewBox": "0 0 840 1024",
+      "layers": [
+        "symbol-unduo",
+        "symbol-duo",
+        "highlight"
+      ]
+    },
+    {
+      "code": "woc",
+      "name": "Wilds of Eldraine Commander",
+      "category": "Command Zone",
+      "released": "2023-09-08",
+      "icon": "woc",
+      "viewBox": "0 0 887 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "lcc",
+      "name": "The Lost Caverns of Ixalan Commander",
+      "category": "Command Zone",
+      "released": "2023-11-17",
+      "icon": "lcc",
+      "viewBox": "0 0 887 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mkc",
+      "name": "Murders at Karlov Manor Commander",
+      "category": "Command Zone",
+      "released": "2024-02-09",
+      "icon": "mkc",
+      "viewBox": "0 0 781 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "otc",
+      "name": "Outlaws of Thunder Junction Commander",
+      "category": "Command Zone",
+      "released": "2024-04-19",
+      "icon": "otc",
+      "viewBox": "0 0 973 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "blc",
+      "name": "Bloomburrow Commander",
+      "category": "Command Zone",
+      "released": "2024-08-02",
+      "icon": "blc",
+      "viewBox": "0 0 725 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "m3c",
+      "name": "Modern Horizons 3 Commander",
+      "category": "Command Zone",
+      "released": "2024-06-14",
+      "icon": "m3c",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "dsc",
+      "name": "Duskmourn: House of Horror Commander",
+      "category": "Command Zone",
+      "released": "2024-09-27",
+      "icon": "dsc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "outline",
+        "symbol-flat",
+        "inner"
+      ]
+    },
+    {
+      "code": "fdc",
+      "name": "Foundations Commander",
+      "category": "Command Zone",
+      "released": "2024-11-15",
+      "icon": "fdc",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "drc",
+      "name": "Aetherdrift Commander",
+      "category": "Command Zone",
+      "released": "2025-02-14",
+      "icon": "drc",
+      "viewBox": "0 0 806 1024",
+      "layers": [
+        "outline",
+        "symbol-unduo-flat",
+        "symbol-duo-flat",
+        "highlight"
+      ]
+    },
+    {
+      "code": "tdc",
+      "name": "Tarkir: Dragonstorm Commander",
+      "category": "Command Zone",
+      "released": "2025-04-11",
+      "icon": "tdc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "fic",
+      "name": "Final Fantasy Commander",
+      "category": "Command Zone",
+      "released": "2025-06-13",
+      "icon": "fic",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "eoc",
+      "name": "Edge of Eternities Commander",
+      "category": "Command Zone",
+      "released": "2025-08-01",
+      "icon": "eoc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "ecc",
+      "name": "Lorwyn Eclipsed Commander",
+      "category": "Command Zone",
+      "released": "2026-01-23",
+      "icon": "ecc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "outline",
+        "symbol-unbordered",
+        "symbol-bordered",
+        "highlight"
+      ]
+    },
+    {
+      "code": "tmc",
+      "name": "Teenage Mutant Ninja Turtles Eternal",
+      "category": "Command Zone",
+      "released": "2026-03-06",
+      "icon": "tmc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "soc",
+      "name": "Secrets of Strixhaven Commander",
+      "category": "Command Zone",
+      "released": "2026-04-24",
+      "icon": "soc",
+      "viewBox": "0 0 936 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "hoc",
+      "name": "The Hobbit Eternal",
+      "category": "Command Zone",
+      "released": "2026-08-14",
+      "icon": "hoc",
+      "viewBox": "0 0 680 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "msc",
+      "name": "Marvel Super Heroes Commander",
+      "category": "Command Zone",
+      "released": "2026-06-26",
+      "icon": "msc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "chr",
+      "name": "Chronicles",
+      "category": "Reprint",
+      "released": "1995-07-01",
+      "icon": "chr",
+      "viewBox": "0 0 727 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ath",
+      "name": "Anthologies",
+      "category": "Reprint",
+      "released": "1998-11-01",
+      "icon": "ath",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "brb",
+      "name": "Battle Royale Box Set",
+      "category": "Reprint",
+      "released": "1999-11-12",
+      "icon": "brb",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "btd",
+      "name": "Beatdown Box Set",
+      "category": "Reprint",
+      "released": "2000-10-01",
+      "icon": "btd",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dkm",
+      "name": "Deckmasters",
+      "category": "Reprint",
+      "released": "2001-12-01",
+      "icon": "dkm",
+      "viewBox": "0 0 737 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mma",
+      "name": "Modern Masters",
+      "category": "Reprint",
+      "released": "2013-06-07",
+      "icon": "mma",
+      "viewBox": "0 0 881 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mm2",
+      "name": "Modern Masters 2015",
+      "category": "Reprint",
+      "released": "2015-05-22",
+      "icon": "mm2",
+      "viewBox": "0 0 872 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ema",
+      "name": "Eternal Masters",
+      "category": "Reprint",
+      "released": "2016-06-10",
+      "icon": "ema",
+      "viewBox": "0 0 762 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mm3",
+      "name": "Modern Masters 2017",
+      "category": "Reprint",
+      "released": "2017-03-17",
+      "icon": "mm3",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ren",
+      "name": "Renaissance",
+      "category": "Reprint",
+      "released": "1995-08-01",
+      "icon": "xren",
+      "viewBox": "0 0 719 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xren",
+      "name": "Renaissance",
+      "category": "Reprint",
+      "released": "1995-08-01",
+      "icon": "xren",
+      "viewBox": "0 0 719 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rin",
+      "name": "Rinascimento",
+      "category": "Reprint",
+      "released": "1995-08-01",
+      "icon": "xrin",
+      "viewBox": "0 0 719 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xrin",
+      "name": "Rinascimento",
+      "category": "Reprint",
+      "released": "1995-08-01",
+      "icon": "xrin",
+      "viewBox": "0 0 719 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ima",
+      "name": "Iconic Masters",
+      "category": "Reprint",
+      "released": "2017-11-17",
+      "icon": "ima",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "a25",
+      "name": "Masters 25",
+      "category": "Reprint",
+      "released": "2018-03-16",
+      "icon": "a25",
+      "viewBox": "0 0 748 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "uma",
+      "name": "Ultimate Masters",
+      "category": "Reprint",
+      "released": "2018-12-07",
+      "icon": "uma",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mh1",
+      "name": "Modern Horizons",
+      "category": "Reprint",
+      "released": "2019-06-14",
+      "icon": "mh1",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "2xm",
+      "name": "Double Masters",
+      "category": "Reprint",
+      "released": "2020-08-07",
+      "icon": "2xm",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "jmp",
+      "name": "Jumpstart",
+      "category": "Reprint",
+      "released": "2020-07-17",
+      "icon": "jmp",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mb1",
+      "name": "Mystery Booster",
+      "category": "Reprint",
+      "icon": "mb1",
+      "viewBox": "0 0 572 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mh2",
+      "name": "Modern Horizons 2",
+      "category": "Reprint",
+      "released": "2021-06-18",
+      "icon": "mh2",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sta",
+      "name": "Strixhaven Mystical Archive",
+      "category": "Reprint",
+      "released": "2021-04-23",
+      "icon": "sta",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "j21",
+      "name": "Jumpstart: Historic Horizons",
+      "category": "Reprint",
+      "released": "2021-08-26",
+      "icon": "j21",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol",
+        "inner"
+      ]
+    },
+    {
+      "code": "2x2",
+      "name": "Double Masters 2022",
+      "category": "Reprint",
+      "released": "2022-07-08",
+      "icon": "2x2",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "brr",
+      "name": "The Brothers' War Retro Artifacts",
+      "category": "Reprint",
+      "released": "2022-11-18",
+      "icon": "brr",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "j22",
+      "name": "Jumpstart 2022",
+      "category": "Reprint",
+      "released": "2022-12-02",
+      "icon": "j22",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mul",
+      "name": "Multiverse Legends",
+      "category": "Reprint",
+      "released": "2023-04-21",
+      "icon": "mul",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "wot",
+      "name": "Wilds of Eldraine: Enchanting Tales",
+      "category": "Reprint",
+      "released": "2023-09-08",
+      "icon": "wot",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "br",
+      "name": "Battle Royale (alternate)",
+      "category": "Reprint",
+      "released": "1999-11-12",
+      "icon": "br",
+      "viewBox": "0 0 922 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "spg",
+      "name": "Special Guests",
+      "category": "Reprint",
+      "released": "2023-11-17",
+      "icon": "spg",
+      "viewBox": "0 0 922 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "otp",
+      "name": "Breaking News",
+      "category": "Reprint",
+      "released": "2024-04-19",
+      "icon": "otp",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "big",
+      "name": "The Big Score",
+      "category": "Reprint",
+      "released": "2024-04-19",
+      "icon": "big",
+      "viewBox": "0 0 875 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mb2",
+      "name": "Mystery Booster 2",
+      "category": "Reprint",
+      "released": "2024-08-02",
+      "icon": "mb2",
+      "viewBox": "0 0 546 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "j25a",
+      "name": "Foundations Jumpstart",
+      "category": "Reprint",
+      "released": "2024-11-15",
+      "icon": "j25a",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "j25",
+      "name": "Foundations Jumpstart",
+      "category": "Reprint",
+      "released": "2024-11-15",
+      "icon": "j25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pio",
+      "name": "Pioneer Masters",
+      "category": "Reprint",
+      "released": "2024-12-10",
+      "icon": "pio",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "fca",
+      "name": "Final Fantasy: Through the Ages",
+      "category": "Reprint",
+      "released": "2025-06-13",
+      "icon": "fca",
+      "viewBox": "0 0 853 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mar",
+      "name": "Marvel Universe",
+      "category": "Reprint",
+      "released": "2025-09-26",
+      "icon": "mar",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "soa",
+      "name": "Secrets of Strixhaven Mystical Archive",
+      "category": "Reprint",
+      "released": "2026-04-24",
+      "icon": "soa",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "por",
+      "name": "Portal",
+      "category": "Beginner",
+      "released": "1997-05-01",
+      "icon": "por",
+      "viewBox": "0 0 864 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "p02",
+      "name": "Portal Second Age",
+      "category": "Beginner",
+      "released": "1998-06-24",
+      "icon": "po2",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "po2",
+      "name": "Portal Second Age",
+      "category": "Beginner",
+      "released": "1998-06-24",
+      "icon": "po2",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ptk",
+      "name": "Portal Three Kingdoms",
+      "category": "Beginner",
+      "released": "1999-05-01",
+      "icon": "ptk",
+      "viewBox": "0 0 736 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "s99",
+      "name": "Starter 1999",
+      "category": "Beginner",
+      "released": "1999-07-01",
+      "icon": "s99",
+      "viewBox": "0 0 864 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "s00",
+      "name": "Starter 2000",
+      "category": "Beginner",
+      "released": "2000-04-01",
+      "icon": "s00",
+      "viewBox": "0 0 816 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "w16",
+      "name": "Welcome Deck 2016",
+      "category": "Beginner",
+      "released": "2016-04-08",
+      "icon": "w16",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "w17",
+      "name": "Welcome Deck 2017",
+      "category": "Beginner",
+      "released": "2017-04-15",
+      "icon": "w17",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "evg",
+      "name": "Duel Decks: Elves vs. Goblins",
+      "category": "Duel Decks",
+      "released": "2007-11-16",
+      "icon": "evg",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dd2",
+      "name": "Duel Decks: Jace vs. Chandra",
+      "category": "Duel Decks",
+      "released": "2008-11-07",
+      "icon": "dd2",
+      "viewBox": "0 0 928 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddc",
+      "name": "Duel Decks: Divine vs. Demonic",
+      "category": "Duel Decks",
+      "released": "2009-04-10",
+      "icon": "ddc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddd",
+      "name": "Duel Decks: Garruk vs. Liliana",
+      "category": "Duel Decks",
+      "released": "2009-10-30",
+      "icon": "ddd",
+      "viewBox": "0 0 976 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dde",
+      "name": "Duel Decks: Phyrexia vs. the Coalition",
+      "category": "Duel Decks",
+      "released": "2010-03-19",
+      "icon": "dde",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddf",
+      "name": "Duel Decks: Elspeth vs. Tezzeret",
+      "category": "Duel Decks",
+      "released": "2010-09-03",
+      "icon": "ddf",
+      "viewBox": "0 0 816 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddg",
+      "name": "Duel Decks: Knights vs. Dragons",
+      "category": "Duel Decks",
+      "released": "2011-04-01",
+      "icon": "ddg",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddh",
+      "name": "Duel Decks: Ajani vs. Nicol Bolas",
+      "category": "Duel Decks",
+      "released": "2011-09-02",
+      "icon": "ddh",
+      "viewBox": "0 0 864 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddi",
+      "name": "Duel Decks: Venser vs. Koth",
+      "category": "Duel Decks",
+      "released": "2012-03-30",
+      "icon": "ddi",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddj",
+      "name": "Duel Decks: Izzet vs. Golgari",
+      "category": "Duel Decks",
+      "released": "2012-09-07",
+      "icon": "ddj",
+      "viewBox": "0 0 752 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddk",
+      "name": "Duel Decks: Sorin vs. Tibalt",
+      "category": "Duel Decks",
+      "released": "2013-03-15",
+      "icon": "ddk",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddl",
+      "name": "Duel Decks: Heroes vs. Monsters",
+      "category": "Duel Decks",
+      "released": "2013-09-06",
+      "icon": "ddl",
+      "viewBox": "0 0 848 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddm",
+      "name": "Duel Decks: Jace vs. Vraska",
+      "category": "Duel Decks",
+      "released": "2014-03-14",
+      "icon": "ddm",
+      "viewBox": "0 0 720 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddn",
+      "name": "Duel Decks: Speed vs. Cunning",
+      "category": "Duel Decks",
+      "released": "2014-09-05",
+      "icon": "ddn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddo",
+      "name": "Duel Decks: Elspeth vs. Kiora",
+      "category": "Duel Decks",
+      "released": "2015-02-27",
+      "icon": "ddo",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddp",
+      "name": "Duel Decks: Zendikar vs. Eldrazi",
+      "category": "Duel Decks",
+      "released": "2015-08-28",
+      "icon": "ddp",
+      "viewBox": "0 0 848 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddq",
+      "name": "Duel Decks: Blessed vs. Cursed",
+      "category": "Duel Decks",
+      "released": "2016-02-26",
+      "icon": "ddq",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddr",
+      "name": "Duel Decks: Nissa vs. Ob Nixilis",
+      "category": "Duel Decks",
+      "released": "2016-09-02",
+      "icon": "ddr",
+      "viewBox": "0 0 944 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "td2",
+      "name": "Duel Decks: Mirrodin Pure vs. New Phyrexia",
+      "category": "Duel Decks",
+      "released": "2011-05-14",
+      "icon": "td2",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dds",
+      "name": "Duel Decks: Mind vs. Might",
+      "category": "Duel Decks",
+      "released": "2017-03-31",
+      "icon": "dds",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddt",
+      "name": "Duel Decks: Merfolk vs. Goblins",
+      "category": "Duel Decks",
+      "released": "2017-10-24",
+      "icon": "ddt",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ddu",
+      "name": "Duel Decks: Elves vs. Inventors",
+      "category": "Duel Decks",
+      "released": "2018-04-06",
+      "icon": "ddu",
+      "viewBox": "0 0 924 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "drb",
+      "name": "From the Vault: Dragons",
+      "category": "From the Vault",
+      "released": "2008-08-29",
+      "icon": "drb",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v09",
+      "name": "From the Vault: Exiled",
+      "category": "From the Vault",
+      "released": "2009-08-28",
+      "icon": "v09",
+      "viewBox": "0 0 912 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v10",
+      "name": "From the Vault: Relics",
+      "category": "From the Vault",
+      "released": "2010-08-27",
+      "icon": "v10",
+      "viewBox": "0 0 720 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v11",
+      "name": "From the Vault: Legends",
+      "category": "From the Vault",
+      "released": "2011-08-26",
+      "icon": "v11",
+      "viewBox": "0 0 928 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v12",
+      "name": "From the Vault: Realms",
+      "category": "From the Vault",
+      "released": "2012-08-31",
+      "icon": "v12",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v13",
+      "name": "From the Vault: Twenty",
+      "category": "From the Vault",
+      "released": "2013-08-23",
+      "icon": "v13",
+      "viewBox": "0 0 864 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v14",
+      "name": "From the Vault: Annihilation",
+      "category": "From the Vault",
+      "released": "2014-08-22",
+      "icon": "v14",
+      "viewBox": "0 0 1008 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v15",
+      "name": "From the Vault: Angels",
+      "category": "From the Vault",
+      "released": "2015-08-21",
+      "icon": "v15",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v16",
+      "name": "From the Vault: Lore",
+      "category": "From the Vault",
+      "released": "2016-08-19",
+      "icon": "v16",
+      "viewBox": "0 0 812 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v0x",
+      "name": "From the Vault",
+      "category": "From the Vault",
+      "icon": "v0x",
+      "viewBox": "0 0 624 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "v17",
+      "name": "From the Vault: Transform",
+      "category": "From the Vault",
+      "released": "2017-11-24",
+      "icon": "v17",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "h09",
+      "name": "Premium Deck Series: Slivers",
+      "category": "Premium Deck Series",
+      "released": "2009-11-20",
+      "icon": "h09",
+      "viewBox": "0 0 912 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pd2",
+      "name": "Premium Deck Series: Fire and Lightning",
+      "category": "Premium Deck Series",
+      "released": "2010-11-19",
+      "icon": "pd2",
+      "viewBox": "0 0 752 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pd3",
+      "name": "Premium Deck Series: Graveborn",
+      "category": "Premium Deck Series",
+      "released": "2011-11-18",
+      "icon": "pd3",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "md1",
+      "name": "Modern Event Deck 2014",
+      "category": "Premium Deck Series",
+      "released": "2014-05-30",
+      "icon": "md1",
+      "viewBox": "0 0 928 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ss1",
+      "name": "Signature Spellbook: Jace",
+      "category": "Signature Spellbook",
+      "released": "2018-06-15",
+      "icon": "ss1",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ss2",
+      "name": "Signature Spellbook: Gideon",
+      "category": "Signature Spellbook",
+      "released": "2019-06-28",
+      "icon": "ss2",
+      "viewBox": "0 0 1020 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ss3",
+      "name": "Signature Spellbook: Chandra",
+      "category": "Signature Spellbook",
+      "released": "2020-06-26",
+      "icon": "ss3",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gs1",
+      "name": "Global Series Jiang Yanggu & Mu Yanling",
+      "category": "Global Series",
+      "released": "2018-06-22",
+      "icon": "gs1",
+      "viewBox": "0 0 980 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "azorius",
+      "name": "Azorius",
+      "category": "Guild Kits",
+      "icon": "azorius",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "boros",
+      "name": "Boros",
+      "category": "Guild Kits",
+      "icon": "boros",
+      "viewBox": "0 0 992 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dimir",
+      "name": "Dimir",
+      "category": "Guild Kits",
+      "icon": "dimir",
+      "viewBox": "0 0 948 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "golgari",
+      "name": "Golgari",
+      "category": "Guild Kits",
+      "icon": "golgari",
+      "viewBox": "0 0 1012 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gruul",
+      "name": "Gruul",
+      "category": "Guild Kits",
+      "icon": "gruul",
+      "viewBox": "0 0 612 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "izzet",
+      "name": "Izzet",
+      "category": "Guild Kits",
+      "icon": "izzet",
+      "viewBox": "0 0 820 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "orzhov",
+      "name": "Orzhov",
+      "category": "Guild Kits",
+      "icon": "orzhov",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rakdos",
+      "name": "Rakdos",
+      "category": "Guild Kits",
+      "icon": "rakdos",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "selesnya",
+      "name": "Selesnya",
+      "category": "Guild Kits",
+      "icon": "selesnya",
+      "viewBox": "0 0 992 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "simic",
+      "name": "Simic",
+      "category": "Guild Kits",
+      "icon": "simic",
+      "viewBox": "0 0 788 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gnt",
+      "name": "Game Night",
+      "category": "Other Supplemental Products",
+      "released": "2018-11-16",
+      "icon": "gnt",
+      "viewBox": "0 0 944 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gn2",
+      "name": "Game Night 2019",
+      "category": "Other Supplemental Products",
+      "released": "2019-11-15",
+      "icon": "gn2",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "tsr",
+      "name": "Time Spiral Remastered",
+      "category": "Other Supplemental Products",
+      "released": "2021-03-19",
+      "icon": "tsr",
+      "viewBox": "0 0 860 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dmr",
+      "name": "Dominaria Remastered",
+      "category": "Other Supplemental Products",
+      "released": "2023-01-13",
+      "icon": "dmr",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "gn3",
+      "name": "Game Night: Free-for-All",
+      "category": "Other Supplemental Products",
+      "released": "2022-10-14",
+      "icon": "gn3",
+      "viewBox": "0 0 901 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ltr",
+      "name": "The Lord of the Rings: Tales of Middle-earth",
+      "category": "Other Supplemental Products",
+      "released": "2023-06-23",
+      "icon": "ltr",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "who",
+      "name": "Doctor Who",
+      "category": "Other Supplemental Products",
+      "released": "2023-10-13",
+      "icon": "who",
+      "viewBox": "0 0 887 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rvr",
+      "name": "Ravnica Remastered",
+      "category": "Other Supplemental Products",
+      "released": "2024-01-12",
+      "icon": "rvr",
+      "viewBox": "0 0 811 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pip",
+      "name": "Fallout",
+      "category": "Other Supplemental Products",
+      "released": "2024-03-08",
+      "icon": "pip",
+      "viewBox": "0 0 785 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "clu",
+      "name": "Ravnica: Clue Edition",
+      "category": "Other Supplemental Products",
+      "released": "2024-02-23",
+      "icon": "clu",
+      "viewBox": "0 0 683 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "acr",
+      "name": "Assassin's Creed",
+      "category": "Other Supplemental Products",
+      "released": "2024-07-05",
+      "icon": "acr",
+      "viewBox": "0 0 768 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mh3",
+      "name": "Modern Horizons 3",
+      "category": "Other Supplemental Products",
+      "released": "2024-06-14",
+      "icon": "mh3",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "inr",
+      "name": "Innistrad Remastered",
+      "category": "Other Supplemental Products",
+      "released": "2025-01-24",
+      "icon": "inr",
+      "viewBox": "0 0 819 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "spe",
+      "name": "Marvel's Spider-Man Eternal",
+      "category": "Other Supplemental Products",
+      "released": "2025-09-26",
+      "icon": "spe",
+      "viewBox": "0 0 956 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "tle",
+      "name": "Avatar: The Last Airbender Eternal",
+      "category": "Other Supplemental Products",
+      "released": "2025-11-21",
+      "icon": "tle",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "outline",
+        "symbol-unbordered",
+        "symbol-bordered",
+        "highlight"
+      ]
+    },
+    {
+      "code": "pza",
+      "name": "Teenage Mutant Ninja Turtles Source Material",
+      "category": "Other Supplemental Products",
+      "released": "2026-03-06",
+      "icon": "pza",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-flat",
+        "border"
+      ]
+    },
+    {
+      "code": "pgru",
+      "name": "Guru",
+      "category": "Promotional",
+      "released": "1999-07-12",
+      "icon": "pgru",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pmtg1",
+      "name": "Magic symbol",
+      "category": "Promotional",
+      "icon": "pmtg1",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pmtg2",
+      "name": "Magic symbol (alt)",
+      "category": "Promotional",
+      "icon": "pmtg2",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pleaf",
+      "name": "Leaf",
+      "category": "Promotional",
+      "icon": "pleaf",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pmei",
+      "name": "Media and Collaboration Promos",
+      "category": "Promotional",
+      "released": "1995-01-01",
+      "icon": "pmei",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "htr",
+      "name": "2016 Heroes of the Realm",
+      "category": "Promotional",
+      "released": "2017-09-20",
+      "icon": "pmei",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "htr17",
+      "name": "2017 Heroes of the Realm",
+      "category": "Promotional",
+      "released": "2018-08-01",
+      "icon": "pmei",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "parl",
+      "name": "Arena League 1996",
+      "category": "Promotional",
+      "released": "1996-08-02",
+      "icon": "parl",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dpa",
+      "name": "Duels of the Planeswalkers",
+      "category": "Promotional",
+      "released": "2010-06-04",
+      "icon": "dpa",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pbook",
+      "name": "Book Insert",
+      "category": "Promotional",
+      "icon": "pbook",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "past",
+      "name": "Astral Cards",
+      "category": "Promotional",
+      "released": "1997-04-01",
+      "icon": "past",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "parl2",
+      "name": "Arena logo",
+      "category": "Promotional",
+      "icon": "parl2",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "exp",
+      "name": "Zendikar Expeditions",
+      "category": "Promotional",
+      "released": "2015-10-02",
+      "icon": "exp",
+      "viewBox": "0 0 567 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "psal",
+      "name": "Salvat 2005",
+      "category": "Promotional",
+      "released": "2005-08-22",
+      "icon": "psalvat05",
+      "viewBox": "0 0 900 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "phuk",
+      "name": "Hachette UK",
+      "category": "Promotional",
+      "released": "2006-01-01",
+      "icon": "psalvat05",
+      "viewBox": "0 0 900 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "psalvat05",
+      "name": "Salvat 2005",
+      "category": "Promotional",
+      "released": "2005-08-22",
+      "icon": "psalvat05",
+      "viewBox": "0 0 900 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "psalvat11",
+      "name": "Salvat 2011",
+      "category": "Promotional",
+      "released": "2011-01-01",
+      "icon": "psalvat11",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mps",
+      "name": "Kaladesh Inventions",
+      "category": "Promotional",
+      "released": "2016-09-30",
+      "icon": "mp1",
+      "viewBox": "0 0 864 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mp1",
+      "name": "Kaladesh Inventions",
+      "category": "Promotional",
+      "released": "2016-09-30",
+      "icon": "mp1",
+      "viewBox": "0 0 864 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pxbox",
+      "name": "Xbox Media Promo",
+      "category": "Promotional",
+      "icon": "pxbox",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pmps",
+      "name": "Magic Premiere Shop 2005",
+      "category": "Promotional",
+      "released": "2005-10-07",
+      "icon": "pmps",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pmpu",
+      "name": "Mirrodin Pure promo",
+      "category": "Promotional",
+      "icon": "pmpu",
+      "viewBox": "0 0 904 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "mp2",
+      "name": "Amonkhet Invocations",
+      "category": "Promotional",
+      "released": "2017-04-28",
+      "icon": "mp2",
+      "viewBox": "0 0 968 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pidw",
+      "name": "IDW Comics Inserts",
+      "category": "Promotional",
+      "released": "2012-01-01",
+      "icon": "pidw",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pdrc",
+      "name": "Dragon Con",
+      "category": "Promotional",
+      "released": "1994-07-15",
+      "icon": "pdrc",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pheart",
+      "name": "Phoenix Heart celebration",
+      "category": "Promotional",
+      "icon": "pheart",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "h17",
+      "name": "HasCon 2017",
+      "category": "Promotional",
+      "released": "2017-09-20",
+      "icon": "h17",
+      "viewBox": "0 0 968 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pdep",
+      "name": "Duelist Extra Pulled",
+      "category": "Promotional",
+      "icon": "pdep",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "psega",
+      "name": "Sega Dreamcast Cards",
+      "category": "Promotional",
+      "released": "2001-06-28",
+      "icon": "psega",
+      "viewBox": "0 0 980 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ptsa",
+      "name": "The Sorcerer's Apprentice",
+      "category": "Promotional",
+      "icon": "ptsa",
+      "viewBox": "0 0 856 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "parl3",
+      "name": "MTGO Arena",
+      "category": "Promotional",
+      "icon": "parl3",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "med",
+      "name": "Mythic Edition",
+      "category": "Promotional",
+      "released": "2018-10-05",
+      "icon": "med",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ptg",
+      "name": "Ponies: The Galloping",
+      "category": "Promotional",
+      "released": "2019-10-22",
+      "icon": "ptg",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "j20",
+      "name": "Judge Gift Cards 2020",
+      "category": "Promotional",
+      "released": "2020-01-01",
+      "icon": "j20",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "zne",
+      "name": "Zendikar Rising Expeditions",
+      "category": "Promotional",
+      "released": "2020-09-25",
+      "icon": "zne",
+      "viewBox": "0 0 800 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "bot",
+      "name": "Transformers",
+      "category": "Promotional",
+      "released": "2022-11-18",
+      "icon": "bot",
+      "viewBox": "0 0 922 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "rex",
+      "name": "Jurassic World Collection",
+      "category": "Promotional",
+      "released": "2023-11-17",
+      "icon": "rex",
+      "viewBox": "0 0 887 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "eos",
+      "name": "Edge of Eternities: Stellar Sights",
+      "category": "Promotional",
+      "released": "2025-08-01",
+      "icon": "eos",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "sta-jpn",
+      "name": "Strixhaven Mystical Archives Japanese Promos",
+      "category": "Promotional",
+      "icon": "sta-jpn",
+      "viewBox": "0 0 960 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "soa-jpn",
+      "name": "SOS Mystical Archives Japanese",
+      "category": "Promotional",
+      "icon": "soa-jpn",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "slu",
+      "name": "Secret Lair: Ultimate Edition",
+      "category": "Secret Lairs",
+      "released": "2020-05-29",
+      "icon": "pmei",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sld",
+      "name": "Secret Lair Drop",
+      "category": "Secret Lairs",
+      "released": "2019-12-02",
+      "icon": "pmei",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "psld",
+      "name": "Secret Lair Drop Promos",
+      "category": "Secret Lairs",
+      "icon": "pmei",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sld2",
+      "name": "Secret Lair (logo)",
+      "category": "Secret Lairs",
+      "icon": "sld2",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "me1",
+      "name": "Masters Edition",
+      "category": "Digital",
+      "released": "2007-09-10",
+      "icon": "me1",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "me2",
+      "name": "Masters Edition II",
+      "category": "Digital",
+      "released": "2008-09-22",
+      "icon": "me2",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "me3",
+      "name": "Masters Edition III",
+      "category": "Digital",
+      "released": "2009-09-07",
+      "icon": "me3",
+      "viewBox": "0 0 944 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "me4",
+      "name": "Masters Edition IV",
+      "category": "Digital",
+      "released": "2011-01-10",
+      "icon": "me4",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "tpr",
+      "name": "Tempest Remastered",
+      "category": "Digital",
+      "released": "2015-05-06",
+      "icon": "tpr",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "vma",
+      "name": "Vintage Masters",
+      "category": "Digital",
+      "released": "2014-06-16",
+      "icon": "vma",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pz1",
+      "name": "Legendary Cube Prize Pack",
+      "category": "Digital",
+      "released": "2015-11-18",
+      "icon": "pz1",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xlcu",
+      "name": "Legendary Cube",
+      "category": "Digital",
+      "released": "2015-11-18",
+      "icon": "pz1",
+      "viewBox": "0 0 880 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "modo",
+      "name": "Magic Online Promos",
+      "category": "Digital",
+      "released": "2002-06-24",
+      "icon": "pmodo",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pmodo",
+      "name": "Magic Online Promos",
+      "category": "Digital",
+      "released": "2002-06-24",
+      "icon": "pmodo",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "duels",
+      "name": "Magic Duels",
+      "category": "Digital",
+      "icon": "xduels",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xduels",
+      "name": "Magic Duels",
+      "category": "Digital",
+      "icon": "xduels",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xmods",
+      "name": "Magic Online Deck Series",
+      "category": "Digital",
+      "icon": "xmods",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pz2",
+      "name": "Treasure Chest",
+      "category": "Digital",
+      "released": "2016-11-16",
+      "icon": "pz2",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ha1",
+      "name": "Historic Anthology 1",
+      "category": "Digital",
+      "released": "2019-11-21",
+      "icon": "ha1",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "akr",
+      "name": "Amonkhet Remastered",
+      "category": "Digital",
+      "released": "2020-08-13",
+      "icon": "akr",
+      "viewBox": "0 0 800 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "klr",
+      "name": "Kaladesh Remastered",
+      "category": "Digital",
+      "released": "2020-11-12",
+      "icon": "klr",
+      "viewBox": "0 0 832 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "y22",
+      "name": "Alchemy 2022",
+      "category": "Digital",
+      "icon": "y22",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ymid",
+      "name": "Alchemy: Innistrad",
+      "category": "Digital",
+      "released": "2021-12-09",
+      "icon": "y22",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "yneo",
+      "name": "Alchemy: Kamigawa",
+      "category": "Digital",
+      "released": "2022-03-17",
+      "icon": "y22",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ysnc",
+      "name": "Alchemy: New Capenna",
+      "category": "Digital",
+      "released": "2022-06-02",
+      "icon": "y22",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "hbg",
+      "name": "Alchemy Horizons: Baldur's Gate",
+      "category": "Digital",
+      "released": "2022-07-07",
+      "icon": "hbg",
+      "viewBox": "0 0 874 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "y23",
+      "name": "Alchemy 2023",
+      "category": "Digital",
+      "icon": "y23",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ybro",
+      "name": "Alchemy: The Brothers' War",
+      "category": "Digital",
+      "released": "2022-12-13",
+      "icon": "y23",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ydmu",
+      "name": "Alchemy: Dominaria",
+      "category": "Digital",
+      "released": "2022-10-05",
+      "icon": "y23",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "yone",
+      "name": "Alchemy: Phyrexia",
+      "category": "Digital",
+      "released": "2023-02-28",
+      "icon": "y23",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sir",
+      "name": "Shadows over Innistrad Remastered",
+      "category": "Digital",
+      "released": "2023-03-21",
+      "icon": "sir",
+      "viewBox": "0 0 949 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "sis",
+      "name": "Shadows of the Past",
+      "category": "Digital",
+      "released": "2023-03-21",
+      "icon": "sis",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "ea1",
+      "name": "Explorer Anthology 1",
+      "category": "Digital",
+      "released": "2022-07-28",
+      "icon": "ea1",
+      "viewBox": "0 0 940 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "y24",
+      "name": "Alchemy 2024",
+      "category": "Digital",
+      "icon": "y24",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ylci",
+      "name": "Alchemy: Ixalan",
+      "category": "Digital",
+      "released": "2023-12-05",
+      "icon": "y24",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ymkm",
+      "name": "Alchemy: Murders at Karlov Manor",
+      "category": "Digital",
+      "released": "2024-03-05",
+      "icon": "y24",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "yotj",
+      "name": "Alchemy: Outlaws of Thunder Junction",
+      "category": "Digital",
+      "released": "2024-05-07",
+      "icon": "y24",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ywoe",
+      "name": "Alchemy: Wilds of Eldraine",
+      "category": "Digital",
+      "released": "2023-10-10",
+      "icon": "y24",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "y25",
+      "name": "Alchemy 2025",
+      "category": "Digital",
+      "icon": "y25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "yblb",
+      "name": "Alchemy: Bloomburrow",
+      "category": "Digital",
+      "released": "2024-08-20",
+      "icon": "y25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ydft",
+      "name": "Alchemy: Aetherdrift",
+      "category": "Digital",
+      "released": "2025-03-04",
+      "icon": "y25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ydsk",
+      "name": "Alchemy: Duskmourn",
+      "category": "Digital",
+      "released": "2024-10-15",
+      "icon": "y25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ytdm",
+      "name": "Alchemy: Tarkir",
+      "category": "Digital",
+      "released": "2025-04-29",
+      "icon": "y25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "yeoe",
+      "name": "Alchemy: Edge of Eternities",
+      "category": "Digital",
+      "released": "2025-08-19",
+      "icon": "y25",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pma",
+      "name": "Puzzle Masters",
+      "category": "Digital",
+      "icon": "pma",
+      "viewBox": "0 0 939 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pm2",
+      "name": "Puzzle Masters 2",
+      "category": "Digital",
+      "icon": "pm2",
+      "viewBox": "0 0 1007 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "dvk",
+      "name": "Daxos vs. Kalemne (Puzzle Masters)",
+      "category": "Digital",
+      "icon": "dvk",
+      "viewBox": "0 0 717 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "om1",
+      "name": "Through the Omenpaths",
+      "category": "Digital",
+      "released": "2025-09-23",
+      "icon": "om1",
+      "viewBox": "0 0 981 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "omb",
+      "name": "Through the Omenpaths Bonus Sheet",
+      "category": "Digital",
+      "released": "2025-09-23",
+      "icon": "omb",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol-unbordered",
+        "symbol-bordered",
+        "border"
+      ]
+    },
+    {
+      "code": "y26",
+      "name": "Alchemy 2026",
+      "category": "Digital",
+      "icon": "y26",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ugl",
+      "name": "Unglued",
+      "category": "Un-serious",
+      "released": "1998-08-11",
+      "icon": "ugl",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "unh",
+      "name": "Unhinged",
+      "category": "Un-serious",
+      "released": "2004-11-19",
+      "icon": "unh",
+      "viewBox": "0 0 896 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "ust",
+      "name": "Unstable",
+      "category": "Un-serious",
+      "released": "2017-12-08",
+      "icon": "ust",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "und",
+      "name": "Unsanctioned",
+      "category": "Un-serious",
+      "released": "2020-02-29",
+      "icon": "und",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "unf",
+      "name": "Unfinity",
+      "category": "Un-serious",
+      "released": "2022-10-07",
+      "icon": "unf",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "una",
+      "name": "Unfinity Acorns",
+      "category": "Un-serious",
+      "icon": "una",
+      "viewBox": "0 0 717 1024",
+      "layers": [
+        "symbol",
+        "highlight"
+      ]
+    },
+    {
+      "code": "xcle",
+      "name": "Collectors' Edition",
+      "category": "Unofficial",
+      "released": "1993-12-10",
+      "icon": "xcle",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "xice",
+      "name": "Intl. Collectors' Edition",
+      "category": "Unofficial",
+      "released": "1993-12-10",
+      "icon": "xice",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "x2ps",
+      "name": "Introductory Two-Player Set",
+      "category": "Unofficial",
+      "released": "1996-12-31",
+      "icon": "x2ps",
+      "viewBox": "0 0 840 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "x4ea",
+      "name": "Alternate 4th Edition",
+      "category": "Unofficial",
+      "icon": "x4ea",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "papac",
+      "name": "Asia Pacific Land Program",
+      "category": "Unofficial",
+      "released": "1998-09-01",
+      "icon": "papac",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "peuro",
+      "name": "European Land Program",
+      "category": "Unofficial",
+      "released": "2000-02-05",
+      "icon": "peuro",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "pfnm",
+      "name": "Friday Night Magic",
+      "category": "Unofficial",
+      "icon": "pfnm",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    },
+    {
+      "code": "30a",
+      "name": "30th Anniversary Edition",
+      "category": "Unofficial",
+      "released": "2022-11-28",
+      "icon": "30a",
+      "viewBox": "0 0 1024 1024",
+      "layers": [
+        "symbol"
+      ]
+    }
+  ]
+}

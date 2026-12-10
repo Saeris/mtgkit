@@ -1,0 +1,66 @@
+---
+// Never rendered: `astro check` (the package's build task) type-checks these usages, and fails if an expected error goes away.
+import { ssLeg } from "@mtgkit/keyrune/icons";
+import { msW } from "@mtgkit/mana/icons";
+import type { KeyruneProps, ManaProps } from "../../index";
+import { Keyrune, KeyruneDefs, Mana, ManaDefs } from "../../index";
+
+const code: string = "LEG";
+
+// @ts-expect-error `set` (sprite mode) and `icon` (inline mode) exclude each other.
+const both: KeyruneProps = { set: "leg", icon: ssLeg };
+// @ts-expect-error there is no "7x" size.
+const sevenX: KeyruneProps = { set: "leg", size: "7x" };
+// Card data: the rarity is a plain string (an unknown one is no rarity), and the set is undefined until the card loads.
+const card: { set: string; rarity: string } = { set: "LEG", rarity: "mythic" };
+const loading: { set: string } | undefined = code === "" ? card : undefined;
+// @ts-expect-error inline icons take no sprite.
+const inlineSprite: ManaProps = { icon: msW, sprite: "/mana.svg" };
+// @ts-expect-error loyalty is a number.
+const loyaltyText: ManaProps = { symbol: "loyalty-up", loyalty: "3" };
+---
+
+<Keyrune
+  set="leg"
+  rarity="mythic"
+  size="2x"
+  fixed
+  gradient
+  foil
+  title="Legends"
+  sprite="/assets/keyrune.svg"
+  class="card-set"
+  class:list={["owned", { foil: true }]}
+  style={{ color: "red" }}
+  data-code="leg"
+  aria-describedby="legend"
+/>
+<Keyrune set={code} rarity="m" />
+<Keyrune icon={ssLeg} rarity="u" gradient />
+<Mana
+  symbol="wu"
+  size="3x"
+  cost
+  shadow
+  half
+  fixed
+  title="{W/U}"
+  sprite="/assets/mana.svg"
+  class:list={["card-cost"]}
+  id="cost"
+/>
+<Mana symbol="loyalty-up" loyalty={3} />
+<Mana icon={msW} cost />
+<KeyruneDefs />
+<ManaDefs class:list={["page-defs"]} id="mana-defs" />
+<Keyrune set={card.set} rarity={card.rarity} />
+<Keyrune set={loading?.set} />
+{/* @ts-expect-error a component takes a code or an icon. */}
+<Keyrune rarity="m" />
+{/* @ts-expect-error a component takes a code or an icon, not both. */}
+<Mana symbol="w" icon={msW} />
+{/* @ts-expect-error there is no `color` prop on Keyrune; colour comes from CSS. */}
+<Keyrune set="leg" colour="red" />
+{/* @ts-expect-error the defs take no icon props. */}
+<KeyruneDefs set="leg" />
+{[both, sevenX, inlineSprite, loyaltyText].length}

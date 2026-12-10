@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@varlock/bumpy/config-schema.json",
+  "baseBranch": "main",
+  "changelog": "github",
+  "allowCustomCommands": true,
+  "ignore": [
+    "@mtgkit/docs",
+    "@mtgkit/icon-pipeline",
+    "@mtgkit/icon-search",
+    "@mtgkit/figma"
+  ]
+}

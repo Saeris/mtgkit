@@ -1,0 +1,9 @@
+{
+  // A program of its own for the global types: once `global.d.ts` is in a program its augmentation applies to every file there, so the package's main program, which checks that nothing is registered globally by default, cannot include it.
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../.."
+  },
+  "include": ["*.vue", "../../../global.d.ts"],
+  "exclude": []
+}

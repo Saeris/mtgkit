@@ -1,0 +1,51 @@
+{
+  "beleren": {
+    "id": "beleren",
+    "family": "Beleren",
+    "subsets": [
+      "latin"
+    ],
+    "weights": [
+      700
+    ],
+    "styles": [
+      "normal"
+    ],
+    "defSubset": "latin",
+    "variable": false,
+    "version": "1.200",
+    "category": "display",
+    "license": {
+      "type": "SEE LICENSE IN LICENSE.md",
+      "url": "https://github.com/Saeris/mtgkit/blob/main/packages/beleren/LICENSE.md",
+      "attribution": "Copyright (c) 2014-2016 Wizards of the Coast, a Hasbro Subsidiary. All rights reserved. Beleren is a trademark of Wizards of the Coast."
+    },
+    "source": "https://magic.wizards.com",
+    "type": "other"
+  },
+  "beleren-small-caps": {
+    "id": "beleren-small-caps",
+    "family": "Beleren Small Caps",
+    "subsets": [
+      "latin"
+    ],
+    "weights": [
+      700
+    ],
+    "styles": [
+      "italic",
+      "normal"
+    ],
+    "defSubset": "latin",
+    "variable": false,
+    "version": "1.200",
+    "category": "display",
+    "license": {
+      "type": "SEE LICENSE IN LICENSE.md",
+      "url": "https://github.com/Saeris/mtgkit/blob/main/packages/beleren/LICENSE.md",
+      "attribution": "Copyright (c) 2014-2016 Wizards of the Coast, a Hasbro Subsidiary. All rights reserved. Beleren is a trademark of Wizards of the Coast."
+    },
+    "source": "https://magic.wizards.com",
+    "type": "other"
+  }
+}

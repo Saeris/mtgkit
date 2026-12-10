@@ -1,0 +1,636 @@
+/* Generated from Mana 1.18.0 by Andrew Gioia (https://github.com/andrewgioia/mana); do not edit, run `vp run generate`. Mana's font is SIL OFL 1.1 and its stylesheets MIT, see MANA-LICENSE.md. Mana, tap and card type symbols are copyright Wizards of the Coast. */
+
+@layer mtgkit {
+  .ms-w:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-w-view); }
+  .ms-w-original:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-w-original-view); }
+  .ms-w-list:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-w-list-view); }
+  .ms-u:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-u-view); }
+  .ms-b:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-b-view); }
+  .ms-r:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-r-view); }
+  .ms-g:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-g-view); }
+  .ms-0:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-0-view); }
+  .ms-1:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-1-view); }
+  .ms-2:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-2-view); }
+  .ms-3:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-3-view); }
+  .ms-4:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-4-view); }
+  .ms-5:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-5-view); }
+  .ms-6:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-6-view); }
+  .ms-7:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-7-view); }
+  .ms-8:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-8-view); }
+  .ms-9:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-9-view); }
+  .ms-10:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-10-view); }
+  .ms-11:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-11-view); }
+  .ms-12:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-12-view); }
+  .ms-13:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-13-view); }
+  .ms-14:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-14-view); }
+  .ms-15:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-15-view); }
+  .ms-16:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-16-view); }
+  .ms-17:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-17-view); }
+  .ms-18:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-18-view); }
+  .ms-19:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-19-view); }
+  .ms-20:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-20-view); }
+  .ms-x:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-x-view); }
+  .ms-y:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-y-view); }
+  .ms-z:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-z-view); }
+  .ms-s:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-s-view); }
+  .ms-s-mtga:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-s-mtga-view); }
+  .ms-c:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-c-view); }
+  .ms-e:not(svg), .ms-energy:not(svg) { --ms-w: 0.851563; --ms-image: url(sprite.svg#ms-e-view); }
+  .ms-acorn:not(svg) { --ms-w: 0.964844; --ms-image: url(sprite.svg#ms-acorn-view); }
+  .ms-ticket:not(svg), .ms-tk:not(svg) { --ms-w: 0.792969; --ms-image: url(sprite.svg#ms-ticket-view); }
+  .ms-1-2:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-1-2-view); }
+  .ms-infinity:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-infinity-view); }
+  .ms-l:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-l-view); }
+  .ms-d:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-d-view); }
+  .ms-spree:not(svg) { --ms-w: 0.74707; --ms-image: url(sprite.svg#ms-spree-view); }
+  .ms-h:not(svg), .ms-watermark-phyrexian:not(svg), .ms-ability-phyrexian:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-h-view); }
+  .ms-paw:not(svg) { --ms-w: 0.776367; --ms-image: url(sprite.svg#ms-paw-view); }
+  .ms-p:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-p-view); }
+  .ms-tap:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-tap-view); }
+  .ms-untap:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-untap-view); }
+  .ms-tap-alt:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-tap-alt-view); }
+  .ms-tap-3ed:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-tap-3ed-view); }
+  .ms-tap-4ed:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-tap-4ed-view); }
+  .ms-chaos:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-chaos-view); }
+  .ms-artifact:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-artifact-view); }
+  .ms-battle:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-battle-view); }
+  .ms-battle-siege:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-battle-siege-view); }
+  .ms-commander:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-commander-view); }
+  .ms-conspiracy:not(svg) { --ms-w: 0.646484; --ms-image: url(sprite.svg#ms-conspiracy-view); }
+  .ms-creature:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-creature-view); }
+  .ms-enchantment:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-enchantment-view); }
+  .ms-dungeon:not(svg), .ms-ability-dungeon:not(svg) { --ms-w: 0.820313; --ms-image: url(sprite.svg#ms-ability-dungeon-view); }
+  .ms-instant:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-instant-view); }
+  .ms-land:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-land-view); }
+  .ms-multicolor:not(svg) { --ms-w: 0.859375; --ms-image: url(sprite.svg#ms-multicolor-view); }
+  .ms-phenomenon:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-phenomenon-view); }
+  .ms-plane:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-plane-view); }
+  .ms-planeswalker:not(svg), .ms-watermark-planeswalker:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-planeswalker-view); }
+  .ms-rarity:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-rarity-view); }
+  .ms-saga:not(svg) { --ms-w: 0.886719; --ms-image: url(sprite.svg#ms-saga-view); }
+  .ms-scheme:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-scheme-view); }
+  .ms-sorcery:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-sorcery-view); }
+  .ms-token:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-token-view); }
+  .ms-tribal:not(svg), .ms-multiple:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-tribal-view); }
+  .ms-vanguard:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-vanguard-view); }
+  .ms-hand:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-hand-view); }
+  .ms-library:not(svg) { --ms-w: 0.580078; --ms-image: url(sprite.svg#ms-library-view); }
+  .ms-graveyard:not(svg) { --ms-w: 0.65332; --ms-image: url(sprite.svg#ms-graveyard-view); }
+  .ms-exile:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-exile-view); }
+  .ms-wu:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-wu-view); }
+  .ms-wb:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-wb-view); }
+  .ms-ub:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-ub-view); }
+  .ms-ur:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-ur-view); }
+  .ms-br:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-br-view); }
+  .ms-bg:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-bg-view); }
+  .ms-rw:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-rw-view); }
+  .ms-rg:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-rg-view); }
+  .ms-gw:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-gw-view); }
+  .ms-gu:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-gu-view); }
+  .ms-2w:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-2w-view); }
+  .ms-2u:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-2u-view); }
+  .ms-2b:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-2b-view); }
+  .ms-2r:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-2r-view); }
+  .ms-2g:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-2g-view); }
+  .ms-cw:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-cw-view); }
+  .ms-cu:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-cu-view); }
+  .ms-cb:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-cb-view); }
+  .ms-cr:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-cr-view); }
+  .ms-cg:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-cg-view); }
+  .ms-wp:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-wp-view); }
+  .ms-up:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-up-view); }
+  .ms-bp:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-bp-view); }
+  .ms-rp:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-rp-view); }
+  .ms-gp:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-gp-view); }
+  .ms-wup:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-wup-view); }
+  .ms-wbp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-wbp-view); }
+  .ms-ubp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-ubp-view); }
+  .ms-urp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-urp-view); }
+  .ms-brp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-brp-view); }
+  .ms-bgp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-bgp-view); }
+  .ms-rwp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-rwp-view); }
+  .ms-rgp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-rgp-view); }
+  .ms-gwp:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-gwp-view); }
+  .ms-gup:not(svg) { --ms-w: 2; --ms-image: url(sprite.svg#ms-gup-view); }
+  .ms-100:not(svg) { --ms-w: 2.4; --ms-image: url(sprite.svg#ms-100-view); }
+  .ms-1000000:not(svg) { --ms-w: 5.4; --ms-image: url(sprite.svg#ms-1000000-view); }
+  .ms-loyalty-up:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-loyalty-up-view); }
+  .ms-loyalty-down:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-loyalty-down-view); }
+  .ms-loyalty-zero:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-loyalty-zero-view); }
+  .ms-loyalty-start:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-loyalty-start-view); }
+  .ms-defense:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-defense-view); }
+  .ms-defense-border:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-defense-border-view); }
+  .ms-level:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-level-view); }
+  .ms-dfc-back:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-back-view); }
+  .ms-dfc-day:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-day-view); }
+  .ms-dfc-emrakul:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-emrakul-view); }
+  .ms-dfc-enchantment:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-enchantment-view); }
+  .ms-dfc-facedown:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-facedown-view); }
+  .ms-dfc-front:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-front-view); }
+  .ms-dfc-ignite:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-ignite-view); }
+  .ms-dfc-land:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-land-view); }
+  .ms-dfc-lesson:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-lesson-view); }
+  .ms-dfc-meld:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-meld-view); }
+  .ms-dfc-modal-back:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-modal-back-view); }
+  .ms-dfc-modal-face:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-modal-face-view); }
+  .ms-dfc-moon:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-moon-view); }
+  .ms-dfc-night:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-night-view); }
+  .ms-dfc-saga:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-saga-view); }
+  .ms-dfc-saga-creature:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-saga-creature-view); }
+  .ms-dfc-spark:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-dfc-spark-view); }
+  .ms-flashback:not(svg) { --ms-w: 0.652344; --ms-image: url(sprite.svg#ms-flashback-view); }
+  .ms-power:not(svg) { --ms-w: 0.564453; --ms-image: url(sprite.svg#ms-power-view); }
+  .ms-power-mtga:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-power-mtga-view); }
+  .ms-toughness:not(svg) { --ms-w: 0.570313; --ms-image: url(sprite.svg#ms-toughness-view); }
+  .ms-toughness-mtga:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-toughness-mtga-view); }
+  .ms-artist-brush:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-artist-brush-view); }
+  .ms-artist-nib:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-artist-nib-view); }
+  .ms-guild-azorius:not(svg), .ms-watermark-azorius:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-guild-azorius-view); }
+  .ms-guild-boros:not(svg), .ms-watermark-boros:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-guild-boros-view); }
+  .ms-guild-dimir:not(svg), .ms-watermark-dimir:not(svg) { --ms-w: 0.910156; --ms-image: url(sprite.svg#ms-guild-dimir-view); }
+  .ms-guild-golgari:not(svg), .ms-watermark-golgari:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-guild-golgari-view); }
+  .ms-guild-gruul:not(svg), .ms-watermark-gruul:not(svg) { --ms-w: 0.597656; --ms-image: url(sprite.svg#ms-guild-gruul-view); }
+  .ms-guild-izzet:not(svg), .ms-watermark-izzet:not(svg) { --ms-w: 0.886719; --ms-image: url(sprite.svg#ms-guild-izzet-view); }
+  .ms-guild-orzhov:not(svg), .ms-watermark-orzhov:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-guild-orzhov-view); }
+  .ms-guild-rakdos:not(svg), .ms-watermark-rakdos:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-guild-rakdos-view); }
+  .ms-guild-selesnya:not(svg), .ms-watermark-selesnya:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-guild-selesnya-view); }
+  .ms-guild-simic:not(svg), .ms-watermark-simic:not(svg) { --ms-w: 0.898438; --ms-image: url(sprite.svg#ms-guild-simic-view); }
+  .ms-clan-abzan:not(svg), .ms-watermark-abzan:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-clan-abzan-view); }
+  .ms-clan-jeskai:not(svg), .ms-watermark-jeskai:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-clan-jeskai-view); }
+  .ms-clan-mardu:not(svg), .ms-watermark-mardu:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-clan-mardu-view); }
+  .ms-clan-sultai:not(svg), .ms-watermark-sultai:not(svg) { --ms-w: 0.566406; --ms-image: url(sprite.svg#ms-clan-sultai-view); }
+  .ms-clan-temur:not(svg), .ms-watermark-temur:not(svg) { --ms-w: 0.910156; --ms-image: url(sprite.svg#ms-clan-temur-view); }
+  .ms-clan-atarka:not(svg), .ms-watermark-atarka:not(svg) { --ms-w: 0.96875; --ms-image: url(sprite.svg#ms-clan-atarka-view); }
+  .ms-clan-dromoka:not(svg), .ms-watermark-dromoka:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-clan-dromoka-view); }
+  .ms-clan-kolaghan:not(svg), .ms-watermark-kolaghan:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-clan-kolaghan-view); }
+  .ms-clan-ojutai:not(svg), .ms-watermark-ojutai:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-clan-ojutai-view); }
+  .ms-clan-silumgar:not(svg), .ms-watermark-silumgar:not(svg) { --ms-w: 0.605469; --ms-image: url(sprite.svg#ms-clan-silumgar-view); }
+  .ms-party-cleric:not(svg) { --ms-w: 0.922852; --ms-image: url(sprite.svg#ms-party-cleric-view); }
+  .ms-party-rogue:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-party-rogue-view); }
+  .ms-party-warrior:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-party-warrior-view); }
+  .ms-party-wizard:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-party-wizard-view); }
+  .ms-polis-setessa:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-polis-setessa-view); }
+  .ms-polis-akros:not(svg) { --ms-w: 0.78125; --ms-image: url(sprite.svg#ms-polis-akros-view); }
+  .ms-polis-meletis:not(svg) { --ms-w: 0.570313; --ms-image: url(sprite.svg#ms-polis-meletis-view); }
+  .ms-school-lorehold:not(svg) { --ms-w: 0.943359; --ms-image: url(sprite.svg#ms-school-lorehold-view); }
+  .ms-watermark-lorehold:not(svg) { --ms-w: 0.943359; --ms-image: url(sprite.svg#ms-watermark-lorehold-view); }
+  .ms-school-prismari:not(svg) { --ms-w: 0.919922; --ms-image: url(sprite.svg#ms-school-prismari-view); }
+  .ms-watermark-prismari:not(svg) { --ms-w: 0.919922; --ms-image: url(sprite.svg#ms-watermark-prismari-view); }
+  .ms-school-quandrix:not(svg) { --ms-w: 0.791992; --ms-image: url(sprite.svg#ms-school-quandrix-view); }
+  .ms-watermark-quandrix:not(svg) { --ms-w: 0.791992; --ms-image: url(sprite.svg#ms-watermark-quandrix-view); }
+  .ms-school-silverquill:not(svg) { --ms-w: 0.873047; --ms-image: url(sprite.svg#ms-school-silverquill-view); }
+  .ms-watermark-silverquill:not(svg) { --ms-w: 0.873047; --ms-image: url(sprite.svg#ms-watermark-silverquill-view); }
+  .ms-school-witherbloom:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-school-witherbloom-view); }
+  .ms-watermark-witherbloom:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-watermark-witherbloom-view); }
+  .ms-counter-arrow:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-arrow-view); }
+  .ms-counter-brick:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-brick-view); }
+  .ms-counter-brick-print:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-brick-print-view); }
+  .ms-counter-charge:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-counter-charge-view); }
+  .ms-counter-charge-print:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-counter-charge-print-view); }
+  .ms-counter-damage:not(svg) { --ms-w: 0.730469; --ms-image: url(sprite.svg#ms-counter-damage-view); }
+  .ms-counter-deathtouch:not(svg) { --ms-w: 0.700195; --ms-image: url(sprite.svg#ms-counter-deathtouch-view); }
+  .ms-counter-devotion:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-devotion-view); }
+  .ms-counter-doom:not(svg) { --ms-w: 0.625; --ms-image: url(sprite.svg#ms-counter-doom-view); }
+  .ms-counter-echo:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-echo-view); }
+  .ms-counter-finality:not(svg), .ms-ability-finality:not(svg) { --ms-w: 0.716797; --ms-image: url(sprite.svg#ms-counter-finality-view); }
+  .ms-counter-flame:not(svg) { --ms-w: 0.648438; --ms-image: url(sprite.svg#ms-counter-flame-view); }
+  .ms-counter-flood:not(svg) { --ms-w: 0.976563; --ms-image: url(sprite.svg#ms-counter-flood-view); }
+  .ms-counter-fungus:not(svg) { --ms-w: 0.972656; --ms-image: url(sprite.svg#ms-counter-fungus-view); }
+  .ms-counter-gold:not(svg) { --ms-w: 0.976563; --ms-image: url(sprite.svg#ms-counter-gold-view); }
+  .ms-counter-ki:not(svg) { --ms-w: 0.941406; --ms-image: url(sprite.svg#ms-counter-ki-view); }
+  .ms-counter-lore:not(svg) { --ms-w: 0.75; --ms-image: url(sprite.svg#ms-counter-lore-view); }
+  .ms-counter-loyalty:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-loyalty-view); }
+  .ms-counter-mining:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-mining-view); }
+  .ms-counter-minus:not(svg) { --ms-w: 0.800781; --ms-image: url(sprite.svg#ms-counter-minus-view); }
+  .ms-counter-minus-uneven:not(svg) { --ms-w: 0.875; --ms-image: url(sprite.svg#ms-counter-minus-uneven-view); }
+  .ms-counter-muster:not(svg) { --ms-w: 0.839844; --ms-image: url(sprite.svg#ms-counter-muster-view); }
+  .ms-counter-paw:not(svg) { --ms-w: 0.824219; --ms-image: url(sprite.svg#ms-counter-paw-view); }
+  .ms-counter-pin:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-pin-view); }
+  .ms-counter-plus:not(svg) { --ms-w: 0.800781; --ms-image: url(sprite.svg#ms-counter-plus-view); }
+  .ms-counter-plus-uneven:not(svg) { --ms-w: 0.699219; --ms-image: url(sprite.svg#ms-counter-plus-uneven-view); }
+  .ms-counter-rad:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-counter-rad-view); }
+  .ms-counter-scream:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-scream-view); }
+  .ms-counter-skeleton:not(svg) { --ms-w: 0.96875; --ms-image: url(sprite.svg#ms-counter-skeleton-view); }
+  .ms-counter-skull:not(svg) { --ms-w: 0.96875; --ms-image: url(sprite.svg#ms-counter-skull-view); }
+  .ms-counter-slime:not(svg) { --ms-w: 0.890625; --ms-image: url(sprite.svg#ms-counter-slime-view); }
+  .ms-counter-time:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-time-view); }
+  .ms-counter-verse:not(svg) { --ms-w: 0.746094; --ms-image: url(sprite.svg#ms-counter-verse-view); }
+  .ms-counter-void:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-counter-void-view); }
+  .ms-counter-vortex:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-counter-vortex-view); }
+  .ms-counter-shield:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-counter-shield-view); }
+  .ms-counter-stun:not(svg) { --ms-w: 0.849609; --ms-image: url(sprite.svg#ms-counter-stun-view); }
+  .ms-ability-activated:not(svg), .ms-ability-crew:not(svg), .ms-ability-cycling:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-activated-view); }
+  .ms-ability-adamant:not(svg) { --ms-w: 0.78125; --ms-image: url(sprite.svg#ms-ability-adamant-view); }
+  .ms-ability-adapt:not(svg) { --ms-w: 0.898438; --ms-image: url(sprite.svg#ms-ability-adapt-view); }
+  .ms-ability-addendum:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-addendum-view); }
+  .ms-ability-adventure:not(svg) { --ms-w: 0.898438; --ms-image: url(sprite.svg#ms-ability-adventure-view); }
+  .ms-ability-afflict:not(svg) { --ms-w: 0.722656; --ms-image: url(sprite.svg#ms-ability-afflict-view); }
+  .ms-ability-afterlife:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-afterlife-view); }
+  .ms-ability-aftermath:not(svg) { --ms-w: 0.898438; --ms-image: url(sprite.svg#ms-ability-aftermath-view); }
+  .ms-ability-alliance:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-alliance-view); }
+  .ms-ability-amass-orcs:not(svg) { --ms-w: 0.586914; --ms-image: url(sprite.svg#ms-ability-amass-orcs-view); }
+  .ms-ability-amass-zombies:not(svg), .ms-ability-amass:not(svg) { --ms-w: 0.742188; --ms-image: url(sprite.svg#ms-ability-amass-zombies-view); }
+  .ms-ability-ascend:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-ascend-view); }
+  .ms-ability-backup:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-backup-view); }
+  .ms-ability-bargain:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-ability-bargain-view); }
+  .ms-ability-blitz:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-ability-blitz-view); }
+  .ms-ability-boast:not(svg) { --ms-w: 0.800781; --ms-image: url(sprite.svg#ms-ability-boast-view); }
+  .ms-ability-case-solved:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-case-solved-view); }
+  .ms-ability-case-solved-print:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-ability-case-solved-print-view); }
+  .ms-ability-casualty:not(svg) { --ms-w: 0.875; --ms-image: url(sprite.svg#ms-ability-casualty-view); }
+  .ms-ability-celebration:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-ability-celebration-view); }
+  .ms-ability-changeling:not(svg) { --ms-w: 0.606445; --ms-image: url(sprite.svg#ms-ability-changeling-view); }
+  .ms-ability-channel:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-channel-view); }
+  .ms-ability-cleave:not(svg) { --ms-w: 0.75; --ms-image: url(sprite.svg#ms-ability-cleave-view); }
+  .ms-ability-cloak:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-cloak-view); }
+  .ms-ability-collect-evidence:not(svg) { --ms-w: 0.966797; --ms-image: url(sprite.svg#ms-ability-collect-evidence-view); }
+  .ms-ability-combat-condition:not(svg) { --ms-w: 0.966797; --ms-image: url(sprite.svg#ms-ability-combat-condition-view); }
+  .ms-ability-companion:not(svg) { --ms-w: 0.800781; --ms-image: url(sprite.svg#ms-ability-companion-view); }
+  .ms-ability-constellation:not(svg) { --ms-w: 0.78125; --ms-image: url(sprite.svg#ms-ability-constellation-view); }
+  .ms-ability-convoke-original:not(svg) { --ms-w: 0.945313; --ms-image: url(sprite.svg#ms-ability-convoke-original-view); }
+  .ms-ability-convoke:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-convoke-view); }
+  .ms-ability-corrupted:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-corrupted-view); }
+  .ms-ability-craft:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-craft-view); }
+  .ms-ability-crime:not(svg) { --ms-w: 0.896484; --ms-image: url(sprite.svg#ms-ability-crime-view); }
+  .ms-ability-coven:not(svg) { --ms-w: 0.633789; --ms-image: url(sprite.svg#ms-ability-coven-view); }
+  .ms-ability-d20:not(svg) { --ms-w: 0.921875; --ms-image: url(sprite.svg#ms-ability-d20-view); }
+  .ms-ability-day-night:not(svg) { --ms-w: 0.886719; --ms-image: url(sprite.svg#ms-ability-day-night-view); }
+  .ms-ability-daybound-nightbound:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-ability-daybound-nightbound-view); }
+  .ms-ability-deathtouch:not(svg) { --ms-w: 0.824219; --ms-image: url(sprite.svg#ms-ability-deathtouch-view); }
+  .ms-ability-decayed:not(svg) { --ms-w: 0.546875; --ms-image: url(sprite.svg#ms-ability-decayed-view); }
+  .ms-ability-defender:not(svg) { --ms-w: 0.648438; --ms-image: url(sprite.svg#ms-ability-defender-view); }
+  .ms-ability-delve:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-delve-view); }
+  .ms-ability-descend:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-descend-view); }
+  .ms-ability-devotion:not(svg) { --ms-w: 0.53125; --ms-image: url(sprite.svg#ms-ability-devotion-view); }
+  .ms-ability-discover:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-discover-view); }
+  .ms-ability-disguise:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-disguise-view); }
+  .ms-ability-disturb:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-ability-disturb-view); }
+  .ms-ability-domain:not(svg) { --ms-w: 0.75; --ms-image: url(sprite.svg#ms-ability-domain-view); }
+  .ms-ability-double-strike:not(svg) { --ms-w: 0.878906; --ms-image: url(sprite.svg#ms-ability-double-strike-view); }
+  .ms-ability-eerie:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-ability-eerie-view); }
+  .ms-ability-embalm:not(svg) { --ms-w: 0.578125; --ms-image: url(sprite.svg#ms-ability-embalm-view); }
+  .ms-ability-enlist:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-enlist-view); }
+  .ms-ability-enrage:not(svg) { --ms-w: 0.761719; --ms-image: url(sprite.svg#ms-ability-enrage-view); }
+  .ms-ability-enrage-original:not(svg) { --ms-w: 0.730469; --ms-image: url(sprite.svg#ms-ability-enrage-original-view); }
+  .ms-ability-escape:not(svg) { --ms-w: 0.820313; --ms-image: url(sprite.svg#ms-ability-escape-view); }
+  .ms-ability-eternalize:not(svg) { --ms-w: 0.539063; --ms-image: url(sprite.svg#ms-ability-eternalize-view); }
+  .ms-ability-exalted:not(svg) { --ms-w: 0.686523; --ms-image: url(sprite.svg#ms-ability-exalted-view); }
+  .ms-ability-expend:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-expend-view); }
+  .ms-ability-exploit:not(svg) { --ms-w: 0.549805; --ms-image: url(sprite.svg#ms-ability-exploit-view); }
+  .ms-ability-explore:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-explore-view); }
+  .ms-ability-fabricate:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-ability-fabricate-view); }
+  .ms-ability-ferocious:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-ability-ferocious-view); }
+  .ms-ability-first-strike:not(svg) { --ms-w: 0.878906; --ms-image: url(sprite.svg#ms-ability-first-strike-view); }
+  .ms-ability-flash:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-flash-view); }
+  .ms-ability-flying:not(svg) { --ms-w: 0.796875; --ms-image: url(sprite.svg#ms-ability-flying-view); }
+  .ms-ability-for-mirrodin:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-for-mirrodin-view); }
+  .ms-ability-forage:not(svg) { --ms-w: 0.700195; --ms-image: url(sprite.svg#ms-ability-forage-view); }
+  .ms-ability-foretell:not(svg), .ms-watermark-foretell:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-foretell-view); }
+  .ms-ability-gift:not(svg) { --ms-w: 0.719727; --ms-image: url(sprite.svg#ms-ability-gift-view); }
+  .ms-ability-goad:not(svg), .ms-counter-goad:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-ability-goad-view); }
+  .ms-ability-haste:not(svg) { --ms-w: 0.914063; --ms-image: url(sprite.svg#ms-ability-haste-view); }
+  .ms-ability-hexproof:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-hexproof-view); }
+  .ms-ability-hexproof-black:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-hexproof-black-view); }
+  .ms-ability-hexproof-blue:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-hexproof-blue-view); }
+  .ms-ability-hexproof-green:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-hexproof-green-view); }
+  .ms-ability-hexproof-red:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-hexproof-red-view); }
+  .ms-ability-hexproof-white:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-hexproof-white-view); }
+  .ms-ability-hideaway:not(svg) { --ms-w: 0.820313; --ms-image: url(sprite.svg#ms-ability-hideaway-view); }
+  .ms-ability-impending:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-impending-view); }
+  .ms-ability-improvise:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-improvise-view); }
+  .ms-ability-incubate:not(svg) { --ms-w: 0.816406; --ms-image: url(sprite.svg#ms-ability-incubate-view); }
+  .ms-ability-indestructible:not(svg) { --ms-w: 0.957031; --ms-image: url(sprite.svg#ms-ability-indestructible-view); }
+  .ms-ability-investigate:not(svg) { --ms-w: 0.480469; --ms-image: url(sprite.svg#ms-ability-investigate-view); }
+  .ms-ability-jumpstart:not(svg) { --ms-w: 0.886719; --ms-image: url(sprite.svg#ms-ability-jumpstart-view); }
+  .ms-ability-kicker:not(svg) { --ms-w: 0.765625; --ms-image: url(sprite.svg#ms-ability-kicker-view); }
+  .ms-ability-landfall:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-landfall-view); }
+  .ms-ability-learn:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-learn-view); }
+  .ms-ability-lifelink:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-lifelink-view); }
+  .ms-ability-lifelink-original:not(svg) { --ms-w: 0.980469; --ms-image: url(sprite.svg#ms-ability-lifelink-original-view); }
+  .ms-ability-magecraft:not(svg) { --ms-w: 0.78125; --ms-image: url(sprite.svg#ms-ability-magecraft-view); }
+  .ms-ability-manifest-dread:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-ability-manifest-dread-view); }
+  .ms-ability-meld:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-meld-view); }
+  .ms-ability-menace:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-menace-view); }
+  .ms-ability-mentor:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-mentor-view); }
+  .ms-ability-morph:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-morph-view); }
+  .ms-ability-mutate:not(svg) { --ms-w: 0.820313; --ms-image: url(sprite.svg#ms-ability-mutate-view); }
+  .ms-ability-ninjutsu:not(svg) { --ms-w: 0.959961; --ms-image: url(sprite.svg#ms-ability-ninjutsu-view); }
+  .ms-ability-obscura:not(svg) { --ms-w: 0.553711; --ms-image: url(sprite.svg#ms-ability-obscura-view); }
+  .ms-ability-offspring:not(svg) { --ms-w: 0.816406; --ms-image: url(sprite.svg#ms-ability-offspring-view); }
+  .ms-ability-outlast:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-ability-outlast-view); }
+  .ms-ability-party:not(svg) { --ms-w: 0.859375; --ms-image: url(sprite.svg#ms-ability-party-view); }
+  .ms-ability-plot:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-plot-view); }
+  .ms-ability-proliferate:not(svg) { --ms-w: 0.460938; --ms-image: url(sprite.svg#ms-ability-proliferate-view); }
+  .ms-ability-prototype:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-prototype-view); }
+  .ms-ability-prowess:not(svg) { --ms-w: 0.664063; --ms-image: url(sprite.svg#ms-ability-prowess-view); }
+  .ms-ability-raid:not(svg) { --ms-w: 0.769531; --ms-image: url(sprite.svg#ms-ability-raid-view); }
+  .ms-ability-reach:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-reach-view); }
+  .ms-ability-read-ahead:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-read-ahead-view); }
+  .ms-ability-reconfigure:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-reconfigure-view); }
+  .ms-ability-revolt:not(svg) { --ms-w: 0.589844; --ms-image: url(sprite.svg#ms-ability-revolt-view); }
+  .ms-ability-ring-bearer:not(svg) { --ms-w: 0.483398; --ms-image: url(sprite.svg#ms-ability-ring-bearer-view); }
+  .ms-ability-riot:not(svg) { --ms-w: 0.597656; --ms-image: url(sprite.svg#ms-ability-riot-view); }
+  .ms-ability-role-cursed:not(svg) { --ms-w: 0.803711; --ms-image: url(sprite.svg#ms-ability-role-cursed-view); }
+  .ms-ability-role-monster:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-role-monster-view); }
+  .ms-ability-role-royal:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-role-royal-view); }
+  .ms-ability-role-sorceror:not(svg) { --ms-w: 0.919922; --ms-image: url(sprite.svg#ms-ability-role-sorceror-view); }
+  .ms-ability-role-wicked:not(svg) { --ms-w: 0.556641; --ms-image: url(sprite.svg#ms-ability-role-wicked-view); }
+  .ms-ability-role-young-hero:not(svg) { --ms-w: 0.549805; --ms-image: url(sprite.svg#ms-ability-role-young-hero-view); }
+  .ms-ability-saddle:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-saddle-view); }
+  .ms-ability-specialize:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-ability-specialize-view); }
+  .ms-ability-spectacle:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-spectacle-view); }
+  .ms-ability-spree:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-spree-view); }
+  .ms-ability-static:not(svg), .ms-ability-enchant:not(svg) { --ms-w: 0.878906; --ms-image: url(sprite.svg#ms-ability-static-view); }
+  .ms-ability-summoning-sickness:not(svg) { --ms-w: 0.9375; --ms-image: url(sprite.svg#ms-ability-summoning-sickness-view); }
+  .ms-ability-surveil:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-ability-surveil-view); }
+  .ms-ability-surveil-original:not(svg) { --ms-w: 0.910156; --ms-image: url(sprite.svg#ms-ability-surveil-original-view); }
+  .ms-ability-survival:not(svg) { --ms-w: 0.783203; --ms-image: url(sprite.svg#ms-ability-survival-view); }
+  .ms-ability-suspect:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-suspect-view); }
+  .ms-ability-the-ring-tempts-you:not(svg) { --ms-w: 0.787109; --ms-image: url(sprite.svg#ms-ability-the-ring-tempts-you-view); }
+  .ms-ability-toxic:not(svg) { --ms-w: 0.537109; --ms-image: url(sprite.svg#ms-ability-toxic-view); }
+  .ms-ability-training:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-training-view); }
+  .ms-ability-trample:not(svg) { --ms-w: 0.820313; --ms-image: url(sprite.svg#ms-ability-trample-view); }
+  .ms-ability-transform:not(svg) { --ms-w: 0.730469; --ms-image: url(sprite.svg#ms-ability-transform-view); }
+  .ms-ability-triggered:not(svg) { --ms-w: 0.730469; --ms-image: url(sprite.svg#ms-ability-triggered-view); }
+  .ms-ability-undergrowth:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-undergrowth-view); }
+  .ms-ability-unearth:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-unearth-view); }
+  .ms-ability-valiant:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-valiant-view); }
+  .ms-ability-vigilance:not(svg) { --ms-w: 0.875; --ms-image: url(sprite.svg#ms-ability-vigilance-view); }
+  .ms-ability-ward:not(svg) { --ms-w: 0.898438; --ms-image: url(sprite.svg#ms-ability-ward-view); }
+  .ms-ability-haktos-the-unscarred:not(svg) { --ms-w: 0.926758; --ms-image: url(sprite.svg#ms-ability-haktos-the-unscarred-view); }
+  .ms-ability-robber-of-the-rich:not(svg) { --ms-w: 0.876953; --ms-image: url(sprite.svg#ms-ability-robber-of-the-rich-view); }
+  .ms-ability-duels-annihilator:not(svg), .ms-ability-annihilator:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-annihilator-view); }
+  .ms-ability-duels-battle-cry:not(svg), .ms-ability-battle-cry:not(svg) { --ms-w: 0.733398; --ms-image: url(sprite.svg#ms-ability-battle-cry-view); }
+  .ms-ability-duels-unblockable:not(svg), .ms-ability-unblockable:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-unblockable-view); }
+  .ms-ability-duels-cannot-block:not(svg), .ms-ability-cannot-block:not(svg) { --ms-w: 0.883789; --ms-image: url(sprite.svg#ms-ability-duels-cannot-block-view); }
+  .ms-ability-duels-cannot-untap:not(svg), .ms-ability-cannot-untap:not(svg) { --ms-w: 0.883789; --ms-image: url(sprite.svg#ms-ability-duels-cannot-untap-view); }
+  .ms-ability-duels-cohort:not(svg), .ms-ability-cohort:not(svg) { --ms-w: 0.886719; --ms-image: url(sprite.svg#ms-ability-duels-cohort-view); }
+  .ms-ability-duels-copy:not(svg), .ms-ability-copy:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-copy-view); }
+  .ms-ability-duels-deathtouch:not(svg) { --ms-w: 0.873047; --ms-image: url(sprite.svg#ms-ability-duels-deathtouch-view); }
+  .ms-ability-duels-defender:not(svg) { --ms-w: 0.666992; --ms-image: url(sprite.svg#ms-ability-duels-defender-view); }
+  .ms-ability-duels-delirium:not(svg), .ms-ability-delirium:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-delirium-view); }
+  .ms-ability-duels-detain:not(svg), .ms-ability-detain:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-ability-duels-detain-view); }
+  .ms-ability-duels-double-strike:not(svg) { --ms-w: 0.966797; --ms-image: url(sprite.svg#ms-ability-duels-double-strike-view); }
+  .ms-ability-duels-dfc:not(svg), .ms-ability-dfc:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-duels-dfc-view); }
+  .ms-ability-duels-evolve:not(svg), .ms-ability-evolve:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-duels-evolve-view); }
+  .ms-ability-duels-exalted:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-ability-duels-exalted-view); }
+  .ms-ability-duels-exile:not(svg), .ms-ability-exile:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-ability-duels-exile-view); }
+  .ms-ability-duels-fading:not(svg), .ms-ability-fading:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-fading-view); }
+  .ms-ability-duels-fear:not(svg), .ms-ability-fear:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-fear-view); }
+  .ms-ability-duels-first-strike:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-duels-first-strike-view); }
+  .ms-ability-duels-flying:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-flying-view); }
+  .ms-ability-duels-forestwalk:not(svg), .ms-ability-forestwalk:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-forestwalk-view); }
+  .ms-ability-duels-haste:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-duels-haste-view); }
+  .ms-ability-duels-haunt:not(svg), .ms-ability-haunt:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-haunt-view); }
+  .ms-ability-duels-hexproof:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-hexproof-view); }
+  .ms-ability-duels-indestructible:not(svg) { --ms-w: 0.787109; --ms-image: url(sprite.svg#ms-ability-duels-indestructible-view); }
+  .ms-ability-duels-infect:not(svg), .ms-ability-infect:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-infect-view); }
+  .ms-ability-duels-ingest:not(svg), .ms-ability-ingest:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-ability-duels-ingest-view); }
+  .ms-ability-duels-intimidate:not(svg), .ms-ability-intimidate:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-ability-duels-intimidate-view); }
+  .ms-ability-duels-islandwalk:not(svg), .ms-ability-islandwalk:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-islandwalk-view); }
+  .ms-ability-duels-legendary:not(svg), .ms-ability-legendary:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-ability-duels-legendary-view); }
+  .ms-ability-duels-lifelink:not(svg) { --ms-w: 0.743164; --ms-image: url(sprite.svg#ms-ability-duels-lifelink-view); }
+  .ms-ability-duels-menace:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-duels-menace-view); }
+  .ms-ability-duels-monstrous:not(svg), .ms-ability-monstrous:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-monstrous-view); }
+  .ms-ability-duels-mountainwalk:not(svg), .ms-ability-mountainwalk:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-mountainwalk-view); }
+  .ms-ability-duels-must-attack:not(svg), .ms-ability-must-attack:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-duels-must-attack-view); }
+  .ms-ability-duels-plainswalk:not(svg), .ms-ability-plainswalk:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-plainswalk-view); }
+  .ms-ability-duels-prevent-damage:not(svg), .ms-ability-prevent-damage:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-prevent-damage-view); }
+  .ms-ability-duels-protection-black:not(svg), .ms-ability-protection-black:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-protection-black-view); }
+  .ms-ability-duels-protection-blue:not(svg), .ms-ability-protection-blue:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-protection-blue-view); }
+  .ms-ability-duels-protection-green:not(svg), .ms-ability-protection-green:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-protection-green-view); }
+  .ms-ability-duels-protection-red:not(svg), .ms-ability-protection-red:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-protection-red-view); }
+  .ms-ability-duels-protection-white:not(svg), .ms-ability-protection-white:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-protection-white-view); }
+  .ms-ability-duels-protection:not(svg), .ms-ability-protection:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-ability-duels-protection-view); }
+  .ms-ability-duels-rally:not(svg), .ms-ability-rally:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ability-duels-rally-view); }
+  .ms-ability-duels-regenerate:not(svg), .ms-ability-regenerate:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-regenerate-view); }
+  .ms-ability-duels-renowned:not(svg), .ms-ability-renowned:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-ability-duels-renowned-view); }
+  .ms-ability-duels-shroud:not(svg), .ms-ability-shroud:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-shroud-view); }
+  .ms-ability-duels-skulk:not(svg), .ms-ability-skulk:not(svg) { --ms-w: 0.787109; --ms-image: url(sprite.svg#ms-ability-duels-skulk-view); }
+  .ms-ability-duels-soulshift:not(svg), .ms-ability-soulshift:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-ability-duels-soulshift-view); }
+  .ms-ability-duels-swampwalk:not(svg), .ms-ability-swampwalk:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-ability-duels-swampwalk-view); }
+  .ms-ability-duels-temporary-control:not(svg), .ms-ability-temporary-control:not(svg) { --ms-w: 0.879883; --ms-image: url(sprite.svg#ms-ability-duels-temporary-control-view); }
+  .ms-ability-duels-totem-armor:not(svg), .ms-ability-totem-armor:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-ability-duels-totem-armor-view); }
+  .ms-ability-duels-trample:not(svg) { --ms-w: 0.766602; --ms-image: url(sprite.svg#ms-ability-duels-trample-view); }
+  .ms-ability-duels-undying:not(svg), .ms-ability-undying:not(svg) { --ms-w: 0.792969; --ms-image: url(sprite.svg#ms-ability-duels-undying-view); }
+  .ms-ability-duels-vigilance:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-ability-duels-vigilance-view); }
+  .ms-watermark-agentsofsneak:not(svg) { --ms-w: 0.816406; --ms-image: url(sprite.svg#ms-watermark-agentsofsneak-view); }
+  .ms-watermark-arena:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-arena-view); }
+  .ms-watermark-brokers:not(svg) { --ms-w: 0.566406; --ms-image: url(sprite.svg#ms-watermark-brokers-view); }
+  .ms-watermark-cabaretti:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-cabaretti-view); }
+  .ms-watermark-colorpie:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-watermark-colorpie-view); }
+  .ms-watermark-conspiracy:not(svg) { --ms-w: 0.736328; --ms-image: url(sprite.svg#ms-watermark-conspiracy-view); }
+  .ms-watermark-corocoro:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-corocoro-view); }
+  .ms-watermark-crossbreedlabs:not(svg) { --ms-w: 0.775391; --ms-image: url(sprite.svg#ms-watermark-crossbreedlabs-view); }
+  .ms-watermark-cutiemark-apples:not(svg) { --ms-w: 0.916992; --ms-image: url(sprite.svg#ms-watermark-cutiemark-apples-view); }
+  .ms-watermark-cutiemark-balloons:not(svg) { --ms-w: 0.583008; --ms-image: url(sprite.svg#ms-watermark-cutiemark-balloons-view); }
+  .ms-watermark-cutiemark-butterflies:not(svg) { --ms-w: 0.833008; --ms-image: url(sprite.svg#ms-watermark-cutiemark-butterflies-view); }
+  .ms-watermark-cutiemark-gems:not(svg) { --ms-w: 0.493164; --ms-image: url(sprite.svg#ms-watermark-cutiemark-gems-view); }
+  .ms-watermark-cutiemark-rainbow:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-watermark-cutiemark-rainbow-view); }
+  .ms-watermark-cutiemark-sparkle:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-watermark-cutiemark-sparkle-view); }
+  .ms-watermark-cutiemark-waningmoon:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-watermark-cutiemark-waningmoon-view); }
+  .ms-watermark-cutiemark-waxingmoon:not(svg) { --ms-w: 0.799805; --ms-image: url(sprite.svg#ms-watermark-cutiemark-waxingmoon-view); }
+  .ms-watermark-dci:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-dci-view); }
+  .ms-watermark-dengekimaoh:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-dengekimaoh-view); }
+  .ms-watermark-desparked:not(svg) { --ms-w: 0.629883; --ms-image: url(sprite.svg#ms-watermark-desparked-view); }
+  .ms-watermark-dnd:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-watermark-dnd-view); }
+  .ms-watermark-flavor-aestheticconsultation:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-flavor-aestheticconsultation-view); }
+  .ms-watermark-flavor-farewelltoarms:not(svg) { --ms-w: 0.533203; --ms-image: url(sprite.svg#ms-watermark-flavor-farewelltoarms-view); }
+  .ms-watermark-flavor-monkeymonkeymonkey:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-watermark-flavor-monkeymonkeymonkey-view); }
+  .ms-watermark-flavor-moxlotus:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-flavor-moxlotus-view); }
+  .ms-watermark-flavor-myfirsttome:not(svg) { --ms-w: 0.566406; --ms-image: url(sprite.svg#ms-watermark-flavor-myfirsttome-view); }
+  .ms-watermark-flavor-shoetree:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-flavor-shoetree-view); }
+  .ms-watermark-flavor-whenfluffybunniesattack:not(svg) { --ms-w: 0.933594; --ms-image: url(sprite.svg#ms-watermark-flavor-whenfluffybunniesattack-view); }
+  .ms-watermark-flavor-manascrew:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-watermark-flavor-manascrew-view); }
+  .ms-watermark-fnm:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-fnm-view); }
+  .ms-watermark-goblinexplosioneers:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-goblinexplosioneers-view); }
+  .ms-watermark-grandprix:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-grandprix-view); }
+  .ms-watermark-grandprix2:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-grandprix2-view); }
+  .ms-watermark-herospath:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-view); }
+  .ms-watermark-herospath-1:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-1-view); }
+  .ms-watermark-herospath-2:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-2-view); }
+  .ms-watermark-herospath-3:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-3-view); }
+  .ms-watermark-herospath-4:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-4-view); }
+  .ms-watermark-herospath-5:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-5-view); }
+  .ms-watermark-herospath-6:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-6-view); }
+  .ms-watermark-herospath-7:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-7-view); }
+  .ms-watermark-herospath-8:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-8-view); }
+  .ms-watermark-herospath-9:not(svg) { --ms-w: 0.599609; --ms-image: url(sprite.svg#ms-watermark-herospath-9-view); }
+  .ms-watermark-japanjunior:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-japanjunior-view); }
+  .ms-watermark-judgeacademy:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-watermark-judgeacademy-view); }
+  .ms-watermark-junior:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-junior-view); }
+  .ms-watermark-juniorapac:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-juniorapac-view); }
+  .ms-watermark-junioreurope:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-junioreurope-view); }
+  .ms-watermark-leagueofdastardlydoom:not(svg) { --ms-w: 0.666992; --ms-image: url(sprite.svg#ms-watermark-leagueofdastardlydoom-view); }
+  .ms-watermark-maestros:not(svg) { --ms-w: 0.553711; --ms-image: url(sprite.svg#ms-watermark-maestros-view); }
+  .ms-watermark-mirran:not(svg) { --ms-w: 0.853516; --ms-image: url(sprite.svg#ms-watermark-mirran-view); }
+  .ms-watermark-mps:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-mps-view); }
+  .ms-watermark-mtg:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-mtg-view); }
+  .ms-watermark-mtg10:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-mtg10-view); }
+  .ms-watermark-mtg15:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-mtg15-view); }
+  .ms-watermark-nerf:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-nerf-view); }
+  .ms-watermark-obscura:not(svg) { --ms-w: 0.50293; --ms-image: url(sprite.svg#ms-watermark-obscura-view); }
+  .ms-watermark-orderofthewidget:not(svg) { --ms-w: 0.666992; --ms-image: url(sprite.svg#ms-watermark-orderofthewidget-view); }
+  .ms-watermark-protour:not(svg) { --ms-w: 0.866211; --ms-image: url(sprite.svg#ms-watermark-protour-view); }
+  .ms-watermark-riveteers:not(svg) { --ms-w: 0.553711; --ms-image: url(sprite.svg#ms-watermark-riveteers-view); }
+  .ms-watermark-scholarship:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-scholarship-view); }
+  .ms-watermark-transformers:not(svg) { --ms-w: 0.74707; --ms-image: url(sprite.svg#ms-watermark-transformers-view); }
+  .ms-watermark-trumpkatsumai:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-trumpkatsumai-view); }
+  .ms-watermark-wotc:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-wotc-view); }
+  .ms-watermark-wpn:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-watermark-wpn-view); }
+  .ms-defense-outline:not(svg) { --ms-w: 0.900391; --ms-image: url(sprite.svg#ms-defense-outline-view); }
+  .ms-defense-print:not(svg) { --ms-w: 0.9; --ms-image: url(sprite.svg#ms-defense-print-view); }
+  .ms-ci-1:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ci-1-view); }
+  .ms-ci-2:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ci-2-view); }
+  .ms-ci-3:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ci-3-view); }
+  .ms-ci-4:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ci-4-view); }
+  .ms-ci-5:not(svg) { --ms-w: 1; --ms-image: url(sprite.svg#ms-ci-5-view); }
+  .ms-cost.ms-s:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-s:not(svg)::before { left: 0.225em; top: 0.2731em; width: 0.85em; height: 0.85em; mask-image: url(sprite.svg#ms-s-view); background-color: #fff; }
+  .ms-cost.ms-s:not(svg)::after { content: ""; left: 0.085em; top: 0.125em; width: 1.1em; height: 1.1em; mask-image: url(sprite.svg#ms-s-view); background-color: #333; }
+  .ms-cost.ms-s-mtga:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-s-mtga:not(svg)::before { left: 0.15em; top: 0.175em; width: 1em; height: 1em; mask-image: url(sprite.svg#ms-s-mtga-view); background-color: #fff; }
+  .ms-cost.ms-p:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-p:not(svg)::before { left: 0.05em; top: 0.075em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-p-view); }
+  .ms-cost.ms-tap-alt:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-tap-alt:not(svg)::before { left: 0.086em; top: 0.065em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-tap-alt-view); }
+  .ms-cost.ms-wu:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-wu:not(svg) { width: 1.3em; }
+  .ms-cost.ms-wu:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-w-view); }
+  .ms-cost.ms-wu:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-u-view); }
+  .ms-cost.ms-wb:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-wb:not(svg) { width: 1.3em; }
+  .ms-cost.ms-wb:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-w-view); }
+  .ms-cost.ms-wb:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-b-view); }
+  .ms-cost.ms-ub:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-ub:not(svg) { width: 1.3em; }
+  .ms-cost.ms-ub:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-u-view); }
+  .ms-cost.ms-ub:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-b-view); }
+  .ms-cost.ms-ur:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-ur:not(svg) { width: 1.3em; }
+  .ms-cost.ms-ur:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-u-view); }
+  .ms-cost.ms-ur:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-r-view); }
+  .ms-cost.ms-br:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-br:not(svg) { width: 1.3em; }
+  .ms-cost.ms-br:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-b-view); }
+  .ms-cost.ms-br:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-r-view); }
+  .ms-cost.ms-bg:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-bg:not(svg) { width: 1.3em; }
+  .ms-cost.ms-bg:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-b-view); }
+  .ms-cost.ms-bg:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-g-view); }
+  .ms-cost.ms-rw:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-rw:not(svg) { width: 1.3em; }
+  .ms-cost.ms-rw:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-r-view); }
+  .ms-cost.ms-rw:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-w-view); }
+  .ms-cost.ms-rg:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-rg:not(svg) { width: 1.3em; }
+  .ms-cost.ms-rg:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-r-view); }
+  .ms-cost.ms-rg:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-g-view); }
+  .ms-cost.ms-gw:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-gw:not(svg) { width: 1.3em; }
+  .ms-cost.ms-gw:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-g-view); }
+  .ms-cost.ms-gw:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-w-view); }
+  .ms-cost.ms-gu:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-gu:not(svg) { width: 1.3em; }
+  .ms-cost.ms-gu:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-g-view); }
+  .ms-cost.ms-gu:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-u-view); }
+  .ms-cost.ms-2w:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-2w:not(svg) { width: 1.3em; }
+  .ms-cost.ms-2w:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-2-view); }
+  .ms-cost.ms-2w:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-w-view); }
+  .ms-cost.ms-2u:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-2u:not(svg) { width: 1.3em; }
+  .ms-cost.ms-2u:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-2-view); }
+  .ms-cost.ms-2u:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-u-view); }
+  .ms-cost.ms-2b:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-2b:not(svg) { width: 1.3em; }
+  .ms-cost.ms-2b:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-2-view); }
+  .ms-cost.ms-2b:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-b-view); }
+  .ms-cost.ms-2r:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-2r:not(svg) { width: 1.3em; }
+  .ms-cost.ms-2r:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-2-view); }
+  .ms-cost.ms-2r:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-r-view); }
+  .ms-cost.ms-2g:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-2g:not(svg) { width: 1.3em; }
+  .ms-cost.ms-2g:not(svg)::before { left: 0.154em; top: 0.191em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-2-view); }
+  .ms-cost.ms-2g:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-g-view); }
+  .ms-cost.ms-cw:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-cw:not(svg) { width: 1.3em; }
+  .ms-cost.ms-cw:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-c-view); }
+  .ms-cost.ms-cw:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-w-view); }
+  .ms-cost.ms-cu:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-cu:not(svg) { width: 1.3em; }
+  .ms-cost.ms-cu:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-c-view); }
+  .ms-cost.ms-cu:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-u-view); }
+  .ms-cost.ms-cb:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-cb:not(svg) { width: 1.3em; }
+  .ms-cost.ms-cb:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-c-view); }
+  .ms-cost.ms-cb:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-b-view); }
+  .ms-cost.ms-cr:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-cr:not(svg) { width: 1.3em; }
+  .ms-cost.ms-cr:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-c-view); }
+  .ms-cost.ms-cr:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-r-view); }
+  .ms-cost.ms-cg:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-cg:not(svg) { width: 1.3em; }
+  .ms-cost.ms-cg:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-c-view); }
+  .ms-cost.ms-cg:not(svg)::after { content: ""; left: 0.55em; top: 0.675em; width: 0.55em; height: 0.55em; mask-image: url(sprite.svg#ms-g-view); }
+  .ms-cost.ms-wp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-wp:not(svg)::before { left: 0.05em; top: 0.075em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-wp-view); }
+  .ms-cost.ms-up:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-up:not(svg)::before { left: 0.05em; top: 0.075em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-up-view); }
+  .ms-cost.ms-bp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-bp:not(svg)::before { left: 0.05em; top: 0.075em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-bp-view); }
+  .ms-cost.ms-rp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-rp:not(svg)::before { left: 0.05em; top: 0.075em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-rp-view); }
+  .ms-cost.ms-gp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-gp:not(svg)::before { left: 0.05em; top: 0.075em; width: 1.2em; height: 1.2em; mask-image: url(sprite.svg#ms-gp-view); }
+  .ms-cost.ms-wup:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-wup:not(svg) { width: 1.3em; }
+  .ms-cost.ms-wup:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-wup:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-wbp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-wbp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-wbp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-wbp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-ubp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-ubp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-ubp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-ubp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-urp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-urp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-urp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-urp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-brp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-brp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-brp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-brp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-bgp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-bgp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-bgp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-bgp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-rwp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-rwp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-rwp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-rwp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-rgp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-rgp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-rgp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-rgp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-gwp:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-gwp:not(svg) { width: 1.3em; }
+  .ms-cost.ms-gwp:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-gwp:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-gup:not(.ms-half, svg) { width: 1.3em; height: 1.3em; }
+  .ms-cost.ms-half.ms-gup:not(svg) { width: 1.3em; }
+  .ms-cost.ms-gup:not(svg)::before { left: 0.099em; top: 0.136em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-gup:not(svg)::after { content: ""; left: 0.495em; top: 0.62em; width: 0.66em; height: 0.66em; mask-image: url(sprite.svg#ms-h-view); }
+  .ms-cost.ms-100:not(.ms-half, svg) { width: 2.4em; height: 1.3em; }
+  .ms-cost.ms-half.ms-100:not(svg) { width: 2.4em; }
+  .ms-cost.ms-100:not(svg)::before { left: 0.3011em; top: 0.175em; width: 1.7979em; height: 1em; mask-image: url(sprite.svg#ms-100-view); }
+  .ms-cost.ms-1000000:not(.ms-half, svg) { width: 5.4em; height: 1.3em; }
+  .ms-cost.ms-half.ms-1000000:not(svg) { width: 5.4em; }
+  .ms-cost.ms-1000000:not(svg)::before { left: 0.2em; top: 0.175em; width: 5em; height: 1em; mask-image: url(sprite.svg#ms-1000000-view); }
+  .ms-cost.ms-defense-print:not(.ms-half, svg) { width: 0.9em; height: 1.3em; }
+  .ms-cost.ms-half.ms-defense-print:not(svg) { width: 0.9em; }
+  .ms-cost.ms-defense-print:not(svg)::before { left: 0em; top: 0.175em; width: 0.9004em; height: 1em; mask-image: url(sprite.svg#ms-defense-print-view); background-color: #fff; }
+}

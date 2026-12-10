@@ -1,0 +1,37 @@
+name: Bumpy Check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older check.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bumpy-check:
+    name: Release Plan
+    # Runs for every pull request to this repository, those from forks included; it stays off in forks' own copies of it, which have their own `main`. A `pull_request` run from a fork gets a read-only token whatever this block asks for, so there the check still reads the bump files and fails the run when a changed package needs one, but cannot post the release-plan comment: Bumpy logs a warning instead, and the plan is in the job log. Commenting on fork pull requests would take a second, `workflow_run` workflow that posts what this one renders (Bumpy's `ci check --emit-comment` and `ci comment`); not worth it until forks send pull requests.
+    if: github.repository == 'Saeris/mtgkit'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # the release-plan comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "lts"
+          cache: true
+
+      # The Bumpy in yarn.lock, installed by setup-vp, not whatever version npm serves today.
+      - run: vp exec bumpy ci check
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,203 @@
+---
+// The details of one icon: a large preview, its metadata, and every copy format. Rendered filled on an icon's own page, and empty inside a <template> on the browser pages, where src/scripts/browser.ts fills a copy for the selected icon. src/scripts/details.ts wires the copy, download and drag actions in both places.
+// On an icon's own page the preview is in inline mode, so the page loads no sprite; in the browser the preview is a copy of the sheet's sprite-mode icon.
+import { Keyrune, Mana } from "@mtgkit/astro";
+import { renderToString as renderKeyrune } from "@mtgkit/keyrune";
+import { renderToString as renderMana } from "@mtgkit/mana";
+import {
+  families,
+  iconPath,
+  keyruneIcon,
+  manaIcon,
+  type IconEntry
+} from "../../lib/icons";
+import {
+  formatLabels,
+  formats,
+  snippets,
+  type Format
+} from "../../lib/snippets";
+import styles from "./Details.module.css";
+
+interface Props {
+  /** The icon to show; without one the panel is an empty template. */
+  entry?: IconEntry | undefined;
+  /** The level of the icon name's heading: 1 on an icon's own page; in the browser, one below the heading the panel sits under (browser.ts adjusts it as the panel moves). */
+  level?: 1 | 2 | 3 | 4 | undefined;
+}
+
+const { entry, level = 2 } = Astro.props;
+const Heading = `h${level}` as const;
+const family = entry ? families[entry.family] : undefined;
+const markup = entry
+  ? entry.family === "keyrune"
+    ? renderKeyrune({ set: entry.code })
+    : renderMana({ symbol: entry.code })
+  : "";
+const texts: Partial<Record<Format, string>> = entry
+  ? snippets({
+      family: entry.family,
+      code: entry.code,
+      style: {},
+      costable: entry.costable,
+      markup
+    })
+  : {};
+const tabs = formats.filter((format) => format !== "code");
+---
+
+<article
+  class={styles.details}
+  data-details
+  data-id={entry ? `${entry.family}:${entry.code}` : undefined}
+  aria-labelledby="details-name"
+>
+  <div class={styles.layout}>
+  <div class={styles.stage}>
+    <div
+      class={styles.preview}
+      data-preview
+      draggable="true"
+      title="Drag into a design tool as SVG"
+    >
+      {
+        entry &&
+          (entry.family === "keyrune" ? (
+            <Keyrune icon={keyruneIcon(entry.code)} />
+          ) : (
+            <Mana icon={manaIcon(entry.code)} />
+          ))
+      }
+    </div>
+  </div>
+
+  <div class={styles.info}>
+    <div class={styles.heading}>
+      <Heading
+        class={styles.name}
+        id="details-name"
+        tabindex="-1"
+        data-field="name"
+      >
+        {entry?.name}
+      </Heading>
+      <button
+        type="button"
+        class={styles.close}
+        data-action="close"
+        aria-label="Close details"
+        title="Close (Esc)"
+        hidden={entry !== undefined}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><path d="M6 6l12 12M18 6 6 18"></path></svg
+        >
+      </button>
+    </div>
+
+    <dl class={styles.meta}>
+      <div>
+        <dt>Code</dt>
+        <dd><code data-field="code">{entry?.code}</code></dd>
+      </div>
+      <div>
+        <dt>Category</dt>
+        <dd data-field="category">{entry?.category}</dd>
+      </div>
+      <div data-row="released" hidden={!entry?.released}>
+        <dt>Released</dt>
+        <dd>
+          <time data-field="released" datetime={entry?.released}
+            >{entry?.released}</time
+          >
+        </dd>
+      </div>
+      <div data-row="aliases" hidden={!entry || entry.aliases.length === 0}>
+        <dt>Same drawing as</dt>
+        <dd data-field="aliases">{entry?.aliases.join(", ")}</dd>
+      </div>
+      <div data-row="notation" hidden={!entry?.notation}>
+        <dt>Card text</dt>
+        <dd><code data-field="notation">{entry?.notation}</code></dd>
+      </div>
+      <div>
+        <dt>Package</dt>
+        <dd><code data-field="package">{family?.pkg}</code></dd>
+      </div>
+    </dl>
+
+    <div class={styles.actions} data-actions hidden>
+      <button type="button" class={styles.primary} data-action="copy-svg">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><rect x="8" y="8" width="13" height="13" rx="2"></rect><path
+            d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"
+          ></path></svg
+        >
+        Copy SVG
+      </button>
+      <button type="button" data-action="download-svg">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"></path></svg
+        >
+        SVG
+      </button>
+      <button type="button" data-action="download-png">
+        <svg viewBox="0 0 24 24" aria-hidden="true"
+          ><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"></path></svg
+        >
+        PNG
+      </button>
+      <button type="button" data-action="copy-code">Copy code</button>
+      <button type="button" data-action="copy-name">Copy name</button>
+      <a
+        class={styles.permalink}
+        data-field="permalink"
+        href={entry ? iconPath(entry) : undefined}
+        hidden={entry !== undefined}>Permalink</a
+      >
+    </div>
+    <p class={styles.exportNote} data-export-note hidden></p>
+
+    <div class={styles.snippets}>
+      <div class={styles.tabs} role="radiogroup" aria-label="Snippet format">
+        {
+          tabs.map((format) => (
+            <label>
+              <input
+                type="radio"
+                name="snippet-format"
+                value={format}
+                checked={format === "react"}
+              />
+              <span>{formatLabels[format]}</span>
+            </label>
+          ))
+        }
+      </div>
+      {
+        tabs.map((format) => (
+          <div class={styles.snippet} data-format={format}>
+            <pre tabindex="0"><code data-snippet={format}>{texts[format]}</code></pre>
+            <button
+              type="button"
+              class={styles.copySnippet}
+              data-action="copy-snippet"
+              data-format={format}
+              aria-label={`Copy ${formatLabels[format]} snippet`}
+              hidden
+            >
+              Copy
+            </button>
+          </div>
+        ))
+      }
+      <p class={styles.note} data-note hidden></p>
+    </div>
+    <p class={styles.toast} role="status" data-toast></p>
+  </div>
+  </div>
+</article>
+
+<script>
+  import "../../scripts/details";
+</script>

@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // A DOM library: client.spec.ts mounts and hydrates into a DOM (happy-dom).
+    "lib": ["ESNext", "DOM"],
+    // The TSX tests use Vue's JSX types and runtime (`vue/jsx-runtime`).
+    "jsx": "react-jsx",
+    "jsxImportSource": "vue"
+  },
+  // vue-tsc (the build task) also checks the .vue type tests in src/__tests__/templates; strict, so an unknown attribute is an error.
+  "vueCompilerOptions": {
+    "strictTemplates": true
+  },
+  "include": ["src"],
+  // Checked as its own program (see its tsconfig.json), with the global types this one must not have.
+  "exclude": ["src/__tests__/global"]
+}

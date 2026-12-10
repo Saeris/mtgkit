@@ -1,0 +1,65 @@
+---
+// A two-state colour scheme toggle, hidden until its script runs (it does nothing without it): it shows the opposite of what is rendered, stores a choice only when it differs from the system's, and forgets it when it matches again (modern-web-guidance: dark-mode-toggle). The <meta name="color-scheme"> in Base.astro carries the choice; the CSS reads it, so nothing here needs JavaScript to render correctly.
+import styles from "./ThemeToggle.module.css";
+---
+
+<button type="button" class={styles.toggle} data-theme-toggle hidden>
+  <span class={styles.toDark}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path>
+    </svg>
+    <span class="visually-hidden">Switch to dark theme</span>
+  </span>
+  <span class={styles.toLight}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"></circle>
+      <path
+        d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+      ></path>
+    </svg>
+    <span class="visually-hidden">Switch to light theme</span>
+  </span>
+</button>
+
+<script>
+  const key = "color-scheme";
+  const meta = document.querySelector<HTMLMetaElement>(
+    'meta[name="color-scheme"]'
+  );
+  const system = matchMedia("(prefers-color-scheme: dark)");
+
+  const rendered = (): "light" | "dark" => {
+    const pinned = meta?.content;
+    if (pinned === "light" || pinned === "dark") return pinned;
+    return system.matches ? "dark" : "light";
+  };
+
+  for (const toggle of document.querySelectorAll<HTMLElement>(
+    "[data-theme-toggle]"
+  )) {
+    toggle.hidden = false;
+  }
+
+  const apply = (value: string | null): void => {
+    if (meta) meta.content = value ?? "light dark";
+  };
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    if (!event.target.closest("[data-theme-toggle]")) return;
+    const target = rendered() === "dark" ? "light" : "dark";
+    const matchesSystem = (target === "dark") === system.matches;
+    try {
+      if (matchesSystem) localStorage.removeItem(key);
+      else localStorage.setItem(key, target);
+    } catch {
+      // Storage can be blocked; the choice still applies to this page.
+    }
+    apply(matchesSystem ? null : target);
+  });
+
+  // Another tab changed the choice.
+  addEventListener("storage", (event) => {
+    if (event.key === key) apply(event.newValue);
+  });
+</script>

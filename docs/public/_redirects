@@ -1,0 +1,4 @@
+# Redirects for Cloudflare's static assets, which read this file from the build output.
+# Conflux's page is built at /icons/keyrune/con_/ because Windows cannot write a folder named `con` (src/lib/icons.ts, `slugFor`); `con` is the only code of either family that is a reserved name. Anyone who types or links the plain code still lands on it.
+/icons/keyrune/con /icons/keyrune/con_/ 301
+/icons/keyrune/con/ /icons/keyrune/con_/ 301

@@ -1,0 +1,54 @@
+---
+import { families } from "../lib/icons";
+import styles from "./Footer.module.css";
+
+const { keyrune, mana } = families;
+---
+
+<footer class={styles.footer}>
+  <div class={styles.inner}>
+    <div class={styles.columns}>
+      <section>
+        <h2>Icons</h2>
+        <ul>
+          <li><a href="/icons/keyrune/">Set symbols</a></li>
+          <li><a href="/icons/mana/">Mana and card symbols</a></li>
+          <li><a href="/icons/">All icons</a></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/guides/getting-started/">Getting started</a></li>
+          <li><a href="/guides/rendering-modes/">Rendering modes</a></li>
+          <li><a href="/guides/migrating/">Migrating from v1</a></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/Saeris/mtgkit">GitHub</a></li>
+          <li>
+            <a href="https://github.com/Saeris/mtgkit/issues">Report an issue</a>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <div class={styles.legal}>
+      <p>
+        The icons are drawn from Andrew Gioia’s <a href={keyrune.upstream.url}
+          >Keyrune</a
+        > ({keyrune.upstream.version}) and <a href={mana.upstream.url}>Mana</a> ({
+          mana.upstream.version
+        }); all credit for the artwork goes to those projects. The Beleren typeface
+        belongs to Wizards of the Coast.
+      </p>
+      <p>
+        mtgkit is unofficial fan content. It is not approved or endorsed by,
+        sponsored by, or affiliated with Wizards of the Coast. Magic: The Gathering, its set
+        symbols, mana symbols and card symbols are trademarks and copyright of
+        Wizards of the Coast, LLC.
+      </p>
+    </div>
+  </div>
+</footer>

@@ -1,0 +1,75 @@
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.options__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 24px;
+}
+
+.options__group {
+  width: 36px;
+  color: var(--figma-color-text-secondary);
+}
+
+.options__field,
+.options__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--figma-color-text);
+}
+
+.options__size {
+  width: 56px;
+  /* Figma's own number fields have no stepper buttons, and the browser's are not themed. The arrow keys still step. */
+  appearance: textfield;
+}
+
+.options__size::-webkit-inner-spin-button,
+.options__size::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.options__color {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--figma-color-border);
+  border-radius: 6px;
+  background: none;
+}
+
+.options__color::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.options__color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+
+.options__select {
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--figma-color-border);
+  border-radius: 6px;
+  background: var(--figma-color-bg);
+  color: var(--figma-color-text);
+  font: inherit;
+}
+
+.options__toggle input {
+  margin: 0;
+  accent-color: var(--figma-color-bg-brand);
+}
+
+.options__toggle:has(input:disabled) {
+  color: var(--figma-color-text-disabled);
+}

@@ -1,0 +1,67 @@
+{
+  "name": "@mtgkit/astro",
+  "description": "Astro components for Magic: The Gathering set symbols (Keyrune) and mana and card symbols (Mana), rendered as SVG.",
+  "version": "0.0.0",
+  "keywords": [
+    "astro",
+    "astro-component",
+    "withastro",
+    "keyrune",
+    "mana",
+    "set symbols",
+    "mana symbols",
+    "magic the gathering",
+    "mtg",
+    "svg",
+    "icons"
+  ],
+  "homepage": "https://mtgkit.dev/guides/astro/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/astro"
+  },
+  "files": [
+    "src",
+    "!src/**/__tests__",
+    "!src/astro.d.ts"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./integration": {
+      "types": "./src/integration.d.ts",
+      "default": "./src/integration.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
+  "dependencies": {
+    "@mtgkit/keyrune": "workspace:^",
+    "@mtgkit/mana": "workspace:^",
+    "clsx": "^2.1.1"
+  },
+  "peerDependencies": {
+    "astro": ">=5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "astro": "catalog:",
+    "typescript": "catalog:"
+  }
+}

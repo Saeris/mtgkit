@@ -1,0 +1,59 @@
+/* Page furniture shared by the browser, icon, guide and error pages: the width, the page heading and its lede. */
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .page {
+    inline-size: min(100% - 2 * var(--gutter), var(--page-max));
+    margin-inline: auto;
+    padding-block: var(--space-l) var(--space-section);
+  }
+
+  .narrow {
+    inline-size: min(100% - 2 * var(--gutter), 60rem);
+  }
+
+  .head {
+    display: grid;
+    gap: var(--space-2xs);
+    margin-block-end: var(--space-m);
+
+    & > * {
+      margin: 0;
+    }
+  }
+
+  .eyebrow {
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .title {
+    font-family: var(--font-display);
+    font-size: var(--step-4);
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  .lede {
+    max-inline-size: 65ch;
+    color: var(--fg-muted);
+    font-size: var(--step-1);
+    text-wrap: pretty;
+  }
+
+  .back {
+    justify-self: start;
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--fg);
+      text-decoration: underline;
+    }
+  }
+}

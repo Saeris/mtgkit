@@ -1,0 +1,57 @@
+/* The guides index: one card per guide, grouped by section. */
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .section + .section {
+    margin-block-start: var(--space-l);
+  }
+
+  .sectionTitle {
+    margin: 0 0 var(--space-xs);
+    color: var(--fg-muted);
+    font-family: inherit;
+    font-size: var(--step--1);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: var(--space-s);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card {
+    display: grid;
+    gap: 0.3rem;
+    block-size: 100%;
+    padding: var(--space-s);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    color: var(--fg);
+    text-decoration: none;
+    transition: border-color 150ms var(--ease-out);
+
+    &:hover {
+      border-color: var(--accent);
+    }
+  }
+
+  .cardTitle {
+    font-family: var(--font-display);
+    font-size: var(--step-1);
+    font-weight: 700;
+  }
+
+  .cardText {
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+    line-height: 1.5;
+  }
+}

@@ -1,0 +1,33 @@
+---
+import type { GetStaticPaths } from "astro";
+import IconBrowser from "../../../components/browser/IconBrowser.astro";
+import Base from "../../../layouts/Base.astro";
+import { families, familyIds } from "../../../lib/icons";
+import type { Family } from "../../../lib/snippets";
+import page from "../../../styles/page.module.css";
+
+export const getStaticPaths = (() =>
+  familyIds.map((family) => ({ params: { family } }))) satisfies GetStaticPaths;
+
+const family = families[Astro.params.family as Family];
+const count = family.entries.length;
+const title = family.id === "keyrune" ? "Set symbols" : "Mana symbols";
+---
+
+<Base
+  title={title}
+  description={`All ${count} ${family.noun} from ${family.pkg}, drawn from Andrew Gioia's ${family.upstream.name}. Search, restyle, and copy SVG or a component snippet.`}
+>
+  <div class={page.page}>
+    <header class={page.head}>
+      <p class={page.eyebrow}>{family.pkg}</p>
+      <h1 class={page.title}>{title}</h1>
+      <p class={page.lede}>
+        {`${count} ${family.noun}, drawn from Andrew Gioia's `}<a
+          href={family.upstream.url}>{family.upstream.name}</a
+        >{` ${family.upstream.version}. Choose an icon for its details and a snippet you can copy.`}
+      </p>
+    </header>
+    <IconBrowser show={[family.id]} />
+  </div>
+</Base>

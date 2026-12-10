@@ -1,0 +1,65 @@
+{
+  "name": "@mtgkit/react",
+  "description": "React components for Magic: The Gathering set symbols (Keyrune) and mana and card symbols (Mana), rendered as SVG.",
+  "version": "0.0.0",
+  "keywords": [
+    "react",
+    "keyrune",
+    "mana",
+    "set symbols",
+    "mana symbols",
+    "magic the gathering",
+    "mtg",
+    "svg",
+    "icons"
+  ],
+  "homepage": "https://mtgkit.dev/guides/react/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/react"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "react-server": "./dist/server.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
+  "dependencies": {
+    "@mtgkit/keyrune": "workspace:^",
+    "@mtgkit/mana": "workspace:^"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "happy-dom": "^21.0.4",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  }
+}

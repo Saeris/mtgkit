@@ -1,0 +1,260 @@
+/* The guide pages: a sidebar of guides, the article, and an on-this-page list on wide screens. The Markdown's own elements are styled under .prose with :global(), since the renderer writes plain tags. */
+/* The site's layer order, repeated in every stylesheet: whichever loads first fixes it, and module CSS can load before global.css. */
+@layer reset, tokens, mtgkit, base, components, utilities;
+
+@layer components {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-l);
+    inline-size: min(100% - 2 * var(--gutter), var(--page-max));
+    margin-inline: auto;
+    padding-block: var(--space-l) var(--space-section);
+
+    @media (width >= 56rem) {
+      grid-template-columns: 14rem minmax(0, 1fr);
+    }
+
+    @media (width >= 80rem) {
+      grid-template-columns: 14rem minmax(0, 1fr) 13rem;
+    }
+  }
+
+  .sidebar,
+  .toc {
+    font-size: var(--step--1);
+
+    ul {
+      display: grid;
+      gap: 0.1rem;
+      margin: 0 0 var(--space-m);
+      padding: 0;
+      list-style: none;
+    }
+
+    a {
+      display: block;
+      padding: 0.3rem 0.6rem;
+      border-radius: var(--radius-s);
+      color: var(--fg-muted);
+      text-decoration: none;
+
+      &:hover {
+        background: var(--surface-2);
+        color: var(--fg);
+      }
+
+      &[aria-current="page"] {
+        background: var(--accent-subtle);
+        color: var(--accent);
+        font-weight: 600;
+      }
+    }
+  }
+
+  /* On narrow screens the guide list sits above the article as a wrapping row of links. */
+  .sidebar {
+    @media (width < 56rem) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--space-m);
+      padding-block-end: var(--space-s);
+      border-block-end: 1px solid var(--border);
+
+      ul {
+        display: flex;
+        flex-wrap: wrap;
+        margin: 0;
+      }
+    }
+
+    @media (width >= 56rem) {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-m));
+      align-self: start;
+      max-block-size: calc(100dvh - var(--header-height) - var(--space-l));
+      overflow-y: auto;
+    }
+  }
+
+  .toc {
+    display: none;
+
+    @media (width >= 80rem) {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-m));
+      display: block;
+      align-self: start;
+    }
+  }
+
+  .sectionTitle {
+    margin: 0 0 0.35rem;
+    padding-inline: 0.6rem;
+    color: var(--fg-muted);
+    font-family: inherit;
+    font-size: var(--step--2);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+
+    @media (width < 56rem) {
+      .sidebar & {
+        display: none;
+      }
+    }
+  }
+
+  .article {
+    min-inline-size: 0;
+    max-inline-size: 46rem;
+  }
+
+  .head {
+    display: grid;
+    gap: var(--space-2xs);
+    margin-block-end: var(--space-l);
+
+    & > * {
+      margin: 0;
+    }
+  }
+
+  .eyebrow {
+    color: var(--fg-muted);
+    font-size: var(--step--1);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .title {
+    font-size: var(--step-4);
+    text-wrap: balance;
+  }
+
+  .lede {
+    color: var(--fg-muted);
+    font-size: var(--step-1);
+    text-wrap: pretty;
+  }
+
+  .prose {
+    line-height: 1.7;
+
+    & > :first-child {
+      margin-block-start: 0;
+    }
+
+    :global(:is(p, ul, ol, table, pre)) {
+      margin-block: 0 var(--space-s);
+    }
+
+    :global(h2) {
+      margin-block: var(--space-xl) var(--space-xs);
+      padding-block-start: var(--space-s);
+      border-block-start: 1px solid var(--border);
+      font-size: var(--step-2);
+    }
+
+    :global(h3) {
+      margin-block: var(--space-l) var(--space-2xs);
+      font-size: var(--step-1);
+    }
+
+    :global(:is(h2, h3)) {
+      scroll-margin-block-start: calc(var(--header-height) + var(--space-s));
+    }
+
+    :global(:is(ul, ol)) {
+      padding-inline-start: 1.25em;
+    }
+
+    :global(li + li) {
+      margin-block-start: 0.3em;
+    }
+
+    :global(:not(pre) > code) {
+      padding: 0.1em 0.35em;
+      border-radius: var(--radius-s);
+      background: var(--code-bg);
+      font-size: 0.85em;
+      overflow-wrap: anywhere;
+    }
+
+    :global(pre) {
+      padding: var(--space-s);
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-m);
+      background: var(--code-bg);
+      font-size: var(--step--1);
+      line-height: 1.6;
+      tab-size: 2;
+    }
+
+    /* Shiki writes both themes as variables; the page's colour scheme picks one. */
+    :global(:is(.astro-code, .astro-code span)) {
+      color: light-dark(var(--shiki-light), var(--shiki-dark));
+    }
+
+    :global(table) {
+      display: block;
+      inline-size: max-content;
+      max-inline-size: 100%;
+      overflow-x: auto;
+      border-collapse: collapse;
+      font-size: var(--step--1);
+    }
+
+    :global(:is(th, td)) {
+      padding: 0.45rem 0.75rem;
+      border-block-end: 1px solid var(--border);
+      text-align: start;
+      vertical-align: top;
+    }
+
+    :global(th) {
+      color: var(--fg-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    :global(td code) {
+      white-space: nowrap;
+    }
+  }
+
+  .pager {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--space-s);
+    margin-block-start: var(--space-xl);
+
+    a {
+      display: grid;
+      gap: 0.15rem;
+      padding: var(--space-s);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-m);
+      color: var(--fg);
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        border-color: var(--accent);
+      }
+
+      span {
+        color: var(--fg-muted);
+        font-size: var(--step--1);
+        font-weight: 400;
+      }
+    }
+
+    .next {
+      grid-column: -2;
+      text-align: end;
+    }
+  }
+}

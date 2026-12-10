@@ -1,0 +1,77 @@
+{
+  "name": "@mtgkit/keyrune",
+  "description": "Magic: The Gathering set symbols from Keyrune as SVG: icon data, sprite sheet, stylesheet and metadata.",
+  "version": "0.0.0",
+  "keywords": [
+    "keyrune",
+    "set symbols",
+    "magic the gathering",
+    "mtg",
+    "svg",
+    "icons"
+  ],
+  "homepage": "https://mtgkit.dev/guides/keyrune/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/keyrune"
+  },
+  "files": [
+    "css.d.ts",
+    "dist",
+    "!dist/**/*.map",
+    "src/generated/**/*.svg",
+    "src/generated/*.css",
+    "src/generated/metadata.json",
+    "src/generated/KEYRUNE-LICENSE.md"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./icons": {
+      "@mtgkit/source": "./src/generated/icons.ts",
+      "types": "./dist/icons.d.mts",
+      "default": "./dist/icons.mjs"
+    },
+    "./sprite.svg": "./src/generated/sprite.svg",
+    "./svg/*": "./src/generated/svg/*",
+    "./css": {
+      "types": "./css.d.ts",
+      "default": "./src/generated/keyrune.css"
+    },
+    "./icons.css": {
+      "types": "./css.d.ts",
+      "default": "./src/generated/icons.css"
+    },
+    "./metadata.json": "./src/generated/metadata.json",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
+  "devDependencies": {
+    "@mtgkit/icon-pipeline": "workspace:*",
+    "keyrune": "3.19.0",
+    "sharp": "^0.35.4",
+    "svgo": "^4.1.0"
+  }
+}
