@@ -1,0 +1,43 @@
+---
+import { getCollection } from "astro:content";
+import { longDate } from "@mtgkit/releases";
+import Base from "../../layouts/Base.astro";
+import page from "../../styles/page.module.css";
+import styles from "../../styles/guides-index.module.css";
+
+// Ids are the release dates, so sorting them newest first sorts the releases.
+const releases = (await getCollection("releases")).toSorted((a, b) =>
+  b.id.localeCompare(a.id)
+);
+---
+
+<Base
+  title="Releases"
+  description="Release notes for every mtgkit package: what changed in each release of the set and mana symbol cores, the React, Vue, Svelte and Astro components and the Beleren font."
+>
+  <div class:list={[page.page, page.narrow]}>
+    <header class={page.head}>
+      <h1 class={page.title}>Releases</h1>
+      <p class={page.lede}>
+        What changed in each release, newest first. The packages version
+        independently, so a release lists the versions it published.
+      </p>
+    </header>
+    <ul class={styles.cards}>
+      {
+        releases.map((release) => (
+          <li>
+            <a class={styles.card} href={`/releases/${release.id}/`}>
+              <span class={styles.cardTitle}>{longDate(release.id)}</span>
+              <span class={styles.cardText}>
+                {release.data.packages
+                  .map(({ name, version }) => `${name} ${version}`)
+                  .join(", ")}
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</Base>

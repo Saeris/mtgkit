@@ -53,16 +53,10 @@ Pushing a `figma-v*` tag (for example `figma-v1.0.0`) runs `.github/workflows/fi
 ### Publishing checklist (owner)
 
 1. Run the manual checks below in the desktop app against a fresh `vp run build`.
-2. Publish from **Plugins → Development → mtgkit Icons → Publish**. Figma assigns the plugin id then: copy it into `id` in `figma.manifest.ts` (replacing `000000000000000000`), commit, and tag the release from that commit so the zip carries the real id.
-3. Fill in the listing:
-   - name: mtgkit Icons
-   - a 128 × 128 icon
-   - a 1920 × 1080 cover image
-   - a description that opens with what it does and includes the unofficial fan content notice and the credit to Andrew Gioia's Keyrune and Mana above
-   - tags such as `icons`, `magic the gathering`, `mtg`, `mana`, `set symbols`
-   - a support contact (an email address or the repository's issues page)
+2. In the desktop app, signed in to the account that owns the plugin (publishing requires two-factor authentication), open **Plugins → Manage plugins** and choose **Publish** (for a later version, **Publish new version**) from the menu beside mtgkit Icons. The `id` in `figma.manifest.ts` is the one Figma generated at the first publish and ties the build to [the listing](https://www.figma.com/community/plugin/1712809112734233566): leave it as it is.
+3. Fill in or update the listing from [`listing/`](./listing/README.md), which has the name, tagline, description, category, tags and support contact as text, the 128 × 128 icon, the 1920 × 1080 thumbnail and three carousel images. If the plugin's features or icon counts changed, update the images' copy and run `vp run figma-listing` first.
 4. Choose the editors (Design, FigJam, Slides) to match `editorType`, and leave network access as none.
-5. Submit for review. Later versions are published the same way, from the same plugin entry.
+5. Submit, then push a `figma-v*` tag from the commit that was published, so the release zip on GitHub is the same build. The first version waits for Figma's review (the plugin shows "In review" under Manage plugins, and Figma emails the decision).
 
 ### Manual checks (about ten minutes)
 

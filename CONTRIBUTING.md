@@ -25,19 +25,20 @@ Build before you trust `vp check`. The type-aware linter reads other workspace p
 
 ## Layout
 
-| Folder                | Workspace               | Published | What it is                                                                                           |
-| --------------------- | ----------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
-| `packages/keyrune`    | `@mtgkit/keyrune`       | yes       | Set symbols core. Its assets are generated into `src/generated`.                                     |
-| `packages/mana`       | `@mtgkit/mana`          | yes       | Mana and card symbols core, the same way.                                                            |
-| `packages/react`      | `@mtgkit/react`         | yes       | React components.                                                                                    |
-| `packages/vue`        | `@mtgkit/vue`           | yes       | Vue components.                                                                                      |
-| `packages/svelte`     | `@mtgkit/svelte`        | yes       | Svelte components.                                                                                   |
-| `packages/astro`      | `@mtgkit/astro`         | yes       | Astro components and integration.                                                                    |
-| `packages/beleren`    | `@mtgkit/beleren`       | yes       | The Beleren font, generated from the TTFs in `fonts/`.                                               |
-| `tools/icon-pipeline` | `@mtgkit/icon-pipeline` | no        | Build-time tooling the cores' generators share.                                                      |
-| `docs`                | `@mtgkit/docs`          | no        | The [mtgkit.dev](https://mtgkit.dev) site (Astro), deployed to Cloudflare Workers.                   |
-| `plugins/figma`       | `@mtgkit/figma`         | no        | The Figma plugin. Released as a zip on GitHub, published to the Figma Community by hand.             |
-| `scripts`             | none                    | no        | Repository scripts: the publish command, the logo generator, the `@mtgkit/source` resolver for Vite. |
+| Folder                | Workspace               | Published | What it is                                                                                                           |
+| --------------------- | ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/keyrune`    | `@mtgkit/keyrune`       | yes       | Set symbols core. Its assets are generated into `src/generated`.                                                     |
+| `packages/mana`       | `@mtgkit/mana`          | yes       | Mana and card symbols core, the same way.                                                                            |
+| `packages/react`      | `@mtgkit/react`         | yes       | React components.                                                                                                    |
+| `packages/vue`        | `@mtgkit/vue`           | yes       | Vue components.                                                                                                      |
+| `packages/svelte`     | `@mtgkit/svelte`        | yes       | Svelte components.                                                                                                   |
+| `packages/astro`      | `@mtgkit/astro`         | yes       | Astro components and integration.                                                                                    |
+| `packages/beleren`    | `@mtgkit/beleren`       | yes       | The Beleren font, generated from the TTFs in `fonts/`.                                                               |
+| `tools/icon-pipeline` | `@mtgkit/icon-pipeline` | no        | Build-time tooling the cores' generators share.                                                                      |
+| `tools/releases`      | `@mtgkit/releases`      | no        | Release notes from the changelogs, for the site's release pages and the announce job.                                |
+| `docs`                | `@mtgkit/docs`          | no        | The [mtgkit.dev](https://mtgkit.dev) site (Astro), deployed to Cloudflare Workers.                                   |
+| `plugins/figma`       | `@mtgkit/figma`         | no        | The Figma plugin. Released as a zip on GitHub, published to the Figma Community by hand.                             |
+| `scripts`             | none                    | no        | Repository scripts: the publish and announce commands, the logo and image generators, the `@mtgkit/source` resolver. |
 
 Each workspace has its own `vite.config.ts` with its tasks and its `test` block; formatting and lint rules come from the root `vite.config.ts` only. Workspace packages depend on each other with `workspace:` ranges, and inside the repository they resolve to each other's TypeScript source through a private `@mtgkit/source` export condition, so tests and the docs site never need a `dist`.
 
@@ -45,14 +46,17 @@ Each workspace has its own `vite.config.ts` with its tasks and its `test` block;
 
 Tasks live in the `run.tasks` of each `vite.config.ts` (or a workspace's `package.json` scripts). From the repository root:
 
-| Command                                     | What it does                                                                                                   |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `vp run build`                              | Builds every workspace in dependency order (`vp run -r build`).                                                |
-| `vp run generate`                           | Regenerates both cores' `src/generated` from their pinned upstream packages, and Beleren's output. No network. |
-| `vp run logo`                               | Rewrites `docs/public/logo-light.svg` and `logo-dark.svg` from the Keyrune core and the Beleren font.          |
-| `vp run dev`                                | Every workspace's watch mode at once. Usually you want one: `vp run --filter @mtgkit/docs dev`.                |
-| `vp test --project @mtgkit/react`           | One workspace's tests.                                                                                         |
-| `vp run --filter @mtgkit/keyrune sync-sets` | Refreshes Keyrune's set names and release dates from Scryfall's API. The only task that needs the network.     |
+| Command                                     | What it does                                                                                                    |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `vp run build`                              | Builds every workspace in dependency order (`vp run -r build`).                                                 |
+| `vp run generate`                           | Regenerates both cores' `src/generated` from their pinned upstream packages, and Beleren's output. No network.  |
+| `vp run logo`                               | Rewrites `docs/public/logo-light.svg` and `logo-dark.svg` from the Keyrune core and the Beleren font.           |
+| `vp run figma-listing`                      | Rewrites the Figma Community listing images in `plugins/figma/listing` (`scripts/images/figma-listing.tsx`).    |
+| `vp run bluesky-banner`                     | Rewrites the Bluesky profile banner, `.github/assets/bluesky-banner.png` (`scripts/images/bluesky-banner.tsx`). |
+| `vp run social-card`                        | Rewrites the site's social card, `docs/public/og.png` (`scripts/images/social-card.tsx`).                       |
+| `vp run dev`                                | Every workspace's watch mode at once. Usually you want one: `vp run --filter @mtgkit/docs dev`.                 |
+| `vp test --project @mtgkit/react`           | One workspace's tests.                                                                                          |
+| `vp run --filter @mtgkit/keyrune sync-sets` | Refreshes Keyrune's set names and release dates from Scryfall's API. The only task that needs the network.      |
 
 What each workspace's `build` runs:
 
@@ -117,6 +121,8 @@ Or write one by hand:
 "@mtgkit/react": patch
 ---
 
+<!-- highlight: ✨ The set symbols of Keyrune 3.20 -->
+
 Added the symbols of Keyrune 3.20.0.
 ```
 
@@ -124,8 +130,11 @@ Added the symbols of Keyrune 3.20.0.
 - List only the packages you changed. Bumpy works out the rest: when a core's new version falls outside the range a framework package depends on (any `0.x` minor does), it bumps that package too.
 - The body goes into every listed package's changelog. Write it for the people who use the package.
 - Keep the bump file up to date as the pull request changes, and use one bump file per logical change.
+- A change worth announcing gets a highlight: a `<!-- highlight: … -->` comment in the body with one short line, emoji welcome, written the way you would tell someone about it. The release page lists the highlights first and the Bluesky post is made of them; changes without one are counted ("3 more changes"). The comment is invisible in the changelog. Leave it out for fixes and housekeeping.
 
 When bump files reach `main`, the release workflow opens (or updates) a "Versioned release" pull request with the new versions and changelogs. Merging it publishes every package whose version changed, through npm trusted publishing, and creates the git tags and GitHub releases. `scripts/npm-publish.mjs` builds each package with the workspace packages it depends on, packs it (which turns `workspace:^` into a caret range on the dependency's new version) and publishes it, unless that version is already on npm.
+
+Each day's releases get a page on the site, [mtgkit.dev/releases](https://mtgkit.dev/releases/), built from the packages' changelogs by `tools/releases`. After a publish, the workflow's `announce` job (`scripts/announce.ts`) writes the page to the mtgkit.dev AT Protocol account as a [standard.site](https://standard.site) document and posts it to Bluesky, once the site has deployed the page. `node scripts/announce.ts --dry-run` prints the records and the post for the newest release without writing anything. The job can be run again, or by hand for an older release (the Release workflow's `announce` input takes its date): it overwrites the records in place and does not post a release twice. Two releases on one day share a page and one post.
 
 The docs site deploys through Cloudflare Workers Builds from `docs`. The Figma plugin is released separately: pushing a tag such as `figma-v1.0.0` attaches `plugin.zip` to a GitHub release (see [`plugins/figma/README.md`](./plugins/figma/README.md)).
 
