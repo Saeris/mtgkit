@@ -1,4 +1,4 @@
-// Announces a release on the AT Protocol: the release page's standard.site record and a Bluesky post linking to it (tools/releases does the work). The Release workflow runs it after the packages are published; `node scripts/announce.ts --dry-run` prints what it would write, and a `YYYY-MM-DD` argument picks a release other than the newest.
+// Announces a release on the AT Protocol: the release page's standard.site record, a Bluesky post linking to it, and each version's release.software records (tools/releases does the work). The Release workflow runs it after the packages are published; `node scripts/announce.ts --dry-run` prints what it would write, and a `YYYY-MM-DD` argument picks a release other than the newest.
 // Run with plain `node` (24 or later, which strips the types) and no install: the relative import below, instead of `@mtgkit/releases`, is what lets the job that holds the account's password run none of the workspace's dependencies.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,6 +10,12 @@ import {
   publication,
   readReleases
 } from "../tools/releases/src/index.ts";
+import {
+  parentProject,
+  projectName,
+  projectRecord,
+  versionUri
+} from "../tools/releases/src/software.ts";
 
 const root = join(import.meta.dirname, "..");
 const options = process.argv.slice(2);
@@ -46,7 +52,15 @@ if (options.includes("--dry-run")) {
           uri: documentUri(release),
           record: documentRecord(release)
         },
-        post: composePost(release)
+        post: composePost(release),
+        // The manifests are left out: they hold hashes of the tarballs, which only the real run downloads.
+        software: {
+          projects: [
+            parentProject,
+            ...release.packages.map(({ name }) => projectName(name))
+          ].map((name) => projectRecord(name)),
+          versions: release.packages.map((released) => versionUri(released))
+        }
       },
       null,
       2
@@ -63,6 +77,7 @@ if (options.includes("--dry-run")) {
     thumbnail: new Uint8Array(readFileSync(join(root, "docs/public/og.png"))),
     log: (line) => {
       console.log(line);
-    }
+    },
+    releases
   });
 }
