@@ -7,6 +7,7 @@
     "@mtgkit/docs",
     "@mtgkit/icon-pipeline",
     "@mtgkit/icon-search",
+    "@mtgkit/releases",
     "@mtgkit/figma"
   ]
 }

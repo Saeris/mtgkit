@@ -21,6 +21,24 @@ export default defineConfig({
       logo: {
         command: "vpx --conditions=@mtgkit/source scripts/generate-logo.ts",
         cache: false
+      },
+      // Rewrites the Figma Community listing images in plugins/figma/listing (scripts/images/figma-listing.tsx).
+      "figma-listing": {
+        command:
+          "vpx --conditions=@mtgkit/source scripts/images/figma-listing.tsx",
+        cache: false
+      },
+      // Rewrites the Bluesky profile banner, .github/assets/bluesky-banner.png (scripts/images/bluesky-banner.tsx).
+      "bluesky-banner": {
+        command:
+          "vpx --conditions=@mtgkit/source scripts/images/bluesky-banner.tsx",
+        cache: false
+      },
+      // Rewrites the site's social card, docs/public/og.png (scripts/images/social-card.tsx).
+      "social-card": {
+        command:
+          "vpx --conditions=@mtgkit/source scripts/images/social-card.tsx",
+        cache: false
       }
     }
   },

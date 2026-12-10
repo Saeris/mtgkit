@@ -15,6 +15,7 @@
     "@mtgkit/icon-search": "workspace:*",
     "@mtgkit/keyrune": "workspace:*",
     "@mtgkit/mana": "workspace:*",
+    "@mtgkit/releases": "workspace:*",
     "astro": "catalog:",
     "minisearch": "catalog:"
   },

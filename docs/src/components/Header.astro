@@ -7,7 +7,12 @@ import styles from "./Header.module.css";
 const path = Astro.url.pathname;
 const links = [
   { href: "/icons/", label: "Icons", current: path.startsWith("/icons") },
-  { href: "/guides/", label: "Guides", current: path.startsWith("/guides") }
+  { href: "/guides/", label: "Guides", current: path.startsWith("/guides") },
+  {
+    href: "/releases/",
+    label: "Releases",
+    current: path.startsWith("/releases")
+  }
 ];
 ---
 

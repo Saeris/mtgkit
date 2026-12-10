@@ -1,0 +1,38 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getCollection, render, type CollectionEntry } from "astro:content";
+import { longDate } from "@mtgkit/releases";
+import Base from "../../layouts/Base.astro";
+import page from "../../styles/page.module.css";
+import guide from "../../styles/guide.module.css";
+
+export const getStaticPaths = (async () =>
+  (await getCollection("releases")).map((release) => ({
+    params: { date: release.id },
+    props: { release }
+  }))) satisfies GetStaticPaths;
+
+interface Props {
+  release: CollectionEntry<"releases">;
+}
+
+const { release } = Astro.props;
+const { Content } = await render(release);
+---
+
+<Base title={release.data.title} description={release.data.description}>
+  {/* How standard.site ties this page to its record: the record names this URL, and the page names the record. */}
+  <link slot="head" rel="site.standard.document" href={release.data.document} />
+  <div class:list={[page.page, page.narrow]}>
+    <header class={page.head}>
+      <a class={page.back} href="/releases/">All releases</a>
+      <p class={page.eyebrow}>
+        <time datetime={release.id}>{longDate(release.id)}</time>
+      </p>
+      <h1 class={page.title}>{release.data.title}</h1>
+    </header>
+    <div class={guide.prose}>
+      <Content />
+    </div>
+  </div>
+</Base>

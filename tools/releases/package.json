@@ -1,0 +1,23 @@
+{
+  "name": "@mtgkit/releases",
+  "description": "Release notes shared by the docs site and the announce job: reads the packages' changelogs, groups them into one release per day, and builds the release page, its standard.site record and the Bluesky post.",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@varlock/bumpy": "^1.19.0"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"],
+    // scripts/announce.ts runs this folder's source with plain Node, which resolves a relative import only by its full file name.
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"]
+}

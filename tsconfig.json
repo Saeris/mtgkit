@@ -5,6 +5,8 @@
   "compilerOptions": {
     // Resolve workspace imports through each package's private `@mtgkit/source` export condition. Lets `tsc` and tooling read src/*.ts directly without requiring `dist/` to exist. The name is private (not the standard `development`, which Vite turns on in every consumer's dev server) so a published package, whose tarball has no src/*.ts, never resolves through it outside this repository. Vite configs opt in through scripts/source-condition.ts.
     "customConditions": ["@mtgkit/source"],
+    // scripts/announce.ts runs with plain Node and no build, and Node resolves a relative import only by its full file name, `.ts` included.
+    "rewriteRelativeImportExtensions": true,
     // Stricter than the shared base. New code can adopt these from day one.
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true
