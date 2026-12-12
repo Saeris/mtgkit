@@ -1,5 +1,5 @@
 // A deck, as this app shows it: the art of the card that stands for it, the formats it is legal in, its colours, how its costs are spread over them and its mana curve by card type, and the cards of each board listed by type or by mana value, each with its cost. A card opens from its row, when it is pressed or a mouse rests on it, to its picture and what it says. What is shown is worked out by the same code as the Web Tile's (@mtgkit/decklist-tile's view.ts), which shows less of it: a tile has no pictures.
-// The pictures are Scryfall's, loaded from Scryfall by the visitor's browser. Whole cards are shown whole, and art alone says whose it is, from the brush in its corner (_credit.tsx), as Scryfall asks.
+// The pictures are Scryfall's, loaded from Scryfall by the visitor's browser. Whole cards are shown whole, and art alone says whose it is, from the brush in its corner (_credit.tsx), as Scryfall asks. A picture that does not arrive is left out, and what it was part of is shown as it is with no picture (_broken.ts).
 import {
   band,
   byManaValue,
@@ -14,6 +14,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Legality } from "../../src/legality.ts";
+import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
 import styles from "./deck.module.css";
 
@@ -79,37 +80,36 @@ const Rules = ({ text }: { text: string }): React.JSX.Element => (
   </>
 );
 
-/** A card's picture, whole, beside what the card says. A deck has dozens of cards and a visitor looks at a few, so a picture is asked for when its card opens, or sooner where it is `wanted` sooner. One that does not arrive leaves no broken frame behind: the words are there without it. */
+/** A card's picture, whole, beside what the card says. A deck has dozens of cards and a visitor looks at a few, so a picture is asked for when its card opens, or sooner where it is `wanted` sooner. `ref` and `onError` say when it does not arrive. */
 const Picture = ({
   src,
   wanted,
-  hidden
+  hidden,
+  ref,
+  onError
 }: {
   src: string;
   wanted: boolean;
   /** The side of the card that is not the one shown. */
   hidden: boolean;
-}): React.JSX.Element | null => {
-  const [failed, setFailed] = useState(false);
-  const fail = useCallback(() => {
-    setFailed(true);
-  }, []);
-  return failed ? null : (
-    <img
-      className={styles.picture}
-      src={src}
-      // The words are beside it, so the picture says nothing more to whoever has the page read to them.
-      alt=""
-      width={488}
-      height={680}
-      hidden={hidden}
-      loading={wanted ? "eager" : "lazy"}
-      // Scryfall is not told which deck its picture is shown in.
-      referrerPolicy="no-referrer"
-      onError={fail}
-    />
-  );
-};
+  ref: React.Ref<HTMLImageElement>;
+  onError: () => void;
+}): React.JSX.Element => (
+  <img
+    ref={ref}
+    className={styles.picture}
+    src={src}
+    // The words are beside it, so the picture says nothing more to whoever has the page read to them.
+    alt=""
+    width={488}
+    height={680}
+    hidden={hidden}
+    loading={wanted ? "eager" : "lazy"}
+    // Scryfall is not told which deck its picture is shown in.
+    referrerPolicy="no-referrer"
+    onError={onError}
+  />
+);
 
 /** The sides of a card: each picture with the faces printed on it. Both halves of a split card are on one side, and a card that turns over has two. A card with no pictures is one side. */
 const sidesOf = (
@@ -127,7 +127,7 @@ const sidesOf = (
       )
     }));
 
-/** A card, opened from its row: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
+/** A card, opened from its row: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
 const Oracle = ({
   id,
   card: { faces, url },
@@ -139,7 +139,11 @@ const Oracle = ({
   style: React.CSSProperties;
   wanted: boolean;
 }): React.JSX.Element => {
-  const sides = useMemo(() => sidesOf(faces), [faces]);
+  const { broken, ref, onError } = useBroken(url);
+  const sides = useMemo(
+    () => (broken ? [{ image: undefined, faces }] : sidesOf(faces)),
+    [faces, broken]
+  );
   const [shown, setShown] = useState(0);
   const turn = useCallback(() => {
     setShown((side) => (side + 1) % sides.length);
@@ -155,6 +159,8 @@ const Oracle = ({
                 src={image}
                 wanted={wanted}
                 hidden={side !== shown}
+                ref={ref}
+                onError={onError}
               />
             )
           )}
@@ -189,35 +195,40 @@ const Oracle = ({
   );
 };
 
-/** The head of a deck's page: the deck's name, and under it what the page has to say and do about the deck (`children`), over the art of the card that stands for the deck, with a brush in its corner that says whose art it is. The art is a background that fades into the page, so it takes no room of its own. A deck with no art has the same head without it. */
+/** The head of a deck's page: the deck's name, and under it what the page has to say and do about the deck (`children`), over the art of the card that stands for the deck, with a brush in its corner that says whose art it is. The art is a background that fades into the page, so it takes no room of its own. A deck with no art, or whose art does not arrive, has the same head without it, and with no brush. */
 export const Banner = ({
   view: { name, cover },
   children
 }: {
   view: DeckView;
   children: React.ReactNode;
-}): React.JSX.Element => (
-  <header className={styles.head}>
-    {cover ? (
-      <>
-        <img
-          className={styles.art}
-          src={cover.url}
-          alt=""
-          referrerPolicy="no-referrer"
-        />
-        <Credit
-          id="credit"
-          className={styles.credit}
-          name={cover.name}
-          artist={cover.artist}
-        />
-      </>
-    ) : null}
-    <h1>{name}</h1>
-    {children}
-  </header>
-);
+}): React.JSX.Element => {
+  const { broken, ref, onError } = useBroken(cover?.url);
+  return (
+    <header className={styles.head}>
+      {cover && !broken ? (
+        <>
+          <img
+            ref={ref}
+            className={styles.art}
+            src={cover.url}
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={onError}
+          />
+          <Credit
+            id="credit"
+            className={styles.credit}
+            name={cover.name}
+            artist={cover.artist}
+          />
+        </>
+      ) : null}
+      <h1>{name}</h1>
+      {children}
+    </header>
+  );
+};
 
 /** The formats the deck is legal in, and for the others, why not. */
 const Formats = ({

@@ -425,6 +425,69 @@ describe("keeping decks in your own account", () => {
     await visitor.close();
   });
 
+  it("shows a deck whose pictures do not arrive as a deck that has none", async () => {
+    // On 12 December 2026 Scryfall's image host refused every connection while its API still named the pictures. The art was a broken frame then, and a card kept an empty place for its picture. A page without its pictures should look as it does for cards that have none: no frame where the art was to be, no brush crediting art that is not there, and all a card says where its picture would have been.
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1);
+    const offline = await browser.newContext();
+    await route(offline, terrarium);
+    await offline.route("https://cards.scryfall.io/**", async (asked) =>
+      asked.abort("connectionrefused")
+    );
+    const shared = await offline.newPage();
+    const credits = shared.getByRole("button", { name: /, art by /u });
+
+    // The art is asked for by the page's own HTML, so it can fail before the page's script is running.
+    await shared.goto(`${origin}/at/${alice.did}/${rkey}`);
+    const head = shared
+      .locator("header")
+      .filter({ has: shared.getByRole("heading", { name: "Izzet Phoenix" }) });
+    await head.waitFor();
+    await expect.poll(async () => head.locator("img").count()).toBe(0);
+    await expect(credits.count()).resolves.toBe(0);
+
+    // A card's picture is asked for once the card is about to open. Without it, what the card says has the card's whole width.
+    const phoenix = shared
+      .getByRole("listitem")
+      .filter({ hasText: "Arclight Phoenix" });
+    await phoenix.getByRole("button", { name: "Arclight Phoenix" }).click();
+    const card = phoenix.locator("[popover]");
+    await card.getByText("Flying, haste").waitFor();
+    await expect.poll(async () => card.locator("img").count()).toBe(0);
+    const [box, words] = await Promise.all([
+      card.boundingBox(),
+      card.getByText("Flying, haste").boundingBox()
+    ]);
+    expect((words?.x ?? Infinity) - (box?.x ?? 0)).toBeLessThan(24);
+    await shared.keyboard.press("Escape");
+
+    // A card of two sides with no pictures has nothing to turn over: it says both, one after the other.
+    const thing = shared
+      .getByRole("listitem")
+      .filter({ hasText: "Thing in the Ice" });
+    await thing.getByRole("button", { name: "Thing in the Ice" }).click();
+    const sides = thing.locator("[popover]");
+    await sides.getByRole("heading", { name: "Awoken Horror" }).waitFor();
+    await sides.getByText("Defender").waitFor();
+    await expect(
+      sides.getByRole("button", { name: "Turn over" }).count()
+    ).resolves.toBe(0);
+    await shared.keyboard.press("Escape");
+
+    // The list of decks, where a tile with no art is the plain tile a deck with none has.
+    await shared.goto(origin);
+    await shared.getByLabel("Your handle").fill(alice.handle);
+    await shared.getByRole("button", { name: "Sign in" }).click();
+    await signIn(shared, alice);
+    const tile = shared
+      .getByRole("listitem")
+      .filter({ hasText: "Izzet Phoenix" });
+    await tile.getByRole("link", { name: "Izzet Phoenix" }).waitFor();
+    await expect.poll(async () => tile.locator("img").count()).toBe(0);
+    await expect(credits.count()).resolves.toBe(0);
+    await offline.close();
+  });
+
   it("copies the deck's address and its list from the share menu", async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
       origin

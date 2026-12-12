@@ -105,7 +105,7 @@
     }
   }
 
-  /* A deck Scryfall gave no art for: the page's own colours, and no shade. */
+  /* A deck Scryfall gave no art for, or whose art did not arrive: the page's own colours, and no shade. */
   .plain {
     border: 1px solid var(--border);
     border-block-start-width: 5px;
