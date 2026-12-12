@@ -1,0 +1,32 @@
+// The part of the package that runs anywhere, a Worker or a browser included: the card lookups, what a view of a deck shows, and decks on a PDS. The whole of it (index.ts) also builds tiles, which reads the tile's own files from disk, as only Node can.
+export { fetchCards, fetchCatalogue, fetchSets } from "./catalogue.ts";
+export type { Card, Catalogue } from "./catalogue.ts";
+export {
+  asMarkdown,
+  asText,
+  band,
+  byManaValue,
+  byType,
+  cardOf,
+  sum,
+  viewDeck
+} from "./view.ts";
+export type { Art, Board, DeckView, Face, Group, Row } from "./view.ts";
+export {
+  deleteDeck,
+  listDecks,
+  PdsError,
+  readDeck,
+  reader,
+  saveDeck,
+  signIn,
+  updateDeck
+} from "./pds.ts";
+export type {
+  Call,
+  Handler,
+  ListedDeck,
+  Request,
+  Session,
+  StrongRef
+} from "./pds.ts";

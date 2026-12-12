@@ -1,0 +1,204 @@
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { importArena } from "@mtgkit/arena/deck";
+import { describe, expect, it } from "vitest";
+import type { Catalogue } from "../catalogue.ts";
+import { buildTile } from "../tile.ts";
+
+// The decks and their card data are the Arena package's fixtures.
+const fixtures = join(
+  dirname(createRequire(import.meta.url).resolve("@mtgkit/arena/package.json")),
+  "src/__fixtures__"
+);
+const catalogue: Catalogue = JSON.parse(
+  readFileSync(join(fixtures, "catalogue.json"), "utf8")
+);
+const text = readFileSync(join(fixtures, "izzet-phoenix.txt"), "utf8");
+const deck = importArena(text, catalogue, "2026-12-10T22:00:00.000Z");
+const tile = buildTile(
+  deck,
+  catalogue,
+  "at://did:plc:example/dev.mtgkit.test.deck/3n4dsbzrluo2o"
+);
+const read = (path: string): string =>
+  new TextDecoder().decode(tile.files.get(path)?.bytes);
+
+describe("a decklist tile", () => {
+  // A tile's frame has no network: a path the page names that is not a resource of the tile is a missing stylesheet or a blank symbol.
+  it("holds every file its page refers to", () => {
+    const page = read("/");
+    const paths = [...page.matchAll(/(?:href|src)="(?<path>\/[^"#]*)/g)].map(
+      (match) => match.groups?.["path"]
+    );
+
+    expect(paths.length).toBeGreaterThan(3);
+    expect(paths.filter((path) => !tile.files.has(path ?? ""))).toEqual([]);
+  });
+
+  it("has every glyph its costs draw in its own sprite, and no others", () => {
+    const used = new Set(
+      [...read("/").matchAll(/href="\/mana\.svg#(?<id>[^"]+)"/g)].map(
+        (match) => match.groups?.["id"]
+      )
+    );
+    const held = new Set(
+      [...read("/mana.svg").matchAll(/<symbol id="(?<id>[^"]+)"/g)].map(
+        (match) => match.groups?.["id"]
+      )
+    );
+
+    expect(held).toEqual(used);
+    // {U/R} is drawn from the two colours' glyphs.
+    expect(held).toContain("ms-u");
+  });
+
+  it("lists the deck by type, with each face's cost for a split card and the front face's name for the rest", () => {
+    const page = read("/");
+
+    expect(page).toContain("<h3>Creatures <span>13</span></h3>");
+    expect(page).toContain("<h3>Lands <span>22</span></h3>");
+    expect(page).toContain(">Brazen Borrower</button>");
+    expect(page).toMatch(
+      />Expansion \/\/ Explosion<\/button><span class="cost">.*?<b>\/\/<\/b>/
+    );
+  });
+
+  it("says how many cards it has, counting the sideboard apart", () => {
+    expect(tile.description).toMatch(/^60 cards · 15 sideboard\./);
+  });
+
+  // Whoever is handed the tile can put the deck straight into the game, without the PDS or this package.
+  it("carries the Arena export and the record it was made from", () => {
+    expect(read("/")).toContain(
+      `<textarea readonly rows="10" aria-label="The deck as MTG Arena imports it">${text.replaceAll("'", "'")}</textarea>`
+    );
+    expect(JSON.parse(read("/deck.json"))).toEqual({
+      uri: "at://did:plc:example/dev.mtgkit.test.deck/3n4dsbzrluo2o",
+      record: deck
+    });
+  });
+
+  // A deck's name is whatever its owner typed.
+  it("escapes a deck name that looks like markup", () => {
+    const named = buildTile(
+      { ...deck, name: "<img src=x onerror=alert(1)>" },
+      catalogue
+    );
+
+    expect(new TextDecoder().decode(named.files.get("/")?.bytes)).not.toContain(
+      "<img"
+    );
+  });
+});
+
+describe("what a card says, in a decklist tile", () => {
+  const page = read("/");
+  // The popover a card's name opens, by the name on its button.
+  const said = (name: string): string =>
+    new RegExp(
+      `<button[^>]* popovertarget="(?<id>[^"]+)">${name}</button>.*?<div popover id="\\k<id>" class="oracle">(?<card>.*?)</div>`
+    ).exec(page)?.groups?.["card"] ?? "";
+
+  // The card has to open where no script runs and nothing hovers: a button that names a popover is opened by the browser itself, from a press or the keyboard.
+  it("opens from each card's name, with markup alone", () => {
+    const opened = [
+      ...page.matchAll(/<button[^>]* popovertarget="(?<id>[^"]+)">/g)
+    ].map((match) => match.groups?.["id"] ?? "");
+    const popovers = [...page.matchAll(/<div popover id="(?<id>[^"]+)"/g)].map(
+      (match) => match.groups?.["id"] ?? ""
+    );
+
+    expect(opened).toHaveLength(deck.slots.length);
+    expect(popovers).toEqual(opened);
+    // A card in both the deck and the sideboard is two rows, and each opens its own.
+    expect(new Set(opened).size).toBe(opened.length);
+  });
+
+  // A tile shows no picture of a card, so this is all a reader has to tell what the card does.
+  it("gives the card's cost, type, text and size", () => {
+    const phoenix = said("Arclight Phoenix");
+
+    expect(phoenix).toMatch(
+      /<h4>Arclight Phoenix<span class="cost">(?:<svg.*?<\/svg>){2}<\/span><\/h4>/
+    );
+    expect(phoenix).toContain('<p class="type">Creature — Phoenix</p>');
+    expect(phoenix).toContain("<p>Flying, haste</p>");
+    expect(phoenix).toContain('<p class="stats">3/2</p>');
+  });
+
+  // Scryfall holds the text of a card of two faces on its faces, and none on the card: read from the card alone, such a card would say nothing.
+  it("gives each face of a card that has two", () => {
+    const split = said("Expansion // Explosion");
+
+    expect(split.match(/<section>/g)).toHaveLength(2);
+    expect(split).toContain("Copy target instant or sorcery spell");
+    expect(split).toContain("Explosion deals X damage to any target.");
+  });
+
+  // Rules text is written in symbols ("{T}: Add {U} or {R}."). Drawn with no name they are silent to a screen reader, and the sentence around them means nothing.
+  it("draws the symbols in a card's text, each with its name", () => {
+    const vents = said("Steam Vents");
+
+    expect(vents).not.toContain("{T}");
+    expect(vents).toMatch(
+      /<i>\(<svg[^>]* aria-label="Tap".*?: Add <svg[^>]* aria-label="Blue".*? or <svg[^>]* aria-label="Red".*?\.\)<\/i>/
+    );
+  });
+
+  // The link is to the printing the deck names, not to the card at large: which printing is what a deck record keeps.
+  it("links to the card's own printing on Scryfall", () => {
+    expect(said("Arclight Phoenix")).toContain(
+      '<a href="https://scryfall.com/card/grn/91">View on Scryfall</a>'
+    );
+  });
+
+  it("leaves a card the catalogue does not know as its name", () => {
+    const stranger = buildTile(
+      {
+        ...deck,
+        slots: [
+          ...deck.slots,
+          {
+            section: "mainboard",
+            quantity: 1,
+            card: {
+              $type: "dev.mtgkit.test.defs#cardRef",
+              name: "Mystery Card"
+            }
+          }
+        ]
+      },
+      catalogue
+    );
+
+    expect(new TextDecoder().decode(stranger.files.get("/")?.bytes)).toContain(
+      '<span class="name">Mystery Card</span><span class="cost"></span></li>'
+    );
+  });
+
+  // The text is Scryfall's, fetched when the deck is shared, and it lands in a page served from the author's own PDS.
+  it("escapes card text that looks like markup", () => {
+    const tampered = buildTile(deck, {
+      ...catalogue,
+      cards: catalogue.cards.map((card) => ({
+        ...card,
+        oracle_text: "<img src=x>"
+      }))
+    });
+
+    expect(
+      new TextDecoder().decode(tampered.files.get("/")?.bytes)
+    ).not.toContain("<img");
+  });
+});
+
+// For looking at the tile in a browser while working on it: `TILE_OUT=dir vp test` writes its files there.
+const out = process.env["TILE_OUT"];
+if (out) {
+  for (const [path, { bytes }] of tile.files) {
+    const file = join(out, path === "/" ? "index.html" : path);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, bytes);
+  }
+}

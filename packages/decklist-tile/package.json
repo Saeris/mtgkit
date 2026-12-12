@@ -1,0 +1,45 @@
+{
+  "name": "@mtgkit/decklist-tile",
+  "description": "Prototype: an MTG Arena decklist saved to a PDS as a dev.mtgkit.test.deck record and shared as a Web Tile.",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./decks": {
+      "@mtgkit/source": "./src/decks.ts",
+      "types": "./dist/decks.d.mts",
+      "default": "./dist/decks.mjs"
+    },
+    "./view": {
+      "@mtgkit/source": "./src/view.ts",
+      "types": "./dist/view.d.mts",
+      "default": "./dist/view.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@atcute/cbor": "^2.3.8",
+    "@atcute/cid": "^2.5.0",
+    "@dasl/tile-lexicon": "^4.1.0",
+    "@mtgkit/arena": "workspace:*",
+    "@mtgkit/lexicons": "workspace:*",
+    "@mtgkit/mana": "workspace:*",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@dasl/tile-loader": "^5.1.0",
+    "@dasl/tile-server": "^4.4.0",
+    "@saeris/terrarium": "^0.15.0",
+    "playwright-core": "^1.48.0"
+  }
+}
