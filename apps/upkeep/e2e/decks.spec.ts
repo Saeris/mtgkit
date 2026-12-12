@@ -22,13 +22,22 @@ import {
   chromium,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page
 } from "playwright-core";
 import * as v from "valibot";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished
+} from "vitest";
 
 const origin = "https://upkeep.internal";
 const scryfall = "https://scryfall.test";
+const images = "https://cards.scryfall.test";
 
 // The deck and the card data the Arena package's own tests read.
 const fixtures = join(
@@ -83,16 +92,41 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
   return new Response("Not Scryfall", { status: 404 });
 };
 
-// Scryfall's pictures, as far as a browser here asks for them: every one is the same single dot. The pages name real addresses, and a test that fetched them would be reaching the network.
+// Scryfall's image host, as far as the app asks it: every picture is the same single dot, a WebP as Scryfall's are. What the app asked it for, in order, and whether it is down, as it was for hours on 12 December 2026 while Scryfall's API went on naming its pictures.
 const dot = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQoqIUq/+BiOh/AAA=",
   "base64"
 );
-const pictures = async (browsing: BrowserContext): Promise<void> => {
-  await browsing.route("https://cards.scryfall.io/**", async (asked) =>
-    asked.fulfill({ contentType: "image/png", body: dot })
-  );
+const askedOfImageHost: string[] = [];
+const imageHost = { down: false };
+const fakeImageHost = async (request: Request): Promise<Response> => {
+  const { pathname, search } = new URL(request.url);
+  askedOfImageHost.push(`${pathname}${search}`);
+  if (imageHost.down) {
+    return new Response("Service unavailable", { status: 503 });
+  }
+  return /^\/(?:grid|art)\/(?:front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.webp$/u.test(
+    pathname
+  )
+    ? new Response(dot, { headers: { "Content-Type": "image/webp" } })
+    : new Response("Not found", { status: 404 });
 };
+
+// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network.
+const askedOfScryfallByBrowsers: string[] = [];
+const noScryfall = async (browsing: BrowserContext): Promise<void> => {
+  await browsing.route("https://cards.scryfall.io/**", async (asked) => {
+    askedOfScryfallByBrowsers.push(asked.request().url());
+    await asked.abort("connectionrefused");
+  });
+};
+
+// The Arclight Phoenix's whole card, as Scryfall names it and as the app does.
+const { id: phoenixId = "", version: phoenixVersion = "" } =
+  /\/(?<id>[0-9a-f-]{36})\.webp\?(?<version>\d+)$/u.exec(
+    catalogue.cards.find(({ name }) => name === "Arclight Phoenix")?.image_uris
+      ?.grid ?? ""
+  )?.groups ?? {};
 
 // The Worker as the build leaves it: one module that imports the rest, for Cloudflare to take as they are. Terrarium runs what Wrangler bundles, so Wrangler is given the same config with the bundling left on.
 const config = (): string => {
@@ -140,6 +174,19 @@ const jpegSize = (
   return undefined;
 };
 
+// Whether a picture has arrived: one that failed is complete with no width.
+const arrived = async (img: Locator): Promise<boolean> =>
+  img.evaluate(
+    (element: HTMLImageElement) => element.complete && element.naturalWidth > 0
+  );
+
+// What the app answers at an address, read to its end.
+const at = async (address: string): Promise<Response> => {
+  const answer = await terrarium.fetch(new Request(`${origin}${address}`));
+  await answer.arrayBuffer();
+  return answer;
+};
+
 const session = async (): Promise<
   Awaited<ReturnType<BrowserContext["cookies"]>>[number] | undefined
 > =>
@@ -149,25 +196,27 @@ describe("keeping decks in your own account", () => {
   beforeAll(async () => {
     terrarium = await createTerrarium();
     terrarium.mount(new URL(scryfall).host, fakeScryfall);
+    terrarium.mount(new URL(images).host, fakeImageHost);
     alice = await terrarium.createAccount({ name: "alice" });
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
       config: config(),
       host: new URL(origin).host,
-      // The Worker asks for more than the sandbox has, the art of the card a deck's picture shows among it: refused here, as nothing in this run reaches the network.
+      // Anything the Worker asks for beyond the sandbox and its stand-ins is refused: nothing in this run reaches the network.
       unowned: "refuse",
       vars: {
         PUBLIC_ORIGIN: origin,
         OAUTH_PRIVATE_KEY: JSON.stringify(
           await generateClientAssertionKey("e2e", "ES256")
         ),
-        SCRYFALL_ORIGIN: scryfall
+        SCRYFALL_ORIGIN: scryfall,
+        SCRYFALL_IMAGES: images
       }
     });
     browser = await chromium.launch();
     context = await browser.newContext();
     await route(context, terrarium);
-    await pictures(context);
+    await noScryfall(context);
     page = await context.newPage();
   });
 
@@ -308,9 +357,9 @@ describe("keeping decks in your own account", () => {
       .filter({ hasText: "Arclight Phoenix" });
     await phoenix.getByRole("button", { name: "Arclight Phoenix" }).click();
     await page.getByText("Flying, haste").waitFor();
-    // The card's picture is in the card that opens, whole, as Scryfall serves it; the list itself stays a list of names and costs.
-    await expect(phoenix.locator("img").getAttribute("src")).resolves.toMatch(
-      /^https:\/\/cards\.scryfall\.io\/normal\//u
+    // The card's picture is in the card that opens, whole, as Scryfall serves it, from the app's copy of it; the list itself stays a list of names and costs.
+    await expect(phoenix.locator("img").getAttribute("src")).resolves.toBe(
+      `/pictures/grid/front/${phoenixId}.webp?v=${phoenixVersion}`
     );
     await expect
       .poll(async () => phoenix.locator("img").isVisible())
@@ -423,7 +472,7 @@ describe("keeping decks in your own account", () => {
     // A browser that has never been here: no cookie, no account.
     const visitor = await browser.newContext();
     await route(visitor, terrarium);
-    await pictures(visitor);
+    await noScryfall(visitor);
     const shared = await visitor.newPage();
 
     // Sharing a deck is giving out its address. The record is public, so the page asks nobody to sign in, by the account's DID or by its handle.
@@ -448,13 +497,31 @@ describe("keeping decks in your own account", () => {
   });
 
   it("shows a deck whose pictures do not arrive as a deck that has none", async () => {
-    // On 12 December 2026 Scryfall's image host refused every connection while its API still named the pictures. The art was a broken frame then, and a card kept an empty place for its picture. A page without its pictures should look as it does for cards that have none: no frame where the art was to be, no brush crediting art that is not there, and all a card says where its picture would have been.
+    // On 12 December 2026 Scryfall's image host refused every connection while its API still named the pictures. The art was a broken frame then, and a card kept an empty place for its picture. The app keeps a copy of every picture it has had, but one it has never had cannot be had while the host is down: it answers with an error, which no browser keeps, so that the next page asks again.
+    imageHost.down = true;
+    onTestFinished(() => {
+      imageHost.down = false;
+    });
+    const never = await terrarium.fetch(
+      new Request(
+        `${origin}/pictures/grid/front/00000000-0000-4000-8000-000000000000.webp?v=${phoenixVersion}`
+      )
+    );
+    expect(never.status).toBe(502);
+    expect(never.headers.get("cache-control")).toBe("no-store");
+    const unanswered = {
+      status: never.status,
+      headers: Object.fromEntries(never.headers),
+      body: Buffer.from(await never.arrayBuffer())
+    };
+    // A page without its pictures should look as it does for cards that have none: no frame where the art was to be, no brush crediting art that is not there, and all a card says where its picture would have been. Here every picture is answered as that one was, as if none had been seen before.
     const [saved] = await listDecks(repo, alice.did);
     const rkey = saved?.uri.split("/").at(-1);
     const offline = await browser.newContext();
     await route(offline, terrarium);
-    await offline.route("https://cards.scryfall.io/**", async (asked) =>
-      asked.abort("connectionrefused")
+    await noScryfall(offline);
+    await offline.route(`${origin}/pictures/**`, async (asked) =>
+      asked.fulfill(unanswered)
     );
     const shared = await offline.newPage();
     const credits = shared.getByRole("button", { name: /, art by /u });
@@ -510,6 +577,89 @@ describe("keeping decks in your own account", () => {
     await offline.close();
   });
 
+  it("keeps showing the pictures it has had while Scryfall's image host is down", async () => {
+    // The deck has been seen, so the app has its pictures: a page shows them whether or not Scryfall's host answers, where on 12 December 2026 a deck seen a thousand times lost every picture with the host.
+    imageHost.down = true;
+    onTestFinished(() => {
+      imageHost.down = false;
+    });
+    const asked = askedOfImageHost.length;
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1);
+    // A browser that has seen none of the pictures, so none comes from its own cache.
+    const fresh = await browser.newContext();
+    await route(fresh, terrarium);
+    await noScryfall(fresh);
+    const shared = await fresh.newPage();
+
+    await shared.goto(`${origin}/at/${alice.did}/${rkey}`);
+    const head = shared
+      .locator("header")
+      .filter({ has: shared.getByRole("heading", { name: "Izzet Phoenix" }) });
+    await expect.poll(async () => arrived(head.locator("img"))).toBe(true);
+    await shared
+      .getByRole("button", { name: "Arclight Phoenix, art by Slawomir Maniak" })
+      .waitFor();
+    const phoenix = shared
+      .getByRole("listitem")
+      .filter({ hasText: "Arclight Phoenix" });
+    await phoenix.getByRole("button", { name: "Arclight Phoenix" }).click();
+    await expect.poll(async () => arrived(phoenix.locator("img"))).toBe(true);
+    await shared.keyboard.press("Escape");
+
+    // A copy of the version a page names is the picture: Scryfall's host is not asked for it again, up or down.
+    expect(askedOfImageHost.slice(asked)).toEqual([]);
+    await fresh.close();
+  });
+
+  it("asks Scryfall's image host for its own pictures and nothing else, and keeps a picture's new version in place of the old", async () => {
+    const asked = askedOfImageHost.length;
+    const picture = (version: number | string): string =>
+      `/pictures/grid/front/${phoenixId}.webp?v=${version}`;
+
+    // The address names a picture, and the app fetches it from Scryfall's host: anything that is not a picture as Scryfall names one is not fetched, so nobody can have the app fetch anything else, from anywhere else.
+    for (const address of [
+      `/pictures/png/front/${phoenixId}.png?v=${phoenixVersion}`,
+      `/pictures/grid/side/${phoenixId}.webp?v=${phoenixVersion}`,
+      `/pictures/grid/front/..%2F${phoenixId}.webp?v=${phoenixVersion}`,
+      `${picture(phoenixVersion)}&from=https://example.com`,
+      // A version from the future would stand in the copy for the picture's next real one, which would then never be fetched.
+      picture(99_999_999_999)
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- one at a time, to say which was answered how.
+      await expect(at(address).then(({ status }) => status)).resolves.toBe(404);
+    }
+    expect(askedOfImageHost.slice(asked)).toEqual([]);
+
+    // Scryfall changes a picture, and its version in the card data with it: the new one is fetched once and kept in place of the old, which the old address is then answered with.
+    const newer = Number(phoenixVersion) + 1;
+    const changed = await at(picture(newer));
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("content-type")).toBe("image/webp");
+    // What is at an address never changes, so a browser keeps it for good, and a deck seen again asks the app for none of its pictures.
+    expect(changed.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable"
+    );
+    await expect(at(picture(newer)).then(({ status }) => status)).resolves.toBe(
+      200
+    );
+    await expect(
+      at(picture(phoenixVersion)).then(({ status }) => status)
+    ).resolves.toBe(200);
+    expect(askedOfImageHost.slice(asked)).toEqual([
+      `/grid/front/${phoenixId[0]}/${phoenixId[1]}/${phoenixId}.webp?${newer}`
+    ]);
+
+    // A version newer still, while the host is down: the copy it has is better than no picture, but it is not the version asked for, so a browser keeps it for minutes and asks again.
+    imageHost.down = true;
+    onTestFinished(() => {
+      imageHost.down = false;
+    });
+    const stale = await at(picture(newer + 1));
+    expect(stale.status).toBe(200);
+    expect(stale.headers.get("cache-control")).toBe("public, max-age=300");
+  });
+
   it("unfurls a link to the deck with what it is and a picture of it, for whatever reads the page without its script", async () => {
     const [saved] = await listDecks(repo, alice.did);
     const rkey = saved?.uri.split("/").at(-1);
@@ -521,7 +671,7 @@ describe("keeping decks in your own account", () => {
         "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
     });
     await route(crawler, terrarium);
-    await pictures(crawler);
+    await noScryfall(crawler);
     const read = await crawler.newPage();
     // Shared by its handle, with something a site added to the link.
     await read.goto(`${origin}/at/${alice.handle}/${rkey}?ref=chat`);
@@ -566,6 +716,11 @@ describe("keeping decks in your own account", () => {
       )
     );
     unfurled = image;
+    // Drawn while Scryfall's image host is down.
+    imageHost.down = true;
+    onTestFinished(() => {
+      imageHost.down = false;
+    });
     const picture = await terrarium.fetch(new Request(image));
     expect(picture.status).toBe(200);
     expect(picture.headers.get("content-type")).toBe("image/jpeg");
@@ -574,8 +729,8 @@ describe("keeping decks in your own account", () => {
     expect(jpegSize(bytes)).toEqual({ width: 1200, height: 630 });
     // Bluesky takes a link's picture only under 1,000,000 bytes.
     expect(bytes.length).toBeLessThan(1_000_000);
-    // The art could not be had here (the sandbox reaches no network), and the picture was drawn without it rather than not at all: kept for minutes, so that the art is tried again soon, and not for a day.
-    expect(picture.headers.get("cache-control")).toBe("public, max-age=300");
+    // The art is the app's copy, which the deck's page had: the picture is whole while Scryfall's image host is down, and kept for a day.
+    expect(picture.headers.get("cache-control")).toBe("public, max-age=86400");
 
     // An address of a version the deck does not have is sent to the one it has, and nothing is drawn for it: asking for made-up versions draws nothing new.
     const stale = await terrarium.fetch(
@@ -654,8 +809,8 @@ describe("keeping decks in your own account", () => {
     await tile.getByText(credit).waitFor();
     expect(page.url()).toBe(list);
     await page.keyboard.press("Escape");
-    await expect(tile.locator("img").getAttribute("src")).resolves.toMatch(
-      /^https:\/\/cards\.scryfall\.io\/art_crop\//u
+    await expect(tile.locator("img").getAttribute("src")).resolves.toBe(
+      `/pictures/art/front/${phoenixId}.webp?v=${phoenixVersion}`
     );
   });
 
@@ -769,5 +924,10 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/decks/new`);
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await page.getByLabel("Your handle").waitFor();
+  });
+
+  it("has a browser load no picture from Scryfall's own host", () => {
+    // Every page of this run named its pictures at the app's copy. One named at Scryfall's host would be one that breaks when the host is down.
+    expect(askedOfScryfallByBrowsers).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ import type { SetCode } from "@mtgkit/arena/deck";
 import { DECK, type Deck } from "@mtgkit/lexicons";
 import { legalityOf, type Legality } from "./legality.ts";
 import { actorResolver } from "./oauth.ts";
+import { ourCopy } from "./pictures.ts";
 import { previewOf, versionOf, type Preview } from "./preview.ts";
 import { cardsOf, sets, unanswered } from "./scryfall.ts";
 
@@ -64,7 +65,7 @@ export const readPublicDeck = async (
   }
   // An account whose handle does not lead back to it has none to show.
   const handle = actor.handle === "handle.invalid" ? undefined : actor.handle;
-  const view = viewDeck(deck, { sets: codes, cards });
+  const view = viewDeck(deck, { sets: codes, cards }, ourCopy);
   const formats = legalityOf(deck, cards);
   const preview = previewOf(view, formats, handle);
   return {

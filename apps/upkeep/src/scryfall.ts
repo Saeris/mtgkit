@@ -151,7 +151,7 @@ const cardsKey = async (deck: Deck): Promise<string> => {
     new TextEncoder().encode(named.join("\n"))
   );
   // The number goes up when what is kept changes: a card kept with more of what Scryfall says, or cards asked for another way, so that what was kept before is not read back as if it were what is kept now.
-  return `scryfall:cards:3:${[...new Uint8Array(digest)]
+  return `scryfall:cards:4:${[...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")}`;
 };

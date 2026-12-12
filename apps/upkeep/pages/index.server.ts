@@ -3,6 +3,7 @@ import type { SetCode } from "@mtgkit/arena/deck";
 import type { Deck } from "@mtgkit/lexicons";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { legalityOf } from "../src/legality.ts";
+import { ourCopy } from "../src/pictures.ts";
 import { cardsOf, sets, unanswered } from "../src/scryfall.ts";
 import { signedIn } from "../src/session.ts";
 
@@ -34,7 +35,7 @@ const lookOf = async (
   } catch (error) {
     unanswered(error);
   }
-  const { cover, colours } = viewDeck(deck, { sets: codes, cards });
+  const { cover, colours } = viewDeck(deck, { sets: codes, cards }, ourCopy);
   return {
     cover,
     colours,

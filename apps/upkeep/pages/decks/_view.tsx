@@ -1,5 +1,5 @@
 // A deck, as this app shows it: the art of the card that stands for it, the formats it is legal in, its colours, how its costs are spread over them and its mana curve by card type, and the cards of each board listed by type or by mana value, each with its cost. A card opens from its row, when it is pressed or a mouse rests on it, to its picture and what it says. What is shown is worked out by the same code as the Web Tile's (@mtgkit/decklist-tile's view.ts), which shows less of it: a tile has no pictures.
-// The pictures are Scryfall's, loaded from Scryfall by the visitor's browser. Whole cards are shown whole, and art alone says whose it is, from the brush in its corner (_credit.tsx), as Scryfall asks. A picture that does not arrive is left out, and what it was part of is shown as it is with no picture (_broken.ts).
+// The pictures are Scryfall's, loaded from this app's copy of them (src/pictures.ts). Whole cards are shown whole, and art alone says whose it is, from the brush in its corner (_credit.tsx), as Scryfall asks. A picture that does not arrive is left out, and what it was part of is shown as it is with no picture (_broken.ts).
 import {
   band,
   byManaValue,

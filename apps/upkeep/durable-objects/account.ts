@@ -13,6 +13,7 @@ import type { Call } from "@mtgkit/decklist-tile/decks";
 import wasm from "@takumi-rs/wasm/auto";
 import { defineDurableObject } from "void/durable";
 import { oauthClient } from "../src/oauth.ts";
+import { picture, pictureAt } from "../src/pictures.ts";
 import type { Preview } from "../src/preview.ts";
 import {
   drawPreview,
@@ -34,7 +35,7 @@ const digest = async (key: string): Promise<string> =>
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))
   ).toHex();
 
-/** The bytes of the cover's art, from where Scryfall serves it. Nothing when it cannot be had in a few seconds: the picture is drawn without it, which is better than no picture for whoever is waiting on the link. */
+/** The bytes of the cover's art, a WebP, from this app's copy of Scryfall's pictures, which fetches it from Scryfall the first time (src/pictures.ts): a deck whose page has been seen has its art whether or not Scryfall's host answers. Nothing when it cannot be had in a few seconds: the picture is drawn without it, which is better than no picture for whoever is waiting on the link. */
 const artOf = async (
   cover: Preview["cover"]
 ): Promise<Uint8Array | undefined> => {
@@ -42,13 +43,12 @@ const artOf = async (
     return undefined;
   }
   try {
-    const response = await fetch(cover.url, {
-      signal: AbortSignal.timeout(5000)
-    });
-    if (!response.ok) {
-      throw new Error(`${cover.url} answered ${response.status}`);
+    const asked = pictureAt(cover.url);
+    const found = asked && (await picture(asked));
+    if (!found) {
+      throw new Error(`${cover.url} is no picture of Scryfall's`);
     }
-    return new Uint8Array(await response.arrayBuffer());
+    return new Uint8Array(await new Response(found.body).arrayBuffer());
   } catch (error) {
     console.error(
       "the cover's art could not be had:",
