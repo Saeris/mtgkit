@@ -39,7 +39,7 @@
   "devDependencies": {
     "@dasl/tile-loader": "^5.1.0",
     "@dasl/tile-server": "^4.4.0",
-    "@saeris/terrarium": "^0.15.0",
+    "@saeris/terrarium": "^0.16.0",
     "playwright-core": "^1.48.0"
   }
 }

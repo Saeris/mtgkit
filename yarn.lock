@@ -2446,7 +2446,7 @@ __metadata:
     "@mtgkit/arena": "workspace:*"
     "@mtgkit/lexicons": "workspace:*"
     "@mtgkit/mana": "workspace:*"
-    "@saeris/terrarium": "npm:^0.15.0"
+    "@saeris/terrarium": "npm:^0.16.0"
     playwright-core: "npm:^1.48.0"
     valibot: "npm:^1.5.0"
   languageName: unknown
@@ -2609,7 +2609,7 @@ __metadata:
     "@mtgkit/lexicons": "workspace:*"
     "@mtgkit/mana": "workspace:*"
     "@mtgkit/react": "workspace:*"
-    "@saeris/terrarium": "npm:^0.15.0"
+    "@saeris/terrarium": "npm:^0.16.0"
     "@takumi-rs/helpers": "npm:^2.22.1"
     "@takumi-rs/wasm": "npm:^2.22.1"
     "@types/react": "catalog:"
@@ -3303,9 +3303,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@saeris/terrarium@npm:^0.15.0":
-  version: 0.15.0
-  resolution: "@saeris/terrarium@npm:0.15.0"
+"@saeris/terrarium@npm:^0.16.0":
+  version: 0.16.0
+  resolution: "@saeris/terrarium@npm:0.16.0"
   dependencies:
     "@atcute/car": "npm:6.1.1"
     "@atcute/cbor": "npm:^2.3.8"
@@ -3347,7 +3347,7 @@ __metadata:
       optional: true
   bin:
     terrarium: dist/cli.mjs
-  checksum: 10/80ed05fe37e097ec57a0b6f49ea68dc34ca943b74f60dcff8f0d783adcef06c0a8a77672e5bf662e2bcf024094ad029de512adc003f4fc690683cc77913ad988
+  checksum: 10/9bbab81efb7b62ee34cd1d6b5fd581479ec18ce430e6077eb055d06e1e66cc44bc5c0f973a24cf06badc8b570358f44d637f269cacacc36edfd0b67d7d03fb97
   languageName: node
   linkType: hard
 

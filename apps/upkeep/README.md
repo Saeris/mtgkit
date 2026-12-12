@@ -40,7 +40,7 @@ Which sandbox it is depends on what is running:
 
 Either way the two accounts are made if they are missing and left as they are if not. To start over, stop everything and delete `.terrarium`.
 
-How it works is in `dev/`: Terrarium's Vite plugin starts or joins the sandbox and puts the dev server inside it, `dev/sandbox.ts` translates the redirects of signing in for a browser outside it, and `dev/worker.ts` sends the Worker's own requests through the sandbox, which the plugin does only for Node.
+All of it is Terrarium's Vite plugin (`vite.config.ts`): it starts or joins the sandbox, puts the dev server inside it, translates the redirects of signing in for a browser outside it, and sends the Worker's own requests through the sandbox.
 
 ### Against the real network
 
@@ -75,6 +75,7 @@ yarn void domain add upkeep.mtgkit.dev
 - The first deploy creates the Worker and the Durable Object class its accounts are kept in, and records both in `void.lock.json`. Commit that file before deploying from another machine.
 - `void domain add` adds the address as a custom domain of the Worker, for which Cloudflare makes the DNS record and the certificate, and writes the route into `void.config.ts`. Commit that too.
 - After that, `yarn void deploy` alone deploys a change.
+- To deploy on every push instead, `yarn void init --github` writes a GitHub Actions workflow, which needs a `CLOUDFLARE_API_TOKEN` repository secret (Workers Editor for the account, and Workers Routes Write for the `mtgkit.dev` zone). That has not been tried here, and the first deploy has to come from one machine either way, so that `void.lock.json` is committed before anything else deploys. Workers Builds, which deploys the site, does not fit: it deploys with Wrangler, from a Wrangler configuration file whose name matches the Worker, and a Void app has none.
 
 Then check it as a person would: `https://upkeep.mtgkit.dev/oauth/client-metadata.json` answers with that address as its `client_id`, and signing in with a real account, importing a deck and opening its public page all work. Signing in writes to that account's repository.
 

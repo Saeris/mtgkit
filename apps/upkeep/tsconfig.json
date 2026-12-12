@@ -15,8 +15,7 @@
     "middleware",
     "durable-objects",
     "e2e",
-    "scripts",
-    "dev"
+    "scripts"
   ],
   // Its own list, because the root's is inherited otherwise, and that one leaves `apps` out.
   "exclude": ["dist"]

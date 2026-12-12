@@ -3,7 +3,7 @@
 //     vp run setup                          # keeps the address it has, or starts with the sandbox's
 //     vp run setup https://upkeep.example    # another address
 //
-// With https://upkeep.internal the dev server runs inside a Terrarium sandbox (dev/sandbox.ts), which `vp run dev` starts with. Any other address has to be one an account's server can reach over HTTPS, since that server reads who is asking to sign in from it (routes/oauth): a tunnel to the dev server, and then the accounts are real ones. The key is kept whenever the address changes. A deployed app takes the same two values as secrets (`void secret put`), with a key of its own that scripts/key.ts makes.
+// With https://upkeep.internal the dev server runs inside a Terrarium sandbox (vite.config.ts), which `vp run dev` starts with. Any other address has to be one an account's server can reach over HTTPS, since that server reads who is asking to sign in from it (routes/oauth): a tunnel to the dev server, and then the accounts are real ones. The key is kept whenever the address changes. A deployed app takes the same two values as secrets (`void secret put`), with a key of its own that scripts/key.ts makes.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateClientAssertionKey } from "@atcute/oauth-node-client";
