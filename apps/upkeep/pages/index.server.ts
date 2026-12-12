@@ -2,7 +2,7 @@ import { listDecks, viewDeck, type Card } from "@mtgkit/decklist-tile/decks";
 import type { Deck } from "@mtgkit/lexicons";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { legalityOf } from "../src/legality.ts";
-import { cardsOf, sets } from "../src/scryfall.ts";
+import { cardsOf, sets, unanswered } from "../src/scryfall.ts";
 import { signedIn } from "../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
@@ -30,7 +30,7 @@ const lookOf = async (
   try {
     cards = await cardsOf(deck);
   } catch (error) {
-    console.error("Scryfall could not be asked", error);
+    unanswered(error);
   }
   const { cover, colours } = viewDeck(deck, { sets: await sets(), cards });
   return {
