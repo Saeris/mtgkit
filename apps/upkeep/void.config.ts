@@ -28,6 +28,8 @@ export default defineConfig({
   },
   // The Worker's name in the Cloudflare account it is deployed to (README, "Deploying it").
   cloudflare: {
-    name: "mtgkit-upkeep"
+    name: "mtgkit-upkeep",
+    // The namespace `void/kv` keeps sign-ins in progress and card lookups in. Its id is not here: the first deploy made the namespace and recorded it in void.lock.json, and a build writes it from there into the Wrangler config it leaves.
+    kv_namespaces: [{ binding: "KV" }]
   }
 });
