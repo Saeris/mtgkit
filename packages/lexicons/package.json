@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/lexicons",
   "description": "AT Protocol lexicons for Magic: The Gathering decks, as Valibot schemas and as Lexicon documents. Under the test namespace dev.mtgkit.test while the shapes are tried.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "atproto",
     "at protocol",

@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/decklist-tile",
   "description": "Magic: The Gathering decks on an AT Protocol PDS, as dev.mtgkit.test.deck records: save, read and list them, build what a view of one shows, and share one as a Web Tile.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "atproto",
     "at protocol",
