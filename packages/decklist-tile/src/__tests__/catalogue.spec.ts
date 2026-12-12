@@ -1,5 +1,5 @@
 import type { Deck } from "@mtgkit/lexicons";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchCards, fetchCatalogue } from "../catalogue.ts";
 
 const slot = (card: Deck["slots"][number]["card"]): Deck["slots"][number] => ({
@@ -53,6 +53,59 @@ describe("looking up the cards of a saved deck", () => {
         ]
       }
     ]);
+  });
+
+  describe("a deck of more than 75 distinct cards", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // Scryfall takes two requests a second at /cards/collection, and a client that sends more is refused everything for the next 30 seconds: every import and every deck page in that time. Sent together, the three pages of a deck of 151 cards were three at once.
+    it("is asked for a page at a time, half a second apart", async () => {
+      const sent: number[] = [];
+      let open = 0;
+      let most = 0;
+      const scryfall: typeof fetch = async () => {
+        sent.push(Date.now());
+        open += 1;
+        most = Math.max(most, open);
+        // As long as Scryfall takes to answer, which is time another request could be sent in.
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+        open -= 1;
+        return Response.json({ data: [] });
+      };
+
+      const looked = fetchCards(
+        {
+          $type: "dev.mtgkit.test.deck",
+          slots: Array.from({ length: 151 }, (_, number) =>
+            slot({
+              $type: "dev.mtgkit.test.defs#printingRef",
+              scryfallId: `printing-${number}`,
+              set: "tst",
+              collectorNumber: String(number + 1),
+              lang: "en",
+              name: `Card ${number + 1}`
+            })
+          ),
+          createdAt: "2026-12-11T00:00:00.000Z"
+        },
+        scryfall,
+        "https://scryfall.test"
+      );
+      await vi.runAllTimersAsync();
+      await looked;
+
+      expect(sent).toHaveLength(3);
+      expect(most).toBe(1);
+      const gaps = sent.slice(1).map((at, page) => at - (sent[page] ?? 0));
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(500);
+    });
   });
 });
 
@@ -137,6 +190,47 @@ describe("looking up the cards of an Arena export", () => {
 
     expect(asked).toEqual([{ set: "xln", collector_number: "65" }]);
     expect(cards.map(({ name }) => name)).toEqual(["Opt"]);
+  });
+
+  // The set codes are over half a megabyte that changes when a set is released, and Scryfall asks its clients to keep a copy. Asked for again on every import, they were one more request that could fail of the two an import made.
+  it("asks for the cards alone when it is given the set codes, and translates Arena's codes with them", async () => {
+    const paths: string[] = [];
+    const asked: unknown[] = [];
+    const answering = scryfallWith([opt], asked);
+    const scryfall: typeof fetch = async (input, init) => {
+      paths.push(
+        new URL(input instanceof Request ? input.url : input).pathname
+      );
+      return answering(input, init);
+    };
+    const kept = [{ code: "dom", arena_code: "dar" }];
+
+    const { sets } = await fetchCatalogue(
+      {
+        blocks: [
+          {
+            header: "Deck",
+            lines: [
+              {
+                quantity: 4,
+                name: "Opt",
+                set: "DAR",
+                collectorNumber: "60",
+                raw: "4 Opt (DAR) 60"
+              }
+            ]
+          }
+        ]
+      },
+      scryfall,
+      "https://scryfall.test",
+      kept
+    );
+
+    expect(paths).toEqual(["/cards/collection"]);
+    // Dominaria is DAR on Arena and dom on Scryfall: asked for as DAR, the card would not be found.
+    expect(asked).toEqual([{ set: "dom", collector_number: "60" }]);
+    expect(sets).toBe(kept);
   });
 
   // The Jurassic World lands on Arena are cards of two whole sides, and Scryfall puts such a card's mana value, type and Oracle id on its sides alone. A deck with one of them in it could not be imported at all while the card was refused for lacking them.

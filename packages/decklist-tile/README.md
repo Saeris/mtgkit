@@ -57,11 +57,11 @@ A `Session` is a DID and a function that makes calls to that account's PDS (`{ d
 
 Records hold references to cards and nothing else, so what a card costs, says and looks like is looked up on [Scryfall](https://scryfall.com/docs/api) when a deck is imported and when it is shown:
 
-- `fetchCatalogue(arenaDeck)`: every card of an Arena deck, and Scryfall's set codes with Arena's where they differ. This is the `Catalogue` that `importArena` and `exportArena` take.
+- `fetchCatalogue(arenaDeck)`: every card of an Arena deck, and Scryfall's set codes with Arena's where they differ. This is the `Catalogue` that `importArena` and `exportArena` take. Its fourth argument is the set codes, where you keep a copy of them (Scryfall asks its clients to keep what it says for a day): given, they are not asked for again.
 - `fetchCards(deck)`: the cards a saved record names.
 - `fetchSets()`: the set codes alone, which is all that writing a deck back as an Arena export needs.
 
-Each takes the `fetch` to use and Scryfall's origin as optional arguments, for a cache or a test. One request covers 75 distinct cards. A card Scryfall does not know is left out, and the deck keeps it as a card known by name.
+Each takes the `fetch` to use and Scryfall's origin as optional arguments, for a cache or a test. One request covers 75 distinct cards, and a deck of more is asked for a page at a time, half a second apart, as Scryfall's rate limits require. A card Scryfall does not know is left out, and the deck keeps it as a card known by name.
 
 ## A view of a deck
 

@@ -127,7 +127,10 @@ export const fetchSets = async (
       : [{ code, arena_code: arena }];
   });
 
-/** The cards Scryfall has for the identifiers, asked for 75 at a time, which is as many as it takes. A card it does not know is left out. */
+// Scryfall takes no more than two requests a second at /cards/collection, and a client that asks faster is refused everything for the next 30 seconds.
+const pace = 500;
+
+/** The cards Scryfall has for the identifiers, asked for 75 at a time, which is as many as it takes, one request after another and half a second apart. A card it does not know is left out. */
 const collection = async (
   identifiers: readonly object[],
   request: typeof fetch,
@@ -142,17 +145,25 @@ const collection = async (
     { length: Math.ceil(distinct.length / 75) },
     (_, page) => distinct.slice(page * 75, page * 75 + 75)
   );
-  const found = await Promise.all(
-    pages.map(async (page) =>
-      answer(
-        await request(`${origin}/cards/collection`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ identifiers: page })
-        })
-      )
-    )
-  );
+  const ask = async (page: object[], index: number): Promise<unknown> => {
+    if (index > 0) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, pace);
+      });
+    }
+    return answer(
+      await request(`${origin}/cards/collection`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ identifiers: page })
+      })
+    );
+  };
+  const found: unknown[] = [];
+  for (const [index, page] of pages.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- one at a time is the point: Scryfall refuses a client that sends them together.
+    found.push(await ask(page, index));
+  }
   return found.flatMap((page) =>
     list(page, "data").map((entry) => v.parse(card, entry))
   );
@@ -184,13 +195,14 @@ export const fetchCards = async (
 const within = (written: string, least: number, most: number): boolean =>
   written.length >= least && written.length <= most;
 
-/** Looks up every card of an Arena deck on Scryfall: one request for the set codes, then one per 75 distinct cards. */
+/** Looks up every card of an Arena deck on Scryfall: one request for the set codes, then one per 75 distinct cards. `kept` is the set codes, where the caller keeps a copy of them as Scryfall asks its clients to: given, they are not asked for. */
 export const fetchCatalogue = async (
   deck: ArenaDeck,
   request: typeof fetch = fetch,
-  origin = api
+  origin = api,
+  kept?: SetCode[]
 ): Promise<Catalogue> => {
-  const sets = await fetchSets(request, origin);
+  const sets = kept ?? (await fetchSets(request, origin));
 
   // A card Scryfall does not know is left out: the importer keeps its line as a card known only by name.
   const cards = await collection(
