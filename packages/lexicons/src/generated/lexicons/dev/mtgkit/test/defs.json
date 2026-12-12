@@ -1,0 +1,224 @@
+{
+  "lexicon": 1,
+  "id": "dev.mtgkit.test.defs",
+  "description": "Shared definitions for Magic: The Gathering records.",
+  "defs": {
+    "printingRef": {
+      "type": "object",
+      "description": "A specific printing of a card. The Scryfall id resolves it; the set, number, language and name keep the record readable without a catalogue.",
+      "required": [
+        "scryfallId",
+        "set",
+        "collectorNumber",
+        "lang",
+        "name"
+      ],
+      "properties": {
+        "scryfallId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "Scryfall card `id`: one printing in one language."
+        },
+        "set": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Scryfall set `code`, lower case."
+        },
+        "collectorNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxGraphemes": 32,
+          "description": "Scryfall `collector_number`, verbatim."
+        },
+        "lang": {
+          "type": "ref",
+          "ref": "#language"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "maxGraphemes": 300,
+          "description": "Scryfall `name` when written: English, faces joined with ` // `."
+        },
+        "oracleId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "Scryfall `oracle_id`. Absent only where Scryfall has none (reversible cards)."
+        }
+      }
+    },
+    "cardRef": {
+      "type": "object",
+      "description": "A card regardless of printing, or a card known only by name.",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "maxGraphemes": 300,
+          "description": "English name: Scryfall's `name`, or what the source wrote if the name has not been resolved."
+        },
+        "oracleId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "description": "Scryfall `oracle_id`, once the name has been resolved."
+        }
+      }
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 16,
+      "description": "A Scryfall language code (`lang`). Not BCP 47: `zhs`, `ph` and `dw` are Scryfall's own.",
+      "knownValues": [
+        "en",
+        "es",
+        "fr",
+        "de",
+        "it",
+        "pt",
+        "ja",
+        "ko",
+        "ru",
+        "zhs",
+        "zht",
+        "he",
+        "la",
+        "grc",
+        "ar",
+        "sa",
+        "ph",
+        "qya",
+        "dw",
+        "tlh"
+      ]
+    },
+    "finish": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "How a card is finished, in Scryfall's terms. Foil treatments are attributes of a printing, not finishes.",
+      "knownValues": [
+        "nonfoil",
+        "foil",
+        "etched"
+      ]
+    },
+    "section": {
+      "type": "string",
+      "maxLength": 640,
+      "maxGraphemes": 64,
+      "description": "The part of a deck a card is in. A companion is stored once, as `companion`, and counts towards the sideboard where the format has one.",
+      "knownValues": [
+        "mainboard",
+        "sideboard",
+        "maybeboard",
+        "commander",
+        "companion",
+        "signature-spell",
+        "attractions",
+        "stickers",
+        "contraptions",
+        "planes",
+        "schemes",
+        "conspiracies",
+        "tokens"
+      ]
+    },
+    "format": {
+      "type": "string",
+      "maxLength": 320,
+      "maxGraphemes": 32,
+      "description": "A play format. The known values are Scryfall's legality keys, verbatim, plus limited and casual play.",
+      "knownValues": [
+        "standard",
+        "future",
+        "historic",
+        "timeless",
+        "gladiator",
+        "pioneer",
+        "modern",
+        "legacy",
+        "pauper",
+        "vintage",
+        "penny",
+        "commander",
+        "oathbreaker",
+        "standardbrawl",
+        "brawl",
+        "competitivebrawl",
+        "alchemy",
+        "paupercommander",
+        "duel",
+        "oldschool",
+        "premodern",
+        "predh",
+        "tlr",
+        "draft",
+        "sealed",
+        "cube",
+        "kitchentable"
+      ]
+    },
+    "tool": {
+      "type": "string",
+      "maxLength": 253,
+      "description": "The tool some data came from: a known value, or the tool's domain name.",
+      "knownValues": [
+        "mtga",
+        "mtgo",
+        "moxfield",
+        "archidekt",
+        "manabox",
+        "topdecked",
+        "deckbox",
+        "tcgplayer",
+        "cardmarket",
+        "cardkingdom",
+        "dragonshield",
+        "sorted",
+        "mtggoldfish",
+        "delverlens",
+        "scryfall",
+        "deckbelcher",
+        "cubecobra",
+        "cockatrice"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Where a deck or a binder came from.",
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "type": "ref",
+          "ref": "#tool"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "The tool's own id for the deck or binder."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Where it came from."
+        },
+        "importedAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When it was imported."
+        }
+      }
+    }
+  }
+}

@@ -21,6 +21,8 @@ There are two framework-neutral cores and one component package per framework:
 | `@mtgkit/astro`   | The same components for Astro, plus an integration that serves the sprites.               |
 | `@mtgkit/beleren` | Beleren, the typeface of card names, as self-hosted web fonts.                            |
 
+Four more packages are for decklists kept as records on the AT Protocol, and stand apart from the icons: [`@mtgkit/lexicons`](/guides/lexicons/), [`@mtgkit/arena`](/guides/arena/), [`@mtgkit/formats`](/guides/formats/) and [`@mtgkit/decklist-tile`](/guides/decklist-tile/). They are early, and each has its own guide.
+
 The component packages depend on both cores, but you import the cores' stylesheets and sprites yourself, so install them alongside:
 
 ```sh

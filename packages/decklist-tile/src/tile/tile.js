@@ -1,0 +1,180 @@
+// The decklist tile's script. The page is complete without it: the builder writes every card into the HTML, grouped by type, and what a card says opens from its name. This adds what markup cannot do: regrouping the cards, copying the Arena export, and putting what a card says beside its row, where it also shows while a mouse rests on the row.
+// A tile's script has no network and no way out of its frame, so this touches only its own document.
+
+const groupings = {
+  type: (row) => row.dataset.type,
+  // Lands have no cost to sort by, so they stay a group of their own.
+  mv: (row) =>
+    row.dataset.type === "Lands" ? "Lands" : `Mana value ${row.dataset.mv}`
+};
+
+const rank = (title) =>
+  title === "Lands" ? Infinity : Number(title.replaceAll(/\D+/g, ""));
+
+const regroup = (section, by) => {
+  const container = section.querySelector(".groups");
+  const rows = [...container.querySelectorAll("li")].toSorted(
+    (a, b) => Number(a.dataset.order) - Number(b.dataset.order)
+  );
+  const groups = new Map();
+  for (const row of rows) {
+    const title = groupings[by](row);
+    groups.set(title, [...(groups.get(title) ?? []), row]);
+  }
+  // By number, lands last; the builder's order already has the types in theirs.
+  const titles =
+    by === "mv"
+      ? [...groups.keys()].toSorted((a, b) => rank(a) - rank(b))
+      : [...groups.keys()];
+  container.replaceChildren(
+    ...titles.map((title) => {
+      const group = document.createElement("section");
+      group.className = "group";
+      const heading = document.createElement("h3");
+      const count = document.createElement("span");
+      count.textContent = String(
+        groups
+          .get(title)
+          .reduce((sum, row) => sum + Number(row.dataset.quantity), 0)
+      );
+      heading.append(`${title} `, count);
+      const list = document.createElement("ul");
+      list.className = "cards";
+      list.append(...groups.get(title));
+      group.append(heading, list);
+      return group;
+    })
+  );
+};
+
+const controls = document.querySelector(".controls");
+if (controls) {
+  controls.hidden = false;
+  controls.addEventListener("change", (event) => {
+    for (const section of document.querySelectorAll("[data-section]")) {
+      regroup(section, event.target.value);
+    }
+  });
+}
+
+const within = (value, most) => Math.max(0, Math.min(value, most));
+
+// Puts what a card says beside its row once it is open: on the side that has room for it, level with the row, and moved up where it would run past the end of the tile. In a tile too narrow for either side, under the row, or over it. CSS anchor positioning says the same in a few lines, but not yet in every browser a tile runs in, and one way that is tested everywhere is worth more than two.
+const place = (card, row) => {
+  const by = row.getBoundingClientRect();
+  const { width, height } = card.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const gap = 6;
+  const side = [by.right + gap, by.left - gap - width].find(
+    (left) => left >= 0 && left + width <= clientWidth
+  );
+  const under = by.bottom + gap;
+  const beyond = under + height > clientHeight ? by.top - gap - height : under;
+  Object.assign(card.style, {
+    inset: "auto",
+    margin: "0",
+    left: `${side ?? within(by.left, clientWidth - width)}px`,
+    top: `${side === undefined ? beyond : within(by.top, clientHeight - height)}px`
+  });
+};
+
+// The way from a row to its open card is seldom straight along the row: the card is beside it and taller, and the pointer cuts the corner, over other rows. So the pointer is given a safe area: the triangle from where it is on the row to the two ends of the card's edge that faces the row. The triangle is an element of the row's, drawn over the rows around it (tile.css), so that crossing it is neither leaving this row nor entering those.
+const bridge = document.createElement("div");
+bridge.className = "bridge";
+
+const aim = (event, row, card) => {
+  const by = row.getBoundingClientRect();
+  const to = card.getBoundingClientRect();
+  // The card's edge that faces the row: a side of it when it is beside the row, its top or bottom when it is under or over.
+  const x = to.left >= by.right ? to.left : to.right;
+  const y = to.top >= by.bottom ? to.top : to.bottom;
+  const edge =
+    to.left >= by.right || to.right <= by.left
+      ? [
+          [x, to.top],
+          [x, to.bottom]
+        ]
+      : [
+          [to.left, y],
+          [to.right, y]
+        ];
+  bridge.style.clipPath = `polygon(${[[event.clientX, event.clientY], ...edge]
+    .map((point) => `${point[0]}px ${point[1]}px`)
+    .join(", ")})`;
+  if (bridge.parentNode !== row) {
+    row.append(bridge);
+  }
+};
+
+const inside = (event, box) =>
+  event.clientX >= box.left &&
+  event.clientX <= box.right &&
+  event.clientY >= box.top &&
+  event.clientY <= box.bottom;
+
+for (const card of document.querySelectorAll(".cards [popover]")) {
+  const row = card.closest("li");
+  // Whether a mouse is on the row, or on the card: the card is inside its row, so a pointer on the card has not left the row.
+  let over = false;
+  let timer;
+  // A press or the keyboard opens the card from the name with no help from here. A mouse has a third way to ask, which is to rest on the row; a finger has not, so touches are left to the button. The card waits a moment before it opens, so that a pointer on its way down the list opens nothing, and a moment before it closes, so that the pointer can cross the gap to it: its link is there to be pressed.
+  const mouse = (open, wait) => (event) => {
+    if (event.pointerType !== "mouse") {
+      return;
+    }
+    over = open;
+    clearTimeout(timer);
+    timer = setTimeout(() => card.togglePopover(open), wait);
+  };
+  row.addEventListener("pointerenter", mouse(true, 250));
+  row.addEventListener("pointerleave", mouse(false, 200));
+  // The safe area starts where the pointer is, for as long as that is on the row itself. Once the pointer is out on the safe area it has to keep going: one that rests there is not on its way to the card, and what it rests on gets its turn.
+  let resting;
+  row.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || !card.matches(":popover-open")) {
+      return;
+    }
+    clearTimeout(resting);
+    if (inside(event, row.getBoundingClientRect())) {
+      aim(event, row, card);
+    } else {
+      resting = setTimeout(() => bridge.remove(), 300);
+    }
+  });
+  // A mouse that presses the name has opened the card by resting there, and the button by itself would close it again under the pointer.
+  row.querySelector("button").addEventListener("click", (event) => {
+    if (over && card.matches(":popover-open")) {
+      event.preventDefault();
+    }
+  });
+  // A card has no size to place it by until it is open, so it opens unseen and is shown once it is in its place.
+  card.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "open") {
+      card.style.visibility = "hidden";
+    }
+  });
+  card.addEventListener("toggle", (event) => {
+    if (event.newState === "open") {
+      place(card, row);
+      card.style.visibility = "";
+    } else if (bridge.parentNode === row) {
+      bridge.remove();
+    }
+  });
+}
+
+const copy = document.querySelector("[data-copy]");
+const text = document.querySelector("textarea");
+if (copy && text) {
+  copy.hidden = false;
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text.value);
+      copy.textContent = "Copied";
+    } catch {
+      // The host decides whether a tile may write to the clipboard. Where it may not, the text is selected for the person to copy.
+      text.select();
+      copy.textContent = "Selected: press Ctrl+C";
+    }
+  });
+}

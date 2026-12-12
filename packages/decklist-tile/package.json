@@ -1,0 +1,75 @@
+{
+  "name": "@mtgkit/decklist-tile",
+  "description": "Magic: The Gathering decks on an AT Protocol PDS, as dev.mtgkit.test.deck records: save, read and list them, build what a view of one shows, and share one as a Web Tile.",
+  "version": "0.0.0",
+  "keywords": [
+    "atproto",
+    "at protocol",
+    "pds",
+    "decklist",
+    "web tiles",
+    "dasl",
+    "scryfall",
+    "magic the gathering",
+    "mtg"
+  ],
+  "homepage": "https://mtgkit.dev/guides/decklist-tile/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/decklist-tile"
+  },
+  "files": [
+    "dist",
+    "src/tile/*"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./decks": {
+      "@mtgkit/source": "./src/decks.ts",
+      "types": "./dist/decks.d.mts",
+      "default": "./dist/decks.mjs"
+    },
+    "./view": {
+      "@mtgkit/source": "./src/view.ts",
+      "types": "./dist/view.d.mts",
+      "default": "./dist/view.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
+  "dependencies": {
+    "@atcute/cbor": "^2.3.8",
+    "@atcute/cid": "^2.5.0",
+    "@dasl/tile-lexicon": "^4.1.0",
+    "@mtgkit/arena": "workspace:^",
+    "@mtgkit/lexicons": "workspace:^",
+    "@mtgkit/mana": "workspace:^",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@dasl/tile-loader": "^5.1.0",
+    "@dasl/tile-server": "^4.4.0",
+    "@saeris/terrarium": "^0.16.0",
+    "playwright-core": "^1.48.0"
+  }
+}

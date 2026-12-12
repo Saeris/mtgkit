@@ -1,0 +1,115 @@
+{
+  "lexicon": 1,
+  "id": "dev.mtgkit.test.deck",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A Magic: The Gathering decklist.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "slots",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 1280,
+            "maxGraphemes": 128,
+            "description": "Deck name."
+          },
+          "format": {
+            "type": "ref",
+            "ref": "dev.mtgkit.test.defs#format"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 30000,
+            "maxGraphemes": 3000,
+            "description": "Plain text."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 640,
+              "maxGraphemes": 64
+            },
+            "maxLength": 32,
+            "description": "Deck-level tags."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "#slot"
+            },
+            "maxLength": 2000,
+            "description": "The cards, in source order. Array order is meaningful, and an empty deck is valid."
+          },
+          "source": {
+            "type": "ref",
+            "ref": "dev.mtgkit.test.defs#provenance"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "slot": {
+      "type": "object",
+      "description": "One card in a deck, with how many and where.",
+      "required": [
+        "card",
+        "quantity",
+        "section"
+      ],
+      "properties": {
+        "card": {
+          "type": "union",
+          "description": "The card: a printing when the source named one, otherwise the card.",
+          "refs": [
+            "dev.mtgkit.test.defs#cardRef",
+            "dev.mtgkit.test.defs#printingRef"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Copies."
+        },
+        "section": {
+          "type": "ref",
+          "ref": "dev.mtgkit.test.defs#section"
+        },
+        "finish": {
+          "type": "ref",
+          "ref": "dev.mtgkit.test.defs#finish"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
+          "maxLength": 128,
+          "description": "Ordered tags or categories; the first is the primary category."
+        },
+        "sourceLine": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300,
+          "description": "The line as the source tool wrote it, kept only when the other fields cannot reproduce it. Valid only while it still parses to this slot."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,348 @@
+/* The decklist tile's own styles. A tile has no network, so everything it shows is in the tile: system fonts, the mana symbols from its own /mana.svg, and these rules. */
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#1d1b19, #efeae2);
+  --muted: light-dark(#6b645b, #a69f94);
+  --paper: light-dark(#fbf9f5, #1b1917);
+  --rule: light-dark(#e4ded3, #34302b);
+  --bar: light-dark(#cfc7b9, #4a443c);
+  --accent: light-dark(#8a4b12, #e9b36b);
+  /* The deck's colours, set on <main> by the builder; a colourless deck keeps the neutral. */
+  --identity: linear-gradient(90deg, var(--bar), var(--bar));
+  font:
+    15px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.deck {
+  padding: 1.1rem 1.25rem 1rem;
+  border-block-start: 6px solid transparent;
+  border-image: var(--identity) 1;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+
+.pips {
+  display: inline-flex;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+
+/* The mana curve: one column per mana value, each bar's height set inline as a share of the tallest. */
+.curve {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1.5rem;
+  align-items: end;
+  gap: 0.25rem;
+  height: 3.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.68rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.curve li {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+}
+
+.curve i {
+  align-self: end;
+  min-height: 1px;
+  border-radius: 2px 2px 0 0;
+  background: var(--bar);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.controls legend {
+  float: inline-start;
+  padding: 0;
+  margin-inline-end: 0.4rem;
+}
+
+.controls label {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.controls label:has(:checked) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.controls label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.controls input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 1.1rem 0 0.2rem;
+  padding-block-end: 0.3rem;
+  border-block-end: 1px solid var(--rule);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+h2 span,
+h3 span {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.groups {
+  columns: 15rem;
+  column-gap: 2rem;
+}
+
+.group {
+  break-inside: avoid;
+  padding-block-start: 0.6rem;
+}
+
+h3 {
+  margin: 0 0 0.15rem;
+  font-size: 0.82rem;
+  color: var(--accent);
+}
+
+ul.cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards li {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  align-items: center;
+  gap: 0.3rem;
+  padding-block: 0.12rem;
+}
+
+.cards .qty {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cards .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A card the catalogue knows: its name is the button that opens what the card says. */
+.cards button.name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  color: inherit;
+  text-align: start;
+}
+
+.cards button.name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* What a card says is a popover, so it is drawn over the page and takes no room in its row. A browser puts a popover in the middle of the page; the script moves it beside its row (tile.js). It is no wider than fits beside a column of a tile two columns wide, and no bigger than the tile, whose frame shows nothing past its edge. */
+.oracle {
+  width: 16rem;
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100vh - 1rem);
+  overflow: auto;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--bar);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
+  font-size: 0.8rem;
+}
+
+/* The safe area between a row and its open card, which the script draws as a triangle from the pointer to the card's near edge (tile.js). It is part of the row, so a pointer crossing it has not left the row, and it lies over the other rows on the way, so they do not open under it. The row's own name stays over it, to be pressed. */
+.bridge {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+
+.cards li:has(> .bridge) {
+  position: relative;
+  z-index: 1;
+}
+
+/* A card of two faces says each in turn. */
+.oracle section + section {
+  margin-block-start: 0.6rem;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--rule);
+}
+
+.oracle h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.oracle p {
+  margin: 0.4rem 0 0;
+}
+
+.oracle .type {
+  margin-block-start: 0.1rem;
+  color: var(--muted);
+}
+
+.oracle .stats {
+  font-weight: 600;
+  text-align: end;
+}
+
+.oracle a {
+  display: inline-block;
+  margin-block-start: 0.6rem;
+  color: var(--accent);
+}
+
+.cards .cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  font-size: 0.72rem;
+}
+
+.cost b {
+  margin-inline: 0.15rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+details {
+  margin-block-start: 1.1rem;
+  padding-block-start: 0.7rem;
+  border-block-start: 1px solid var(--rule);
+  font-size: 0.85rem;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  margin-block: 0.6rem 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: light-dark(#fff, #12110f);
+  color: inherit;
+  font:
+    0.8rem/1.5 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0;
+}
+
+button,
+.actions a {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+footer {
+  margin-block-start: 1rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+code {
+  font:
+    0.95em ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+}

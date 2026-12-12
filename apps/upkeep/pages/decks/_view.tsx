@@ -1,0 +1,594 @@
+// A deck, as this app shows it: the art of the card that stands for it, the formats it is legal in, its colours, how its costs are spread over them and its mana curve by card type, and the cards of each board listed by type or by mana value, each with its cost. A card opens from its row, when it is pressed or a mouse rests on it, to its picture and what it says. What is shown is worked out by the same code as the Web Tile's (@mtgkit/decklist-tile's view.ts), which shows less of it: a tile has no pictures.
+// The pictures are Scryfall's, loaded from Scryfall by the visitor's browser. Whole cards are shown whole, and art alone says whose it is, from the brush in its corner (_credit.tsx), as Scryfall asks.
+import {
+  band,
+  byManaValue,
+  byType,
+  sum,
+  tint,
+  type DeckView,
+  type Face,
+  type Row
+} from "@mtgkit/decklist-tile/view";
+import { resolveSymbol } from "@mtgkit/mana";
+import { Keyrune, Mana } from "@mtgkit/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Legality } from "../../src/legality.ts";
+import { Credit } from "./_credit";
+import styles from "./deck.module.css";
+
+const groupings = { type: byType, mv: byManaValue };
+
+const isGrouping = (value: string): value is keyof typeof groupings =>
+  value in groupings;
+
+/** Each part beside a key of its own: the part, and how many times it has come before. A cost repeats its symbols and a text its words, and neither changes once drawn. */
+const keyed = (
+  parts: readonly string[]
+): Array<[key: string, part: string]> => {
+  const seen = new Map<string, number>();
+  return parts.map((part) => {
+    const before = seen.get(part) ?? 0;
+    seen.set(part, before + 1);
+    return [`${part} ${before}`, part];
+  });
+};
+
+/** A symbol, with its name for whoever has it read to them. */
+const Glyph = ({ code }: { code: string }): React.JSX.Element => (
+  <Mana symbol={code} cost title={resolveSymbol(code)?.name ?? code} />
+);
+
+const Symbols = ({
+  codes
+}: {
+  codes: readonly string[];
+}): React.JSX.Element => (
+  <>
+    {keyed(codes).map(([key, code]) => (
+      <Glyph key={key} code={code} />
+    ))}
+  </>
+);
+
+/** Text with the symbols in it drawn: `{T}: Add {G}.` */
+const Drawn = ({ text }: { text: string }): React.JSX.Element => (
+  <>
+    {keyed(text.split(/(?<symbol>\{[^}]+\})/u)).map(([key, part]) =>
+      part.startsWith("{") ? <Glyph key={key} code={part} /> : part
+    )}
+  </>
+);
+
+/** A card's text as the card prints it: a paragraph to a line, and reminder text in italics. */
+const Rules = ({ text }: { text: string }): React.JSX.Element => (
+  <>
+    {keyed(text.split("\n")).map(([line, paragraph]) => (
+      <p key={line}>
+        {keyed(paragraph.split(/(?<reminder>\([^)]*\))/u)).map(([key, part]) =>
+          part.startsWith("(") ? (
+            <i key={key}>
+              <Drawn text={part} />
+            </i>
+          ) : (
+            <Drawn key={key} text={part} />
+          )
+        )}
+      </p>
+    ))}
+  </>
+);
+
+/** A card's picture, whole, beside what the card says. A deck has dozens of cards and a visitor looks at a few, so a picture is asked for when its card opens, or sooner where it is `wanted` sooner. One that does not arrive leaves no broken frame behind: the words are there without it. */
+const Picture = ({
+  src,
+  wanted,
+  hidden
+}: {
+  src: string;
+  wanted: boolean;
+  /** The side of the card that is not the one shown. */
+  hidden: boolean;
+}): React.JSX.Element | null => {
+  const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => {
+    setFailed(true);
+  }, []);
+  return failed ? null : (
+    <img
+      className={styles.picture}
+      src={src}
+      // The words are beside it, so the picture says nothing more to whoever has the page read to them.
+      alt=""
+      width={488}
+      height={680}
+      hidden={hidden}
+      loading={wanted ? "eager" : "lazy"}
+      // Scryfall is not told which deck its picture is shown in.
+      referrerPolicy="no-referrer"
+      onError={fail}
+    />
+  );
+};
+
+/** The sides of a card: each picture with the faces printed on it. Both halves of a split card are on one side, and a card that turns over has two. A card with no pictures is one side. */
+const sidesOf = (
+  faces: readonly Face[]
+): Array<{ image: string | undefined; faces: Face[] }> =>
+  faces
+    .filter(({ image }, at) => at === 0 || image !== undefined)
+    .map((first, at, firsts) => ({
+      image: first.image,
+      faces: faces.slice(
+        faces.indexOf(first),
+        at + 1 < firsts.length
+          ? faces.indexOf(firsts[at + 1] ?? first)
+          : undefined
+      )
+    }));
+
+/** A card, opened from its row: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
+const Oracle = ({
+  id,
+  card: { faces, url },
+  style,
+  wanted
+}: {
+  id: string;
+  card: NonNullable<Row["card"]>;
+  style: React.CSSProperties;
+  wanted: boolean;
+}): React.JSX.Element => {
+  const sides = useMemo(() => sidesOf(faces), [faces]);
+  const [shown, setShown] = useState(0);
+  const turn = useCallback(() => {
+    setShown((side) => (side + 1) % sides.length);
+  }, [sides.length]);
+  return (
+    <div id={id} popover="auto" className={styles.oracle} style={style}>
+      {sides.some(({ image }) => image !== undefined) ? (
+        <div className={styles.sides}>
+          {sides.map(({ image }, side) =>
+            image === undefined ? null : (
+              <Picture
+                key={image}
+                src={image}
+                wanted={wanted}
+                hidden={side !== shown}
+              />
+            )
+          )}
+          {sides.length > 1 ? (
+            <button type="button" className={styles.turn} onClick={turn}>
+              Turn over
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className={styles.says}>
+        {(sides[shown]?.faces ?? faces).map((face) => (
+          <section key={face.name}>
+            <h4>
+              {face.name}
+              {face.cost.length > 0 ? (
+                <span className={styles.cost}>
+                  <Symbols codes={face.cost} />
+                </span>
+              ) : null}
+            </h4>
+            {face.type ? <p className={styles.type}>{face.type}</p> : null}
+            {face.text ? <Rules text={face.text} /> : null}
+            {face.stats ? <p className={styles.stats}>{face.stats}</p> : null}
+          </section>
+        ))}
+        <a href={url} rel="noreferrer">
+          View on Scryfall
+        </a>
+      </div>
+    </div>
+  );
+};
+
+/** The head of a deck's page: the deck's name, and under it what the page has to say and do about the deck (`children`), over the art of the card that stands for the deck, with a brush in its corner that says whose art it is. The art is a background that fades into the page, so it takes no room of its own. A deck with no art has the same head without it. */
+export const Banner = ({
+  view: { name, cover },
+  children
+}: {
+  view: DeckView;
+  children: React.ReactNode;
+}): React.JSX.Element => (
+  <header className={styles.head}>
+    {cover ? (
+      <>
+        <img
+          className={styles.art}
+          src={cover.url}
+          alt=""
+          referrerPolicy="no-referrer"
+        />
+        <Credit
+          id="credit"
+          className={styles.credit}
+          name={cover.name}
+          artist={cover.artist}
+        />
+      </>
+    ) : null}
+    <h1>{name}</h1>
+    {children}
+  </header>
+);
+
+/** The formats the deck is legal in, and for the others, why not. */
+const Formats = ({
+  formats
+}: {
+  formats: readonly Legality[];
+}): React.JSX.Element | null => {
+  const legal = formats.filter((format) => format.legal);
+  const others = formats.filter((format) => !format.legal);
+  if (formats.length === 0) {
+    return null;
+  }
+  return (
+    <div className={styles.formats}>
+      {legal.length > 0 ? (
+        <>
+          <span id="legal-in">Legal in</span>
+          <ul aria-labelledby="legal-in">
+            {legal.map(({ format, name }) => (
+              <li key={format}>{name}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <span>Not legal in any format as it is.</span>
+      )}
+      {others.length > 0 ? (
+        <>
+          <button type="button" className={styles.why} popoverTarget="why-not">
+            {legal.length > 0 ? "Why not the others?" : "Why not?"}
+          </button>
+          <div id="why-not" popover="auto" className={styles.reasons}>
+            <dl>
+              {others.map(({ format, name, problems, more }) => (
+                <div key={format}>
+                  <dt>{name}</dt>
+                  {problems.map((problem) => (
+                    <dd key={problem}>{problem}</dd>
+                  ))}
+                  {more > 0 ? <dd>And {more} more.</dd> : null}
+                </div>
+              ))}
+            </dl>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+};
+
+/** How long a mouse rests on a row before its card opens, so that one on its way down the list opens nothing, and how long after it leaves before the card closes, so that it can cross to the card, whose link is there to be pressed. */
+const OPENS = 250;
+const CLOSES = 200;
+
+/**
+ * A row's card for a mouse that rests on the row, as the Web Tile's opens (tile.js). A press or the keyboard opens the card from its name with no help from here; a mouse has this third way to ask, and a finger has not, so touches are left to the button. The card is inside its row, so a pointer on the card has not left the row.
+ *
+ * Only where the card is placed by its row, which the stylesheet decides (deck.module.css: a page wide enough, in a browser that has CSS anchor positioning): elsewhere a card opens in the middle of the window, over the list, and one that closed when the pointer left its row could never be reached.
+ */
+const useResting = (
+  id: string
+): {
+  /** Whether a pointer has been on the row: its card is likely to be opened, and its picture is worth asking for ahead of that. */
+  near: boolean;
+  /** Says so without a pointer: the keyboard has reached the row. */
+  want: () => void;
+  enter: React.PointerEventHandler;
+  leave: React.PointerEventHandler;
+  press: React.MouseEventHandler;
+} => {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const over = useRef(false);
+  const [near, setNear] = useState(false);
+  useEffect(
+    () => (): void => {
+      clearTimeout(timer.current);
+    },
+    []
+  );
+  const want = useCallback(() => {
+    setNear(true);
+  }, []);
+  const rest = useCallback(
+    (open: boolean, wait: number, event: React.PointerEvent): void => {
+      const card = document.getElementById(id);
+      const placed =
+        card && getComputedStyle(card).getPropertyValue("position-area");
+      if (event.pointerType !== "mouse" || !placed || placed === "none") {
+        return;
+      }
+      over.current = open;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        card.togglePopover(open);
+      }, wait);
+    },
+    [id]
+  );
+  const enter = useCallback(
+    (event: React.PointerEvent) => {
+      want();
+      rest(true, OPENS, event);
+    },
+    [rest, want]
+  );
+  const leave = useCallback(
+    (event: React.PointerEvent) => {
+      rest(false, CLOSES, event);
+    },
+    [rest]
+  );
+  // A mouse that presses the name has opened the card by resting there, and the button by itself would close it again under the pointer.
+  const press = useCallback(
+    (event: React.MouseEvent) => {
+      if (
+        over.current &&
+        document.getElementById(id)?.matches(":popover-open")
+      ) {
+        event.preventDefault();
+      }
+    },
+    [id]
+  );
+  return { near, want, enter, leave, press };
+};
+
+/** One row of a board. The name of a card Scryfall knows is a button that opens the card, which also opens while a mouse rests on the row. */
+const Entry = ({ row, id }: { row: Row; id: string }): React.JSX.Element => {
+  const { near, want, enter, leave, press } = useResting(id);
+  // The card is placed by its row, by name: a card opened for a resting mouse has no button that opened it to be placed by.
+  const anchor = useMemo(
+    () => ({
+      row: { anchorName: `--${id}` },
+      card: { positionAnchor: `--${id}` }
+    }),
+    [id]
+  );
+  return (
+    <li style={anchor.row} onPointerEnter={enter} onPointerLeave={leave}>
+      <span className={styles.quantity}>{row.quantity}</span>
+      {row.card ? (
+        <button
+          type="button"
+          className={styles.name}
+          popoverTarget={id}
+          onClick={press}
+          onFocus={want}
+        >
+          {row.name}
+        </button>
+      ) : (
+        <span className={styles.name}>{row.name}</span>
+      )}
+      <span className={styles.cost}>
+        {/* A split card has a cost for each half. */}
+        {keyed(row.costs.map((face) => face.join(""))).map(
+          ([key, face], at) => (
+            <span key={key} className={styles.cost}>
+              {at > 0 ? <b>{"//"}</b> : null}
+              <Drawn text={face} />
+            </span>
+          )
+        )}
+      </span>
+      <span className={styles.set}>
+        {row.set === undefined ? null : (
+          <Keyrune set={row.set} title={`Set ${row.set.toUpperCase()}`} />
+        )}
+      </span>
+      {row.card ? (
+        <Oracle id={id} card={row.card} style={anchor.card} wanted={near} />
+      ) : null}
+    </li>
+  );
+};
+
+export const Deck = ({
+  view: { summary, colours, curve, curveByType, symbols, boards },
+  formats
+}: {
+  view: DeckView;
+  formats: readonly Legality[];
+}): React.JSX.Element => {
+  const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
+  const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    if (isGrouping(event.target.value)) {
+      setGrouping(event.target.value);
+    }
+  }, []);
+  // The deck's colours, as a band along the top and as their symbols.
+  const stripe = useMemo(() => {
+    const colour = band(colours);
+    return colour === undefined ? undefined : { borderImage: `${colour} 1` };
+  }, [colours]);
+  const pips = useMemo(() => colours.map((colour) => `{${colour}}`), [colours]);
+  // One bar for each mana value, as tall as its share of the tallest, in a part for each card type that has spells there, each part its share of the bar.
+  const columns = useMemo(() => {
+    const tallest = Math.max(1, ...curve);
+    return curve.map((count, value) => ({
+      value,
+      count,
+      code: `{${value}}`,
+      // What the column's bar is made of is placed under the column, by name.
+      anchor: { anchorName: `--mana-${value}` },
+      under: { positionAnchor: `--mana-${value}` },
+      style: { height: `${Math.round((count / tallest) * 100)}%` },
+      parts: curveByType.flatMap(({ type, counts }) => {
+        const part = counts[value] ?? 0;
+        return part > 0
+          ? [{ type, count: part, style: { flexGrow: part } }]
+          : [];
+      })
+    }));
+  }, [curve, curveByType]);
+  // One bar for each colour the costs have, in the colour, as tall as its share of the one they have most of. A deck of one colour has no balance to show.
+  const balance = useMemo(() => {
+    const most = Math.max(1, ...symbols.map(({ count }) => count));
+    return symbols.length < 2
+      ? []
+      : symbols.map(({ colour, count }) => ({
+          code: `{${colour}}`,
+          count,
+          style: {
+            height: `${Math.round((count / most) * 100)}%`,
+            background: tint(colour)
+          }
+        }));
+  }, [symbols]);
+  return (
+    <div className={styles.deck} style={stripe}>
+      <div className={styles.summary}>
+        <div className={styles.facts}>
+          <p className={styles.meta}>
+            <span className={styles.pips}>
+              <Symbols codes={pips} />
+            </span>
+            {summary}
+          </p>
+          <Formats formats={formats} />
+        </div>
+        <div className={styles.charts}>
+          {balance.length > 0 ? (
+            <figure className={styles.chart}>
+              <figcaption>Colours</figcaption>
+              <ol
+                className={styles.balance}
+                aria-label="Mana symbols in the costs of the deck's spells, by colour"
+              >
+                {balance.map(({ code, count, style }) => (
+                  <li key={code}>
+                    <span className={styles.plot}>
+                      <i style={style} />
+                    </span>
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                      </span>
+                      {count}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </figure>
+          ) : null}
+          <figure className={styles.chart}>
+            <figcaption>Mana curve</figcaption>
+            <ol
+              className={styles.curve}
+              aria-label="Mana curve of the deck's spells"
+            >
+              {columns.map(
+                ({ value, count, code, anchor, under, style, parts }) => (
+                  <li key={value} style={anchor}>
+                    <span className={styles.plot}>
+                      <span className={styles.stack} style={style}>
+                        {parts.map((part) => (
+                          <i
+                            key={part.type}
+                            data-type={part.type}
+                            style={part.style}
+                          />
+                        ))}
+                      </span>
+                    </span>
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                        {value === 7 ? <span>+</span> : null}
+                      </span>
+                      {count}
+                    </span>
+                    {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
+                    <span className={styles.tip} style={under}>
+                      <span>
+                        Mana value {value}
+                        {value === 7 ? " or more" : ""} <b>{count}</b>
+                      </span>
+                      {parts.map((part) => (
+                        <span key={part.type} data-type={part.type}>
+                          {part.type} <b>{part.count}</b>
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                )
+              )}
+            </ol>
+            {/* Which colour is which type, for a curve of more than one. */}
+            {curveByType.length > 1 ? (
+              <ul className={styles.key} aria-label="Card types in the curve">
+                {curveByType.map(({ type }) => (
+                  <li key={type} data-type={type}>
+                    {type}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </figure>
+        </div>
+      </div>
+      {boards.map(({ key, title, rows }, index) => (
+        <section key={key} aria-labelledby={`board-${key}`}>
+          <div className={styles.board}>
+            <h2 id={`board-${key}`}>
+              {title} <span>{sum(rows)}</span>
+            </h2>
+            {/* How the cards of every board are grouped, on the line of the first board's name. */}
+            {index === 0 ? (
+              <fieldset className={styles.controls}>
+                <legend>Group by</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="group"
+                    value="type"
+                    checked={grouping === "type"}
+                    onChange={regroup}
+                  />
+                  Type
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="group"
+                    value="mv"
+                    checked={grouping === "mv"}
+                    onChange={regroup}
+                  />
+                  Mana value
+                </label>
+              </fieldset>
+            ) : null}
+          </div>
+          <div className={styles.groups}>
+            {groupings[grouping](rows).map((group) => (
+              <section key={group.title} className={styles.group}>
+                <h3>
+                  {group.title} <span>{sum(group.rows)}</span>
+                </h3>
+                <ul className={styles.cards}>
+                  {group.rows.map((row) => {
+                    // A card's place in its board is its own however the board is grouped, so its popover stays its own.
+                    const id = `card-${key}-${rows.indexOf(row)}`;
+                    return <Entry key={id} row={row} id={id} />;
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+};

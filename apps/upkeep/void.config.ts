@@ -1,0 +1,33 @@
+import { defineConfig } from "void/config";
+
+export default defineConfig({
+  // What every page's head carries. A page's own title comes from its .server.ts and is wrapped in the template; the front page is the name alone.
+  head: {
+    titleTemplate: "%s · Upkeep",
+    htmlAttrs: { lang: "en" },
+    meta: [
+      { charset: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      {
+        name: "description",
+        content:
+          "Keep your Magic: The Gathering decks in your own Atmosphere account, and share them with anyone."
+      }
+    ]
+  },
+  routing: {
+    typedRoutes: true,
+    // Every page here is one person's own: none is ever cached for the next visitor.
+    isr: false
+  },
+  worker: {
+    // No later than the runtime the end-to-end test runs the Worker on (Terrarium's Miniflare) knows.
+    compatibility_date: "2026-11-01",
+    // The OAuth client reads Buffer and node:crypto.
+    compatibility_flags: ["nodejs_compat"]
+  },
+  // The Worker's name in the Cloudflare account it is deployed to (README, "Deploying it").
+  cloudflare: {
+    name: "mtgkit-upkeep"
+  }
+});

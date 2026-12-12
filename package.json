@@ -8,6 +8,7 @@
     "url": "git+https://github.com/Saeris/mtgkit.git"
   },
   "workspaces": [
+    "apps/*",
     "docs",
     "packages/*",
     "plugins/*",
@@ -34,6 +35,7 @@
     "@types/react": "catalog:",
     "@varlock/bumpy": "^1.19.0",
     "@vitest/coverage-v8": "catalog:",
+    "cookie": "catalog:",
     "fontkit": "catalog:",
     "react": "catalog:",
     "typescript": "catalog:",

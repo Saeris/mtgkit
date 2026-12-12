@@ -1,0 +1,73 @@
+// Who is signed in to this browser: a cookie that names an account and holds a key its Durable Object knows. The cookie carries no token and proves nothing by itself: the object decides (durable-objects/account.ts).
+import type { Session } from "@mtgkit/decklist-tile/decks";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
+import type { CloudContext } from "void";
+import { Account, type Who } from "../durable-objects/account.ts";
+
+// `__Host-`: a browser takes the cookie only over HTTPS, for this host alone, and sends it to no subdomain.
+const COOKIE = "__Host-session";
+
+export interface SignedIn extends Who {
+  key: string;
+}
+
+declare module "void" {
+  interface CloudContextVariables {
+    /** Who this request is from, when they are signed in (middleware/01.account.ts). */
+    account: SignedIn | undefined;
+    shared: { account: Who | null };
+  }
+}
+
+/** The cookie, as the account it names and the key it holds. A key has no dot in it, and a DID may. */
+export const cookie = (
+  c: CloudContext
+): { did: string; key: string } | undefined => {
+  const [key = "", ...did] = (getCookie(c, COOKIE) ?? "").split(".");
+  return key && did.length > 0 ? { key, did: did.join(".") } : undefined;
+};
+
+export const remember = (c: CloudContext, did: string, key: string): void => {
+  setCookie(c, COOKIE, `${key}.${did}`, {
+    path: "/",
+    httpOnly: true,
+    secure: true,
+    // Sent when a link brings the person here, as the way back from signing in does, and never with another site's form.
+    sameSite: "Lax",
+    maxAge: 60 * 60 * 24 * 30
+  });
+};
+
+export const forget = (c: CloudContext): void => {
+  deleteCookie(c, COOKIE, { path: "/", secure: true });
+};
+
+/** Sends the person to the front page, from wherever a loader or an action is. */
+const home = (c: CloudContext, problem?: string): never => {
+  throw new HTTPException(303, {
+    res: c.redirect(problem ? `/?problem=${problem}` : "/", 303)
+  });
+};
+
+/**
+ * The account this request is from, as the deck functions take it: calls to its PDS go through its Durable Object. A request from nobody is sent to the front page to sign in, and so is one whose grant the account has since taken away.
+ */
+export const signedIn = (c: CloudContext): Session => {
+  const account = c.get("account") ?? home(c);
+  return {
+    did: account.did,
+    handle: async (pathname, init) => {
+      const response = await Account.get(account.did).handle(
+        account.key,
+        pathname,
+        init
+      );
+      if (!response) {
+        forget(c);
+        return home(c, "ended");
+      }
+      return response;
+    }
+  };
+};

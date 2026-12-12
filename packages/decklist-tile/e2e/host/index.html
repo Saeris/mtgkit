@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A feed that plays tiles</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: light-dark(#eef0f3, #0f1114);
+      }
+      article {
+        max-inline-size: 600px;
+        margin-inline: auto;
+        padding: 16px 20px 20px;
+        border-radius: 12px;
+        background: light-dark(#fff, #1a1d21);
+        border: 1px solid light-dark(#d9dde3, #2b3037);
+      }
+      header {
+        font-weight: 600;
+      }
+      header span {
+        font-weight: 400;
+        opacity: 0.6;
+      }
+      p {
+        margin-block: 8px 12px;
+      }
+      #tile {
+        overflow: hidden;
+        border-radius: 10px;
+        border: 1px solid light-dark(#d9dde3, #2b3037);
+      }
+      #tile iframe {
+        display: block;
+        inline-size: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <article>
+      <header><span id="author"></span></header>
+      <p id="text"></p>
+      <div id="tile"></div>
+    </article>
+    <script type="module" src="./host.ts"></script>
+  </body>
+</html>

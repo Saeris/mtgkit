@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src", "scripts", "e2e"],
+  // The host page is browser code, with a tsconfig of its own (e2e/host/tsconfig.json).
+  "exclude": ["e2e/host"]
+}
