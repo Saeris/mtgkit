@@ -2399,11 +2399,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mtgkit/arena@workspace:*, @mtgkit/arena@workspace:packages/arena":
+"@mtgkit/arena@workspace:*, @mtgkit/arena@workspace:^, @mtgkit/arena@workspace:packages/arena":
   version: 0.0.0-use.local
   resolution: "@mtgkit/arena@workspace:packages/arena"
   dependencies:
-    "@mtgkit/lexicons": "workspace:*"
+    "@mtgkit/lexicons": "workspace:^"
     valibot: "npm:^1.5.0"
   languageName: unknown
   linkType: soft
@@ -2443,9 +2443,9 @@ __metadata:
     "@dasl/tile-lexicon": "npm:^4.1.0"
     "@dasl/tile-loader": "npm:^5.1.0"
     "@dasl/tile-server": "npm:^4.4.0"
-    "@mtgkit/arena": "workspace:*"
-    "@mtgkit/lexicons": "workspace:*"
-    "@mtgkit/mana": "workspace:*"
+    "@mtgkit/arena": "workspace:^"
+    "@mtgkit/lexicons": "workspace:^"
+    "@mtgkit/mana": "workspace:^"
     "@saeris/terrarium": "npm:^0.16.0"
     playwright-core: "npm:^1.48.0"
     valibot: "npm:^1.5.0"
@@ -2529,7 +2529,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@mtgkit/lexicons@workspace:*, @mtgkit/lexicons@workspace:packages/lexicons":
+"@mtgkit/lexicons@workspace:*, @mtgkit/lexicons@workspace:^, @mtgkit/lexicons@workspace:packages/lexicons":
   version: 0.0.0-use.local
   resolution: "@mtgkit/lexicons@workspace:packages/lexicons"
   dependencies:
