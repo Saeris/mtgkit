@@ -6,7 +6,7 @@ import { defineHandler, defineHead } from "void";
 import { ValidationError } from "void/handler";
 import { routeUrl } from "void/routes";
 import { deckName } from "../../src/name.ts";
-import { catalogueFor } from "../../src/scryfall.ts";
+import { catalogueFor, unanswered } from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
 
 export const head = defineHead(() => ({ title: "Import a deck" }));
@@ -44,7 +44,7 @@ export const action = defineHandler.withValidator({
   try {
     catalogue = await catalogueFor(parsed);
   } catch (error) {
-    console.error("Scryfall could not be asked", error);
+    unanswered(error);
     throw new ValidationError({
       arena:
         "The cards could not be looked up on Scryfall just now, so nothing was saved. Try again in a moment."

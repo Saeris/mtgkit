@@ -11,7 +11,7 @@ import { DECK } from "@mtgkit/lexicons";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { legalityOf } from "../../../src/legality.ts";
 import { actorResolver } from "../../../src/oauth.ts";
-import { cardsOf, sets } from "../../../src/scryfall.ts";
+import { cardsOf, sets, unanswered } from "../../../src/scryfall.ts";
 
 export type Props = InferProps<typeof loader>;
 
@@ -45,7 +45,7 @@ export const loader = defineHandler(async (c) => {
   try {
     cards = await cardsOf(deck);
   } catch (error) {
-    console.error("Scryfall could not be asked", error);
+    unanswered(error);
   }
   return {
     did: actor.did,

@@ -12,6 +12,15 @@ import type { Deck } from "@mtgkit/lexicons";
 import { env } from "void/env";
 import { kv } from "void/kv";
 
+/** Says in the Worker's log that Scryfall could not be asked, and why. The reason is written out as text because the log Cloudflare keeps has an error's stack without its message, and the message is where the status Scryfall answered with is. Cut short, because what Scryfall answers with can be a whole page. */
+export const unanswered = (error: unknown): void => {
+  console.error(
+    "Scryfall could not be asked:",
+    (error instanceof Error ? error.message : String(error)).slice(0, 500),
+    error
+  );
+};
+
 export const catalogueFor = async (deck: ArenaDeck): Promise<Catalogue> =>
   fetchCatalogue(deck, fetch, env.SCRYFALL_ORIGIN);
 

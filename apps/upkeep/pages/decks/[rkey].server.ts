@@ -13,7 +13,7 @@ import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
 import { legalityOf } from "../../src/legality.ts";
 import { deckName } from "../../src/name.ts";
-import { cardsOf, sets } from "../../src/scryfall.ts";
+import { cardsOf, sets, unanswered } from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
@@ -41,7 +41,7 @@ export const loader = defineHandler(async (c) => {
   try {
     cards = await cardsOf(deck);
   } catch (error) {
-    console.error("Scryfall could not be asked", error);
+    unanswered(error);
   }
   return {
     uri,
