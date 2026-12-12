@@ -80,24 +80,25 @@ yarn void domain add upkeep.mtgkit.dev
 
 ### Every deploy after it
 
-A build leaves a Wrangler configuration for the Worker at `dist/ssr/wrangler.json`, with what `void.lock.json` records in it, so Wrangler can deploy what Void built. Cloudflare's Workers Builds does that on each push to `main`, once the Worker is connected to this repository (the Worker's Settings → Builds → Connect):
+Void deploys every time, as it did the first. Cloudflare's Workers Builds runs it on each push to `main`, once the Worker is connected to this repository (the Worker's Settings → Builds → Connect):
 
 | Setting           | Value                                                                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository        | `Saeris/mtgkit`, production branch `main`                                                                                                      |
 | Root directory    | `apps/upkeep`                                                                                                                                  |
-| Build command     | `yarn install --immutable && yarn vp build`                                                                                                    |
-| Deploy command    | `yarn wrangler deploy --config dist/ssr/wrangler.json`                                                                                         |
+| Build command     | `yarn install --immutable`                                                                                                                     |
+| Deploy command    | `yarn void deploy --platform cloudflare`                                                                                                       |
 | Build variables   | `NODE_VERSION` = `24`, `SKIP_DEPENDENCY_INSTALL` = `1`                                                                                         |
 | Preview builds    | off                                                                                                                                            |
 | Build watch paths | optional: `apps/upkeep/*`, `packages/*`, `scripts/*`, `package.json`, `yarn.lock`, `.yarnrc.yml`, `.yarn/*`, `vite.config.ts`, `tsconfig.json` |
 
 - The build command installs the whole Yarn workspace itself, as the site's does, because the app depends on `workspace:` and `catalog:` packages that only Yarn resolves; `SKIP_DEPENDENCY_INSTALL` keeps Cloudflare from installing first.
-- The deploy changes the Worker's code and leaves its secrets as they are. Wrangler stops if either secret is missing (the configuration lists both as required).
+- The deploy command builds the app as well, so the build command only installs. It names the platform because what `void connect` saved is in `.void`, which is not committed, and it signs in with the API token Workers Builds gives its commands.
+- Void uploads the new version, asks it whether it is ready (`/__void/ready`) before it gets any traffic, and only then puts it in front of visitors; a version that fails leaves the one before it serving. The Worker's secrets stay as they are.
+- Wrangler cannot deploy this Worker, though a build leaves a Wrangler configuration at `dist/ssr/wrangler.json`. Void declares the Durable Object class to Cloudflare as one of the Worker's exports, that configuration declares it with a migration, and Cloudflare does not let a Worker go from the first back to the second: `wrangler deploy` uploads the assets and is then refused (error 100403).
 - Preview builds are off because a preview could not sign anyone in: an account's server reads the app's client metadata from `PUBLIC_ORIGIN`, which is the production address.
-- The configuration Wrangler deploys has no version metadata binding, which the one Void deploys has. The app's own code does not read it.
 
-By hand, `yarn void deploy` still deploys from a machine that has run `yarn void connect --platform cloudflare`.
+By hand, `yarn void deploy` deploys from a machine that has run `yarn void connect --platform cloudflare`.
 
 ### Checking it
 
