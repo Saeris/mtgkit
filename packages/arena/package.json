@@ -1,0 +1,30 @@
+{
+  "name": "@mtgkit/arena",
+  "description": "Prototype: MTG Arena's decklist text, read, checked and written with Valibot, and translated to and from dev.mtgkit.test.deck records.",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@mtgkit/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./deck": {
+      "@mtgkit/source": "./src/deck.ts",
+      "types": "./dist/deck.d.mts",
+      "default": "./dist/deck.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@mtgkit/lexicons": "workspace:*",
+    "valibot": "^1.5.0"
+  }
+}

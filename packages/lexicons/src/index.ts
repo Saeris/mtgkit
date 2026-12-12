@@ -1,0 +1,40 @@
+// The lexicons as Valibot schemas (for validating and typing records) and as Lexicon documents (for publishing). The JSON under src/generated/lexicons is written from the same documents by scripts/generate.ts.
+import type * as v from "valibot";
+import {
+  document as deckDocument,
+  type deck,
+  type slot
+} from "./lexicons/deck.ts";
+import {
+  document as defsDocument,
+  type cardRef,
+  type printingRef
+} from "./lexicons/defs.ts";
+
+export { deck, slot } from "./lexicons/deck.ts";
+export {
+  cardRef,
+  finish,
+  finishes,
+  format,
+  formats,
+  language,
+  languages,
+  printingRef,
+  provenance,
+  section,
+  sections,
+  tool,
+  tools
+} from "./lexicons/defs.ts";
+
+export type Deck = v.InferOutput<typeof deck>;
+export type Slot = v.InferOutput<typeof slot>;
+export type PrintingRef = v.InferOutput<typeof printingRef>;
+export type CardRef = v.InferOutput<typeof cardRef>;
+
+/** The collection decks are written to. Every NSID of the package is under `dev.mtgkit.test` while the shapes are being tried in a real app, and moves to `dev.mtgkit` when they settle (SPEC.md, D12). */
+export const DECK = "dev.mtgkit.test.deck";
+
+/** Every Lexicon document of the package, as it would be published. */
+export const documents = [defsDocument, deckDocument];
