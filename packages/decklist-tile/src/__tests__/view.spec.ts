@@ -154,8 +154,42 @@ describe("the pictures of a deck", () => {
     expect(view.cover).toMatchObject({
       name: "Arclight Phoenix",
       artist: "Slawomir Maniak",
-      url: expect.stringContaining("/art_crop/")
+      url: expect.stringMatching(
+        /^https:\/\/cards\.scryfall\.io\/art\/.+\.webp\?\d+$/u
+      )
     });
+  });
+
+  // A picture is half the bytes as Scryfall's WebP as it is as its JPEG, at the same size, and a deck's page shows dozens.
+  it("shows Scryfall's WebP pictures, and none of its JPEGs", () => {
+    const pictures = [
+      view.cover?.url,
+      ...rows.flatMap(({ card }) => card?.faces.map(({ image }) => image))
+    ].filter((url) => url !== undefined);
+
+    expect(pictures.length).toBeGreaterThan(1);
+    expect(pictures.every((url) => /\.webp\?\d+$/u.test(url))).toBe(true);
+  });
+
+  // A site that keeps a copy of the pictures, to show them when Scryfall's image host is down, has to be asked for every one of them: a single picture still loaded from Scryfall is one that breaks with it.
+  it("loads every picture from where the site keeps it, when it says where", () => {
+    const kept = viewDeck(
+      deck,
+      catalogue,
+      (url) => `/copy${new URL(url).pathname}`
+    );
+    const pictures = [
+      kept.cover?.url,
+      ...kept.boards.flatMap(({ rows: board }) =>
+        board.flatMap(({ card }) => [
+          card?.art?.url,
+          ...(card?.faces.map(({ image }) => image) ?? [])
+        ])
+      )
+    ].filter((url) => url !== undefined);
+
+    expect(pictures.length).toBeGreaterThan(1);
+    expect(pictures.every((url) => url.startsWith("/copy/"))).toBe(true);
   });
 
   // Scryfall lets the art be shown apart from the card only beside the artist's name, so a row has both or neither.
@@ -182,7 +216,7 @@ describe("the pictures of a deck", () => {
       expect.stringContaining("/back/")
     ]);
     expect(images("Expansion // Explosion")).toEqual([
-      expect.stringContaining("/normal/"),
+      expect.stringContaining("/grid/"),
       undefined
     ]);
   });

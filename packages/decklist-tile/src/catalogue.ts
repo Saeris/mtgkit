@@ -18,11 +18,9 @@ const rules = {
   defense: v.optional(v.string())
 };
 
-// A card's pictures, or those of one face of it: Scryfall has them on the card where its faces share one side, and on each face where the card has two sides. Only the two a view shows are kept: the whole card (488 × 680), and its art alone, which has to be shown with the artist's name.
+// A card's pictures, or those of one face of it: Scryfall has them on the card where its faces share one side, and on each face where the card has two sides. Only the two a view shows are kept, as WebP, which Scryfall serves in place of its JPEGs at about half their size: the whole card (`grid`, 488 × 680, for `normal`), and its art alone (`art`, 626 × 457, for `art_crop`), which has to be shown with the artist's name.
 const pictures = {
-  image_uris: v.optional(
-    v.object({ normal: v.string(), art_crop: v.string() })
-  ),
+  image_uris: v.optional(v.object({ grid: v.string(), art: v.string() })),
   artist: v.optional(v.string())
 };
 

@@ -137,8 +137,8 @@
       },
       "oracle_text": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/a/0/a0e47d11-cb21-402b-a39e-588a94cc57b4.jpg?1783924845",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/a/0/a0e47d11-cb21-402b-a39e-588a94cc57b4.jpg?1783924845"
+        "grid": "https://cards.scryfall.io/grid/front/a/0/a0e47d11-cb21-402b-a39e-588a94cc57b4.webp?1783924845",
+        "art": "https://cards.scryfall.io/art/front/a/0/a0e47d11-cb21-402b-a39e-588a94cc57b4.webp?1783924845"
       },
       "artist": "Dominik Mayer"
     },
@@ -181,8 +181,8 @@
       },
       "oracle_text": "Choose target spell or permanent that's red or green. Its owner puts it on their choice of the top or bottom of their library.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/7/8/783da808-6698-4e55-9fac-430a6effe2b1.jpg?1783933018",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/7/8/783da808-6698-4e55-9fac-430a6effe2b1.jpg?1783933018"
+        "grid": "https://cards.scryfall.io/grid/front/7/8/783da808-6698-4e55-9fac-430a6effe2b1.webp?1783933018",
+        "art": "https://cards.scryfall.io/art/front/7/8/783da808-6698-4e55-9fac-430a6effe2b1.webp?1783933018"
       },
       "artist": "Tomasz Jedruszek"
     },
@@ -225,8 +225,8 @@
       },
       "oracle_text": "Anger of the Gods deals 3 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/8/8/88f2ca85-de02-4471-b90f-d13ccb93c8bb.jpg?1783929974",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/8/8/88f2ca85-de02-4471-b90f-d13ccb93c8bb.jpg?1783929974"
+        "grid": "https://cards.scryfall.io/grid/front/8/8/88f2ca85-de02-4471-b90f-d13ccb93c8bb.webp?1783929974",
+        "art": "https://cards.scryfall.io/art/front/8/8/88f2ca85-de02-4471-b90f-d13ccb93c8bb.webp?1783929974"
       },
       "artist": "Yigit Koroglu"
     },
@@ -271,8 +271,8 @@
       "power": "3",
       "toughness": "2",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/7/8/787de9ce-02c5-4a17-a88b-d38e83dbeb0b.jpg?1783934168",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/7/8/787de9ce-02c5-4a17-a88b-d38e83dbeb0b.jpg?1783934168"
+        "grid": "https://cards.scryfall.io/grid/front/7/8/787de9ce-02c5-4a17-a88b-d38e83dbeb0b.webp?1783934168",
+        "art": "https://cards.scryfall.io/art/front/7/8/787de9ce-02c5-4a17-a88b-d38e83dbeb0b.webp?1783934168"
       },
       "artist": "Slawomir Maniak"
     },
@@ -316,8 +316,8 @@
       "power": "3",
       "toughness": "1",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/c/2/c2089ec9-0665-448f-bfe9-d181de127814.jpg?1783932663",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/c/2/c2089ec9-0665-448f-bfe9-d181de127814.jpg?1783932663"
+        "grid": "https://cards.scryfall.io/grid/front/c/2/c2089ec9-0665-448f-bfe9-d181de127814.webp?1783932663",
+        "art": "https://cards.scryfall.io/art/front/c/2/c2089ec9-0665-448f-bfe9-d181de127814.webp?1783932663"
       },
       "artist": "Eric Deschamps",
       "card_faces": [
@@ -378,8 +378,8 @@
       },
       "oracle_text": "Destroy target nonlegendary creature.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/1/1/116ce944-6871-4f51-a889-d9c4a5d7cff2.jpg?1783935014",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/1/1/116ce944-6871-4f51-a889-d9c4a5d7cff2.jpg?1783935014"
+        "grid": "https://cards.scryfall.io/grid/front/1/1/116ce944-6871-4f51-a889-d9c4a5d7cff2.webp?1783935014",
+        "art": "https://cards.scryfall.io/art/front/1/1/116ce944-6871-4f51-a889-d9c4a5d7cff2.webp?1783935014"
       },
       "artist": "Bastien L. Deharme"
     },
@@ -422,8 +422,8 @@
       },
       "oracle_text": "Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nDraw a card.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/a/2/a211d505-4d40-4914-a9da-220770d6ddbc.jpg?1783925647",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/a/2/a211d505-4d40-4914-a9da-220770d6ddbc.jpg?1783925647"
+        "grid": "https://cards.scryfall.io/grid/front/a/2/a211d505-4d40-4914-a9da-220770d6ddbc.webp?1783925647",
+        "art": "https://cards.scryfall.io/art/front/a/2/a211d505-4d40-4914-a9da-220770d6ddbc.webp?1783925647"
       },
       "artist": "Zezhou Chen"
     },
@@ -465,8 +465,8 @@
         "tlr": "not_legal"
       },
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/e/0/e0644c92-4d67-475e-8c8e-0e2c493682fb.jpg?1783934112",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/e/0/e0644c92-4d67-475e-8c8e-0e2c493682fb.jpg?1783934112"
+        "grid": "https://cards.scryfall.io/grid/front/e/0/e0644c92-4d67-475e-8c8e-0e2c493682fb.webp?1783934112",
+        "art": "https://cards.scryfall.io/art/front/e/0/e0644c92-4d67-475e-8c8e-0e2c493682fb.webp?1783934112"
       },
       "artist": "Deruchenko Alexander",
       "card_faces": [
@@ -525,8 +525,8 @@
       },
       "oracle_text": "Fiery Impulse deals 2 damage to target creature.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, Fiery Impulse deals 3 damage instead.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/9/b/9b64f118-0346-42c2-b7e8-c8c339ee0c1f.jpg?1783918560",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/9/b/9b64f118-0346-42c2-b7e8-c8c339ee0c1f.jpg?1783918560"
+        "grid": "https://cards.scryfall.io/grid/front/9/b/9b64f118-0346-42c2-b7e8-c8c339ee0c1f.webp?1783918560",
+        "art": "https://cards.scryfall.io/art/front/9/b/9b64f118-0346-42c2-b7e8-c8c339ee0c1f.webp?1783918560"
       },
       "artist": "Daarken"
     },
@@ -571,8 +571,8 @@
       "power": "6",
       "toughness": "6",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/9/7/97eb1804-6fd8-4917-af36-87fdfce39d3a.jpg?1783931012",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/9/7/97eb1804-6fd8-4917-af36-87fdfce39d3a.jpg?1783931012"
+        "grid": "https://cards.scryfall.io/grid/front/9/7/97eb1804-6fd8-4917-af36-87fdfce39d3a.webp?1783931012",
+        "art": "https://cards.scryfall.io/art/front/9/7/97eb1804-6fd8-4917-af36-87fdfce39d3a.webp?1783931012"
       },
       "artist": "Tyler Jacobson"
     },
@@ -615,8 +615,8 @@
       },
       "oracle_text": "({T}: Add {U}.)",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/0/c/0ce67a27-aa80-46ac-955a-8fea336995d9.jpg?1783934944",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/0/c/0ce67a27-aa80-46ac-955a-8fea336995d9.jpg?1783934944"
+        "grid": "https://cards.scryfall.io/grid/front/0/c/0ce67a27-aa80-46ac-955a-8fea336995d9.webp?1783934944",
+        "art": "https://cards.scryfall.io/art/front/0/c/0ce67a27-aa80-46ac-955a-8fea336995d9.webp?1783934944"
       },
       "artist": "Jonas De Ro"
     },
@@ -659,8 +659,8 @@
       },
       "oracle_text": "({T}: Add {U}.)",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/a/4/a45827e8-d4b9-4a42-8516-22560568e678.jpg?1783939041",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/a/4/a45827e8-d4b9-4a42-8516-22560568e678.jpg?1783939041"
+        "grid": "https://cards.scryfall.io/grid/front/a/4/a45827e8-d4b9-4a42-8516-22560568e678.webp?1783939041",
+        "art": "https://cards.scryfall.io/art/front/a/4/a45827e8-d4b9-4a42-8516-22560568e678.webp?1783939041"
       },
       "artist": "Titus Lunter"
     },
@@ -705,8 +705,8 @@
       "power": "1",
       "toughness": "3",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/7/e/7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d.jpg?1783923147",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/7/e/7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d.jpg?1783923147"
+        "grid": "https://cards.scryfall.io/grid/front/7/e/7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d.webp?1783923147",
+        "art": "https://cards.scryfall.io/art/front/7/e/7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d.webp?1783923147"
       },
       "artist": "Mila Pesic"
     },
@@ -749,8 +749,8 @@
       },
       "oracle_text": "As an additional cost to cast this spell, discard a card or pay {5}.\nLightning Axe deals 5 damage to target creature.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/f/6/f65ea432-9ece-40bf-9cdc-95e01a85b78f.jpg?1783930384",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/f/6/f65ea432-9ece-40bf-9cdc-95e01a85b78f.jpg?1783930384"
+        "grid": "https://cards.scryfall.io/grid/front/f/6/f65ea432-9ece-40bf-9cdc-95e01a85b78f.webp?1783930384",
+        "art": "https://cards.scryfall.io/art/front/f/6/f65ea432-9ece-40bf-9cdc-95e01a85b78f.webp?1783930384"
       },
       "artist": "Jason A. Engle"
     },
@@ -793,8 +793,8 @@
       },
       "oracle_text": "({T}: Add {R}.)",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/9/d/9dd6bb74-b58b-4019-bfa4-7325d70a2fc2.jpg?1783934940",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/9/d/9dd6bb74-b58b-4019-bfa4-7325d70a2fc2.jpg?1783934940"
+        "grid": "https://cards.scryfall.io/grid/front/9/d/9dd6bb74-b58b-4019-bfa4-7325d70a2fc2.webp?1783934940",
+        "art": "https://cards.scryfall.io/art/front/9/d/9dd6bb74-b58b-4019-bfa4-7325d70a2fc2.webp?1783934940"
       },
       "artist": "Dimitar Marinski"
     },
@@ -837,8 +837,8 @@
       },
       "oracle_text": "({T}: Add {R}.)",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/4/f/4f45c7ed-cf98-455b-b665-81103fdc9331.jpg?1783939039",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/4/f/4f45c7ed-cf98-455b-b665-81103fdc9331.jpg?1783939039"
+        "grid": "https://cards.scryfall.io/grid/front/4/f/4f45c7ed-cf98-455b-b665-81103fdc9331.webp?1783939039",
+        "art": "https://cards.scryfall.io/art/front/4/f/4f45c7ed-cf98-455b-b665-81103fdc9331.webp?1783939039"
       },
       "artist": "Florian de Gesincourt"
     },
@@ -881,8 +881,8 @@
       },
       "oracle_text": "This spell costs {2} less to cast if it targets a blue spell.\nCounter target spell unless its controller pays {3}.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/f/b/fbe04cb8-a8b9-4241-baae-b398a2509a3a.jpg?1783932655",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/f/b/fbe04cb8-a8b9-4241-baae-b398a2509a3a.jpg?1783932655"
+        "grid": "https://cards.scryfall.io/grid/front/f/b/fbe04cb8-a8b9-4241-baae-b398a2509a3a.webp?1783932655",
+        "art": "https://cards.scryfall.io/art/front/f/b/fbe04cb8-a8b9-4241-baae-b398a2509a3a.webp?1783932655"
       },
       "artist": "Ekaterina Burmak"
     },
@@ -926,8 +926,8 @@
       "oracle_text": "Each opponent can't draw more than one card each turn.\n−2: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
       "loyalty": "5",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/8/c/8c39f9b4-02b9-4d44-b8d6-4fd02ebbb0c5.jpg?1783933458",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/8/c/8c39f9b4-02b9-4d44-b8d6-4fd02ebbb0c5.jpg?1783933458"
+        "grid": "https://cards.scryfall.io/grid/front/8/c/8c39f9b4-02b9-4d44-b8d6-4fd02ebbb0c5.webp?1783933458",
+        "art": "https://cards.scryfall.io/art/front/8/c/8c39f9b4-02b9-4d44-b8d6-4fd02ebbb0c5.webp?1783933458"
       },
       "artist": "Magali Villeneuve"
     },
@@ -970,8 +970,8 @@
       },
       "oracle_text": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/6/6/66c3aa9f-5cb0-4c8d-a050-42938398071b.jpg?1783935778",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/6/6/66c3aa9f-5cb0-4c8d-a050-42938398071b.jpg?1783935778"
+        "grid": "https://cards.scryfall.io/grid/front/6/6/66c3aa9f-5cb0-4c8d-a050-42938398071b.webp?1783935778",
+        "art": "https://cards.scryfall.io/art/front/6/6/66c3aa9f-5cb0-4c8d-a050-42938398071b.webp?1783935778"
       },
       "artist": "Craig J Spearing"
     },
@@ -1014,8 +1014,8 @@
       },
       "oracle_text": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/4/8/486d7edc-d983-41f0-8b78-c99aecd72996.jpg?1783923816",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/4/8/486d7edc-d983-41f0-8b78-c99aecd72996.jpg?1783923816"
+        "grid": "https://cards.scryfall.io/grid/front/4/8/486d7edc-d983-41f0-8b78-c99aecd72996.webp?1783923816",
+        "art": "https://cards.scryfall.io/art/front/4/8/486d7edc-d983-41f0-8b78-c99aecd72996.webp?1783923816"
       },
       "artist": "Alayna Danner"
     },
@@ -1059,8 +1059,8 @@
       "power": "1",
       "toughness": "3",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/5/e/5ebac73a-1ecf-4e6d-87b1-ea560bfeb064.jpg?1783915116",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/5/e/5ebac73a-1ecf-4e6d-87b1-ea560bfeb064.jpg?1783915116"
+        "grid": "https://cards.scryfall.io/grid/front/5/e/5ebac73a-1ecf-4e6d-87b1-ea560bfeb064.webp?1783915116",
+        "art": "https://cards.scryfall.io/art/front/5/e/5ebac73a-1ecf-4e6d-87b1-ea560bfeb064.webp?1783915116"
       },
       "artist": "Iris Compiet",
       "card_faces": [
@@ -1121,8 +1121,8 @@
       },
       "oracle_text": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/a/f/af5b29b3-974c-4200-8df8-b072c11e1600.jpg?1783912906",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/a/f/af5b29b3-974c-4200-8df8-b072c11e1600.jpg?1783912906"
+        "grid": "https://cards.scryfall.io/grid/front/a/f/af5b29b3-974c-4200-8df8-b072c11e1600.webp?1783912906",
+        "art": "https://cards.scryfall.io/art/front/a/f/af5b29b3-974c-4200-8df8-b072c11e1600.webp?1783912906"
       },
       "artist": "Julie Dillon"
     },
@@ -1170,8 +1170,8 @@
           "type_line": "Land",
           "oracle_text": "{T}: Add {U}.",
           "image_uris": {
-            "normal": "https://cards.scryfall.io/normal/front/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.jpg?1783929311",
-            "art_crop": "https://cards.scryfall.io/art_crop/front/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.jpg?1783929311"
+            "grid": "https://cards.scryfall.io/grid/front/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.webp?1783929311",
+            "art": "https://cards.scryfall.io/art/front/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.webp?1783929311"
           },
           "artist": "Kieran Yanner"
         },
@@ -1181,8 +1181,8 @@
           "type_line": "Land",
           "oracle_text": "{T}: Add {R}.",
           "image_uris": {
-            "normal": "https://cards.scryfall.io/normal/back/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.jpg?1783929311",
-            "art_crop": "https://cards.scryfall.io/art_crop/back/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.jpg?1783929311"
+            "grid": "https://cards.scryfall.io/grid/back/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.webp?1783929311",
+            "art": "https://cards.scryfall.io/art/back/2/6/2668ac91-6cda-4f81-a08d-4fc5f9cb35b2.webp?1783929311"
           },
           "artist": "Kieran Yanner"
         }
@@ -1227,8 +1227,8 @@
       },
       "oracle_text": "Counter target noncreature spell unless its controller pays {2}.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/6/b/6bf4dfc0-c58b-4535-b660-54ceaa6e0217.jpg?1783935771",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/6/b/6bf4dfc0-c58b-4535-b660-54ceaa6e0217.jpg?1783935771"
+        "grid": "https://cards.scryfall.io/grid/front/6/b/6bf4dfc0-c58b-4535-b660-54ceaa6e0217.webp?1783935771",
+        "art": "https://cards.scryfall.io/art/front/6/b/6bf4dfc0-c58b-4535-b660-54ceaa6e0217.webp?1783935771"
       },
       "artist": "Deruchenko Alexander"
     },
@@ -1271,8 +1271,8 @@
       },
       "oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/5/9/59a04e16-a767-4112-ab01-6ca1b09c286c.jpg?1783911772",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/5/9/59a04e16-a767-4112-ab01-6ca1b09c286c.jpg?1783911772"
+        "grid": "https://cards.scryfall.io/grid/front/5/9/59a04e16-a767-4112-ab01-6ca1b09c286c.webp?1783911772",
+        "art": "https://cards.scryfall.io/art/front/5/9/59a04e16-a767-4112-ab01-6ca1b09c286c.webp?1783911772"
       },
       "artist": "Ron Spears"
     },
@@ -1315,8 +1315,8 @@
       },
       "oracle_text": "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/b/8/b8ebe3cf-7143-453a-b0ef-2f5bdaac3185.jpg?1783934098",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/b/8/b8ebe3cf-7143-453a-b0ef-2f5bdaac3185.jpg?1783934098"
+        "grid": "https://cards.scryfall.io/grid/front/b/8/b8ebe3cf-7143-453a-b0ef-2f5bdaac3185.webp?1783934098",
+        "art": "https://cards.scryfall.io/art/front/b/8/b8ebe3cf-7143-453a-b0ef-2f5bdaac3185.webp?1783934098"
       },
       "artist": "Jonas De Ro"
     },
@@ -1359,8 +1359,8 @@
       },
       "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/2/9/299f1dee-b3d7-472b-aa0b-2f9b46a96da5.jpg?1783924780",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/2/9/299f1dee-b3d7-472b-aa0b-2f9b46a96da5.jpg?1783924780"
+        "grid": "https://cards.scryfall.io/grid/front/2/9/299f1dee-b3d7-472b-aa0b-2f9b46a96da5.webp?1783924780",
+        "art": "https://cards.scryfall.io/art/front/2/9/299f1dee-b3d7-472b-aa0b-2f9b46a96da5.webp?1783924780"
       },
       "artist": "Sarah Finnigan"
     },
@@ -1403,8 +1403,8 @@
       },
       "oracle_text": "({T}: Add {B}.)",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/0/2/02dc1392-7701-4f3e-b5af-d8756bef6d07.jpg?1783934941",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/0/2/02dc1392-7701-4f3e-b5af-d8756bef6d07.jpg?1783934941"
+        "grid": "https://cards.scryfall.io/grid/front/0/2/02dc1392-7701-4f3e-b5af-d8756bef6d07.webp?1783934941",
+        "art": "https://cards.scryfall.io/art/front/0/2/02dc1392-7701-4f3e-b5af-d8756bef6d07.webp?1783934941"
       },
       "artist": "Dimitar Marinski"
     },
@@ -1454,8 +1454,8 @@
           "power": "0",
           "toughness": "4",
           "image_uris": {
-            "normal": "https://cards.scryfall.io/normal/front/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.jpg?1783917668",
-            "art_crop": "https://cards.scryfall.io/art_crop/front/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.jpg?1783917668"
+            "grid": "https://cards.scryfall.io/grid/front/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.webp?1783917668",
+            "art": "https://cards.scryfall.io/art/front/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.webp?1783917668"
           },
           "artist": "Svetlin Velinov"
         },
@@ -1467,8 +1467,8 @@
           "power": "7",
           "toughness": "8",
           "image_uris": {
-            "normal": "https://cards.scryfall.io/normal/back/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.jpg?1783917668",
-            "art_crop": "https://cards.scryfall.io/art_crop/back/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.jpg?1783917668"
+            "grid": "https://cards.scryfall.io/grid/back/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.webp?1783917668",
+            "art": "https://cards.scryfall.io/art/back/6/b/6be29d0a-2ad2-4e7f-afca-1a9c45fdee52.webp?1783917668"
           },
           "artist": "Svetlin Velinov"
         }
@@ -1513,8 +1513,8 @@
       },
       "oracle_text": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDraw three cards.",
       "image_uris": {
-        "normal": "https://cards.scryfall.io/normal/front/7/a/7a59d4b1-6cf4-44ec-8a96-1bb7094fea21.jpg?1783939083",
-        "art_crop": "https://cards.scryfall.io/art_crop/front/7/a/7a59d4b1-6cf4-44ec-8a96-1bb7094fea21.jpg?1783939083"
+        "grid": "https://cards.scryfall.io/grid/front/7/a/7a59d4b1-6cf4-44ec-8a96-1bb7094fea21.webp?1783939083",
+        "art": "https://cards.scryfall.io/art/front/7/a/7a59d4b1-6cf4-44ec-8a96-1bb7094fea21.webp?1783939083"
       },
       "artist": "Cynthia Sheppard"
     }

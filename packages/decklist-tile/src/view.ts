@@ -42,11 +42,11 @@ export interface Face {
   text: string;
   /** What the face has where a creature has its power and toughness. */
   stats: string;
-  /** The picture of the face, 488 × 680, on Scryfall. Faces that share one side of a card share its picture, which the first of them has. */
+  /** The picture of the face, a WebP 488 × 680, at the address {@link viewDeck}'s `picture` gives it. Faces that share one side of a card share its picture, which the first of them has. */
   image?: string;
 }
 
-/** A card's art alone, on Scryfall, and who made it: Scryfall asks that the two are shown together. */
+/** A card's art alone, a WebP 626 × 457 at the address {@link viewDeck}'s `picture` gives it, and who made it: Scryfall asks that the two are shown together. */
 export interface Art {
   url: string;
   artist: string;
@@ -108,7 +108,11 @@ const stats = ({ power, toughness, loyalty, defense }: Printed): string => {
   return defense === undefined ? "" : `Defense ${defense}`;
 };
 
-const rowOf = (slot: Slot, card: Card | undefined): Row => {
+const rowOf = (
+  slot: Slot,
+  card: Card | undefined,
+  picture: (url: string) => string
+): Row => {
   const name = String(slot.card["name"]);
   const printing = isPrinting(slot.card) ? { set: slot.card.set } : {};
   if (!card) {
@@ -127,8 +131,7 @@ const rowOf = (slot: Slot, card: Card | undefined): Row => {
     .split(" // ")
     .slice(0, split ? undefined : 1)
     .map((cost) => symbolsOf(cost));
-  const crop =
-    card.image_uris?.art_crop ?? card.card_faces?.[0]?.image_uris?.art_crop;
+  const crop = card.image_uris?.art ?? card.card_faces?.[0]?.image_uris?.art;
   const artist = card.artist ?? card.card_faces?.[0]?.artist;
   return {
     quantity: slot.quantity,
@@ -141,21 +144,21 @@ const rowOf = (slot: Slot, card: Card | undefined): Row => {
     card: {
       faces: (card.card_faces ?? [card]).map((face, at) => {
         const image =
-          face.image_uris?.normal ??
-          (at === 0 ? card.image_uris?.normal : undefined);
+          face.image_uris?.grid ??
+          (at === 0 ? card.image_uris?.grid : undefined);
         return {
           name: face.name,
           cost: symbolsOf(face.mana_cost ?? ""),
           type: face.type_line ?? "",
           text: face.oracle_text ?? "",
           stats: stats(face),
-          ...(image === undefined ? {} : { image })
+          ...(image === undefined ? {} : { image: picture(image) })
         };
       }),
       url: `https://scryfall.com/card/${encodeURIComponent(card.set)}/${encodeURIComponent(card.collector_number)}`,
       ...(crop === undefined || artist === undefined
         ? {}
-        : { art: { url: crop, artist } })
+        : { art: { url: picture(crop), artist } })
     }
   };
 };
@@ -306,12 +309,16 @@ export const band = (colours: readonly string[]): string | undefined => {
     : undefined;
 };
 
-/** What a view of `deck` shows. A card the catalogue does not have is still listed, by the name the record gives it, with no cost or text. */
-export const viewDeck = (deck: Deck, catalogue: Catalogue): DeckView => {
+/** What a view of `deck` shows. A card the catalogue does not have is still listed, by the name the record gives it, with no cost or text. `picture` is where a picture is loaded from, given Scryfall's address for it: Scryfall's own, unless the site the view is shown on keeps a copy of its own. */
+export const viewDeck = (
+  deck: Deck,
+  catalogue: Catalogue,
+  picture: (url: string) => string = (url) => url
+): DeckView => {
   const boards = sections.flatMap(([key, title]) => {
     const rows = deck.slots
       .filter(({ section }) => section === key)
-      .map((slot) => rowOf(slot, cardOf(slot, catalogue)));
+      .map((slot) => rowOf(slot, cardOf(slot, catalogue), picture));
     return rows.length > 0 ? [{ key, title, rows }] : [];
   });
   const main = boards.find(({ key }) => key === "mainboard")?.rows ?? [];
