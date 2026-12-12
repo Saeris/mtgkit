@@ -1,10 +1,29 @@
 {
   "name": "@mtgkit/lexicons",
-  "description": "AT Protocol lexicons for Magic: The Gathering decks, authored with Valibot and Valicon. A prototype: nothing here is published to the network yet.",
+  "description": "AT Protocol lexicons for Magic: The Gathering decks, as Valibot schemas and as Lexicon documents. Under the test namespace dev.mtgkit.test while the shapes are tried.",
   "version": "0.0.0",
-  "private": true,
+  "keywords": [
+    "atproto",
+    "at protocol",
+    "lexicon",
+    "valibot",
+    "decklist",
+    "magic the gathering",
+    "mtg"
+  ],
+  "homepage": "https://mtgkit.dev/guides/lexicons/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
   "license": "MIT",
   "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/lexicons"
+  },
+  "files": [
+    "dist",
+    "src/generated/lexicons/**"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -16,8 +35,17 @@
     "./lexicons/*": "./src/generated/lexicons/*",
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
   },
   "dependencies": {
     "@saeris/valicon": "^0.5.0",

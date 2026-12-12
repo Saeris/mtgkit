@@ -1,10 +1,29 @@
 {
   "name": "@mtgkit/arena",
-  "description": "Prototype: MTG Arena's decklist text, read, checked and written with Valibot, and translated to and from dev.mtgkit.test.deck records.",
+  "description": "MTG Arena's decklist text, read, checked and written with Valibot, and translated to and from dev.mtgkit.test.deck records.",
   "version": "0.0.0",
-  "private": true,
+  "keywords": [
+    "mtg arena",
+    "mtga",
+    "decklist",
+    "parser",
+    "linter",
+    "valibot",
+    "magic the gathering",
+    "mtg"
+  ],
+  "homepage": "https://mtgkit.dev/guides/arena/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
   "license": "MIT",
   "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/arena"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -20,11 +39,20 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
   "engines": {
     "node": ">=24.0.0"
   },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
+  },
   "dependencies": {
-    "@mtgkit/lexicons": "workspace:*",
+    "@mtgkit/lexicons": "workspace:^",
     "valibot": "^1.5.0"
   }
 }

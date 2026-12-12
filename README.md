@@ -50,6 +50,17 @@ One package per framework, each exporting `Keyrune` and `Mana`. They depend on b
 | -------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@mtgkit/beleren`][pkg_beleren] | [![npm][npm_beleren_badge]][npm_beleren] | Beleren Bold and Beleren Small Caps Bold as WOFF2 and WOFF, laid out like a Fontsource package. Replaces `@saeris/typeface-beleren-bold`. |
 
+### Decks
+
+For decklists kept as records on the [AT Protocol](https://atproto.com). These are early: the deck record's lexicon is under a test namespace while it is tried in [Upkeep](./apps/upkeep), the app built on them.
+
+| Package                                      | Version                                              | What it is                                                                                                           |
+| -------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [`@mtgkit/lexicons`][pkg_lexicons]           | [![npm][npm_lexicons_badge]][npm_lexicons]           | The deck record's lexicon, as Valibot schemas and as Lexicon documents.                                              |
+| [`@mtgkit/arena`][pkg_arena]                 | [![npm][npm_arena_badge]][npm_arena]                 | MTG Arena's decklist text: read, linted and written, and translated to and from deck records.                        |
+| [`@mtgkit/formats`][pkg_formats]             | [![npm][npm_formats_badge]][npm_formats]             | Which formats a decklist is legal in, and why not, from Scryfall's legalities and each format's deck-building rules. |
+| [`@mtgkit/decklist-tile`][pkg_decklist-tile] | [![npm][npm_decklist-tile_badge]][npm_decklist-tile] | Decks on a PDS, the card data they need from Scryfall, what a view of a deck shows, and a Web Tile that shares one.  |
+
 > [!NOTE]
 >
 > Tested on React 19.3 and 18.3, Vue 3.5, Svelte 5.60 and Astro 7.4. The peer ranges are wider than that (React `>=18`, Vue `^3.4`, Svelte `^5`, Astro `>=5`); each package's README says what was and was not tried. Set symbols were compared with the Keyrune font in Chromium and Firefox, mana symbols with the Mana font in Chromium; Safari has not been tested.
@@ -241,6 +252,10 @@ The icon artwork and the fonts are not covered by that licence. Set symbol glyph
 [pkg_svelte]: ./packages/svelte
 [pkg_astro]: ./packages/astro
 [pkg_beleren]: ./packages/beleren
+[pkg_lexicons]: ./packages/lexicons
+[pkg_arena]: ./packages/arena
+[pkg_formats]: ./packages/formats
+[pkg_decklist-tile]: ./packages/decklist-tile
 [npm_keyrune_badge]: https://img.shields.io/npm/v/@mtgkit/keyrune.svg?style=flat
 [npm_keyrune]: https://www.npmjs.com/package/@mtgkit/keyrune
 [npm_mana_badge]: https://img.shields.io/npm/v/@mtgkit/mana.svg?style=flat
@@ -255,6 +270,14 @@ The icon artwork and the fonts are not covered by that licence. Set symbol glyph
 [npm_astro]: https://www.npmjs.com/package/@mtgkit/astro
 [npm_beleren_badge]: https://img.shields.io/npm/v/@mtgkit/beleren.svg?style=flat
 [npm_beleren]: https://www.npmjs.com/package/@mtgkit/beleren
+[npm_lexicons_badge]: https://img.shields.io/npm/v/@mtgkit/lexicons.svg?style=flat
+[npm_lexicons]: https://www.npmjs.com/package/@mtgkit/lexicons
+[npm_arena_badge]: https://img.shields.io/npm/v/@mtgkit/arena.svg?style=flat
+[npm_arena]: https://www.npmjs.com/package/@mtgkit/arena
+[npm_formats_badge]: https://img.shields.io/npm/v/@mtgkit/formats.svg?style=flat
+[npm_formats]: https://www.npmjs.com/package/@mtgkit/formats
+[npm_decklist-tile_badge]: https://img.shields.io/npm/v/@mtgkit/decklist-tile.svg?style=flat
+[npm_decklist-tile]: https://www.npmjs.com/package/@mtgkit/decklist-tile
 [keyrune]: https://github.com/andrewgioia/keyrune
 [mana]: https://github.com/andrewgioia/mana
 [gioia]: https://github.com/andrewgioia

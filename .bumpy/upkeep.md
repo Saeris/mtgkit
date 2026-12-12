@@ -1,2 +1,13 @@
 ---
+"@mtgkit/lexicons": minor
+"@mtgkit/arena": minor
+"@mtgkit/formats": minor
+"@mtgkit/decklist-tile": minor
 ---
+
+First release of the deck packages: Magic: The Gathering decklists as records on the AT Protocol, which a player keeps in their own account. They are what [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep) is built on, and they are early: the record's lexicon is under a test namespace, `dev.mtgkit.test`, while its shape is tried, and it will move.
+
+- **`@mtgkit/lexicons`** is the deck record, `dev.mtgkit.test.deck`, as Valibot schemas that validate and type it and as the Lexicon documents to publish. A record holds references to cards, by Scryfall's identifiers, and nothing that changes when a card does.
+- **`@mtgkit/arena`** reads, lints and writes the text MTG Arena exports, with a schema for each part, and translates it to and from deck records.
+- **`@mtgkit/formats`** says which formats a decklist is legal in, and why not, from the legalities Scryfall gives each card and each format's own deck-building rules. It holds no card data.
+- **`@mtgkit/decklist-tile`** saves, reads, lists, changes and deletes decks on a PDS, looks up their cards on Scryfall, works out what a view of a deck shows (its boards, mana curve, colours and cover art), and builds a Web Tile that shares one.

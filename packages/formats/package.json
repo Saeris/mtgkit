@@ -1,10 +1,28 @@
 {
   "name": "@mtgkit/formats",
-  "description": "Prototype: which Magic: The Gathering formats a decklist is legal in, and why not, from the legalities Scryfall gives each card and each format's deck-building rules.",
+  "description": "Which Magic: The Gathering formats a decklist is legal in, and why not, from the legalities Scryfall gives each card and each format's deck-building rules.",
   "version": "0.0.0",
-  "private": true,
+  "keywords": [
+    "formats",
+    "legality",
+    "decklist",
+    "scryfall",
+    "commander",
+    "magic the gathering",
+    "mtg"
+  ],
+  "homepage": "https://mtgkit.dev/guides/formats/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
   "license": "MIT",
   "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/formats"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -15,7 +33,16 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
   }
 }

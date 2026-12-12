@@ -1,6 +1,16 @@
 # @mtgkit/formats
 
-A prototype. Which Magic: The Gathering formats a decklist is legal in, and why not.
+Which Magic: The Gathering formats a decklist is legal in, and why not.
+
+```sh
+npm install @mtgkit/formats
+```
+
+> [!WARNING]
+>
+> **Early.** The rules of one format are unconfirmed, and some rules are not checked at all: both are listed below. Expect breaking changes before 1.0.
+
+The guide at [mtgkit.dev/guides/formats](https://mtgkit.dev/guides/formats/) covers the same ground.
 
 Two things decide whether a deck is legal in a format:
 
@@ -75,3 +85,7 @@ The sizes, sideboards and copy limits were checked against Wizards' own format p
 ## Formats not covered
 
 Scryfall's `legalities` has more keys than this package has rules for: `future`, `gladiator`, `penny`, `oathbreaker`, `competitivebrawl`, `paupercommander`, `duel`, `oldschool`, `premodern`, `predh` and `tlr`. Limited formats (draft, sealed) are not a matter of card legality at all. A deck is never said to be legal or illegal in any of these.
+
+## Licence
+
+MIT (see [`LICENSE.md`](./LICENSE.md)). The package holds no card data: legalities are Scryfall's, read from the cards it is given. mtgkit is unofficial fan content, not affiliated with, endorsed, sponsored or approved by Wizards of the Coast, and not affiliated with Scryfall.

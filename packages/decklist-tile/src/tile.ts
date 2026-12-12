@@ -25,8 +25,9 @@ export interface Tile {
 }
 
 const require = createRequire(import.meta.url);
+// The tile's stylesheet and script are published as they are, in src/tile, which is one folder up and over from this module and from the built one (dist) alike.
 const asset = (name: string): string =>
-  readFileSync(join(import.meta.dirname, "tile", name), "utf8");
+  readFileSync(join(import.meta.dirname, "..", "src", "tile", name), "utf8");
 
 const escape = (text: string): string =>
   text

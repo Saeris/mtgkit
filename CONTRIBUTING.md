@@ -25,20 +25,25 @@ Build before you trust `vp check`. The type-aware linter reads other workspace p
 
 ## Layout
 
-| Folder                | Workspace               | Published | What it is                                                                                                           |
-| --------------------- | ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `packages/keyrune`    | `@mtgkit/keyrune`       | yes       | Set symbols core. Its assets are generated into `src/generated`.                                                     |
-| `packages/mana`       | `@mtgkit/mana`          | yes       | Mana and card symbols core, the same way.                                                                            |
-| `packages/react`      | `@mtgkit/react`         | yes       | React components.                                                                                                    |
-| `packages/vue`        | `@mtgkit/vue`           | yes       | Vue components.                                                                                                      |
-| `packages/svelte`     | `@mtgkit/svelte`        | yes       | Svelte components.                                                                                                   |
-| `packages/astro`      | `@mtgkit/astro`         | yes       | Astro components and integration.                                                                                    |
-| `packages/beleren`    | `@mtgkit/beleren`       | yes       | The Beleren font, generated from the TTFs in `fonts/`.                                                               |
-| `tools/icon-pipeline` | `@mtgkit/icon-pipeline` | no        | Build-time tooling the cores' generators share.                                                                      |
-| `tools/releases`      | `@mtgkit/releases`      | no        | Release notes from the changelogs, for the site's release pages and the announce job.                                |
-| `docs`                | `@mtgkit/docs`          | no        | The [mtgkit.dev](https://mtgkit.dev) site (Astro), deployed to Cloudflare Workers.                                   |
-| `plugins/figma`       | `@mtgkit/figma`         | no        | The Figma plugin. Released as a zip on GitHub, published to the Figma Community by hand.                             |
-| `scripts`             | none                    | no        | Repository scripts: the publish and announce commands, the logo and image generators, the `@mtgkit/source` resolver. |
+| Folder                   | Workspace               | Published | What it is                                                                                                           |
+| ------------------------ | ----------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/keyrune`       | `@mtgkit/keyrune`       | yes       | Set symbols core. Its assets are generated into `src/generated`.                                                     |
+| `packages/mana`          | `@mtgkit/mana`          | yes       | Mana and card symbols core, the same way.                                                                            |
+| `packages/react`         | `@mtgkit/react`         | yes       | React components.                                                                                                    |
+| `packages/vue`           | `@mtgkit/vue`           | yes       | Vue components.                                                                                                      |
+| `packages/svelte`        | `@mtgkit/svelte`        | yes       | Svelte components.                                                                                                   |
+| `packages/astro`         | `@mtgkit/astro`         | yes       | Astro components and integration.                                                                                    |
+| `packages/beleren`       | `@mtgkit/beleren`       | yes       | The Beleren font, generated from the TTFs in `fonts/`.                                                               |
+| `packages/lexicons`      | `@mtgkit/lexicons`      | yes       | The deck record's lexicon, as Valibot schemas. Its Lexicon JSON is generated into `src/generated`.                   |
+| `packages/arena`         | `@mtgkit/arena`         | yes       | MTG Arena's decklist text, and its translation to and from deck records.                                             |
+| `packages/formats`       | `@mtgkit/formats`       | yes       | Format legality of a decklist.                                                                                       |
+| `packages/decklist-tile` | `@mtgkit/decklist-tile` | yes       | Decks on a PDS, a view of one, and a Web Tile that shares it.                                                        |
+| `apps/upkeep`            | `@mtgkit/upkeep`        | no        | Upkeep, the deck app (Void), deployed to Cloudflare Workers by hand.                                                 |
+| `tools/icon-pipeline`    | `@mtgkit/icon-pipeline` | no        | Build-time tooling the cores' generators share.                                                                      |
+| `tools/releases`         | `@mtgkit/releases`      | no        | Release notes from the changelogs, for the site's release pages and the announce job.                                |
+| `docs`                   | `@mtgkit/docs`          | no        | The [mtgkit.dev](https://mtgkit.dev) site (Astro), deployed to Cloudflare Workers.                                   |
+| `plugins/figma`          | `@mtgkit/figma`         | no        | The Figma plugin. Released as a zip on GitHub, published to the Figma Community by hand.                             |
+| `scripts`                | none                    | no        | Repository scripts: the publish and announce commands, the logo and image generators, the `@mtgkit/source` resolver. |
 
 Each workspace has its own `vite.config.ts` with its tasks and its `test` block; formatting and lint rules come from the root `vite.config.ts` only. Workspace packages depend on each other with `workspace:` ranges, and inside the repository they resolve to each other's TypeScript source through a private `@mtgkit/source` export condition, so tests and the docs site never need a `dist`.
 

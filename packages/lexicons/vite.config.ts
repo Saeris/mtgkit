@@ -17,7 +17,8 @@ export default defineConfig({
   },
   pack: {
     entry: "src/index.ts",
-    dts: true
+    // No source maps in the tarball: declaration maps would point at src/, which is not published. Turning them off here also drops the JavaScript maps, which the unminified output does not need.
+    dts: { sourcemap: false }
   },
   test: {
     name: manifest.name,

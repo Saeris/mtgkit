@@ -1,6 +1,16 @@
 # @mtgkit/arena
 
-MTG Arena's decklist text: read, checked and written, with [Valibot](https://valibot.dev) schemas for each part, and translated to and from `dev.mtgkit.test.deck` records. A prototype: private, unpublished, and its API may change.
+MTG Arena's decklist text: read, checked and written, with [Valibot](https://valibot.dev) schemas for each part, and translated to and from `dev.mtgkit.test.deck` records.
+
+```sh
+npm install @mtgkit/arena valibot
+```
+
+> [!WARNING]
+>
+> **Early.** The deck record's lexicon is under a test namespace (see [`@mtgkit/lexicons`](https://github.com/Saeris/mtgkit/tree/main/packages/lexicons)), and the record half of this package changes with it. Expect breaking changes before 1.0.
+
+The guide at [mtgkit.dev/guides/arena](https://mtgkit.dev/guides/arena/) covers the same ground.
 
 ```ts
 import { decklist, lint, parseArena, readArena } from "@mtgkit/arena";
@@ -72,3 +82,7 @@ The rest is observed, in exports people have posted (for example Cockatrice issu
 - **Section order** for a deck with both a commander and a companion. `exportArena` writes Commander, Companion, Deck, Sideboard.
 - **Split cards** are written with both `//` and `///` in exports (`Fuss // Bother`, `Dusk /// Dawn`), and adventure and double-faced cards by their front face. A name is taken as written, and a slot keeps its line where its printing's name would write a different one.
 - **Arena's limits** (a 250-card deck, by third-party accounts) and the legality of a deck in any format are not checked.
+
+## Licence
+
+MIT (see [`LICENSE.md`](./LICENSE.md)). The package holds no card data. mtgkit is unofficial fan content, not affiliated with, endorsed, sponsored or approved by Wizards of the Coast.

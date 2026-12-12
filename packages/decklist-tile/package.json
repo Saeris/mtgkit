@@ -1,10 +1,31 @@
 {
   "name": "@mtgkit/decklist-tile",
-  "description": "Prototype: an MTG Arena decklist saved to a PDS as a dev.mtgkit.test.deck record and shared as a Web Tile.",
+  "description": "Magic: The Gathering decks on an AT Protocol PDS, as dev.mtgkit.test.deck records: save, read and list them, build what a view of one shows, and share one as a Web Tile.",
   "version": "0.0.0",
-  "private": true,
+  "keywords": [
+    "atproto",
+    "at protocol",
+    "pds",
+    "decklist",
+    "web tiles",
+    "dasl",
+    "scryfall",
+    "magic the gathering",
+    "mtg"
+  ],
+  "homepage": "https://mtgkit.dev/guides/decklist-tile/",
+  "bugs": "https://github.com/Saeris/mtgkit/issues",
   "license": "MIT",
   "author": "Drake Costa <drake@saeris.io> (https://saeris.gg)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saeris/mtgkit.git",
+    "directory": "packages/decklist-tile"
+  },
+  "files": [
+    "dist",
+    "src/tile/*"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -24,16 +45,25 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "bumpy": {
+    "publishCommand": [
+      "node ../../scripts/npm-publish.mjs"
+    ]
   },
   "dependencies": {
     "@atcute/cbor": "^2.3.8",
     "@atcute/cid": "^2.5.0",
     "@dasl/tile-lexicon": "^4.1.0",
-    "@mtgkit/arena": "workspace:*",
-    "@mtgkit/lexicons": "workspace:*",
-    "@mtgkit/mana": "workspace:*",
+    "@mtgkit/arena": "workspace:^",
+    "@mtgkit/lexicons": "workspace:^",
+    "@mtgkit/mana": "workspace:^",
     "valibot": "^1.5.0"
   },
   "devDependencies": {
