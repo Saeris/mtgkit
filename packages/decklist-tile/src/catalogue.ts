@@ -27,34 +27,51 @@ const pictures = {
 };
 
 /** The fields of a Scryfall card object this prototype reads. Parsing a card with it drops every other field. */
-export const card = v.object({
-  id: v.string(),
-  oracle_id: v.optional(v.string()),
-  name: v.string(),
-  set: v.string(),
-  collector_number: v.string(),
-  lang: v.string(),
-  layout: v.string(),
-  mana_cost: v.optional(v.string()),
-  cmc: v.number(),
-  type_line: v.string(),
-  color_identity: v.array(v.string()),
-  // Each format by Scryfall's key for it, and whether the card is `legal`, `not_legal`, `restricted` or `banned` there.
-  legalities: v.optional(v.record(v.string(), v.string())),
-  ...rules,
-  ...pictures,
-  card_faces: v.optional(
-    v.array(
-      v.object({
-        name: v.string(),
-        mana_cost: v.optional(v.string()),
-        type_line: v.optional(v.string()),
-        ...rules,
-        ...pictures
-      })
+export const card = v.pipe(
+  v.object({
+    id: v.string(),
+    oracle_id: v.optional(v.string()),
+    name: v.string(),
+    set: v.string(),
+    collector_number: v.string(),
+    lang: v.string(),
+    layout: v.string(),
+    mana_cost: v.optional(v.string()),
+    cmc: v.optional(v.number()),
+    type_line: v.optional(v.string()),
+    color_identity: v.array(v.string()),
+    // Each format by Scryfall's key for it, and whether the card is `legal`, `not_legal`, `restricted` or `banned` there.
+    legalities: v.optional(v.record(v.string(), v.string())),
+    ...rules,
+    ...pictures,
+    card_faces: v.optional(
+      v.array(
+        v.object({
+          name: v.string(),
+          oracle_id: v.optional(v.string()),
+          mana_cost: v.optional(v.string()),
+          cmc: v.optional(v.number()),
+          type_line: v.optional(v.string()),
+          ...rules,
+          ...pictures
+        })
+      )
     )
-  )
-});
+  }),
+  // A card whose two sides are each a whole card (Scryfall's `reversible_card`, which the Jurassic World lands on Arena are) has no mana value, type or Oracle id of its own: each side has them. They are read from the sides, the front's first, so that every card has them in one place. A card refused for lacking them would take its whole deck with it.
+  v.transform(({ oracle_id, cmc, type_line, ...read }) => {
+    const [front] = read.card_faces ?? [];
+    const identity = oracle_id ?? front?.oracle_id;
+    return {
+      ...read,
+      ...(identity === undefined ? {} : { oracle_id: identity }),
+      cmc: cmc ?? front?.cmc ?? 0,
+      type_line:
+        type_line ??
+        (read.card_faces ?? []).map((face) => face.type_line ?? "").join(" // ")
+    };
+  })
+);
 
 export type Card = v.InferOutput<typeof card>;
 
@@ -164,6 +181,9 @@ export const fetchCards = async (
     origin
   );
 
+const within = (written: string, least: number, most: number): boolean =>
+  written.length >= least && written.length <= most;
+
 /** Looks up every card of an Arena deck on Scryfall: one request for the set codes, then one per 75 distinct cards. */
 export const fetchCatalogue = async (
   deck: ArenaDeck,
@@ -176,11 +196,16 @@ export const fetchCatalogue = async (
   const cards = await collection(
     deck.blocks
       .flatMap(({ lines }) => lines)
-      .map(({ set, collectorNumber, name }) =>
-        set === undefined || collectorNumber === undefined
-          ? { name }
-          : { set: scryfallSet(sets, set), collector_number: collectorNumber }
-      ),
+      .flatMap(({ set, collectorNumber, name }): object[] => {
+        if (set === undefined || collectorNumber === undefined) {
+          return [{ name }];
+        }
+        const code = scryfallSet(sets, set);
+        // Scryfall answers 400 to the whole request, every card in it, when one printing's set code is not 3 to 6 characters or its collector number not 1 to 10. No printing it has is written that way, so such a line is not asked about, and is left out as a printing it does not know would be.
+        return within(code, 3, 6) && within(collectorNumber, 1, 10)
+          ? [{ set: code, collector_number: collectorNumber }]
+          : [];
+      }),
     request,
     origin
   );

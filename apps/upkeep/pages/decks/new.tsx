@@ -1,4 +1,4 @@
-import { lint } from "@mtgkit/arena";
+import { lint, readArena } from "@mtgkit/arena";
 import { Link, useForm } from "@void/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./new.module.css";
@@ -19,23 +19,52 @@ const useSettled = (value: string, wait: number): string => {
 
 const NewDeck = (): React.JSX.Element => {
   // A failure stays beside the text it is about, which the person has not lost.
-  const form = useForm("/decks/new", { arena: "" }, { throwOnError: false });
+  const form = useForm(
+    "/decks/new",
+    { name: "", arena: "" },
+    { throwOnError: false }
+  );
   const problem = form.errors.arena ?? form.error?.message;
   const field = useRef<HTMLTextAreaElement>(null);
-  // A deck pasted before the page's script took over is in the field and not in the form, which would send nothing and then clear the field. The form is told what the field has.
+  const nameField = useRef<HTMLInputElement>(null);
+  // The name the text last gave the name's field. While the field still holds it the person has written no name of their own, so the name of a text pasted over the first takes its place.
+  const offered = useRef("");
+  // Arena writes a deck's name into its export. It is put in the name's field as the text arrives, where the person sees what the deck will be called and can call it something else.
+  const take = useCallback(
+    (arena: string) => {
+      form.setData("arena", arena);
+      const { name } = readArena(arena).deck;
+      if (name !== undefined && form.data.name === offered.current) {
+        offered.current = name;
+        form.setData("name", name);
+      }
+    },
+    [form]
+  );
+  // What was pasted or typed before the page's script took over is in the fields and not in the form, which would send nothing and then clear them. The form is told what the fields have.
   useEffect(() => {
     const pasted = field.current?.value;
     if (pasted && pasted !== form.data.arena) {
-      form.setData("arena", pasted);
+      take(pasted);
     }
-  }, [form]);
+    const named = nameField.current?.value;
+    if (named && named !== form.data.name) {
+      form.setData("name", named);
+    }
+  }, [form, take]);
   // What is wrong with the text, said once the typing pauses: a line half typed is not a mistake yet. Reading the text needs no card data, so it is done here and asks the server nothing.
   const text = useSettled(form.data.arena, 300);
   const problems = useMemo(() => lint(text), [text]);
   const unreadable = problems.some(({ severity }) => severity === "error");
   const change = useCallback(
     (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      form.setData("arena", event.target.value);
+      take(event.target.value);
+    },
+    [take]
+  );
+  const rename = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      form.setData("name", event.target.value);
     },
     [form]
   );
@@ -55,6 +84,25 @@ const NewDeck = (): React.JSX.Element => {
     <>
       <h1>Import a deck</h1>
       <form action={form.post} className={styles.form}>
+        <div className={styles.name}>
+          <label htmlFor="name">Deck name</label>
+          <input
+            ref={nameField}
+            id="name"
+            name="name"
+            required
+            maxLength={128}
+            autoComplete="off"
+            aria-invalid={form.errors.name ? true : undefined}
+            value={form.data.name}
+            onChange={rename}
+          />
+          {form.errors.name ? (
+            <p className="problem" role="alert">
+              {form.errors.name}
+            </p>
+          ) : null}
+        </div>
         <label htmlFor="arena">A deck exported from MTG Arena</label>
         <p className="muted" id="arena-help">
           In MTG Arena, open the deck and choose Export, then paste it here.
