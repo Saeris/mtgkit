@@ -119,6 +119,26 @@ let page: Page;
 let alice: Account;
 // Alice's repository as anyone may read it, with no session: what the app says it saved is checked against what her PDS holds.
 let repo: Handler;
+// The address of the picture a link to the deck unfurls with, as it was before the deck was renamed.
+let unfurled: string;
+
+// A JPEG says how wide and tall it is in its frame's header: the marker (SOF0 to SOF2), two bytes of length, one of precision, then the height and the width.
+const jpegSize = (
+  bytes: Buffer
+): { width: number; height: number } | undefined => {
+  let at = 2;
+  while (at + 9 < bytes.length) {
+    const marker = bytes[at + 1] ?? 0;
+    if (marker >= 0xc0 && marker <= 0xc2) {
+      return {
+        width: bytes.readUInt16BE(at + 7),
+        height: bytes.readUInt16BE(at + 5)
+      };
+    }
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  return undefined;
+};
 
 const session = async (): Promise<
   Awaited<ReturnType<BrowserContext["cookies"]>>[number] | undefined
@@ -134,6 +154,8 @@ describe("keeping decks in your own account", () => {
     app = await startWranglerApp(terrarium, {
       config: config(),
       host: new URL(origin).host,
+      // The Worker asks for more than the sandbox has, the art of the card a deck's picture shows among it: refused here, as nothing in this run reaches the network.
+      unowned: "refuse",
       vars: {
         PUBLIC_ORIGIN: origin,
         OAUTH_PRIVATE_KEY: JSON.stringify(
@@ -488,6 +510,83 @@ describe("keeping decks in your own account", () => {
     await offline.close();
   });
 
+  it("unfurls a link to the deck with what it is and a picture of it, for whatever reads the page without its script", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1);
+    const canonical = `${origin}/at/${alice.did}/${rkey}`;
+    // Discord, Bluesky's card service, Slack, Mastodon and Messages read the page as the server sends it, with no cookie and no script: a browser with its script off reads it the same way.
+    const crawler = await browser.newContext({
+      javaScriptEnabled: false,
+      userAgent:
+        "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
+    });
+    await route(crawler, terrarium);
+    await pictures(crawler);
+    const read = await crawler.newPage();
+    // Shared by its handle, with something a site added to the link.
+    await read.goto(`${origin}/at/${alice.handle}/${rkey}?ref=chat`);
+    const tag = async (key: string): Promise<string | null> =>
+      read
+        .locator(`meta[property="${key}"], meta[name="${key}"]`)
+        .getAttribute("content");
+
+    // Whichever address it was shared by, it is the one deck: the address by the account's DID, which outlives a change of handle, and without what a link added. Mastodon keeps one card for an address by it.
+    await expect(
+      read.locator('link[rel="canonical"]').getAttribute("href")
+    ).resolves.toBe(canonical);
+    await expect(tag("og:url")).resolves.toBe(canonical);
+    await expect(tag("og:title")).resolves.toBe("Izzet Phoenix");
+    // Shown above the title by Discord and Messages, which is why the title does not say it.
+    await expect(tag("og:site_name")).resolves.toBe("Upkeep");
+    // "60 cards" said nothing of the deck. What a player looks for before opening one: its colours, where it can be played, what it plays and whose it is.
+    const description = await tag("og:description");
+    expect(description).toBe(
+      `Izzet · 60 cards · 15 sideboard. Legal in Pioneer, Historic and Timeless. Plays 4 Arclight Phoenix, 4 Picklock Prankster, 4 Consider and 4 Opt. A Magic: The Gathering deck by @${alice.handle}.`
+    );
+    await expect(tag("description")).resolves.toBe(description);
+    // Discord cuts a description at 350 bytes, and says less for it.
+    expect(Buffer.byteLength(description ?? "")).toBeLessThanOrEqual(350);
+    // The picture large under the words, not a thumbnail beside them.
+    await expect(tag("twitter:card")).resolves.toBe("summary_large_image");
+    // The edge of Discord's card in the deck's first colour, blue.
+    await expect(tag("theme-color")).resolves.toBe("#b5cde3");
+    // Its size given, a platform lays out the card without fetching the picture first; its words, for whoever cannot see it.
+    await expect(tag("og:image:width")).resolves.toBe("1200");
+    await expect(tag("og:image:height")).resolves.toBe("630");
+    await expect(tag("og:image:alt")).resolves.toMatch(
+      /^Izzet Phoenix, a deck by @.+: 60 cards · 15 sideboard, Izzet, legal in Pioneer, Historic and Timeless, with its mana curve and the cards it plays most: Arclight Phoenix, Picklock Prankster, Consider and Opt\. The art is Arclight Phoenix's, by Slawomir Maniak\.$/u
+    );
+    const image = (await tag("og:image")) ?? "";
+    await crawler.close();
+    // The picture's address is of its version and absolute, as a crawler needs it.
+    expect(image).toMatch(
+      new RegExp(
+        `^${RegExp.escape(canonical)}/preview\\.jpg\\?v=[0-9a-f]{16}$`,
+        "u"
+      )
+    );
+    unfurled = image;
+    const picture = await terrarium.fetch(new Request(image));
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("content-type")).toBe("image/jpeg");
+    const bytes = Buffer.from(await picture.arrayBuffer());
+    // The size the page said it is.
+    expect(jpegSize(bytes)).toEqual({ width: 1200, height: 630 });
+    // Bluesky takes a link's picture only under 1,000,000 bytes.
+    expect(bytes.length).toBeLessThan(1_000_000);
+    // The art could not be had here (the sandbox reaches no network), and the picture was drawn without it rather than not at all: kept for minutes, so that the art is tried again soon, and not for a day.
+    expect(picture.headers.get("cache-control")).toBe("public, max-age=300");
+
+    // An address of a version the deck does not have is sent to the one it has, and nothing is drawn for it: asking for made-up versions draws nothing new.
+    const stale = await terrarium.fetch(
+      new Request(`${canonical}/preview.jpg?v=0000000000000000`, {
+        redirect: "manual"
+      })
+    );
+    expect(stale.status).toBe(302);
+    expect(stale.headers.get("location")).toBe(image);
+  });
+
   it("copies the deck's address and its list from the share menu", async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {
       origin
@@ -578,6 +677,15 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
       arena.replace("Name Izzet Phoenix", "Name Phoenix, renamed")
     );
+    // A renamed deck's link unfurls with a picture at a new address. Discord and Facebook keep a picture by its address, and at the old one would go on showing the old name.
+    const shared = await terrarium.fetch(
+      new Request(`${origin}/at/${alice.did}/${saved?.uri.split("/").at(-1)}`)
+    );
+    const image = /<meta property="og:image" content="(?<image>[^"]+)"/u.exec(
+      await shared.text()
+    )?.groups?.["image"];
+    expect(image).toMatch(/\/preview\.jpg\?v=/u);
+    expect(image).not.toBe(unfurled);
   });
 
   it("deletes a deck from the repository, once the person confirms", async () => {
