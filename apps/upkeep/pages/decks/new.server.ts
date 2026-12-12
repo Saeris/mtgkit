@@ -6,7 +6,12 @@ import { defineHandler, defineHead } from "void";
 import { ValidationError } from "void/handler";
 import { routeUrl } from "void/routes";
 import { deckName } from "../../src/name.ts";
-import { catalogueFor, unanswered } from "../../src/scryfall.ts";
+import {
+  AskedToWaitError,
+  catalogueFor,
+  keepCardsOf,
+  unanswered
+} from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
 
 export const head = defineHead(() => ({ title: "Import a deck" }));
@@ -47,13 +52,17 @@ export const action = defineHandler.withValidator({
     unanswered(error);
     throw new ValidationError({
       arena:
-        "The cards could not be looked up on Scryfall just now, so nothing was saved. Try again in a moment."
+        error instanceof AskedToWaitError
+          ? `Scryfall, where the cards are looked up, asked for a pause, so nothing was saved. Try again in ${error.seconds === 1 ? "a second" : `${error.seconds} seconds`}.`
+          : "The cards could not be looked up on Scryfall just now, so nothing was saved. Try again in a moment."
     });
   }
-  const { uri } = await saveDeck(account, {
+  const deck = {
     ...importArena(arena, catalogue, new Date().toISOString()),
     name
-  });
+  };
+  const { uri } = await saveDeck(account, deck);
+  await keepCardsOf(deck, catalogue);
   return c.redirect(
     routeUrl("/decks/[rkey]", {
       params: { rkey: uri.slice(uri.lastIndexOf("/") + 1) }

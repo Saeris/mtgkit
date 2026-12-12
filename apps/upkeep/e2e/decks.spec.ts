@@ -50,11 +50,20 @@ const identifiers = v.object({
   )
 });
 
+// What the app asked Scryfall for, in order, and what Scryfall is to answer the next card lookups with instead of their cards.
+const askedOfScryfall: string[] = [];
+const refusals: Response[] = [];
+
 // Scryfall, as far as the app asks it: the set codes, and the cards a deck names.
 const fakeScryfall = async (request: Request): Promise<Response> => {
   const { pathname } = new URL(request.url);
+  askedOfScryfall.push(pathname);
   if (pathname === "/sets") {
     return Response.json({ data: catalogue.sets });
+  }
+  const refusal = pathname === "/cards/collection" && refusals.shift();
+  if (refusal) {
+    return refusal;
   }
   if (pathname === "/cards/collection") {
     const asked = v.parse(identifiers, await request.json()).identifiers;
@@ -227,9 +236,15 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("A deck exported from MTG Arena").fill(arena);
     // Arena wrote the deck's name into the export, so nobody is asked to type it again: it is in the field, where it can be seen and changed, as soon as the text is.
     await expect.poll(async () => name.inputValue()).toBe("Izzet Phoenix");
+    const asked = askedOfScryfall.length;
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
 
+    // The import asks Scryfall for the set codes, which are kept from then on, and for the cards, once. The deck's page, shown next, asks for nothing: what the import was told is kept as the deck's cards. Each request is one that Scryfall can refuse, or that counts toward the two a second it takes.
+    expect(askedOfScryfall.slice(asked)).toEqual([
+      "/sets",
+      "/cards/collection"
+    ]);
     const [saved, ...others] = await listDecks(repo, alice.did);
     expect(others).toEqual([]);
     // The page is at the record it wrote, and the record is the deck to the byte of its export: nothing of the deck lives in this app.
@@ -530,6 +545,44 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
       arena.replace("Name Izzet Phoenix", "Name Phoenix for Friday")
     );
+  });
+
+  it("says when to try again, and saves nothing, when Scryfall asks for a pause", async () => {
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    await page.getByLabel("Deck name").fill("Phoenix after a pause");
+    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    // Scryfall's 429 is an order to stop for as long as it says, 30 seconds where it says nothing. Asked again sooner, it is free to refuse the app for longer, or for good.
+    refusals.push(
+      new Response("Too many requests", {
+        status: 429,
+        headers: { "Retry-After": "2" }
+      })
+    );
+    const asked = askedOfScryfall.length;
+    await page.getByRole("button", { name: "Save to my account" }).click();
+
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Try again in 2 seconds." })
+      .waitFor();
+    expect(askedOfScryfall.slice(asked)).toEqual(["/cards/collection"]);
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
+  });
+
+  it("waits out a moment's failure of Scryfall's, and saves the deck", async () => {
+    // The pause Scryfall asked for is over.
+    await page.waitForTimeout(2500);
+    // Scryfall refused two imports of a real deck in a row on 12 December 2026, and answered the third a few seconds later. The import has nothing to show without it, so it asks again before saying it could not.
+    refusals.push(new Response("Service unavailable", { status: 503 }));
+    await page.getByLabel("Deck name").fill("Phoenix after a pause");
+    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    await page.getByRole("button", { name: "Save to my account" }).click();
+
+    await page
+      .getByRole("heading", { name: "Phoenix after a pause" })
+      .waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
