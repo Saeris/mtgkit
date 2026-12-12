@@ -61,7 +61,11 @@ Builds the Worker and runs it inside a [Terrarium](https://github.com/Saeris/ter
 
 ## Deploying it
 
-Void deploys the app from this folder to Cloudflare Workers, as the Worker `mtgkit-upkeep` (`void.config.ts`), reached at `https://upkeep.mtgkit.dev`. Nothing deploys it automatically and it has not been deployed yet: the steps below are the owner's, on the Cloudflare account that holds the `mtgkit.dev` zone.
+The app is the Worker `mtgkit-upkeep`, at `https://upkeep.mtgkit.dev`, on the Cloudflare account that holds the `mtgkit.dev` zone.
+
+### The first deploy
+
+Void made the Worker, from this folder, on 12 December 2026:
 
 ```sh
 yarn void connect --platform cloudflare   # once: sign in and choose the account
@@ -71,12 +75,32 @@ yarn void deploy
 yarn void domain add upkeep.mtgkit.dev
 ```
 
-- The two secrets are the two values `.env` holds on this machine, with values of their own: `.env` is never uploaded. They are set before the first deploy, which stops without them. `scripts/key.ts` prints a new signing key and keeps it nowhere, so it reaches Cloudflare without being written to a file. Replacing the key later ends every sign-in made with the old one.
-- The first deploy creates the Worker and the Durable Object class its accounts are kept in, and records both in `void.lock.json`. Commit that file before deploying from another machine.
-- `void domain add` adds the address as a custom domain of the Worker, for which Cloudflare makes the DNS record and the certificate, and writes the route into `void.config.ts`. Commit that too.
-- After that, `yarn void deploy` alone deploys a change.
-- To deploy on every push instead, `yarn void init --github` writes a GitHub Actions workflow, which needs a `CLOUDFLARE_API_TOKEN` repository secret (Workers Editor for the account, and Workers Routes Write for the `mtgkit.dev` zone). That has not been tried here, and the first deploy has to come from one machine either way, so that `void.lock.json` is committed before anything else deploys. Workers Builds, which deploys the site, does not fit: it deploys with Wrangler, from a Wrangler configuration file whose name matches the Worker, and a Void app has none.
+- The two secrets are the two values `.env` holds on a developer's machine, with values of their own: `.env` is never uploaded. `scripts/key.ts` prints a new signing key and keeps it nowhere, so it reached Cloudflare without being written to a file. Replacing the key ends every sign-in made with the old one.
+- The deploy made the Worker, the Durable Object class its accounts are kept in and the KV namespace that sign-ins in progress and card lookups are kept in, and `void domain add` gave it its address. All of that is recorded in `void.lock.json`, with the account's id and the namespace's: identifiers, not credentials. The file is committed, and every build reads it.
 
-Then check it as a person would: `https://upkeep.mtgkit.dev/oauth/client-metadata.json` answers with that address as its `client_id`, and signing in with a real account, importing a deck and opening its public page all work. Signing in writes to that account's repository.
+### Every deploy after it
+
+A build leaves a Wrangler configuration for the Worker at `dist/ssr/wrangler.json`, with what `void.lock.json` records in it, so Wrangler can deploy what Void built. Cloudflare's Workers Builds does that on each push to `main`, once the Worker is connected to this repository (the Worker's Settings → Builds → Connect):
+
+| Setting           | Value                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository        | `Saeris/mtgkit`, production branch `main`                                                                                                      |
+| Root directory    | `apps/upkeep`                                                                                                                                  |
+| Build command     | `yarn install --immutable && yarn vp build`                                                                                                    |
+| Deploy command    | `yarn wrangler deploy --config dist/ssr/wrangler.json`                                                                                         |
+| Build variables   | `NODE_VERSION` = `24`, `SKIP_DEPENDENCY_INSTALL` = `1`                                                                                         |
+| Preview builds    | off                                                                                                                                            |
+| Build watch paths | optional: `apps/upkeep/*`, `packages/*`, `scripts/*`, `package.json`, `yarn.lock`, `.yarnrc.yml`, `.yarn/*`, `vite.config.ts`, `tsconfig.json` |
+
+- The build command installs the whole Yarn workspace itself, as the site's does, because the app depends on `workspace:` and `catalog:` packages that only Yarn resolves; `SKIP_DEPENDENCY_INSTALL` keeps Cloudflare from installing first.
+- The deploy changes the Worker's code and leaves its secrets as they are. Wrangler stops if either secret is missing (the configuration lists both as required).
+- Preview builds are off because a preview could not sign anyone in: an account's server reads the app's client metadata from `PUBLIC_ORIGIN`, which is the production address.
+- The configuration Wrangler deploys has no version metadata binding, which the one Void deploys has. The app's own code does not read it.
+
+By hand, `yarn void deploy` still deploys from a machine that has run `yarn void connect --platform cloudflare`.
+
+### Checking it
+
+As a person would: `https://upkeep.mtgkit.dev/oauth/client-metadata.json` answers with that address as its `client_id`, and signing in with a real account, importing a deck and opening its public page all work. Signing in writes to that account's repository.
 
 The lexicons are published apart from the app (`AGENTS.md`, "What Only a Human Can Do"). The app does not wait for them: a PDS stores a record whose lexicon it cannot find.
