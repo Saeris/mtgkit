@@ -5,6 +5,7 @@ import * as v from "valibot";
 import { defineHandler, defineHead } from "void";
 import { ValidationError } from "void/handler";
 import { routeUrl } from "void/routes";
+import { deckName } from "../../src/name.ts";
 import { catalogueFor } from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
 
@@ -17,8 +18,12 @@ export const loader = defineHandler((c) => {
 });
 
 export const action = defineHandler.withValidator({
-  body: v.object({ arena: v.string() })
-})(async (c, { body: { arena } }) => {
+  body: v.object({
+    arena: v.string(),
+    // The deck is called what the form's field says, and nothing else: an export that names itself has filled that field in, where the person could change it.
+    name: v.pipe(deckName, v.nonEmpty("Give the deck a name."))
+  })
+})(async (c, { body: { arena, name } }) => {
   const account = signedIn(c);
   let parsed;
   try {
@@ -45,10 +50,10 @@ export const action = defineHandler.withValidator({
         "The cards could not be looked up on Scryfall just now, so nothing was saved. Try again in a moment."
     });
   }
-  const { uri } = await saveDeck(
-    account,
-    importArena(arena, catalogue, new Date().toISOString())
-  );
+  const { uri } = await saveDeck(account, {
+    ...importArena(arena, catalogue, new Date().toISOString()),
+    name
+  });
   return c.redirect(
     routeUrl("/decks/[rkey]", {
       params: { rkey: uri.slice(uri.lastIndexOf("/") + 1) }

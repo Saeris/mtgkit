@@ -190,6 +190,7 @@ describe("keeping decks in your own account", () => {
   it("keeps what was pasted, and says why, when it is not a deck", async () => {
     await page.getByRole("link", { name: "Import a deck" }).click();
     const paste = page.getByLabel("A deck exported from MTG Arena");
+    await page.getByLabel("Deck name").fill("Not a deck");
     await paste.fill("Deck\nfour copies of Opt, please");
     await page.getByRole("button", { name: "Save to my account" }).click();
 
@@ -221,7 +222,11 @@ describe("keeping decks in your own account", () => {
   });
 
   it("saves an Arena export to the person's own repository, whole", async () => {
+    const name = page.getByLabel("Deck name");
+    await name.fill("");
     await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    // Arena wrote the deck's name into the export, so nobody is asked to type it again: it is in the field, where it can be seen and changed, as soon as the text is.
+    await expect.poll(async () => name.inputValue()).toBe("Izzet Phoenix");
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
 
@@ -507,6 +512,24 @@ describe("keeping decks in your own account", () => {
 
     await page.getByText("No decks yet").waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
+  });
+
+  it("calls a deck what the person called it, whatever its export says", async () => {
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    const name = page.getByLabel("Deck name");
+    await name.fill("Phoenix for Friday");
+    // The same export, which still says "Izzet Phoenix". A name the person wrote is theirs: pasting a list over it must not take it back.
+    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    await expect(name.inputValue()).resolves.toBe("Phoenix for Friday");
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Phoenix for Friday" }).waitFor();
+
+    // The name is in the record, so it is what every other app and the deck's next export call it too.
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck?.name).toBe("Phoenix for Friday");
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
+      arena.replace("Name Izzet Phoenix", "Name Phoenix for Friday")
+    );
   });
 
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {

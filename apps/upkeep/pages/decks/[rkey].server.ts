@@ -12,6 +12,7 @@ import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
 import { legalityOf } from "../../src/legality.ts";
+import { deckName } from "../../src/name.ts";
 import { cardsOf, sets } from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
 
@@ -57,19 +58,10 @@ export const loader = defineHandler(async (c) => {
 
 export const head = defineHead<Props>((_c, { name }) => ({ title: name }));
 
-// What the lexicon lets a deck be called.
-const LONG = "A deck's name can be 128 characters at most.";
-
 export const actions = {
   rename: defineHandler.withValidator({
     body: v.object({
-      name: v.pipe(
-        v.string(),
-        v.trim(),
-        v.nonEmpty("Give the deck a name."),
-        v.maxGraphemes(128, LONG),
-        v.maxBytes(1280, LONG)
-      )
+      name: v.pipe(deckName, v.nonEmpty("Give the deck a name."))
     })
   })(async (c, { body: { name } }) => {
     const account = signedIn(c);
