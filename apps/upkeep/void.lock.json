@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "source": {
+    "name": "mtgkit-upkeep"
+  },
+  "resolved": {
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "ACCOUNT",
+          "class_name": "AccountDurableObject"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "void-durable-account-v1",
+        "new_sqlite_classes": [
+          "AccountDurableObject"
+        ]
+      }
+    ],
+    "name": "mtgkit-upkeep"
+  },
+  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"ACCOUNT\",\n        \"class_name\": \"AccountDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-account-v1\",\n      \"new_sqlite_classes\": [\n        \"AccountDurableObject\"\n      ]\n    }\n  ],\n  \"name\": \"mtgkit-upkeep\"\n}\n"
+}

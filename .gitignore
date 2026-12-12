@@ -41,5 +41,11 @@ coverage/
 .wrangler/
 # svelte-package / svelte-check working folder
 .svelte-kit/
+# A Terrarium sandbox's state: its accounts' keys and passwords, and its proxy's certificate authority
+.terrarium/
+# Void's generated types, build output and working Wrangler config
+.void/
+.cloudflare/
+.void-wrangler.jsonc
 # The Figma plugin's release bundle (.github/workflows/figma-release.yml)
 plugin.zip

@@ -1,0 +1,526 @@
+// The app as a person meets it, on a Terrarium sandbox: the built Worker runs at an address of the sandbox's, the account and its PDS are the sandbox's, and Scryfall is the prototype's fixture. Nothing here reaches the network. Needs the build (`vp run e2e` makes it) and the Chromium that playwright-core drives.
+import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { generateClientAssertionKey } from "@atcute/oauth-node-client";
+import { exportArena } from "@mtgkit/arena/deck";
+import {
+  listDecks,
+  reader,
+  type Catalogue,
+  type Handler
+} from "@mtgkit/decklist-tile/decks";
+import { DECK } from "@mtgkit/lexicons";
+import {
+  createTerrarium,
+  type Account,
+  type Terrarium
+} from "@saeris/terrarium";
+import { route, signIn } from "@saeris/terrarium/playwright";
+import { startWranglerApp, type WranglerApp } from "@saeris/terrarium/wrangler";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page
+} from "playwright-core";
+import * as v from "valibot";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const origin = "https://upkeep.internal";
+const scryfall = "https://scryfall.test";
+
+// The deck and the card data the Arena package's own tests read.
+const fixtures = join(
+  dirname(createRequire(import.meta.url).resolve("@mtgkit/arena/package.json")),
+  "src/__fixtures__"
+);
+const arena = readFileSync(join(fixtures, "izzet-phoenix.txt"), "utf8");
+const catalogue: Catalogue = JSON.parse(
+  readFileSync(join(fixtures, "catalogue.json"), "utf8")
+);
+
+const identifiers = v.object({
+  identifiers: v.array(
+    v.union([
+      v.object({ set: v.string(), collector_number: v.string() }),
+      v.object({ oracle_id: v.string() }),
+      v.object({ name: v.string() })
+    ])
+  )
+});
+
+// Scryfall, as far as the app asks it: the set codes, and the cards a deck names.
+const fakeScryfall = async (request: Request): Promise<Response> => {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/sets") {
+    return Response.json({ data: catalogue.sets });
+  }
+  if (pathname === "/cards/collection") {
+    const asked = v.parse(identifiers, await request.json()).identifiers;
+    return Response.json({
+      data: catalogue.cards.filter((card) =>
+        asked.some((identifier) =>
+          "name" in identifier
+            ? identifier.name === card.name
+            : "oracle_id" in identifier
+              ? identifier.oracle_id === card.oracle_id
+              : identifier.set === card.set &&
+                identifier.collector_number === card.collector_number
+        )
+      )
+    });
+  }
+  return new Response("Not Scryfall", { status: 404 });
+};
+
+// Scryfall's pictures, as far as a browser here asks for them: every one is the same single dot. The pages name real addresses, and a test that fetched them would be reaching the network.
+const dot = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64"
+);
+const pictures = async (browsing: BrowserContext): Promise<void> => {
+  await browsing.route("https://cards.scryfall.io/**", async (asked) =>
+    asked.fulfill({ contentType: "image/png", body: dot })
+  );
+};
+
+// The Worker as the build leaves it: one module that imports the rest, for Cloudflare to take as they are. Terrarium runs what Wrangler bundles, so Wrangler is given the same config with the bundling left on.
+const config = (): string => {
+  const built = join(import.meta.dirname, "../dist/ssr");
+  const bundled = join(built, "wrangler.e2e.json");
+  writeFileSync(
+    bundled,
+    JSON.stringify({
+      ...v.parse(
+        v.record(v.string(), v.unknown()),
+        JSON.parse(readFileSync(join(built, "wrangler.json"), "utf8"))
+      ),
+      no_bundle: false
+    })
+  );
+  return bundled;
+};
+
+let terrarium: Terrarium;
+let app: WranglerApp;
+let browser: Browser;
+let context: BrowserContext;
+let page: Page;
+let alice: Account;
+// Alice's repository as anyone may read it, with no session: what the app says it saved is checked against what her PDS holds.
+let repo: Handler;
+
+const session = async (): Promise<
+  Awaited<ReturnType<BrowserContext["cookies"]>>[number] | undefined
+> =>
+  (await context.cookies(origin)).find(({ name }) => name === "__Host-session");
+
+describe("keeping decks in your own account", () => {
+  beforeAll(async () => {
+    terrarium = await createTerrarium();
+    terrarium.mount(new URL(scryfall).host, fakeScryfall);
+    alice = await terrarium.createAccount({ name: "alice" });
+    repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
+    app = await startWranglerApp(terrarium, {
+      config: config(),
+      host: new URL(origin).host,
+      vars: {
+        PUBLIC_ORIGIN: origin,
+        OAUTH_PRIVATE_KEY: JSON.stringify(
+          await generateClientAssertionKey("e2e", "ES256")
+        ),
+        SCRYFALL_ORIGIN: scryfall
+      }
+    });
+    browser = await chromium.launch();
+    context = await browser.newContext();
+    await route(context, terrarium);
+    await pictures(context);
+    page = await context.newPage();
+  });
+
+  afterAll(async () => {
+    await browser.close();
+    await app.dispose();
+    await terrarium.dispose();
+  });
+
+  it("asks an account for its deck records and nothing else", async () => {
+    const metadata = await terrarium.fetch(
+      new Request(`${origin}/oauth/client-metadata.json`)
+    );
+
+    // What a person agrees to when they sign in. Anything wider here is something this app could do to their account that it has no use for.
+    expect(
+      v.parse(v.object({ scope: v.string() }), await metadata.json()).scope
+    ).toBe(`atproto repo?collection=${DECK}`);
+  });
+
+  it("sends someone who is not signed in to the front page to sign in", async () => {
+    await page.goto(`${origin}/decks/new`);
+
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await page.getByLabel("Your handle").waitFor();
+  });
+
+  it("is drawn at a phone's own width, under the app's name", async () => {
+    // Without this a phone draws the page as if it were a desktop's, 980 pixels wide and shrunk to fit, and none of the layout for a narrow window is ever used.
+    await expect(
+      page.locator('meta[name="viewport"]').getAttribute("content")
+    ).resolves.toBe("width=device-width, initial-scale=1");
+    // What a tab, a bookmark and a search result call the page.
+    await expect(page.title()).resolves.toBe("Upkeep");
+  });
+
+  it("signs a person in on their own account's server", async () => {
+    // As people type it: with the @ a handle is shown with, and a stray space.
+    await page.getByLabel("Your handle").fill(` @${alice.handle}`);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await signIn(page, alice);
+
+    await page.getByText(`@${alice.handle}`).waitFor();
+    // The cookie is all the browser holds: out of a page's script's reach, and sent nowhere but here over HTTPS.
+    await expect(session()).resolves.toMatchObject({
+      httpOnly: true,
+      secure: true
+    });
+  });
+
+  it("keeps what was pasted, and says why, when it is not a deck", async () => {
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    const paste = page.getByLabel("A deck exported from MTG Arena");
+    await paste.fill("Deck\nfour copies of Opt, please");
+    await page.getByRole("button", { name: "Save to my account" }).click();
+
+    await page.getByRole("alert").waitFor();
+    // Their text is still there to fix, and nothing was written to their account.
+    await expect.poll(async () => paste.inputValue()).toContain("four copies");
+    await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
+  });
+
+  it("says what is wrong with a list while it is typed, and goes to the line", async () => {
+    const paste = page.getByLabel("A deck exported from MTG Arena");
+    await paste.fill("Deck\n4x Opt\nfour Islands");
+
+    // Every problem at once, before anything is sent: a list that Arena would refuse is told apart from one that is not a deck at all.
+    await page
+      .getByRole("button", { name: /^Warning Line 2 writes its quantity/u })
+      .waitFor();
+    await page
+      .getByRole("button", { name: /^Error Line 3 is not a card/u })
+      .click();
+    // The line number is only useful if it does not have to be counted to by hand.
+    await expect
+      .poll(async () =>
+        paste.evaluate((area: HTMLTextAreaElement) =>
+          area.value.slice(area.selectionStart, area.selectionEnd)
+        )
+      )
+      .toBe("four Islands");
+  });
+
+  it("saves an Arena export to the person's own repository, whole", async () => {
+    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+
+    const [saved, ...others] = await listDecks(repo, alice.did);
+    expect(others).toEqual([]);
+    // The page is at the record it wrote, and the record is the deck to the byte of its export: nothing of the deck lives in this app.
+    expect(new URL(page.url()).pathname).toBe(
+      `/decks/${saved?.uri.split("/").at(-1)}`
+    );
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(arena);
+    // A tab with a deck in it is told from the others by the deck's name.
+    await expect(page.title()).resolves.toBe("Izzet Phoenix · Upkeep");
+  });
+
+  it("lists the deck's cards by type, and opens a card to its picture and what it says", async () => {
+    // The record holds references to cards and nothing they say or look like. A page that showed only what the record holds would be a list of names.
+    await page.getByRole("heading", { name: "Creatures 13" }).waitFor();
+    // The art that stands for the deck says whose art it is, which is the condition Scryfall shows art apart from its card on. It says so from the brush in its corner: by name to whoever has the page read out, and in words that a press leaves open, a press being all that a finger has.
+    const credit = "Arclight Phoenix, art by Slawomir Maniak";
+    await expect(page.getByText(credit).isVisible()).resolves.toBe(false);
+    await page.getByRole("button", { name: credit }).click();
+    await page.getByText(credit).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByText(credit).waitFor({ state: "hidden" });
+    // What the deck's lands have to pay for, colour by colour: its blue and its red, by their symbols in its costs.
+    await expect(
+      page
+        .getByRole("list", { name: /^Mana symbols in the costs/u })
+        .getByRole("listitem")
+        .allInnerTexts()
+    ).resolves.toEqual(["35", "19"]);
+    // And what it can do when: its curve, each bar in the card types that make it up.
+    await expect(
+      page
+        .getByRole("list", { name: "Mana curve of the deck's spells" })
+        .getByRole("listitem")
+        .nth(2)
+        .textContent()
+    ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
+    const phoenix = page
+      .getByRole("listitem")
+      .filter({ hasText: "Arclight Phoenix" });
+    await phoenix.getByRole("button", { name: "Arclight Phoenix" }).click();
+    await page.getByText("Flying, haste").waitFor();
+    // The card's picture is in the card that opens, whole, as Scryfall serves it; the list itself stays a list of names and costs.
+    await expect(phoenix.locator("img").getAttribute("src")).resolves.toMatch(
+      /^https:\/\/cards\.scryfall\.io\/normal\//u
+    );
+    await expect
+      .poll(async () => phoenix.locator("img").isVisible())
+      .toBe(true);
+    await expect
+      .poll(async () =>
+        page.getByRole("link", { name: "View on Scryfall" }).first().isVisible()
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+
+    // The same cards, counted another way: nothing is asked of the server again.
+    await page.locator("label", { hasText: "Mana value" }).click();
+    await page.getByRole("heading", { name: /^Lands \d+$/u }).waitFor();
+    await page.getByRole("heading", { name: /^Mana value 1 \d+$/u }).waitFor();
+    await page.locator("label", { hasText: "Type" }).click();
+    await page.getByRole("heading", { name: "Creatures 13" }).waitFor();
+  });
+
+  it("opens a card for a mouse that rests on its row, and keeps it open while the mouse is on the card", async () => {
+    // Reading down a list, a card is looked at and left many times over: a mouse asks by resting, with no press to open it and none to close it.
+    const row = page
+      .getByRole("listitem")
+      .filter({ hasText: "Arclight Phoenix" });
+    const picture = row.locator("img");
+    await expect(picture.isVisible()).resolves.toBe(false);
+    await row.hover();
+    await picture.waitFor();
+
+    // The row is in the first column, so there is room beside it for the picture and the words side by side. The card is laid out for its picture whatever the picture is: here a single dot, as a picture that has not arrived is nothing at all. What the card says is beside it from the start, and does not move when the picture comes.
+    const [image, words] = await Promise.all([
+      picture.boundingBox(),
+      row.getByText("Flying, haste").boundingBox()
+    ]);
+    expect(Math.round((image?.height ?? 0) / (image?.width ?? 1) / 0.01)).toBe(
+      Math.round(680 / 488 / 0.01)
+    );
+    expect(words?.x).toBeGreaterThan((image?.x ?? 0) + (image?.width ?? 0));
+
+    // A press on the name of a card that is already open for the mouse leaves it open: the button alone would close it under the pointer.
+    await row.getByRole("button", { name: "Arclight Phoenix" }).click();
+    await expect(picture.isVisible()).resolves.toBe(true);
+
+    // The card has a link in it, so the mouse has to be able to go to it: on the card is still on the row.
+    const link = row.getByRole("link", { name: "View on Scryfall" });
+    await link.hover();
+    await page.waitForTimeout(500);
+    await expect(link.isVisible()).resolves.toBe(true);
+
+    await page.mouse.move(1, 1);
+    await picture.waitFor({ state: "hidden" });
+  });
+
+  it("shows a card of two sides one side at a time, all of it inside the window", async () => {
+    // A card that turns over has two pictures and says two things. Shown both at once it was longer than the window, its lower half out of reach. One side at a time is how the card is in play, and it fits.
+    const row = page
+      .getByRole("listitem")
+      .filter({ hasText: "Thing in the Ice" });
+    await row.getByRole("button", { name: "Thing in the Ice" }).click();
+    const card = row.locator("[popover]");
+    await card.getByText("Defender").waitFor();
+    const shown = async (): Promise<number> =>
+      card
+        .locator("img")
+        .evaluateAll(
+          (sides) => sides.filter((side) => side.checkVisibility()).length
+        );
+    await expect(shown()).resolves.toBe(1);
+    await expect(card.getByText("Awoken Horror").count()).resolves.toBe(0);
+
+    const [box, height] = await Promise.all([
+      card.boundingBox(),
+      page.evaluate(() => window.innerHeight)
+    ]);
+    expect(box?.y).toBeGreaterThanOrEqual(0);
+    expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(
+      height
+    );
+
+    await card.getByRole("button", { name: "Turn over" }).click();
+    await card.getByRole("heading", { name: "Awoken Horror" }).waitFor();
+    await expect(shown()).resolves.toBe(1);
+    await expect(card.getByText("Defender").count()).resolves.toBe(0);
+    await page.keyboard.press("Escape");
+  });
+
+  it("says which formats the deck is legal in, and why not the others", async () => {
+    // Legality is each card's, as Scryfall has it, with the format's own deck-building rules: this deck's Treasure Cruise is what keeps it out of Modern, and nothing keeps it out of Pioneer.
+    await expect(
+      page
+        .getByRole("list", { name: "Legal in" })
+        .getByRole("listitem")
+        .allTextContents()
+    ).resolves.toEqual(["Pioneer", "Historic", "Timeless"]);
+
+    await page.getByRole("button", { name: "Why not the others?" }).click();
+    await page.getByText("Treasure Cruise is banned in Modern.").waitFor();
+    // Four of a card a format restricts to one is a different fault from a ban, and is said as one.
+    await page
+      .getByText(
+        "Treasure Cruise is restricted in Vintage: a deck can have one, and this one has 4."
+      )
+      .waitFor();
+    await page.keyboard.press("Escape");
+  });
+
+  it("shows the deck at its own address to someone who is not signed in", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1);
+    // A browser that has never been here: no cookie, no account.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await pictures(visitor);
+    const shared = await visitor.newPage();
+
+    // Sharing a deck is giving out its address. The record is public, so the page asks nobody to sign in, by the account's DID or by its handle.
+    const seen = async (account: string): Promise<void> => {
+      await shared.goto(`${origin}/at/${account}/${rkey}`);
+      await shared.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+      await shared.getByRole("heading", { name: "Creatures 13" }).waitFor();
+      await shared.getByText(`A deck by @${alice.handle}`).waitFor();
+    };
+    await seen(alice.did);
+    await seen(alice.handle);
+    // Nothing of the owner's is offered to a visitor: managing the deck is for whoever is signed in as its account.
+    await expect(
+      shared.getByRole("link", { name: "Manage this deck" }).count()
+    ).resolves.toBe(0);
+    await expect(visitor.cookies(origin)).resolves.toEqual([]);
+
+    // An address with no deck behind it says so, and is not an error.
+    const missing = await shared.goto(`${origin}/at/${alice.did}/nothing`);
+    expect(missing?.status()).toBe(404);
+    await visitor.close();
+  });
+
+  it("copies the deck's address and its list from the share menu", async () => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin
+    });
+    // Windows hands text back from its clipboard with its own line ends, whatever was put there.
+    const clipboard = async (): Promise<string> =>
+      (
+        await page.evaluate(async () => navigator.clipboard.readText())
+      ).replaceAll("\r\n", "\n");
+    const [saved] = await listDecks(repo, alice.did);
+
+    await page.getByRole("button", { name: "Share" }).click();
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await page.getByText("The link is copied.").waitFor();
+    // The link is the deck's public page, by the account's DID, which stays the same when its handle changes.
+    await expect(clipboard()).resolves.toBe(
+      `${origin}/at/${alice.did}/${saved?.uri.split("/").at(-1)}`
+    );
+
+    await page.getByRole("button", { name: "Copy for MTG Arena" }).click();
+    await page.getByText("Copied for MTG Arena.").waitFor();
+    await expect(clipboard()).resolves.toBe(arena);
+    await page.keyboard.press("Escape");
+  });
+
+  it("hands the deck over as a picture of its whole list, drawn in the browser", async () => {
+    // Where a post can carry only a picture, the picture is the deck: so it is the whole list, not the part a link's card has room for.
+    await page.getByRole("button", { name: "Share" }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download as a picture" }).click()
+    ]);
+    await page.getByText("The picture is in your downloads.").waitFor();
+    expect(download.suggestedFilename()).toBe("Izzet-Phoenix.png");
+    const picture = readFileSync(await download.path());
+    // A PNG says what it is in its first eight bytes, and how wide and tall it is in the sixteen after the next eight.
+    expect(picture.subarray(0, 8).toString("latin1")).toBe("\x89PNG\r\n\x1A\n");
+    expect(picture.readUInt32BE(16)).toBe(1200);
+    expect(picture.readUInt32BE(20)).toBeGreaterThan(630);
+
+    // The same picture on the clipboard, to paste straight into a post.
+    await page.getByRole("button", { name: "Copy as a picture" }).click();
+    await page.getByText("The picture is copied.").waitFor();
+    const kinds = await page.evaluate(async () =>
+      (await navigator.clipboard.read()).flatMap((item) => item.types)
+    );
+    expect(kinds).toContain("image/png");
+    await page.keyboard.press("Escape");
+  });
+
+  it("lists the decks the account holds", async () => {
+    // The way back is at the top of every page, where it is on the page that is long as on the one that is short.
+    await page.getByRole("link", { name: "Your decks" }).click();
+
+    // A deck is told from the others by more than its name: the art of the card that stands for it, credited, its size, and the format it is built for.
+    const tile = page
+      .getByRole("listitem")
+      .filter({ hasText: "Izzet Phoenix" });
+    await tile.getByRole("link", { name: "Izzet Phoenix" }).waitFor();
+    await expect(tile.textContent()).resolves.toContain("60 cards · Pioneer");
+    // The credit is a press of its own inside the tile: it says whose art it is, and does not open the deck that the rest of the tile opens.
+    const credit = "Arclight Phoenix, art by Slawomir Maniak";
+    const list = page.url();
+    await tile.getByRole("button", { name: credit }).click();
+    await tile.getByText(credit).waitFor();
+    expect(page.url()).toBe(list);
+    await page.keyboard.press("Escape");
+    await expect(tile.locator("img").getAttribute("src")).resolves.toMatch(
+      /^https:\/\/cards\.scryfall\.io\/art_crop\//u
+    );
+  });
+
+  it("renames a deck in the record itself, and nowhere else", async () => {
+    await page.getByRole("link", { name: /Izzet Phoenix/u }).click();
+    await page.getByRole("button", { name: "Rename" }).click();
+    await page.getByLabel("Deck name").fill("  Phoenix, renamed ");
+    await page.getByRole("button", { name: "Save name" }).click();
+    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+
+    const [saved, ...others] = await listDecks(repo, alice.did);
+    // The same record, changed: a copy under the new name would leave the old deck behind in the account.
+    expect(others).toEqual([]);
+    expect(saved?.deck).toMatchObject({
+      name: "Phoenix, renamed",
+      updatedAt: expect.any(String)
+    });
+    // Only the name moved. The cards are what Arena wrote, so the deck still goes back into Arena as it came out, under its new name.
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
+      arena.replace("Name Izzet Phoenix", "Name Phoenix, renamed")
+    );
+  });
+
+  it("deletes a deck from the repository, once the person confirms", async () => {
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: /Phoenix, renamed/u }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    // Asking first is the only thing between a slip and a record that cannot be brought back.
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+
+    await page.getByText("No decks yet").waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
+  });
+
+  it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
+    const held = await session();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByLabel("Your handle").waitFor();
+    await expect(session()).resolves.toBeUndefined();
+
+    // Someone who copied the cookie while it was good has nothing: signing out ended it where it is checked, not only in this browser.
+    if (held) {
+      await context.addCookies([held]);
+    }
+    await page.goto(`${origin}/decks/new`);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await page.getByLabel("Your handle").waitFor();
+  });
+});

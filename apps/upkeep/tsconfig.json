@@ -1,0 +1,23 @@
+{
+  // The generated half (.void/tsconfig.json: the route and env types) is written by `void prepare`, and by every dev server and build.
+  "extends": ["../../tsconfig.json", "./.void/tsconfig.json"],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    // Pages run in the Worker and in a browser, so one program has both.
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["void/env", "node"]
+  },
+  "include": [
+    "*.ts",
+    "src",
+    "pages",
+    "routes",
+    "middleware",
+    "durable-objects",
+    "e2e",
+    "scripts",
+    "dev"
+  ],
+  // Its own list, because the root's is inherited otherwise, and that one leaves `apps` out.
+  "exclude": ["dist"]
+}

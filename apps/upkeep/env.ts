@@ -1,0 +1,11 @@
+import type { ClientAssertionPrivateJwk } from "@atcute/oauth-node-client";
+import { defineEnv, json, url } from "void/env";
+
+export default defineEnv({
+  // Where people reach this app, such as https://upkeep.example. It is also where each account's server reads who is asking to sign in: the client metadata and its keys are served from here (routes/oauth).
+  PUBLIC_ORIGIN: url(),
+  // The key this instance signs its sign-in requests with, as a JWK. scripts/setup.ts makes one for this machine, scripts/key.ts one for a deployed instance. Each instance has its own.
+  OAUTH_PRIVATE_KEY: json<ClientAssertionPrivateJwk>(),
+  // Scryfall's API, or what stands in for it in a test.
+  SCRYFALL_ORIGIN: url().default("https://api.scryfall.com")
+});

@@ -1,0 +1,266 @@
+/* The page's own rules sit above the icons' (`mtgkit`, where @mtgkit/keyrune's stylesheet puts itself), and the pages' CSS modules above both. */
+@layer reset, tokens, mtgkit, base, components;
+
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  :root {
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100svh;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  /* A control smaller than 16px makes iOS zoom the page when it is focused. */
+  input,
+  textarea {
+    font: inherit;
+    font-size: max(16px, 1em);
+  }
+
+  button {
+    font: inherit;
+  }
+}
+
+/* The colours of mtgkit.dev (docs/src/styles/global.css): neutrals that lean towards the slate of the logo. */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    --font-display: "Beleren", Georgia, serif;
+    --font-body:
+      system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --font-mono:
+      ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+    --bg: light-dark(oklch(0.985 0.004 240), oklch(0.165 0.014 245));
+    --surface: light-dark(oklch(1 0 none), oklch(0.205 0.017 245));
+    --surface-2: light-dark(oklch(0.965 0.007 240), oklch(0.245 0.02 245));
+    --border: light-dark(oklch(0.9 0.012 240), oklch(0.32 0.022 245));
+    --border-strong: light-dark(oklch(0.78 0.018 240), oklch(0.45 0.025 245));
+    --fg: light-dark(oklch(0.26 0.035 240), oklch(0.94 0.008 250));
+    --fg-muted: light-dark(oklch(0.47 0.025 240), oklch(0.74 0.016 250));
+    --accent: light-dark(oklch(0.385 0.052 236), oklch(0.82 0.07 230));
+    --accent-fg: light-dark(oklch(1 0 none), oklch(0.18 0.02 245));
+    --focus: light-dark(oklch(0.52 0.16 255), oklch(0.78 0.13 245));
+    --danger: light-dark(oklch(0.52 0.19 28), oklch(0.75 0.15 28));
+    --radius: 8px;
+  }
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    line-height: 1.5;
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  h1 {
+    font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.4rem);
+  }
+
+  h2 {
+    font-size: 1.15rem;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--accent);
+    text-underline-offset: 0.2em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* Every button and every link that reads as one. A quiet one has no fill, and a dangerous one says so in its colour. */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0 1.1rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
+
+    &.quiet {
+      background: transparent;
+      border-color: var(--border-strong);
+      color: var(--fg);
+    }
+
+    &.danger {
+      background: var(--danger);
+      color: var(--surface);
+    }
+
+    /* Dangerous, and not the thing the page is for: among other buttons it says so without outweighing them. */
+    &.quiet.danger {
+      background: transparent;
+      border-color: color-mix(in oklch, var(--danger) 55%, transparent);
+      color: var(--danger);
+    }
+  }
+
+  /* A button that is its icon alone. What it does is its name (aria-label): read out to whoever has the page read to them, and shown under it while a mouse is on it or the keyboard has reached it. */
+  .icon {
+    position: relative;
+    inline-size: 2.75rem;
+    padding: 0;
+  }
+
+  .icon svg {
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+  }
+
+  /* What an icon says, and the note that a press of one leaves open: one look for both, no wider than the tile or the window they are in. */
+  .icon::after,
+  .note {
+    inline-size: max-content;
+    max-inline-size: min(18rem, 100cqi - 1rem);
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 4px 14px oklch(0 0 none / 0.2);
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: start;
+  }
+
+  .icon::after {
+    content: attr(aria-label);
+    position: absolute;
+    z-index: 3;
+    inset-block-start: calc(100% + 0.4rem);
+    /* Under the middle of the icon, however much wider than it the words are. */
+    inset-inline: -8rem;
+    margin-inline: auto;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .icon:focus-visible::after {
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    /* After a moment, so that a mouse on its way across the buttons is not told what each one is. */
+    .icon:hover::after {
+      opacity: 1;
+      transition: opacity 120ms ease-out 350ms;
+    }
+  }
+
+  /* What a press opened is where the words would be, or is the words themselves. */
+  :root:has(:popover-open) .icon::after {
+    opacity: 0;
+    transition: none;
+  }
+
+  /* Whose art it is, behind a brush in the art's corner (pages/decks/_credit.tsx): small, and dark enough to be made out on any art. A finger has more to press than is drawn. */
+  .credit {
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    border: 0;
+    border-radius: 50%;
+    background: oklch(0 0 none / 0.55);
+    color: oklch(1 0 none / 0.9);
+    cursor: pointer;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: min(0px, (100% - 2.75rem) / 2);
+    }
+
+    /* It is in a corner: the words reach inward from it. */
+    &::after {
+      inset-inline: auto 0;
+      margin-inline: 0;
+    }
+
+    &:active {
+      background: oklch(0 0 none / 0.8);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: oklch(0 0 none / 0.75);
+      }
+    }
+  }
+
+  .credit svg {
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+  }
+
+  /* The words a press leaves open, under the brush where the browser can place them by it, as the words a mouse is shown are; in the middle of the window where it cannot. */
+  .note {
+    margin: auto;
+
+    @supports (position-area: block-end) {
+      inset: auto;
+      margin: 0.4rem 0 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks:
+        flip-block,
+        flip-inline,
+        flip-block flip-inline;
+    }
+  }
+
+  .muted {
+    color: var(--fg-muted);
+  }
+
+  /* Something went wrong, said where it did. */
+  .problem {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius);
+    color: var(--danger);
+  }
+}

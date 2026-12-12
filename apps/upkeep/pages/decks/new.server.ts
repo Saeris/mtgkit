@@ -1,0 +1,57 @@
+import { parseArena } from "@mtgkit/arena";
+import { importArena } from "@mtgkit/arena/deck";
+import { saveDeck } from "@mtgkit/decklist-tile/decks";
+import * as v from "valibot";
+import { defineHandler, defineHead } from "void";
+import { ValidationError } from "void/handler";
+import { routeUrl } from "void/routes";
+import { catalogueFor } from "../../src/scryfall.ts";
+import { signedIn } from "../../src/session.ts";
+
+export const head = defineHead(() => ({ title: "Import a deck" }));
+
+// Nobody imports a deck signed out: they are sent to the front page to sign in.
+export const loader = defineHandler((c) => {
+  signedIn(c);
+  return {};
+});
+
+export const action = defineHandler.withValidator({
+  body: v.object({ arena: v.string() })
+})(async (c, { body: { arena } }) => {
+  const account = signedIn(c);
+  let parsed;
+  try {
+    parsed = parseArena(arena);
+  } catch (error) {
+    // The parser says which line it could not read, which is what the person needs to fix.
+    throw new ValidationError({
+      arena: error instanceof Error ? error.message : "That is not a deck."
+    });
+  }
+  if (parsed.blocks.length === 0) {
+    throw new ValidationError({
+      arena:
+        "Paste a deck first: in MTG Arena, open the deck and choose Export."
+    });
+  }
+  let catalogue;
+  try {
+    catalogue = await catalogueFor(parsed);
+  } catch (error) {
+    console.error("Scryfall could not be asked", error);
+    throw new ValidationError({
+      arena:
+        "The cards could not be looked up on Scryfall just now, so nothing was saved. Try again in a moment."
+    });
+  }
+  const { uri } = await saveDeck(
+    account,
+    importArena(arena, catalogue, new Date().toISOString())
+  );
+  return c.redirect(
+    routeUrl("/decks/[rkey]", {
+      params: { rkey: uri.slice(uri.lastIndexOf("/") + 1) }
+    })
+  );
+});

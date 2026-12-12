@@ -1,0 +1,181 @@
+@layer components {
+  .intro {
+    display: grid;
+    gap: 1rem;
+    max-width: 34rem;
+  }
+
+  .signin {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .signin label {
+    font-weight: 600;
+  }
+
+  .field {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .field input {
+    flex: 1 1 14rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  /* The decks as tiles, as many to a row as fit. */
+  .decks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* One deck: its art, a shade that keeps its name readable over any art, then its name, and the brush that says whose art it is, all in one grid cell. The band along the top is the deck's colours, set inline. What the brush says is measured by the tile, to stay inside it. */
+  .deck {
+    position: relative;
+    display: grid;
+    /* One row, as tall as the tile's shape makes it and not as its art would: art comes in more shapes than one, and tiles in a row are all one height. */
+    grid-template-rows: minmax(0, 1fr);
+    container-type: inline-size;
+    aspect-ratio: 4 / 3;
+    overflow: clip;
+    border-block-start: 5px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: oklch(1 0 none);
+
+    & > *,
+    &::after {
+      grid-area: 1 / 1;
+    }
+
+    &::after {
+      content: "";
+      z-index: 1;
+      background: linear-gradient(
+        to top,
+        oklch(0.16 0.02 245 / 0.94),
+        oklch(0.16 0.02 245 / 0.45) 50%,
+        oklch(0.16 0.02 245 / 0) 85%
+      );
+      pointer-events: none;
+    }
+
+    /* The whole tile is the link, so the tile wears the link's focus ring. */
+    &:has(.link:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    /* A press of the brush is not a press of the tile. */
+    &:active:not(:has(.credit:active)) {
+      transform: scale(0.98);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        box-shadow: 0 6px 20px oklch(0 0 none / 0.3);
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        transform 160ms ease-out,
+        box-shadow 160ms ease-out;
+    }
+  }
+
+  /* A deck Scryfall gave no art for: the page's own colours, and no shade. */
+  .plain {
+    border: 1px solid var(--border);
+    border-block-start-width: 5px;
+    color: var(--fg);
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .deck img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    /* Art keeps what it is of in its upper half more often than not. */
+    object-position: 50% 25%;
+  }
+
+  .plate {
+    z-index: 2;
+    display: grid;
+    gap: 0.25rem;
+    place-self: end stretch;
+    padding: 0.75rem 0.9rem;
+  }
+
+  .plate h2 {
+    font-size: 1.15rem;
+  }
+
+  .link {
+    color: inherit;
+    text-decoration: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    &:focus-visible {
+      outline: 2px solid transparent;
+    }
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.82rem;
+    opacity: 0.9;
+  }
+
+  .pips {
+    display: inline-flex;
+    gap: 0.12rem;
+    font-size: 0.78rem;
+  }
+
+  /* Where the brush is on a tile: the corner over the art, and over the link that the rest of the tile is. */
+  .credit {
+    z-index: 3;
+    place-self: start end;
+    margin: 0.4rem;
+  }
+
+  .empty {
+    padding: 2rem 1rem;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius);
+    text-align: center;
+  }
+}

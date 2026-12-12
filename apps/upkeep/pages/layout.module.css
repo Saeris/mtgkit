@@ -1,0 +1,80 @@
+@layer components {
+  .page {
+    max-width: 46rem;
+    margin-inline: auto;
+    padding: 0 1rem 4rem;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding-block: 1rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .name {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    color: var(--fg);
+    text-decoration: none;
+  }
+
+  .lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1.5rem;
+  }
+
+  .nav {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.95rem;
+  }
+
+  .nav a {
+    padding-block: 0.5rem;
+    color: var(--fg-muted);
+    text-decoration: none;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.4em;
+
+    &[aria-current="page"] {
+      color: var(--fg);
+      text-decoration-line: underline;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+        text-decoration-line: underline;
+      }
+    }
+  }
+
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+  }
+
+  /* Whose the cards and their pictures are, on every page that shows them. */
+  .foot {
+    margin-block-start: 4rem;
+    padding-block-start: 1rem;
+    border-block-start: 1px solid var(--border);
+    color: var(--fg-muted);
+    font-size: 0.75rem;
+  }
+
+  .who button {
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+  }
+}
