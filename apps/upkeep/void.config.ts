@@ -30,6 +30,8 @@ export default defineConfig({
   cloudflare: {
     name: "mtgkit-upkeep",
     // The namespace `void/kv` keeps sign-ins in progress and card lookups in. Its id is not here: the first deploy made the namespace and recorded it in void.lock.json, and a build writes it from there into the Wrangler config it leaves.
-    kv_namespaces: [{ binding: "KV" }]
+    kv_namespaces: [{ binding: "KV" }],
+    // Keeps what the Worker logs, so that a failure someone met can be read afterwards (the Worker's Observability tab) and not only by whoever was watching when it happened.
+    observability: { enabled: true }
   }
 });
