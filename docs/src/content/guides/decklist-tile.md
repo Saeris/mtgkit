@@ -68,7 +68,7 @@ Each takes the `fetch` to use and Scryfall's origin as optional arguments, for a
 
 `viewDeck(deck, catalogue)` works out what a page shows, and draws nothing: the deck's `name` and a one-line `summary`, its `colours`, its mana `curve` (and the same by card type), how its costs are spread over the colours (`symbols`), its `boards` with a row per card (quantity, name, type group, mana value, cost symbols, and what each face says), and a `cover`: the art of its commander, or of the spell it has most copies of. Scryfall asks that a card's art is shown with its artist's name, so the two come together.
 
-`byType(rows)` and `byManaValue(rows)` group a board's rows, and `asText(view)` and `asMarkdown(view, link)` write the deck out for pasting elsewhere.
+`byType(rows)` and `byManaValue(rows)` group a board's rows, and `asText(view)` and `asMarkdown(view, link)` write the deck out for pasting elsewhere. For where a deck is told about in a line, such as a link's preview, `colourName(view.colours)` says its colours as players do ("Izzet", "Mono-red", "Four-colour") and `keyCards(view, count)` names the cards it is about: its commanders, then the spells it runs the most copies of.
 
 ## A Web Tile
 

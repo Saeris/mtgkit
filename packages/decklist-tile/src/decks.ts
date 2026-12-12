@@ -8,6 +8,8 @@ export {
   byManaValue,
   byType,
   cardOf,
+  colourName,
+  keyCards,
   sum,
   viewDeck
 } from "./view.ts";

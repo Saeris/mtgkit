@@ -228,6 +228,62 @@ export const inColumns = <Line>(
   return lines.length > 0 ? [[...lines]] : [];
 };
 
+// What players call a deck of two or three colours, by the guild or the clan of Magic's settings that has them, keyed by the colours in the order Magic lists them.
+const named: Record<string, string> = {
+  WU: "Azorius",
+  UB: "Dimir",
+  BR: "Rakdos",
+  RG: "Gruul",
+  WG: "Selesnya",
+  WB: "Orzhov",
+  UR: "Izzet",
+  BG: "Golgari",
+  WR: "Boros",
+  UG: "Simic",
+  WUB: "Esper",
+  UBR: "Grixis",
+  BRG: "Jund",
+  WRG: "Naya",
+  WUG: "Bant",
+  WBG: "Abzan",
+  WUR: "Jeskai",
+  UBG: "Sultai",
+  WBR: "Mardu",
+  URG: "Temur"
+};
+
+const words: Record<string, string> = {
+  W: "white",
+  U: "blue",
+  B: "black",
+  R: "red",
+  G: "green"
+};
+
+/** A deck's colours as players say them: "Mono-red", "Izzet", "Esper", "Four-colour". `colours` are in the order Magic lists them, as a view has them. */
+export const colourName = (colours: readonly string[]): string => {
+  if (colours.length === 1) {
+    return `Mono-${words[colours[0] ?? ""] ?? colours[0]}`;
+  }
+  return (
+    named[colours.join("")] ??
+    ["Colourless", "", "", "", "Four-colour", "Five-colour"][colours.length] ??
+    ""
+  );
+};
+
+/** The cards a deck is about, for where there is room to name only a few: its commanders, then the spells of its main deck it runs the most copies of, in the order of the list among as many. A card the catalogue does not have is not one of them, as nothing says whether it is a land. */
+export const keyCards = ({ boards }: DeckView, count: number): Row[] => {
+  const board = (key: string): Row[] =>
+    boards.find((found) => found.key === key)?.rows ?? [];
+  return [
+    ...board("commander"),
+    ...board("mainboard")
+      .filter(({ card, group }) => card !== undefined && group !== "Lands")
+      .toSorted((a, b) => b.quantity - a.quantity)
+  ].slice(0, count);
+};
+
 /** Mana's own colour for one of Magic's colours (`W`, `U`, `B`, `R`, `G`) or for colourless (`C`), for CSS. */
 export const tint = (colour: string): string | undefined => identity[colour];
 
