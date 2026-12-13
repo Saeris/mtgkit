@@ -312,16 +312,18 @@ describe("charging the ledger, so that a publish cannot spend past the index's s
   it("stops once it has spent what it charged when the bucket keeps failing, so that an R2 incident cannot spend more than was charged", async () => {
     bucket.failWith = (method, key) =>
       method === "PUT" && key.startsWith("g/") ? 503 : undefined;
+    const charged = reservation(objects, 5);
+    // Each request may be tried more times than the whole reservation, so that it is the reservation that stops the publish: with fewer, one lane can use up its tries before the lanes together spend the reservation, and which comes first depends on how the system schedules them (on Linux, the first lane usually does).
+    const waits = Array.from({ length: charged }, () => 0);
 
     await expect(
-      publish(built, bucket.bucket, { now, retries: 5, waits: [0, 0] })
+      publish(built, bucket.bucket, { now, retries: 5, waits })
     ).rejects.toThrow(ReservationSpentError);
     // Let the lanes still trying find the reservation spent.
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
 
-    const charged = reservation(objects, 5);
     expect(charges()).toEqual({ "2026-12-12": charged });
     expect(classA()).toBe(charged);
     expect(bucket.log).not.toContain("PUT current.json");
