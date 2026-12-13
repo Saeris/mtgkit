@@ -38,6 +38,7 @@ Build before you trust `vp check`. The type-aware linter reads other workspace p
 | `packages/arena`         | `@mtgkit/arena`         | yes       | MTG Arena's decklist text, and its translation to and from deck records.                                             |
 | `packages/formats`       | `@mtgkit/formats`       | yes       | Format legality of a decklist.                                                                                       |
 | `packages/decklist-tile` | `@mtgkit/decklist-tile` | yes       | Decks on a PDS, a view of one, and a Web Tile that shares it.                                                        |
+| `packages/scrykit`       | `@mtgkit/scrykit`       | yes       | A private index of Scryfall's card data in R2, rebuilt daily by `.github/workflows/cards.yml`.                       |
 | `apps/upkeep`            | `@mtgkit/upkeep`        | no        | Upkeep, the deck app (Void), deployed to Cloudflare Workers by hand.                                                 |
 | `tools/icon-pipeline`    | `@mtgkit/icon-pipeline` | no        | Build-time tooling the cores' generators share.                                                                      |
 | `tools/releases`         | `@mtgkit/releases`      | no        | Release notes from the changelogs, for the site's release pages and the announce job.                                |
