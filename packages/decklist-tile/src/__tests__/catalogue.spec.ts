@@ -148,6 +148,40 @@ describe("looking up cards on Scryfall", () => {
     ]);
   });
 
+  // A deck keeps a few of a card's fields and throws the rest away, so the rest is not read: reading all of them took twice as long, on a Worker allowed 10 ms of CPU time a request, and a field Scryfall leaves out or changes that a deck never reads would have refused the card, and every other card asked for with it.
+  it("reads only what a deck keeps of a card, and refuses none for a field it never reads", async () => {
+    const {
+      keywords: _keywords,
+      reserved: _reserved,
+      prints_search_uri: _search,
+      ...elves
+    } = scryfallCards.find(
+      (found) => found["set"] === "dom" && found["collector_number"] === "168"
+    ) ?? {};
+    const scryfall = createScryfall({
+      userAgent: "decklist-tile-tests/0.0",
+      fetch: async () =>
+        Response.json({
+          object: "list",
+          // Fields the whole card must have are missing, and one is of a kind Scryfall's documentation does not give it.
+          data: [{ ...elves, prices: "none" }]
+        })
+    });
+
+    const [found, ...more] = await fromScryfall(scryfall)([
+      { set: "dom", collector_number: "168" }
+    ]);
+
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({
+      name: "Llanowar Elves",
+      set: "dom",
+      collector_number: "168",
+      mana_cost: "{G}"
+    });
+    expect(found).not.toHaveProperty("prices");
+  });
+
   // Nothing to ask is no request: a deck whose every card was found elsewhere spends none of Scryfall's two a second.
   it("asks nothing for no cards", async () => {
     const fetch = vi.fn<(input: string) => Promise<Response>>();

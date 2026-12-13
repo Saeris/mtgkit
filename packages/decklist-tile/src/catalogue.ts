@@ -9,7 +9,6 @@ import {
 import type { Deck } from "@mtgkit/lexicons";
 import { getCardCollection, listSets, type Scryfall } from "@mtgkit/scrykit";
 import { card, type Card, type Identifier } from "@mtgkit/scrykit/dataset";
-import * as v from "valibot";
 
 // The fields of a Scryfall card object a deck keeps are @mtgkit/scrykit's, which keeps cards in the same shape in its index of Scryfall's bulk data, so that a card from either is the same.
 export type { Card, Identifier };
@@ -28,15 +27,13 @@ export const fetchSets = async (scryfall: Scryfall): Promise<SetCode[]> =>
       : { code, arena_code: arena }
   );
 
-/** Looks cards up on Scryfall's /cards/collection through `scryfall`, the client of `@mtgkit/scrykit`, which sends them 75 a request, one request after another at Scryfall's pace, and refuses to send anything while a 429's wait lasts. */
+/** Looks cards up on Scryfall's /cards/collection through `scryfall`, the client of `@mtgkit/scrykit`, which sends them 75 a request, one request after another at Scryfall's pace, and refuses to send anything while a 429's wait lasts. Each card is read with `card`, for what a deck keeps of it, and not whole: reading every field of 75 cards takes about twice as long, on a Worker allowed 10 ms of CPU time a request, and a card would be refused for a field the deck never reads. */
 export const fromScryfall =
   (scryfall: Scryfall): LookUp =>
   async (identifiers) =>
     identifiers.length === 0
       ? []
-      : (await getCardCollection(scryfall, { identifiers })).data.map((found) =>
-          v.parse(card, found)
-        );
+      : (await getCardCollection(scryfall, { identifiers }, card)).data;
 
 // Each card asked for once, however many lines name it: Scryfall would find it, and count it, as many times.
 const distinct = (identifiers: Identifier[]): Identifier[] => [

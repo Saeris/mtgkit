@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   getCardCollection,
@@ -61,6 +62,40 @@ describe("a collection of more cards than Scryfall takes at once", () => {
     expect(notFound).toEqual(
       printings(160).filter((_, at) => (at + 1) % 2 === 1)
     );
+  });
+
+  // A program that keeps a few of a card's fields need not spend the time reading all of them, nor have a card refused for one it never reads.
+  it("reads each card of every answer with the schema it is given, in place of the whole card's", async () => {
+    const { scryfall, settle } = fake(({ body }) => {
+      const { identifiers } = body as { identifiers: CardIdentifier[] };
+      return json({
+        object: "list",
+        // Nothing of a card but what it is asked for by, which the whole card's schema refuses.
+        data: identifiers.filter(
+          (identifier) =>
+            "collector_number" in identifier &&
+            Number(identifier.collector_number) % 2 === 0
+        )
+      });
+    });
+    const result = await settle(
+      getCardCollection(
+        scryfall,
+        { identifiers: printings(160) },
+        v.object({ collector_number: v.string() })
+      )
+    );
+
+    expect(result).toEqual({
+      status: "fulfilled",
+      value: {
+        object: "list",
+        data: Array.from({ length: 80 }, (_, at) => ({
+          collector_number: String((at + 1) * 2)
+        })),
+        not_found: []
+      }
+    });
   });
 
   it("asks nothing for no identifiers", async () => {

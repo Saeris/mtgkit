@@ -192,6 +192,8 @@ Every answer is read with the schema of what Scryfall's documentation says it is
 
 The manifest's entries are not described by Scryfall's documentation; their schema is the shape its answer had on 12 December 2026.
 
+`getCardCollection` takes a third argument, a schema each card is read with in place of `scryfallCard`, for a program that keeps only some of a card: `getCardCollection(scryfall, { identifiers }, card)`, with the dataset's `card`, reads what an index keeps of each and nothing else. Reading 75 whole cards takes about twice as long, which counts on a Worker allowed 10 ms of CPU time a request, and a card is then refused only for a field it reads.
+
 ### Errors
 
 Each kind of failure is its own class, told apart with `instanceof` and a field, never by a message:

@@ -69,17 +69,7 @@ const identifiers = v.object({
 const askedOfScryfall: string[] = [];
 const refusals: Response[] = [];
 
-// The fixture keeps only what the app reads of a card or a set; Scryfall's answers have more, which the app's client of Scryfall (@mtgkit/scrykit) reads them with and refuses an answer without. What the fixture leaves out is filled in, as Scryfall would have it for a card or a set of no note.
-const pictures = (
-  uris: { grid: string; art: string } | undefined
-): Record<string, string> | undefined =>
-  uris && {
-    thumb: uris.grid,
-    display: uris.grid,
-    crop: uris.grid,
-    png: uris.grid,
-    ...uris
-  };
+// The fixture keeps only what the app reads of a set; Scryfall's /sets answers with more, which the app's client of Scryfall (@mtgkit/scrykit) reads it with and refuses an answer without. What the fixture leaves out is filled in, as Scryfall would have it for a set of no note. Its cards need nothing more: the app reads only what it keeps of a card, which is what the fixture has.
 const asScryfallSet = (set: object): object => ({
   object: "set",
   id: "00000000-0000-4000-8000-000000000000",
@@ -95,56 +85,6 @@ const asScryfallSet = (set: object): object => ({
   search_uri: "https://api.scryfall.com/cards/search",
   ...set
 });
-const asScryfallCard = ({
-  image_uris: uris,
-  card_faces: faces,
-  ...card
-}: Catalogue["cards"][number]): object => ({
-  object: "card",
-  prints_search_uri: "https://api.scryfall.com/cards/search",
-  rulings_uri: "https://api.scryfall.com/cards/rulings",
-  scryfall_uri: "https://scryfall.com/card",
-  uri: "https://api.scryfall.com/cards/card",
-  keywords: [],
-  legalities: {},
-  reserved: false,
-  booster: true,
-  border_color: "black",
-  digital: false,
-  finishes: ["nonfoil"],
-  frame: "2015",
-  full_art: false,
-  games: ["paper", "arena"],
-  highres_image: true,
-  image_status: "highres_scan",
-  oversized: false,
-  prices: {},
-  promo: false,
-  rarity: "common",
-  related_uris: {},
-  released_at: "2026-01-01",
-  reprint: false,
-  scryfall_set_uri: "https://scryfall.com/sets/set",
-  set_name: "A set",
-  set_search_uri: "https://api.scryfall.com/cards/search",
-  set_type: "expansion",
-  set_uri: "https://api.scryfall.com/sets/set",
-  set_id: "00000000-0000-4000-8000-000000000000",
-  story_spotlight: false,
-  textless: false,
-  variation: false,
-  ...card,
-  ...(uris && { image_uris: pictures(uris) }),
-  ...(faces && {
-    card_faces: faces.map(({ image_uris: sides, ...face }) => ({
-      object: "card_face",
-      mana_cost: "",
-      ...face,
-      ...(sides && { image_uris: pictures(sides) })
-    }))
-  })
-});
-
 // Scryfall, as far as the app asks it: the set codes, and the cards a deck names.
 const fakeScryfall = async (request: Request): Promise<Response> => {
   const { pathname } = new URL(request.url);
@@ -163,18 +103,16 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
     const asked = v.parse(identifiers, await request.json()).identifiers;
     return Response.json({
       object: "list",
-      data: catalogue.cards
-        .filter((card) =>
-          asked.some((identifier) =>
-            "name" in identifier
-              ? identifier.name === card.name
-              : "oracle_id" in identifier
-                ? identifier.oracle_id === card.oracle_id
-                : identifier.set === card.set &&
-                  identifier.collector_number === card.collector_number
-          )
+      data: catalogue.cards.filter((card) =>
+        asked.some((identifier) =>
+          "name" in identifier
+            ? identifier.name === card.name
+            : "oracle_id" in identifier
+              ? identifier.oracle_id === card.oracle_id
+              : identifier.set === card.set &&
+                identifier.collector_number === card.collector_number
         )
-        .map(asScryfallCard)
+      )
     });
   }
   return new Response("Not Scryfall", { status: 404 });
