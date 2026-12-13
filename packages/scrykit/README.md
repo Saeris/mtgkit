@@ -1,6 +1,8 @@
 # @mtgkit/scrykit
 
-Tools for [Scryfall](https://scryfall.com)'s API and card data, in layers: a client for Scryfall's API, a service for a serverless runtime that answers from Scryfall's API or from a copy of its data, and that copy, the dataset. This release has the dataset layer only; the client and the service are planned.
+Tools for [Scryfall](https://scryfall.com)'s API and card data, in layers: a client for Scryfall's API, a service for a serverless runtime that answers from Scryfall's API or from a copy of its data, and that copy, the dataset. This release has the client and the dataset; the service is planned.
+
+The client asks Scryfall's API from anywhere `fetch` runs (a Worker, Node, a browser), one function per endpoint, and keeps to Scryfall's rules for it so that the application using it cannot break them by accident: it names the application in every request, keeps requests as far apart as Scryfall's rate limits ask, and after a 429 sends nothing until Scryfall's wait is over.
 
 The dataset is a private, read-only index of Scryfall's card data, for an app that looks up many cards at once: build it from Scryfall's bulk files, publish it to an S3-compatible bucket such as Cloudflare R2, and look cards up in it from a Worker by set and collector number, Scryfall id, Oracle id or name. It ships tooling, never data: whoever runs it downloads Scryfall's files and keeps the index for their own app.
 
@@ -10,7 +12,17 @@ npm install @mtgkit/scrykit
 
 > [!WARNING]
 >
-> **Early.** It is built for [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep), which does not read it yet. The layout has a format number, and a reader refuses an index of another; expect it to change before 1.0.
+> **Early.** It is built for [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep), which uses neither layer yet. The index's layout has a format number, and a reader refuses an index of another; expect both layers to change before 1.0.
+
+```ts
+import { createScryfall, getCardByName, searchCards } from "@mtgkit/scrykit";
+
+// Made once, and shared by everything that asks Scryfall: the pace it keeps, and its wait after a 429, are its own.
+const scryfall = createScryfall({ userAgent: "MyDeckApp/1.0" });
+
+const command = await getCardByName(scryfall, { fuzzy: "aust comm" });
+const { data, has_more } = await searchCards(scryfall, { q: "t:goblin" });
+```
 
 ```ts
 import { createCardIndex } from "@mtgkit/scrykit/dataset";
@@ -30,7 +42,7 @@ const { found, missing, reads } = await index.lookup([
 
 The guide at [mtgkit.dev/guides/scrykit](https://mtgkit.dev/guides/scrykit/) covers the same ground.
 
-## Why it exists, and Scryfall's terms
+## Scryfall's terms, and why the dataset exists
 
 Scryfall's API answers a client that asks too fast with HTTP 429 and shuts it out for 30 seconds, and its [rate limits page](https://scryfall.com/docs/api/rate-limits) says what to do instead: "If you need to rapidly look up card names, prices, or resolve a large number of card images, you must use the bulk data files." Its card lookups take two requests a second, so a Worker importing decks for several people at once is refused. Scryfall also asks clients to "cache the data you download from Scryfall or process it locally in your own system, at least for 24 hours".
 
@@ -38,8 +50,12 @@ Its [terms of use for the data](https://scryfall.com/docs/api) shape what this p
 
 - Scryfall provides the data "free of charge for the primary purpose of creating additional Magic software, performing research, or creating community content".
 - "You may not simply repackage, republish, or proxy Scryfall data. Your software must create additional value for end-users." So the index is private: the bucket has no public address, nothing here serves it to anyone, and the package contains no card data.
-- "You may not 'paywall' access to Scryfall data." An app built on the index must not either.
-- Requests to the API "must include a User-Agent header and an Accept header", and the User-Agent "must be accurate to your usage context": this package sends `mtgkit-scrykit/0.0`.
+- "You may not 'paywall' access to Scryfall data." An app built on either layer must not either: no payments, subscriptions, surveys or follows in exchange for it, and card data open to anyone without an account or with a free one.
+- Scryfall's name and logos may not be used in a way that says Scryfall endorses you, and its data may not be used for another game, or to suggest it is of one.
+- Card pictures may not be cropped (the copyright line and the artist's name stay), distorted, blurred or recoloured, watermarked, or shown as if someone other than Wizards of the Coast made the card. The art alone (`art`, or `art_crop` until it stops) has to be shown with the artist's name and the copyright, or with the whole card, in the same view.
+- Requests to the API "must include a User-Agent header and an Accept header", and the User-Agent "must be accurate to your usage context": the client sends the one it is made with, and the dataset's commands send `mtgkit-scrykit/0.0`.
+
+Scryfall may restrict or block an application that keeps mishandling its data or pictures.
 
 The [bulk data page](https://scryfall.com/docs/api/bulk-data) says the files are made "once every 12-24 hours" (about 10:00 and 22:00 UTC in December 2026), and that for gameplay data "downloading card data once per week or right after set releases would most likely be sufficient". A build makes two API requests (`/bulk-data` and `/sets`) and downloads one file from `data.scryfall.io`, which has no rate limit.
 
@@ -47,13 +63,176 @@ The [bulk data page](https://scryfall.com/docs/api/bulk-data) says the files are
 
 | Entry                           | Runs in                    | What it has                                                                                                               |
 | ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `@mtgkit/scrykit`               | anywhere `fetch` does      | The client: `createScryfall`, a function for each of Scryfall's endpoints, the schemas of its objects, and its errors.    |
 | `@mtgkit/scrykit/dataset`       | anywhere, Workers included | `createCardIndex`, and `card`, the [Valibot](https://valibot.dev) schema of what is kept of a card, with its `Card` type. |
 | `@mtgkit/scrykit/dataset/node`  | Node                       | `fetchSource`, `build`, `publish` and `check`, which the command below runs, and `fromDirectory`, a store over a folder.  |
 | `scrykit dataset` (the command) | Node 24 or later           | `fetch`, `build`, `check` and `publish`.                                                                                  |
 
-There is no `@mtgkit/scrykit` entry yet: it is kept for the API client.
+Neither `@mtgkit/scrykit` nor `@mtgkit/scrykit/dataset` imports the other, or anything of Node's.
 
 `card` is the shape [`@mtgkit/decklist-tile`](https://github.com/Saeris/mtgkit/tree/main/packages/decklist-tile) reads Scryfall's API answers with, so a card from the index and a card from the API are the same.
+
+The dataset's `card` is not Scryfall's Card: it is the little of a card the index keeps. The client's `scryfallCard` (type `ScryfallCard`) is Scryfall's whole Card object: the client names the schema and the type of each of Scryfall's objects after it, with `scryfall` or `Scryfall` in front.
+
+## The client
+
+```ts
+import {
+  createScryfall,
+  getCardCollection,
+  pages,
+  RateLimitError,
+  ScryfallError,
+  searchCards
+} from "@mtgkit/scrykit";
+
+const scryfall = createScryfall({ userAgent: "MyDeckApp/1.0" });
+
+// Every page of a search, one after another, half a second apart.
+for await (const { data } of pages((page) =>
+  searchCards(scryfall, { q: "t:goblin", page })
+)) {
+  // 175 cards a page
+}
+
+// Any number of cards, sent 75 a request, the answers made one.
+const { data, not_found } = await getCardCollection(scryfall, {
+  identifiers: [
+    { set: "thb", collector_number: "229" },
+    { name: "Ancient Tomb" }
+  ]
+});
+
+try {
+  await searchCards(scryfall, { q: "t:goblin t:planeswalker pow>50" });
+} catch (error) {
+  if (error instanceof ScryfallError && error.status === 404) {
+    // Nothing matched: Scryfall answers 404 to a search that finds nothing, and to a card it does not have.
+  } else if (error instanceof RateLimitError) {
+    // Nothing was sent. Ask again in error.seconds, or answer from what is kept.
+  }
+}
+```
+
+### Making a client
+
+`createScryfall(options)` takes:
+
+- `userAgent`, required: the application's name and version, such as `MyDeckApp/1.0`. Scryfall requires a User-Agent "accurate to your usage context" and says not to let an HTTP library choose one, so there is no default. In a web page, pass `browser: true` instead: Scryfall asks that the browser's own User-Agent be kept there, and none is set.
+- `fetch`, `now` and `sleep`: what sends a request, the clock, and what waits. `globalThis.fetch`, `Date.now` and a timer unless given; a test passes its own, and never waits or touches the network.
+- `headers`: more headers for every request. `Accept` and `User-Agent` stay the client's own. Scryfall's documentation (read 12 December 2026) mentions no API key or access token, and its API needs none; this is where one would go if it ever did.
+- `origin`: `https://api.scryfall.com` unless given, such as a local stand-in in an app's tests.
+
+Make one client for a program, or for a Worker's isolate, and share it: its pace and its wait after a 429 are its own, and two clients ask twice as fast. Isolates elsewhere on Cloudflare's network keep their own.
+
+### Scryfall's rate limits
+
+What [its rate limits page](https://scryfall.com/docs/api/rate-limits) says, read 12 December 2026, and what the client does:
+
+| Requests                                                                 | Scryfall's limit | The client sends them  |
+| ------------------------------------------------------------------------ | ---------------- | ---------------------- |
+| `/cards/search`, `/cards/named`, `/cards/random` and `/cards/collection` | 2 a second each  | 500 ms apart, together |
+| `/cards/manifest`                                                        | 10 a minute      | 6 s apart              |
+| everything else                                                          | 10 a second      | 100 ms apart, together |
+| `*.scryfall.io` (pictures, bulk files)                                   | none             | not sent by the client |
+
+A request waits its turn, and requests of a kind made at once go in the order they were made. The four card endpoints share one pace although Scryfall limits each, since asking too fast at any of them shuts the client out of all.
+
+Scryfall answers a client that asks too fast with 429 and limits it for 30 seconds; "it is not acceptable to ignore HTTP 429 responses", and an application that keeps asking may be banned. After a 429 the client refuses every request, unsent, with a `RateLimitError` that says how many seconds are left, until 30 seconds have passed, or longer if Scryfall's `Retry-After` asks for longer. It never sleeps through the wait or sends a request again by itself; what to do instead (wait, or show what is kept) is the caller's.
+
+Nothing is retried. A 5xx is a `ScryfallError` with its status, for a caller that can wait (an import, say) to try again; a page that has a kept copy to show should show it.
+
+### Endpoints
+
+One function for each of Scryfall's methods ([its documentation](https://scryfall.com/docs/api), read 12 December 2026), each taking the client and an object of what the method takes, by Scryfall's own names. Each has a Valibot schema of what it takes, exported beside it as `<name>Schema`, which a request is checked against before it is sent: one Scryfall would refuse throws Valibot's `ValiError` and spends nothing.
+
+| Function                                            | Scryfall's method                   |
+| --------------------------------------------------- | ----------------------------------- |
+| `searchCards`                                       | `GET /cards/search`                 |
+| `getCardByName` (`exact` or `fuzzy`, and `set`)     | `GET /cards/named`                  |
+| `autocompleteCardName`                              | `GET /cards/autocomplete`           |
+| `getRandomCard`                                     | `GET /cards/random`                 |
+| `getCardCollection` (any number, sent 75 at a time) | `POST /cards/collection`            |
+| `getCardById`                                       | `GET /cards/:id`                    |
+| `getCardByCollectorNumber` (and `lang`)             | `GET /cards/:code/:number(/:lang)`  |
+| `getCardByMultiverseId`                             | `GET /cards/multiverse/:id`         |
+| `getCardByMtgoId`                                   | `GET /cards/mtgo/:id`               |
+| `getCardByArenaId`                                  | `GET /cards/arena/:id`              |
+| `getCardByTcgplayerId`                              | `GET /cards/tcgplayer/:id`          |
+| `getCardByCardmarketId`                             | `GET /cards/cardmarket/:id`         |
+| `getCardManifest`                                   | `GET /cards/manifest`               |
+| `listSets`                                          | `GET /sets`                         |
+| `getSetByCode`                                      | `GET /sets/:code`                   |
+| `getSetById`                                        | `GET /sets/:id`                     |
+| `getSetByTcgplayerId`                               | `GET /sets/tcgplayer/:id`           |
+| `getRulingsByCardId`                                | `GET /cards/:id/rulings`            |
+| `getRulingsByMultiverseId`                          | `GET /cards/multiverse/:id/rulings` |
+| `getRulingsByMtgoId`                                | `GET /cards/mtgo/:id/rulings`       |
+| `getRulingsByArenaId`                               | `GET /cards/arena/:id/rulings`      |
+| `getRulingsByCollectorNumber`                       | `GET /cards/:code/:number/rulings`  |
+| `listCardSymbols`                                   | `GET /symbology`                    |
+| `parseMana`                                         | `GET /symbology/parse-mana`         |
+| `getCatalog` (`name`, such as `card-names`)         | `GET /catalog/:name`                |
+| `listBulkData`                                      | `GET /bulk-data`                    |
+| `getBulkDataById`                                   | `GET /bulk-data/:id`                |
+| `getBulkDataByType`                                 | `GET /bulk-data/:type`              |
+| `listMigrations`                                    | `GET /migrations`                   |
+| `getMigration`                                      | `GET /migrations/:id`               |
+
+Only JSON is asked for: the `csv`, `text`, `image` and `file` formats some methods have are not. `pages(page)` reads every page of a list, asking for each with `page(number)` only when it is wanted, so that every page goes through the client and keeps its pace.
+
+### What an answer is
+
+Every answer is read with the schema of what Scryfall's documentation says it is: `scryfallCard`, `scryfallSet`, `scryfallList(item)`, `scryfallRuling`, `scryfallCardSymbol`, `scryfallManaCost`, `scryfallCatalog`, `scryfallBulkData`, `scryfallMigration`, `scryfallCardCollection` and `scryfallManifestEntry`, with their types (`ScryfallCard` and so on). Scryfall "may add fields at any time", and adds values to its lists the same way, so:
+
+- **A field Scryfall adds is kept**, and reaches the caller (read it as `card["new_field"]`); nothing an answer had is dropped.
+- **A value Scryfall adds to a list** (a layout, frame effect, game, set type, legality) is read like the ones before it. The values known today are in the types, for an editor to offer; a value of tomorrow is any string.
+- **A field the documentation calls Nullable** may be missing or `null`. A field is required only where the documentation says it is always there and every card of the 12 December 2026 `default_cards` file has it: all 120,287 of its cards are read, every field kept.
+- **Card pictures.** Scryfall's [post of 14 October 2026](https://scryfall.com/blog/new-webp-images-jpeg-deprecations-237) moved them to WebP: `thumb`, `grid`, `display`, `crop` and `art` replace the JPEGs `small`, `normal`, `large`, `border_crop` and `art_crop`, which stop on 1 January 2027 except `normal`, which goes on as `jpeg`. `png` stays, but may not be linked to from a page after that date. The WebP sizes and `png` are required, the JPEGs optional, so a card is read the same before and after.
+
+The manifest's entries are not described by Scryfall's documentation; their schema is the shape its answer had on 12 December 2026.
+
+### Errors
+
+Each kind of failure is its own class, told apart with `instanceof` and a field, never by a message:
+
+- `ScryfallError`: Scryfall refused the request (400 or more, other than 429), with `status`, `code` (such as `not_found`), `details`, `type` (such as `ambiguous`, for a fuzzy name that matched several cards) and `warnings` from its Error object. A card it does not have, and a search that finds nothing, are `status === 404`. An error page that is not Scryfall's JSON, such as a gateway's 502, is one too, with `code` undefined.
+- `RateLimitError`: Scryfall answered 429, or did earlier and its wait is not over; nothing was sent. `seconds` is how long is left.
+- `UnexpectedResponseError`: Scryfall answered with success and something that is not JSON or not what its documentation describes, with Valibot's `issues` saying what did not fit.
+- A request that does not arrive throws what `fetch` throws, and one the request schema refuses throws Valibot's `ValiError`, before anything is sent.
+
+### Keeping what Scryfall says
+
+Scryfall asks clients to "cache the data you download from Scryfall or process it locally in your own system, at least for 24 hours". The client keeps nothing. Two ways to keep its answers:
+
+- Pass a `fetch` that answers from a cache. It is still paced, and still refused during a 429's wait, since the client cannot tell a kept answer from one that went to Scryfall.
+- Wrap the client: anything with its `request` can be passed to the endpoint functions in its place, so one that answers from a cache and asks the client only for what it does not keep skips both.
+
+```ts
+import * as v from "valibot";
+import { getCardById, type Scryfall } from "@mtgkit/scrykit";
+
+const kept: Scryfall = {
+  async request(request) {
+    const key = JSON.stringify([request.path, request.query, request.body]);
+    const copy = await cache.get(key);
+    if (copy !== undefined) {
+      return v.parse(request.schema, copy);
+    }
+    const answer = await scryfall.request(request);
+    await cache.put(key, answer, { ttl: 24 * 60 * 60 });
+    return answer;
+  }
+};
+
+const card = await getCardById(kept, {
+  id: "56ebc372-aabd-4174-a943-c7bf59e5028d"
+});
+```
+
+### How it is built
+
+It follows [discordkit](https://github.com/discordkit/discordkit)'s pattern: each endpoint is one module (`src/client/cards/search-cards.ts`) with the schema of what it takes, the function, and a link to Scryfall's page for it, and every endpoint goes through one shared transport (`src/client/scryfall.ts`). Where it differs: the client is a value made by `createScryfall` and passed to each function, rather than a session kept in the module, so that its pace is its own and a test can give it a clock and a `fetch`; answers are always read with their schemas, rather than only when asked; and Scryfall's names are kept as they are (`collector_number`), rather than turned into camel case, as the dataset keeps them.
 
 ## What is stored
 
@@ -153,9 +332,11 @@ The chunk size trades CPU time against writes. At 16 KB a generation is 10,250 o
 
 ## Not done here
 
-- **Asking Scryfall for what the index lacks.** A card spoiled since the last build is `missing`; the app asks Scryfall's API for those, at its pace.
-- **Search.** Cards are found by key, not by text, type or colour.
-- **Scryfall's merges and deletions** (`/migrations`). A deck that names a printing Scryfall has since removed finds nothing for it.
+- **Asking Scryfall for what the index lacks.** A card spoiled since the last build is `missing`; the app asks Scryfall's API for those, with the client's `getCardCollection`.
+- **In the client: retries, a cache, and a builder for searches.** It sends each request once, keeps nothing, and takes a search as Scryfall's text. Nor does it ask for the `csv`, `text`, `image` and `file` formats, or anything of `*.scryfall.io`.
+- **The service**, the layer that would answer from Scryfall's API or from the dataset, is planned.
+- **Search in the index.** Its cards are found by key, not by text, type or colour; the client's `searchCards` asks Scryfall.
+- **Scryfall's merges and deletions in the index** (`/migrations`, which the client reads). A deck that names a printing Scryfall has since removed finds nothing for it.
 - **Prices, rulings, other languages, and pictures.** The index keeps what a deck view shows, in English or the one language a card was printed in, and the addresses of two of its pictures, not the pictures.
 - **Rollback.** The previous generation is kept, but nothing here points back to it.
 - **Measuring on Cloudflare.** Every number above is local.

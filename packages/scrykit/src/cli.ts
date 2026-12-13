@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The `scrykit` command. Its commands are grouped by the package's layer, and the dataset is the only layer so far: `scrykit dataset <command>`. `check` and `publish`, which hold a bucket's credentials, load nothing but Node's own modules, so that a job can run them with plain Node (24 or later, which strips the types) and no install; `build` is the one that needs the package's dependencies, and is loaded only for itself.
+// The `scrykit` command. Its commands are grouped by the package's layer, and the dataset is the only layer with commands so far: `scrykit dataset <command>`. `check` and `publish`, which hold a bucket's credentials, load nothing but Node's own modules, so that a job can run them with plain Node (24 or later, which strips the types) and no install; `build` is the one that needs the package's dependencies, and is loaded only for itself.
 /* oxlint-disable no-console -- a command's output is its console. */
 import { parseArgs } from "node:util";
 
