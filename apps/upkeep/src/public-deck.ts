@@ -56,7 +56,7 @@ export const readPublicDeck = async (
     return undefined;
   }
   const codes = await sets();
-  // As on the owner's page: without Scryfall the deck is still shown, by its cards' names alone.
+  // The record names its cards; what they cost and say is Scryfall's. Without Scryfall the deck is still shown, by its cards' names alone.
   let cards: Card[] = [];
   try {
     cards = await cardsOf(deck);

@@ -66,15 +66,20 @@ export const loader = defineHandler(async (c) => {
   return {
     problem,
     decks: await Promise.all(
-      listed.map(async ({ uri, deck }) => ({
-        rkey: uri.slice(uri.lastIndexOf("/") + 1),
-        // A record another tool wrote under the same collection, which this app cannot read as a deck, has none of these.
-        name: deck ? (deck.name ?? "Untitled deck") : undefined,
-        cards: deck?.slots
-          .filter(({ section }) => section === "mainboard")
-          .reduce((count, { quantity }) => count + quantity, 0),
-        ...(deck ? await lookOf(deck, codes, lookUp) : {})
-      }))
+      listed.map(async ({ uri, deck }) => {
+        const rkey = uri.slice(uri.lastIndexOf("/") + 1);
+        return {
+          rkey,
+          // The deck's one page, at its public address: the address its owner shares is the one in their address bar. Written by hand, because `routeUrl` escapes the colons of a DID, which a path has no need to.
+          path: `/at/${did}/${rkey}` as const,
+          // A record another tool wrote under the same collection, which this app cannot read as a deck, has none of these.
+          name: deck ? (deck.name ?? "Untitled deck") : undefined,
+          cards: deck?.slots
+            .filter(({ section }) => section === "mainboard")
+            .reduce((count, { quantity }) => count + quantity, 0),
+          ...(deck ? await lookOf(deck, codes, lookUp) : {})
+        };
+      })
     )
   };
 });

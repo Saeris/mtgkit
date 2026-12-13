@@ -5,7 +5,6 @@ import { RateLimitError } from "@mtgkit/scrykit";
 import * as v from "valibot";
 import { defineHandler, defineHead } from "void";
 import { ValidationError } from "void/handler";
-import { routeUrl } from "void/routes";
 import { deckName } from "../../src/name.ts";
 import { catalogueFor, keepCardsOf, unanswered } from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
@@ -59,9 +58,8 @@ export const action = defineHandler.withValidator({
   };
   const { uri } = await saveDeck(account, deck);
   await keepCardsOf(deck, catalogue);
+  // To the deck's one page, at its public address, so that the address in the person's address bar is one they can share. Written by hand, because `routeUrl` escapes the colons of a DID, which a path has no need to.
   return c.redirect(
-    routeUrl("/decks/[rkey]", {
-      params: { rkey: uri.slice(uri.lastIndexOf("/") + 1) }
-    })
+    `/at/${account.did}/${uri.slice(uri.lastIndexOf("/") + 1)}`
   );
 });
