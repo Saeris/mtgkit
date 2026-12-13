@@ -7,157 +7,88 @@ import {
   type SetCode
 } from "@mtgkit/arena/deck";
 import type { Deck } from "@mtgkit/lexicons";
-import { card, type Card } from "@mtgkit/scrykit/dataset";
+import { getCardCollection, listSets, type Scryfall } from "@mtgkit/scrykit";
+import { card, type Card, type Identifier } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
 
 // The fields of a Scryfall card object a deck keeps are @mtgkit/scrykit's, which keeps cards in the same shape in its index of Scryfall's bulk data, so that a card from either is the same.
-export type { Card };
+export type { Card, Identifier };
 
 /** The cards of a deck, as fully as a view of it needs them. */
 export type Catalogue = Cards<Card>;
 
-const api = "https://api.scryfall.com";
-// Scryfall asks every client for a User-Agent that names it and an Accept header.
-const headers = {
-  "User-Agent": "mtgkit-decklist-tile/0.0",
-  Accept: "application/json",
-  "Content-Type": "application/json"
-};
+/** Looks cards up by the identifiers Scryfall's /cards/collection takes, each asked for once: the cards found, and nothing for one that is not. Scryfall's API (`fromScryfall`), or anything that answers the same, such as an index of Scryfall's bulk data that asks Scryfall only for what it lacks. */
+export type LookUp = (identifiers: Identifier[]) => Promise<Card[]>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const list = (value: unknown, key: string): unknown[] => {
-  const found = isRecord(value) ? value[key] : undefined;
-  return Array.isArray(found) ? found : [];
-};
-
-const text = (value: unknown, key: string): string | undefined => {
-  const found = isRecord(value) ? value[key] : undefined;
-  return typeof found === "string" ? found : undefined;
-};
-
-const answer = async (response: Response): Promise<unknown> => {
-  if (!response.ok) {
-    throw new Error(
-      `Scryfall answered ${response.status} for ${response.url}: ${await response.text()}`
-    );
-  }
-  return response.json();
-};
-
-/** Scryfall's set codes, with Arena's where they differ: what writing a deck back as an Arena export needs, and no more. `origin` is Scryfall's API, or what stands in for it in a test. */
-export const fetchSets = async (
-  request: typeof fetch = fetch,
-  origin = api
-): Promise<SetCode[]> =>
-  list(
-    await answer(await request(`${origin}/sets`, { headers })),
-    "data"
-  ).flatMap((set): SetCode[] => {
-    const code = text(set, "code");
-    const arena = text(set, "arena_code");
-    if (code === undefined) {
-      return [];
-    }
-    return arena === undefined || arena === code
-      ? [{ code }]
-      : [{ code, arena_code: arena }];
-  });
-
-// Scryfall takes no more than two requests a second at /cards/collection, and a client that asks faster is refused everything for the next 30 seconds.
-const pace = 500;
-
-/** The cards Scryfall has for the identifiers, asked for 75 at a time, which is as many as it takes, one request after another and half a second apart. A card it does not know is left out. */
-const collection = async (
-  identifiers: readonly object[],
-  request: typeof fetch,
-  origin: string
-): Promise<Card[]> => {
-  const distinct = [
-    ...new Map(
-      identifiers.map((identifier) => [JSON.stringify(identifier), identifier])
-    ).values()
-  ];
-  const pages = Array.from(
-    { length: Math.ceil(distinct.length / 75) },
-    (_, page) => distinct.slice(page * 75, page * 75 + 75)
+/** Scryfall's set codes, with Arena's where they differ: what writing a deck back as an Arena export needs, and no more. Asked of Scryfall's /sets through `scryfall`, the client of `@mtgkit/scrykit`. */
+export const fetchSets = async (scryfall: Scryfall): Promise<SetCode[]> =>
+  (await listSets(scryfall)).data.map(({ code, arena_code: arena }) =>
+    arena === undefined || arena === null || arena === code
+      ? { code }
+      : { code, arena_code: arena }
   );
-  const ask = async (page: object[], index: number): Promise<unknown> => {
-    if (index > 0) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, pace);
-      });
-    }
-    return answer(
-      await request(`${origin}/cards/collection`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ identifiers: page })
+
+/** Looks cards up on Scryfall's /cards/collection through `scryfall`, the client of `@mtgkit/scrykit`, which sends them 75 a request, one request after another at Scryfall's pace, and refuses to send anything while a 429's wait lasts. */
+export const fromScryfall =
+  (scryfall: Scryfall): LookUp =>
+  async (identifiers) =>
+    identifiers.length === 0
+      ? []
+      : (await getCardCollection(scryfall, { identifiers })).data.map((found) =>
+          v.parse(card, found)
+        );
+
+// Each card asked for once, however many lines name it: Scryfall would find it, and count it, as many times.
+const distinct = (identifiers: Identifier[]): Identifier[] => [
+  ...new Map(
+    identifiers.map((identifier) => [JSON.stringify(identifier), identifier])
+  ).values()
+];
+
+/** Looks up the cards a deck record names, for a view of it: the printing where the record names one, and otherwise the card, by Scryfall's id for it where the record has that and by its name where it does not. */
+export const fetchCards = async (deck: Deck, lookUp: LookUp): Promise<Card[]> =>
+  lookUp(
+    distinct(
+      deck.slots.flatMap(({ card: named }): Identifier[] => {
+        if (isPrinting(named)) {
+          return [{ set: named.set, collector_number: named.collectorNumber }];
+        }
+        if (typeof named["oracleId"] === "string") {
+          return [{ oracle_id: named["oracleId"] }];
+        }
+        // Scryfall finds a card of two names (Fire // Ice) under its first, and not under both together, which is how a record names it.
+        return typeof named["name"] === "string"
+          ? [{ name: named["name"].split(" // ")[0] ?? named["name"] }]
+          : [];
       })
-    );
-  };
-  const found: unknown[] = [];
-  for (const [index, page] of pages.entries()) {
-    // oxlint-disable-next-line no-await-in-loop -- one at a time is the point: Scryfall refuses a client that sends them together.
-    found.push(await ask(page, index));
-  }
-  return found.flatMap((page) =>
-    list(page, "data").map((entry) => v.parse(card, entry))
-  );
-};
-
-/** Looks up the cards a deck record names, for a view of it: the printing where the record names one, and otherwise the card, by Scryfall's id for it where the record has that and by its name where it does not. One request per 75 distinct cards. */
-export const fetchCards = async (
-  deck: Deck,
-  request: typeof fetch = fetch,
-  origin = api
-): Promise<Card[]> =>
-  collection(
-    deck.slots.flatMap(({ card: named }): object[] => {
-      if (isPrinting(named)) {
-        return [{ set: named.set, collector_number: named.collectorNumber }];
-      }
-      if (typeof named["oracleId"] === "string") {
-        return [{ oracle_id: named["oracleId"] }];
-      }
-      // Scryfall finds a card of two names (Fire // Ice) under its first, and not under both together, which is how a record names it.
-      return typeof named["name"] === "string"
-        ? [{ name: named["name"].split(" // ")[0] }]
-        : [];
-    }),
-    request,
-    origin
+    )
   );
 
 const within = (written: string, least: number, most: number): boolean =>
   written.length >= least && written.length <= most;
 
-/** Looks up every card of an Arena deck on Scryfall: one request for the set codes, then one per 75 distinct cards. `kept` is the set codes, where the caller keeps a copy of them as Scryfall asks its clients to: given, they are not asked for. */
+/** Looks up every card of an Arena deck, with `sets`, Scryfall's set codes with Arena's (`fetchSets`, or a copy the caller keeps, as Scryfall asks its clients to), to translate Arena's codes into Scryfall's. */
 export const fetchCatalogue = async (
   deck: ArenaDeck,
-  request: typeof fetch = fetch,
-  origin = api,
-  kept?: SetCode[]
+  sets: SetCode[],
+  lookUp: LookUp
 ): Promise<Catalogue> => {
-  const sets = kept ?? (await fetchSets(request, origin));
-
   // A card Scryfall does not know is left out: the importer keeps its line as a card known only by name.
-  const cards = await collection(
-    deck.blocks
-      .flatMap(({ lines }) => lines)
-      .flatMap(({ set, collectorNumber, name }): object[] => {
-        if (set === undefined || collectorNumber === undefined) {
-          return [{ name }];
-        }
-        const code = scryfallSet(sets, set);
-        // Scryfall answers 400 to the whole request, every card in it, when one printing's set code is not 3 to 6 characters or its collector number not 1 to 10. No printing it has is written that way, so such a line is not asked about, and is left out as a printing it does not know would be.
-        return within(code, 3, 6) && within(collectorNumber, 1, 10)
-          ? [{ set: code, collector_number: collectorNumber }]
-          : [];
-      }),
-    request,
-    origin
+  const cards = await lookUp(
+    distinct(
+      deck.blocks
+        .flatMap(({ lines }) => lines)
+        .flatMap(({ set, collectorNumber, name }): Identifier[] => {
+          if (set === undefined || collectorNumber === undefined) {
+            return [{ name }];
+          }
+          const code = scryfallSet(sets, set);
+          // Scryfall answers 400 to the whole request, every card in it, when one printing's set code is not 3 to 6 characters or its collector number not 1 to 10. No printing it has is written that way, so such a line is not asked about, and is left out as a printing it does not know would be.
+          return within(code, 3, 6) && within(collectorNumber, 1, 10)
+            ? [{ set: code, collector_number: collectorNumber }]
+            : [];
+        })
+    )
   );
   return { sets, cards };
 };

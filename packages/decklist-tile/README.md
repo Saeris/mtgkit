@@ -3,7 +3,7 @@
 Magic: The Gathering decks on an [AT Protocol](https://atproto.com) PDS, as `dev.mtgkit.test.deck` records: save, read, list, change and delete them, look up their cards on Scryfall, work out what a view of a deck shows, and share one as a [Web Tile](https://dasl.ing/tiles.html). It is what [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep) is built on.
 
 ```sh
-npm install @mtgkit/decklist-tile @mtgkit/arena
+npm install @mtgkit/decklist-tile @mtgkit/arena @mtgkit/scrykit
 ```
 
 > [!WARNING]
@@ -15,12 +15,20 @@ import { parseArena } from "@mtgkit/arena";
 import { importArena } from "@mtgkit/arena/deck";
 import {
   fetchCatalogue,
+  fetchSets,
+  fromScryfall,
   saveDeck,
   signIn,
   viewDeck
 } from "@mtgkit/decklist-tile/decks";
+import { createScryfall } from "@mtgkit/scrykit";
 
-const catalogue = await fetchCatalogue(parseArena(text)); // Scryfall: its set codes, and the cards the deck names
+const scryfall = createScryfall({ userAgent: "MyDeckApp/1.0" }); // one for the whole program: Scryfall's pace is its own
+const catalogue = await fetchCatalogue(
+  parseArena(text),
+  await fetchSets(scryfall), // Scryfall's set codes, with Arena's
+  fromScryfall(scryfall) // and the cards the deck names
+);
 const deck = importArena(text, catalogue, new Date().toISOString());
 
 const account = await signIn(
@@ -57,11 +65,11 @@ A `Session` is a DID and a function that makes calls to that account's PDS (`{ d
 
 Records hold references to cards and nothing else, so what a card costs, says and looks like is looked up on [Scryfall](https://scryfall.com/docs/api) when a deck is imported and when it is shown:
 
-- `fetchCatalogue(arenaDeck)`: every card of an Arena deck, and Scryfall's set codes with Arena's where they differ. This is the `Catalogue` that `importArena` and `exportArena` take. Its fourth argument is the set codes, where you keep a copy of them (Scryfall asks its clients to keep what it says for a day): given, they are not asked for again.
-- `fetchCards(deck)`: the cards a saved record names.
-- `fetchSets()`: the set codes alone, which is all that writing a deck back as an Arena export needs.
+- `fetchCatalogue(arenaDeck, sets, lookUp)`: every card of an Arena deck, with Arena's set codes read as Scryfall's by `sets`. This is the `Catalogue` that `importArena` and `exportArena` take.
+- `fetchCards(deck, lookUp)`: the cards a saved record names.
+- `fetchSets(scryfall)`: Scryfall's set codes with Arena's where they differ, which is all that writing a deck back as an Arena export needs. Scryfall asks its clients to keep what it says for a day: keep these, and pass the copy to `fetchCatalogue`.
 
-Each takes the `fetch` to use and Scryfall's origin as optional arguments, for a cache or a test. One request covers 75 distinct cards, and a deck of more is asked for a page at a time, half a second apart, as Scryfall's rate limits require. A card Scryfall does not know is left out, and the deck keeps it as a card known by name.
+`lookUp` is what the cards are asked of: a function from the identifiers Scryfall's `/cards/collection` takes to the cards found, each asked for once. `fromScryfall(scryfall)` is Scryfall's API, through a client of [`@mtgkit/scrykit`](https://github.com/Saeris/mtgkit/tree/main/packages/scrykit) (`createScryfall`), which names your application to Scryfall, sends 75 cards a request a page at a time and half a second apart as Scryfall's rate limits require, and sends nothing while a 429's wait lasts; make one client and share it. Anything that answers the same will do, such as an index of Scryfall's bulk data (`@mtgkit/scrykit/dataset`) that asks `fromScryfall` only for what it does not have, which is what Upkeep does. A card that is not found is left out, and the deck keeps it as a card known by name.
 
 ## A view of a deck
 

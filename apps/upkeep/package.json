@@ -23,6 +23,7 @@
     "@mtgkit/lexicons": "workspace:*",
     "@mtgkit/mana": "workspace:*",
     "@mtgkit/react": "workspace:*",
+    "@mtgkit/scrykit": "workspace:*",
     "@takumi-rs/helpers": "^2.22.1",
     "@takumi-rs/wasm": "^2.22.1",
     "hono": "^4.13.19",

@@ -5,9 +5,15 @@ import { dirname, join } from "node:path";
 import { parseArena } from "@mtgkit/arena";
 import { importArena } from "@mtgkit/arena/deck";
 import { documents } from "@mtgkit/lexicons";
+import { createScryfall } from "@mtgkit/scrykit";
 import { startServer } from "@saeris/terrarium";
 import { startStage } from "../e2e/stage.ts";
-import { fetchCatalogue, type Catalogue } from "../src/catalogue.ts";
+import {
+  fetchCatalogue,
+  fetchSets,
+  fromScryfall,
+  type Catalogue
+} from "../src/catalogue.ts";
 import { publishTile, saveDeck, shareTile, signIn } from "../src/pds.ts";
 import { buildTile } from "../src/tile.ts";
 
@@ -17,10 +23,16 @@ const fixtures = join(
 );
 const [, , file] = process.argv;
 const arena = readFileSync(file ?? join(fixtures, "izzet-phoenix.txt"), "utf8");
+// Scryfall asks every client to name itself.
+const scryfall = createScryfall({ userAgent: "mtgkit-decklist-tile/0.0" });
 const catalogue: Catalogue =
   file === undefined
     ? JSON.parse(readFileSync(join(fixtures, "catalogue.json"), "utf8"))
-    : await fetchCatalogue(parseArena(arena));
+    : await fetchCatalogue(
+        parseArena(arena),
+        await fetchSets(scryfall),
+        fromScryfall(scryfall)
+      );
 
 const { terrarium, plcUrl } = await startServer();
 // The lexicons, published in the sandbox as they would be on the network: by the account that holds mtgkit.dev.

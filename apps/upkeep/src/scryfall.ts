@@ -6,10 +6,19 @@ import {
   fetchCards,
   fetchCatalogue,
   fetchSets,
+  fromScryfall,
   type Card,
   type Catalogue
 } from "@mtgkit/decklist-tile/decks";
 import type { Deck } from "@mtgkit/lexicons";
+import {
+  createScryfall,
+  RateLimitError,
+  ScryfallError,
+  UnexpectedResponseError,
+  type Scryfall
+} from "@mtgkit/scrykit";
+import * as v from "valibot";
 import { env } from "void/env";
 import { kv } from "void/kv";
 
@@ -22,75 +31,51 @@ export const unanswered = (error: unknown): void => {
   );
 };
 
-/** Scryfall answered 429, Too Many Requests: it is not to be asked again for `seconds`, and is not. */
-export class AskedToWaitError extends Error {
-  override readonly name = "AskedToWaitError";
-
-  constructor(
-    readonly seconds: number,
-    message = `Scryfall asked to be left alone for ${seconds} seconds more`
-  ) {
-    super(message);
-  }
-}
+// One client for as long as this instance of the Worker runs, across the requests it answers: the pace Scryfall asks for (half a second between card lookups) and its wait after a 429 (30 seconds, or longer where it says) are the client's own. Another instance, elsewhere on Cloudflare's network, keeps its own. Made when first asked for, as the address it asks is the Worker's to say.
+let client: Scryfall | undefined;
+const scryfall = (): Scryfall => {
+  client ??= createScryfall({
+    // Scryfall requires a User-Agent that names the application.
+    userAgent: "mtgkit-upkeep/0.0 (+https://upkeep.mtgkit.dev)",
+    origin: env.SCRYFALL_ORIGIN
+  });
+  return client;
+};
 
 const sleep = async (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 
-// What this Worker has been told by Scryfall, kept for as long as the Worker runs, across the requests it answers: when it may next ask, and when it may ask at all.
-let next = 0;
-let quietUntil = 0;
+// Worth asking again: an error of Scryfall's own (5xx), or a request that did not arrive. Not a 429, which the client refuses to send again until its wait is over; not a request Scryfall refused for what it asked, or an answer that cannot be read, which would be the same again.
+const passing = (error: unknown): boolean =>
+  error instanceof ScryfallError
+    ? error.status >= 500
+    : !(
+        error instanceof RateLimitError ||
+        error instanceof UnexpectedResponseError ||
+        v.isValiError(error)
+      );
 
-/** Asks Scryfall as its rules say to: no two requests within half a second of each other, which is the rate of its card lookups, and none at all for as long as a 429 said to wait (30 seconds, where it does not say). A deck list that looks up every deck's cards at once asks one after another. This is the pace of one instance of the Worker: another, elsewhere on Cloudflare's network, keeps its own. */
-const politely: typeof fetch = async (input, init) => {
-  const at = Math.max(Date.now(), next);
-  next = at + 500;
-  await sleep(at - Date.now());
-  if (Date.now() < quietUntil) {
-    throw new AskedToWaitError(Math.ceil((quietUntil - Date.now()) / 1000));
-  }
-  const response = await fetch(input, init);
-  if (response.status === 429) {
-    const said = Number(response.headers.get("Retry-After"));
-    const seconds = Number.isInteger(said) && said > 0 ? said : 30;
-    quietUntil = Date.now() + seconds * 1000;
-    throw new AskedToWaitError(
-      seconds,
-      `Scryfall answered 429 for ${response.url}: ${await response.text()}`
-    );
-  }
-  return response;
-};
-
-/** Asks again, a second later and then two seconds after that, when Scryfall answers with an error of its own (5xx) or cannot be reached. For an import, which has nothing to show without Scryfall and can wait a few seconds; a page shows what is kept instead. Never after a 429. The request is asked for as a URL and its options, which can be sent again, as the card lookups ask. */
-const patiently: typeof fetch = async (input, init) => {
+/** Asks again, a second later and then two seconds after that, when Scryfall answers with an error of its own (5xx) or cannot be reached. For an import, which has nothing to save without Scryfall and can wait a few seconds; a page shows what is kept instead. Never after a 429. The client does not retry by itself, so this is the app's. */
+const patiently = async <T>(ask: () => Promise<T>): Promise<T> => {
   for (const wait of [1000, 2000]) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- each try waits for the one before it to fail.
-      const response = await politely(input, init);
-      if (response.status < 500) {
-        return response;
-      }
-      console.warn(
-        `Scryfall answered ${response.status}, asking again in ${wait / 1000} s:`,
-        // oxlint-disable-next-line no-await-in-loop -- as above.
-        (await response.text()).slice(0, 500)
-      );
+      return await ask();
     } catch (error) {
-      if (error instanceof AskedToWaitError) {
+      if (!passing(error)) {
         throw error;
       }
       console.warn(
-        `Scryfall could not be reached, asking again in ${wait / 1000} s:`,
-        error
+        `Scryfall ${error instanceof ScryfallError ? `answered ${error.status}` : "could not be reached"}, asking again in ${wait / 1000} s:`,
+        (error instanceof Error ? error.message : String(error)).slice(0, 500)
       );
     }
     // oxlint-disable-next-line no-await-in-loop -- as above.
     await sleep(wait);
   }
-  return politely(input, init);
+  return ask();
 };
 
 const day = 60 * 60 * 24;
@@ -129,15 +114,17 @@ const kept = async <T>(key: string, ask: () => Promise<T>): Promise<T> => {
   return fresh;
 };
 
-/** Scryfall's set codes beside Arena's. They change when a set is released, so a day-old copy is as good, and Scryfall asks its clients to keep one. */
+/** Scryfall's set codes beside Arena's, for writing a deck back out. They change when a set is released, so a day-old copy is as good, and Scryfall asks its clients to keep one. */
 export const sets = async (): Promise<SetCode[]> =>
-  kept("scryfall:sets", async () => fetchSets(politely, env.SCRYFALL_ORIGIN));
+  kept("scryfall:sets", async () => fetchSets(scryfall()));
 
 /** Every card of an Arena export, for an import, with the set codes as they are kept. Asked again when Scryfall fails for a moment, since nothing can be saved without it. */
 export const catalogueFor = async (deck: ArenaDeck): Promise<Catalogue> =>
-  fetchCatalogue(deck, patiently, env.SCRYFALL_ORIGIN, await sets());
+  fetchCatalogue(deck, await sets(), async (identifiers) =>
+    patiently(async () => fromScryfall(scryfall())(identifiers))
+  );
 
-// One entry for each set of cards, whatever deck names them: a deck renamed, or saved twice, asks Scryfall nothing new.
+// One entry for each set of cards, whatever deck names them: a deck renamed, or saved twice, asks for nothing new.
 const cardsKey = async (deck: Deck): Promise<string> => {
   const named = [
     ...new Set(
@@ -159,10 +146,10 @@ const cardsKey = async (deck: Deck): Promise<string> => {
 /** What Scryfall says of the cards a saved deck names: their costs, types, text, pictures and where they are legal, which the record does not hold. Kept as the set codes are. */
 export const cardsOf = async (deck: Deck): Promise<Card[]> =>
   kept(await cardsKey(deck), async () =>
-    fetchCards(deck, politely, env.SCRYFALL_ORIGIN)
+    fetchCards(deck, fromScryfall(scryfall()))
   );
 
-/** Keeps the cards an import was given as the cards of the deck it saved, so that the deck's page, which is shown next, asks Scryfall nothing. Only where every card of the deck is a printing the import found: a card named another way is looked up another way for a page, and could come back as another printing of it. */
+/** Keeps the cards an import was given as the cards of the deck it saved, so that the deck's page, which is shown next, asks for nothing. Only where every card of the deck is a printing the import found: a card named another way is looked up another way for a page, and could come back as another printing of it. */
 export const keepCardsOf = async (
   deck: Deck,
   { sets: codes, cards }: Catalogue

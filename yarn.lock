@@ -2574,7 +2574,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@mtgkit/scrykit@workspace:^, @mtgkit/scrykit@workspace:packages/scrykit":
+"@mtgkit/scrykit@workspace:*, @mtgkit/scrykit@workspace:^, @mtgkit/scrykit@workspace:packages/scrykit":
   version: 0.0.0-use.local
   resolution: "@mtgkit/scrykit@workspace:packages/scrykit"
   dependencies:
@@ -2620,6 +2620,7 @@ __metadata:
     "@mtgkit/lexicons": "workspace:*"
     "@mtgkit/mana": "workspace:*"
     "@mtgkit/react": "workspace:*"
+    "@mtgkit/scrykit": "workspace:*"
     "@saeris/terrarium": "npm:^0.16.0"
     "@takumi-rs/helpers": "npm:^2.22.1"
     "@takumi-rs/wasm": "npm:^2.22.1"

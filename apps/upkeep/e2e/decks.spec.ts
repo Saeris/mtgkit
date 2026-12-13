@@ -68,12 +68,91 @@ const identifiers = v.object({
 const askedOfScryfall: string[] = [];
 const refusals: Response[] = [];
 
+// The fixture keeps only what the app reads of a card or a set; Scryfall's answers have more, which the app's client of Scryfall (@mtgkit/scrykit) reads them with and refuses an answer without. What the fixture leaves out is filled in, as Scryfall would have it for a card or a set of no note.
+const pictures = (
+  uris: { grid: string; art: string } | undefined
+): Record<string, string> | undefined =>
+  uris && {
+    thumb: uris.grid,
+    display: uris.grid,
+    crop: uris.grid,
+    png: uris.grid,
+    ...uris
+  };
+const asScryfallSet = (set: object): object => ({
+  object: "set",
+  id: "00000000-0000-4000-8000-000000000000",
+  name: "A set",
+  set_type: "expansion",
+  card_count: 1,
+  digital: false,
+  foil_only: false,
+  nonfoil_only: false,
+  scryfall_uri: "https://scryfall.com/sets/set",
+  uri: "https://api.scryfall.com/sets/set",
+  icon_svg_uri: "https://svgs.scryfall.io/sets/set.svg",
+  search_uri: "https://api.scryfall.com/cards/search",
+  ...set
+});
+const asScryfallCard = ({
+  image_uris: uris,
+  card_faces: faces,
+  ...card
+}: Catalogue["cards"][number]): object => ({
+  object: "card",
+  prints_search_uri: "https://api.scryfall.com/cards/search",
+  rulings_uri: "https://api.scryfall.com/cards/rulings",
+  scryfall_uri: "https://scryfall.com/card",
+  uri: "https://api.scryfall.com/cards/card",
+  keywords: [],
+  legalities: {},
+  reserved: false,
+  booster: true,
+  border_color: "black",
+  digital: false,
+  finishes: ["nonfoil"],
+  frame: "2015",
+  full_art: false,
+  games: ["paper", "arena"],
+  highres_image: true,
+  image_status: "highres_scan",
+  oversized: false,
+  prices: {},
+  promo: false,
+  rarity: "common",
+  related_uris: {},
+  released_at: "2026-01-01",
+  reprint: false,
+  scryfall_set_uri: "https://scryfall.com/sets/set",
+  set_name: "A set",
+  set_search_uri: "https://api.scryfall.com/cards/search",
+  set_type: "expansion",
+  set_uri: "https://api.scryfall.com/sets/set",
+  set_id: "00000000-0000-4000-8000-000000000000",
+  story_spotlight: false,
+  textless: false,
+  variation: false,
+  ...card,
+  ...(uris && { image_uris: pictures(uris) }),
+  ...(faces && {
+    card_faces: faces.map(({ image_uris: sides, ...face }) => ({
+      object: "card_face",
+      mana_cost: "",
+      ...face,
+      ...(sides && { image_uris: pictures(sides) })
+    }))
+  })
+});
+
 // Scryfall, as far as the app asks it: the set codes, and the cards a deck names.
 const fakeScryfall = async (request: Request): Promise<Response> => {
   const { pathname } = new URL(request.url);
   askedOfScryfall.push(pathname);
   if (pathname === "/sets") {
-    return Response.json({ data: catalogue.sets });
+    return Response.json({
+      object: "list",
+      data: catalogue.sets.map(asScryfallSet)
+    });
   }
   const refusal = pathname === "/cards/collection" && refusals.shift();
   if (refusal) {
@@ -82,16 +161,19 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
   if (pathname === "/cards/collection") {
     const asked = v.parse(identifiers, await request.json()).identifiers;
     return Response.json({
-      data: catalogue.cards.filter((card) =>
-        asked.some((identifier) =>
-          "name" in identifier
-            ? identifier.name === card.name
-            : "oracle_id" in identifier
-              ? identifier.oracle_id === card.oracle_id
-              : identifier.set === card.set &&
-                identifier.collector_number === card.collector_number
+      object: "list",
+      data: catalogue.cards
+        .filter((card) =>
+          asked.some((identifier) =>
+            "name" in identifier
+              ? identifier.name === card.name
+              : "oracle_id" in identifier
+                ? identifier.oracle_id === card.oracle_id
+                : identifier.set === card.set &&
+                  identifier.collector_number === card.collector_number
+          )
         )
-      )
+        .map(asScryfallCard)
     });
   }
   return new Response("Not Scryfall", { status: 404 });
@@ -933,16 +1015,31 @@ describe("keeping decks in your own account", () => {
     );
   });
 
+  it("waits out a moment's failure of Scryfall's, and saves the deck", async () => {
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    // Scryfall refused two imports of a real deck in a row on 12 December 2026, and answered the third a few seconds later. The import has nothing to save without it, so it asks again before saying it could not.
+    refusals.push(new Response("Service unavailable", { status: 503 }));
+    await page.getByLabel("Deck name").fill("Phoenix after a failure");
+    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    await page.getByRole("button", { name: "Save to my account" }).click();
+
+    await page
+      .getByRole("heading", { name: "Phoenix after a failure" })
+      .waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
   it("says when to try again, and saves nothing, when Scryfall asks for a pause", async () => {
     await page.getByRole("link", { name: "Your decks" }).click();
     await page.getByRole("link", { name: "Import a deck" }).click();
     await page.getByLabel("Deck name").fill("Phoenix after a pause");
     await page.getByLabel("A deck exported from MTG Arena").fill(arena);
-    // Scryfall's 429 is an order to stop for as long as it says, 30 seconds where it says nothing. Asked again sooner, it is free to refuse the app for longer, or for good.
+    // Scryfall's 429 is an order to stop for as long as it says, and for 30 seconds at the least. Asked again sooner, it is free to refuse the app for longer, or for good.
     refusals.push(
       new Response("Too many requests", {
         status: 429,
-        headers: { "Retry-After": "2" }
+        headers: { "Retry-After": "45" }
       })
     );
     const asked = askedOfScryfall.length;
@@ -950,24 +1047,9 @@ describe("keeping decks in your own account", () => {
 
     await page
       .getByRole("alert")
-      .filter({ hasText: "Try again in 2 seconds." })
+      .filter({ hasText: "Try again in 45 seconds." })
       .waitFor();
     expect(askedOfScryfall.slice(asked)).toEqual(["/cards/collection"]);
-    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
-  });
-
-  it("waits out a moment's failure of Scryfall's, and saves the deck", async () => {
-    // The pause Scryfall asked for is over.
-    await page.waitForTimeout(2500);
-    // Scryfall refused two imports of a real deck in a row on 12 December 2026, and answered the third a few seconds later. The import has nothing to show without it, so it asks again before saying it could not.
-    refusals.push(new Response("Service unavailable", { status: 503 }));
-    await page.getByLabel("Deck name").fill("Phoenix after a pause");
-    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
-    await page.getByRole("button", { name: "Save to my account" }).click();
-
-    await page
-      .getByRole("heading", { name: "Phoenix after a pause" })
-      .waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 
