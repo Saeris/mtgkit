@@ -1,0 +1,144 @@
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { build, RefusedError } from "../build.ts";
+import type { Card } from "../card.ts";
+import { manifestKey, type Manifest } from "../layout.ts";
+import { fixtureLines, small, source, temporary } from "./source.ts";
+
+const manifestOf = async (out: string): Promise<Manifest> => {
+  const { generation } = JSON.parse(
+    await readFile(join(out, "current.json"), "utf8")
+  ) as {
+    generation: string;
+  };
+  return JSON.parse(
+    await readFile(join(out, ...manifestKey(generation).split("/")), "utf8")
+  ) as Manifest;
+};
+
+/** Every card the build wrote, from its chunks. */
+const cardsIn = async (out: string): Promise<Card[]> => {
+  const files = await readdir(out, { recursive: true });
+  const chunks = files.filter(
+    (file) => /[\\/]p[\\/]/u.test(file) && file.endsWith(".tsv")
+  );
+  const bodies = await Promise.all(
+    chunks.map(async (file) => readFile(join(out, file), "utf8"))
+  );
+  return bodies.flatMap((body) =>
+    body
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => JSON.parse(line.slice(line.indexOf("\t") + 1)) as Card)
+  );
+};
+
+describe("building an index", () => {
+  it("keeps every printing of the file in the card's shape, named after the time Scryfall made the file", async () => {
+    const out = await temporary();
+    const { manifest, refused } = await build(await source(), out, small);
+
+    expect(refused).toBe(0);
+    expect(manifest.generation).toBe("20261212T100627Z");
+    expect(manifest.printings).toBe(11);
+    const cards = await cardsIn(out);
+    expect(cards).toHaveLength(11);
+    // A card of two whole sides has its Oracle id, mana value and type only on its sides; the index has them on the card, as the app reads them.
+    const plains = cards.find(({ set }) => set === "rex");
+    expect(plains).toMatchObject({
+      layout: "reversible_card",
+      oracle_id: "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      type_line: "Basic Land — Plains // Basic Land — Plains"
+    });
+    // Only what a view shows is kept: the WebP pictures, not Scryfall's prices or its JPEGs.
+    const elves = cards.find(({ set }) => set === "dom");
+    expect(Object.keys(elves?.image_uris ?? {})).toEqual(["grid", "art"]);
+    expect(elves).not.toHaveProperty("prices");
+  });
+
+  it("records each set's Arena code where it is not Scryfall's, and a set with no printings in the file", async () => {
+    const out = await temporary();
+    await build(await source(), out, small);
+    const { sets } = await manifestOf(out);
+
+    expect(sets["dom"]).toEqual({ printings: 1, chunks: 1, arena_code: "dar" });
+    // /sets lists the set before any of its cards are in the file; its codes are still wanted.
+    expect(sets["mdc"]).toEqual({ printings: 0, chunks: 0 });
+    expect(sets["thb"]).toEqual({ printings: 1, chunks: 1 });
+  });
+
+  it("writes the same objects for the same file, so that the digest in the manifest can tell a whole copy of it", async () => {
+    const folder = await source();
+    const [first, second] = [await temporary(), await temporary()];
+    await build(folder, first, small);
+    await build(folder, second, small);
+
+    expect((await manifestOf(first)).objects).toEqual(
+      (await manifestOf(second)).objects
+    );
+  });
+
+  it("refuses a file cut short, as a download that stopped is, and writes nothing", async () => {
+    const out = await temporary();
+    const error = await build(await source({ cut: 200 }), out, small).catch(
+      (caught: unknown) => caught
+    );
+
+    expect(error).toBeInstanceOf(RefusedError);
+    expect(String(error)).toMatch(/could not be read to its end/u);
+    await expect(readdir(out)).resolves.toEqual([]);
+  });
+
+  it("refuses a file of another size than /bulk-data said, which is not the file it described", async () => {
+    const lines = await fixtureLines();
+    const out = await temporary();
+
+    await expect(
+      build(await source({ lines, size: 123 }), out, small)
+    ).rejects.toThrow(/is \d+ bytes, and \/bulk-data says it is 123/u);
+    await expect(readdir(out)).resolves.toEqual([]);
+  });
+
+  it("refuses a file whose lines are not cards, or lack what a lookup needs", async () => {
+    const lines = await fixtureLines();
+    const [first = "", ...rest] = lines;
+    const { set: _, ...withoutSet } = JSON.parse(first) as Record<
+      string,
+      unknown
+    >;
+    const out = await temporary();
+
+    await expect(
+      build(
+        await source({
+          lines: [JSON.stringify(withoutSet), "{not json", ...rest.slice(1)]
+        }),
+        out,
+        small
+      )
+    ).rejects.toThrow(/2 of 11 lines of the bulk file were refused/u);
+    await expect(readdir(out)).resolves.toEqual([]);
+  });
+
+  it("refuses a file with far fewer printings than a whole one has, though every line of it is a card", async () => {
+    const lines = await fixtureLines();
+    const out = await temporary();
+
+    await expect(
+      build(await source({ lines: lines.slice(0, 3) }), out, {
+        least: { printings: 10, sets: 1 }
+      })
+    ).rejects.toThrow(/has 3 printings, fewer than the 10/u);
+    await expect(readdir(out)).resolves.toEqual([]);
+  });
+
+  it("does not build over a folder that holds something, which could be another index", async () => {
+    const out = await temporary();
+    await writeFile(join(out, "keep.txt"), "mine");
+
+    await expect(build(await source(), out, small)).rejects.toThrow(
+      /is not empty/u
+    );
+  });
+});

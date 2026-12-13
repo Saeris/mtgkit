@@ -1,4 +1,4 @@
-// An account that has signed in: the grant its server gave this app, and the browsers signed in with it. One Durable Object per account, named by its DID.
+// An account that has signed in: the grant its server gave this app, and the browsers signed in with it. One Durable Object per account, named by its DID. It also draws the picture a link to one of the account's decks unfurls with (`preview`), which needs more CPU than the Worker may spend. One object of the class, named `budgets`, is no account's: it counts what the app spends of R2 (`charge`, src/budgets.ts).
 // The grant stays here. A page that wants something of the account's PDS asks this object to make the call, so its tokens are never in a cookie or a page's data, and they are refreshed in one place: a refresh token works once, and two requests using the same one would end the grant.
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -9,8 +9,24 @@ import {
   type StoredSession
 } from "@atcute/oauth-node-client";
 import type { Call } from "@mtgkit/decklist-tile/decks";
+// The WebAssembly module itself, as a Worker imports one: compiled with the Worker, not fetched and compiled when a picture is asked for.
+import wasm from "@takumi-rs/wasm/auto";
 import { defineDurableObject } from "void/durable";
+import {
+  settle,
+  spender,
+  type Answer,
+  type Charges,
+  type Spent
+} from "../src/budgets.ts";
 import { oauthClient } from "../src/oauth.ts";
+import { picture, pictureAt } from "../src/pictures.ts";
+import type { Preview } from "../src/preview.ts";
+import {
+  drawPreview,
+  startPainter,
+  type Painter
+} from "../src/preview-picture.tsx";
 
 /** Who is signed in, as a page may know it. */
 export interface Who {
@@ -26,8 +42,37 @@ const digest = async (key: string): Promise<string> =>
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))
   ).toHex();
 
+/** The bytes of the cover's art, a WebP, from this app's copy of Scryfall's pictures, which fetches it from Scryfall the first time (src/pictures.ts): a deck whose page has been seen has its art whether or not Scryfall's host answers. Nothing when it cannot be had in a few seconds, or when the app's budget for pictures is spent: the picture is drawn without it, which is better than no picture for whoever is waiting on the link. */
+const artOf = async (
+  cover: Preview["cover"]
+): Promise<Uint8Array | undefined> => {
+  if (cover === undefined) {
+    return undefined;
+  }
+  try {
+    const asked = pictureAt(cover.url);
+    // oxlint-disable-next-line no-use-before-define -- the count is the object that `Account`, below, names; it is first asked once a picture is.
+    const found = asked && (await picture(asked, budget));
+    if (found && "elsewhere" in found) {
+      throw new Error("the budget for pictures is spent");
+    }
+    if (!found) {
+      throw new Error(`${cover.url} is no picture of Scryfall's`);
+    }
+    return new Uint8Array(await new Response(found.body).arrayBuffer());
+  } catch (error) {
+    console.error(
+      "the cover's art could not be had:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return undefined;
+  }
+};
+
 export class AccountObject extends DurableObject {
   #client: OAuthClient | undefined;
+  // takumi and its fonts, started by the first picture this object draws, and kept for the next while the object is awake.
+  #painter: Promise<Painter> | undefined;
 
   /** The grant, for the OAuth client: this object is the client's session store. */
   getGrant(): StoredSession | undefined {
@@ -116,6 +161,43 @@ export class AccountObject extends DurableObject {
     this.deleteGrant();
   }
 
+  /**
+   * The picture a link to one of this account's decks unfurls with (src/preview-picture.tsx), as a JPEG, and whether it is the whole of it: it is not when the cover's art could not be had, and should not be kept long.
+   *
+   * It is drawn here, and not in the Worker that asks for it, because a drawing takes several times the 10 ms of CPU a request to a Worker may spend on Cloudflare's free plan, where a request to a Durable Object may spend 30 seconds. The account's own object draws its decks, whether or not the account has ever signed in here: an object that stores nothing costs nothing. While it draws, the account's other calls wait their turn, for the tens of milliseconds a drawing takes; other accounts' objects do not.
+   */
+  async preview(
+    preview: Preview
+  ): Promise<{ jpeg: Uint8Array; whole: boolean }> {
+    const art = await artOf(preview.cover);
+    this.#painter ??= startPainter(wasm);
+    let started;
+    try {
+      started = await this.#painter;
+    } catch (error) {
+      // The next picture starts again.
+      this.#painter = undefined;
+      throw error;
+    }
+    return {
+      jpeg: await drawPreview(started, preview, art),
+      whole: art !== undefined || preview.cover === undefined
+    };
+  }
+
+  /** Charges the app's budgets (src/budgets.ts), all of the charges or none. Only the object named `budgets` keeps them: one count for the whole app, which every instance of the Worker asks. An account's object never is that one, as a DID is never that name. */
+  charge(charges: Charges): Answer {
+    const { spent, ...answer } = settle(
+      this.ctx.storage.kv.get<Spent>("budgets") ?? {},
+      charges,
+      new Date()
+    );
+    if (answer.refused.length === 0) {
+      this.ctx.storage.kv.put("budgets", spent);
+    }
+    return answer;
+  }
+
   #browsers(): string[] {
     return this.ctx.storage.kv.get<string[]>("browsers") ?? [];
   }
@@ -136,5 +218,10 @@ export const Account = defineDurableObject({
   name: "account",
   class: AccountObject
 });
+
+/** What server code spends a budget with (src/budgets.ts), such as a read from R2: `await budget.spend({ "r2-reads": 1 })` before the read, and no read when it says no. Each instance of the Worker, and each Durable Object, has its own blocks of the one count. */
+export const budget = spender(async (charges) =>
+  Account.get("budgets").charge(charges)
+);
 
 export default Account;

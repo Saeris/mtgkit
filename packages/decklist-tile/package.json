@@ -64,6 +64,7 @@
     "@mtgkit/arena": "workspace:^",
     "@mtgkit/lexicons": "workspace:^",
     "@mtgkit/mana": "workspace:^",
+    "@mtgkit/scrykit": "workspace:^",
     "valibot": "^1.5.0"
   },
   "devDependencies": {

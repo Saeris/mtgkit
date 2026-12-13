@@ -1,0 +1,66 @@
+// What is kept of a Scryfall card: what a deck needs of it, which printing it is, and what a view of a deck shows (mana cost, type, the card's picture, where it is legal). The index stores each printing in this shape, and the decklist tile reads Scryfall's API answers with it, so the two cannot drift apart.
+import * as v from "valibot";
+
+// What a card says under its name and type, or what one face of it says: Scryfall has these on the card where it has one face, and on each face where it has more.
+const rules = {
+  oracle_text: v.optional(v.string()),
+  power: v.optional(v.string()),
+  toughness: v.optional(v.string()),
+  loyalty: v.optional(v.string()),
+  defense: v.optional(v.string())
+};
+
+// A card's pictures, or those of one face of it: Scryfall has them on the card where its faces share one side, and on each face where the card has two sides. Only the two a view shows are kept, as WebP, which Scryfall serves in place of its JPEGs at about half their size: the whole card (`grid`, 488 × 680, for `normal`), and its art alone (`art`, 626 × 457, for `art_crop`), which has to be shown with the artist's name.
+const pictures = {
+  image_uris: v.optional(v.object({ grid: v.string(), art: v.string() })),
+  artist: v.optional(v.string())
+};
+
+/** The fields of a Scryfall card object that are kept. Parsing a card with it drops every other field. */
+export const card = v.pipe(
+  v.object({
+    id: v.string(),
+    oracle_id: v.optional(v.string()),
+    name: v.string(),
+    set: v.string(),
+    collector_number: v.string(),
+    lang: v.string(),
+    layout: v.string(),
+    mana_cost: v.optional(v.string()),
+    cmc: v.optional(v.number()),
+    type_line: v.optional(v.string()),
+    color_identity: v.array(v.string()),
+    // Each format by Scryfall's key for it, and whether the card is `legal`, `not_legal`, `restricted` or `banned` there.
+    legalities: v.optional(v.record(v.string(), v.string())),
+    ...rules,
+    ...pictures,
+    card_faces: v.optional(
+      v.array(
+        v.object({
+          name: v.string(),
+          oracle_id: v.optional(v.string()),
+          mana_cost: v.optional(v.string()),
+          cmc: v.optional(v.number()),
+          type_line: v.optional(v.string()),
+          ...rules,
+          ...pictures
+        })
+      )
+    )
+  }),
+  // A card whose two sides are each a whole card (Scryfall's `reversible_card`, which the Jurassic World lands on Arena are) has no mana value, type or Oracle id of its own: each side has them. They are read from the sides, the front's first, so that every card has them in one place. A card refused for lacking them would take its whole deck with it.
+  v.transform(({ oracle_id, cmc, type_line, ...read }) => {
+    const [front] = read.card_faces ?? [];
+    const identity = oracle_id ?? front?.oracle_id;
+    return {
+      ...read,
+      ...(identity === undefined ? {} : { oracle_id: identity }),
+      cmc: cmc ?? front?.cmc ?? 0,
+      type_line:
+        type_line ??
+        (read.card_faces ?? []).map((face) => face.type_line ?? "").join(" // ")
+    };
+  })
+);
+
+export type Card = v.InferOutput<typeof card>;

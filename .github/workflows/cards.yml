@@ -1,0 +1,116 @@
+name: Cards
+
+# Rebuilds the private card index, the dataset layer of packages/scrykit, from Scryfall's bulk data, and publishes it to the R2 bucket `mtgkit-cards`. Scryfall asks that heavy lookups use its bulk files, which it makes about every 12 hours (near 10:00 and 22:00 UTC); once a day is as fresh as a deck needs, and keeps the writes to about a sixth of R2's free allowance (the arithmetic is in packages/scrykit/README.md). A day Scryfall made no new file costs one read and no writes. However often it runs, a publish cannot take the index past 10,600 Class A operations a UTC day, its share: it charges a ledger in the bucket before it spends, and stops at what it charged.
+#
+# Three jobs, so that the bucket's credentials are never in a job that installs or runs the workspace's dependencies: `check` and `publish` hold them and run the package's own files with plain Node, which imports nothing else; `build` downloads from Scryfall and builds with no credentials at all.
+#
+# The bucket's account id and token are the repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (AGENTS.md, "What Only a Human Can Do"). Repository secrets reach a run of any branch, so the jobs that hold them run only on `main`.
+
+on:
+  schedule:
+    # 10:41 UTC: some 35 minutes after Scryfall's morning files, and off the top of the hour, when GitHub delays scheduled runs.
+    - cron: "41 10 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Publish even if the new index has far fewer printings than the live one, or has lost a set. Only once you know why."
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time, and a running one is never cancelled: two publishes at once would each remove what the other wrote, and each write the ledger over the other's charge.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  # Asks Scryfall which file is newest and the bucket which generation is live: one API request and one R2 read. Nothing else runs when they are the same.
+  check:
+    name: Check
+    # Forks of this repository must never publish, and nor must a run started from another branch, whose code has not been reviewed.
+    if: github.repository == 'Saeris/mtgkit' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - id: check
+        run: node packages/scrykit/src/cli.ts dataset check >> "$GITHUB_OUTPUT"
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: mtgkit-cards
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+  # Downloads Scryfall's file and /sets, and builds the index from them. It refuses a file that is cut short, of another size than Scryfall said, or with far fewer printings or sets than a whole one, and reads what it wrote back before it hands it on.
+  build:
+    name: Build
+    needs: [check]
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: "lts"
+          cache: true
+
+      - run: node packages/scrykit/src/cli.ts dataset fetch "$RUNNER_TEMP/scryfall"
+      - run: node packages/scrykit/src/cli.ts dataset build "$RUNNER_TEMP/scryfall" "$RUNNER_TEMP/index"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: card-index
+          path: ${{ runner.temp }}/index
+          if-no-files-found: error
+          # Long enough to re-run a failed publish over a weekend; the bucket keeps the index, not this.
+          retention-days: 3
+
+  # Uploads the built generation, checks it, switches the pointer to it, and removes the generations before the one that was live. It compares the new generation with the live one first, and publishes nothing that has far fewer printings or has lost a set, unless the run was started with `force`. Until the pointer is written, the live index is as it was. It prints the Class A operations it charged and spent, and the day's charge against the 10,600 a day the index may spend.
+  publish:
+    name: Publish
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: card-index
+          path: ${{ runner.temp }}/index
+
+      # The input goes through the environment, never into the command line.
+      - run: |
+          if [ "$FORCE" = "true" ]; then
+            node packages/scrykit/src/cli.ts dataset publish "$RUNNER_TEMP/index" --force
+          else
+            node packages/scrykit/src/cli.ts dataset publish "$RUNNER_TEMP/index"
+          fi
+        env:
+          FORCE: ${{ inputs.force }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: mtgkit-cards
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

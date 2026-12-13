@@ -1,6 +1,11 @@
 // The part of the package that runs anywhere, a Worker or a browser included: the card lookups, what a view of a deck shows, and decks on a PDS. The whole of it (index.ts) also builds tiles, which reads the tile's own files from disk, as only Node can.
-export { fetchCards, fetchCatalogue, fetchSets } from "./catalogue.ts";
-export type { Card, Catalogue } from "./catalogue.ts";
+export {
+  fetchCards,
+  fetchCatalogue,
+  fetchSets,
+  fromScryfall
+} from "./catalogue.ts";
+export type { Card, Catalogue, Identifier, LookUp } from "./catalogue.ts";
 export {
   asMarkdown,
   asText,
@@ -8,6 +13,8 @@ export {
   byManaValue,
   byType,
   cardOf,
+  colourName,
+  keyCards,
   sum,
   viewDeck
 } from "./view.ts";

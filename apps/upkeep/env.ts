@@ -7,5 +7,7 @@ export default defineEnv({
   // The key this instance signs its sign-in requests with, as a JWK. scripts/setup.ts makes one for this machine, scripts/key.ts one for a deployed instance. Each instance has its own.
   OAUTH_PRIVATE_KEY: json<ClientAssertionPrivateJwk>(),
   // Scryfall's API, or what stands in for it in a test.
-  SCRYFALL_ORIGIN: url().default("https://api.scryfall.com")
+  SCRYFALL_ORIGIN: url().default("https://api.scryfall.com"),
+  // Scryfall's image host, which the app keeps its copy of the card pictures from (src/pictures.ts), or what stands in for it in a test.
+  SCRYFALL_IMAGES: url().default("https://cards.scryfall.io")
 });

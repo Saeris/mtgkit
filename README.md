@@ -60,6 +60,7 @@ For decklists kept as records on the [AT Protocol](https://atproto.com). These a
 | [`@mtgkit/arena`][pkg_arena]                 | [![npm][npm_arena_badge]][npm_arena]                 | MTG Arena's decklist text: read, linted and written, and translated to and from deck records.                        |
 | [`@mtgkit/formats`][pkg_formats]             | [![npm][npm_formats_badge]][npm_formats]             | Which formats a decklist is legal in, and why not, from Scryfall's legalities and each format's deck-building rules. |
 | [`@mtgkit/decklist-tile`][pkg_decklist-tile] | [![npm][npm_decklist-tile_badge]][npm_decklist-tile] | Decks on a PDS, the card data they need from Scryfall, what a view of a deck shows, and a Web Tile that shares one.  |
+| [`@mtgkit/scrykit`][pkg_scrykit]             | [![npm][npm_scrykit_badge]][npm_scrykit]             | A client for Scryfall's API that keeps to its rate limits, and a private index of its card data, kept in R2.         |
 
 > [!NOTE]
 >
@@ -256,6 +257,7 @@ The icon artwork and the fonts are not covered by that licence. Set symbol glyph
 [pkg_arena]: ./packages/arena
 [pkg_formats]: ./packages/formats
 [pkg_decklist-tile]: ./packages/decklist-tile
+[pkg_scrykit]: ./packages/scrykit
 [npm_keyrune_badge]: https://img.shields.io/npm/v/@mtgkit/keyrune.svg?style=flat
 [npm_keyrune]: https://www.npmjs.com/package/@mtgkit/keyrune
 [npm_mana_badge]: https://img.shields.io/npm/v/@mtgkit/mana.svg?style=flat
@@ -278,6 +280,8 @@ The icon artwork and the fonts are not covered by that licence. Set symbol glyph
 [npm_formats]: https://www.npmjs.com/package/@mtgkit/formats
 [npm_decklist-tile_badge]: https://img.shields.io/npm/v/@mtgkit/decklist-tile.svg?style=flat
 [npm_decklist-tile]: https://www.npmjs.com/package/@mtgkit/decklist-tile
+[npm_scrykit_badge]: https://img.shields.io/npm/v/@mtgkit/scrykit.svg?style=flat
+[npm_scrykit]: https://www.npmjs.com/package/@mtgkit/scrykit
 [keyrune]: https://github.com/andrewgioia/keyrune
 [mana]: https://github.com/andrewgioia/mana
 [gioia]: https://github.com/andrewgioia

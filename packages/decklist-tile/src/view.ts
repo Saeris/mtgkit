@@ -42,11 +42,11 @@ export interface Face {
   text: string;
   /** What the face has where a creature has its power and toughness. */
   stats: string;
-  /** The picture of the face, 488 × 680, on Scryfall. Faces that share one side of a card share its picture, which the first of them has. */
+  /** The picture of the face, a WebP 488 × 680, at the address {@link viewDeck}'s `picture` gives it. Faces that share one side of a card share its picture, which the first of them has. */
   image?: string;
 }
 
-/** A card's art alone, on Scryfall, and who made it: Scryfall asks that the two are shown together. */
+/** A card's art alone, a WebP 626 × 457 at the address {@link viewDeck}'s `picture` gives it, and who made it: Scryfall asks that the two are shown together. */
 export interface Art {
   url: string;
   artist: string;
@@ -108,7 +108,11 @@ const stats = ({ power, toughness, loyalty, defense }: Printed): string => {
   return defense === undefined ? "" : `Defense ${defense}`;
 };
 
-const rowOf = (slot: Slot, card: Card | undefined): Row => {
+const rowOf = (
+  slot: Slot,
+  card: Card | undefined,
+  picture: (url: string) => string
+): Row => {
   const name = String(slot.card["name"]);
   const printing = isPrinting(slot.card) ? { set: slot.card.set } : {};
   if (!card) {
@@ -127,8 +131,7 @@ const rowOf = (slot: Slot, card: Card | undefined): Row => {
     .split(" // ")
     .slice(0, split ? undefined : 1)
     .map((cost) => symbolsOf(cost));
-  const crop =
-    card.image_uris?.art_crop ?? card.card_faces?.[0]?.image_uris?.art_crop;
+  const crop = card.image_uris?.art ?? card.card_faces?.[0]?.image_uris?.art;
   const artist = card.artist ?? card.card_faces?.[0]?.artist;
   return {
     quantity: slot.quantity,
@@ -141,21 +144,21 @@ const rowOf = (slot: Slot, card: Card | undefined): Row => {
     card: {
       faces: (card.card_faces ?? [card]).map((face, at) => {
         const image =
-          face.image_uris?.normal ??
-          (at === 0 ? card.image_uris?.normal : undefined);
+          face.image_uris?.grid ??
+          (at === 0 ? card.image_uris?.grid : undefined);
         return {
           name: face.name,
           cost: symbolsOf(face.mana_cost ?? ""),
           type: face.type_line ?? "",
           text: face.oracle_text ?? "",
           stats: stats(face),
-          ...(image === undefined ? {} : { image })
+          ...(image === undefined ? {} : { image: picture(image) })
         };
       }),
       url: `https://scryfall.com/card/${encodeURIComponent(card.set)}/${encodeURIComponent(card.collector_number)}`,
       ...(crop === undefined || artist === undefined
         ? {}
-        : { art: { url: crop, artist } })
+        : { art: { url: picture(crop), artist } })
     }
   };
 };
@@ -228,6 +231,62 @@ export const inColumns = <Line>(
   return lines.length > 0 ? [[...lines]] : [];
 };
 
+// What players call a deck of two or three colours, by the guild or the clan of Magic's settings that has them, keyed by the colours in the order Magic lists them.
+const named: Record<string, string> = {
+  WU: "Azorius",
+  UB: "Dimir",
+  BR: "Rakdos",
+  RG: "Gruul",
+  WG: "Selesnya",
+  WB: "Orzhov",
+  UR: "Izzet",
+  BG: "Golgari",
+  WR: "Boros",
+  UG: "Simic",
+  WUB: "Esper",
+  UBR: "Grixis",
+  BRG: "Jund",
+  WRG: "Naya",
+  WUG: "Bant",
+  WBG: "Abzan",
+  WUR: "Jeskai",
+  UBG: "Sultai",
+  WBR: "Mardu",
+  URG: "Temur"
+};
+
+const words: Record<string, string> = {
+  W: "white",
+  U: "blue",
+  B: "black",
+  R: "red",
+  G: "green"
+};
+
+/** A deck's colours as players say them: "Mono-red", "Izzet", "Esper", "Four-colour". `colours` are in the order Magic lists them, as a view has them. */
+export const colourName = (colours: readonly string[]): string => {
+  if (colours.length === 1) {
+    return `Mono-${words[colours[0] ?? ""] ?? colours[0]}`;
+  }
+  return (
+    named[colours.join("")] ??
+    ["Colourless", "", "", "", "Four-colour", "Five-colour"][colours.length] ??
+    ""
+  );
+};
+
+/** The cards a deck is about, for where there is room to name only a few: its commanders, then the spells of its main deck it runs the most copies of, in the order of the list among as many. A card the catalogue does not have is not one of them, as nothing says whether it is a land. */
+export const keyCards = ({ boards }: DeckView, count: number): Row[] => {
+  const board = (key: string): Row[] =>
+    boards.find((found) => found.key === key)?.rows ?? [];
+  return [
+    ...board("commander"),
+    ...board("mainboard")
+      .filter(({ card, group }) => card !== undefined && group !== "Lands")
+      .toSorted((a, b) => b.quantity - a.quantity)
+  ].slice(0, count);
+};
+
 /** Mana's own colour for one of Magic's colours (`W`, `U`, `B`, `R`, `G`) or for colourless (`C`), for CSS. */
 export const tint = (colour: string): string | undefined => identity[colour];
 
@@ -250,12 +309,16 @@ export const band = (colours: readonly string[]): string | undefined => {
     : undefined;
 };
 
-/** What a view of `deck` shows. A card the catalogue does not have is still listed, by the name the record gives it, with no cost or text. */
-export const viewDeck = (deck: Deck, catalogue: Catalogue): DeckView => {
+/** What a view of `deck` shows. A card the catalogue does not have is still listed, by the name the record gives it, with no cost or text. `picture` is where a picture is loaded from, given Scryfall's address for it: Scryfall's own, unless the site the view is shown on keeps a copy of its own. */
+export const viewDeck = (
+  deck: Deck,
+  catalogue: Catalogue,
+  picture: (url: string) => string = (url) => url
+): DeckView => {
   const boards = sections.flatMap(([key, title]) => {
     const rows = deck.slots
       .filter(({ section }) => section === key)
-      .map((slot) => rowOf(slot, cardOf(slot, catalogue)));
+      .map((slot) => rowOf(slot, cardOf(slot, catalogue), picture));
     return rows.length > 0 ? [{ key, title, rows }] : [];
   });
   const main = boards.find(({ key }) => key === "mainboard")?.rows ?? [];

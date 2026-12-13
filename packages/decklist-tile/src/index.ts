@@ -1,5 +1,10 @@
-export { fetchCards, fetchCatalogue, fetchSets } from "./catalogue.ts";
-export type { Card, Catalogue } from "./catalogue.ts";
+export {
+  fetchCards,
+  fetchCatalogue,
+  fetchSets,
+  fromScryfall
+} from "./catalogue.ts";
+export type { Card, Catalogue, Identifier, LookUp } from "./catalogue.ts";
 export {
   asMarkdown,
   asText,

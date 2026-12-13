@@ -1,0 +1,264 @@
+// Looks cards up in an index, wherever it is kept: an R2 bucket from a Worker, a folder on disk, or anything else that can give an object's text by its key. It never asks Scryfall: a card the index does not have is reported missing, for the caller to ask Scryfall about.
+import type { Card } from "./card.ts";
+import {
+  FORMAT,
+  indexKey,
+  manifestKey,
+  nameKey,
+  POINTER,
+  printingKey,
+  type Kind,
+  type Manifest,
+  type Pointer
+} from "./layout.ts";
+
+/** Where an index is kept: an object's body by its key, or null when there is no such object. An R2 binding is one with `async (key) => (await bucket.get(key))?.text() ?? null`. Each call is one read, which is what R2 bills. */
+export interface Storage {
+  get(key: string): Promise<string | ArrayBuffer | Uint8Array | null>;
+}
+
+/** A card as Scryfall's /cards/collection takes it: a printing by its set and collector number, a card by Scryfall's id, a card by its Oracle id, or a card by its exact name (a card of two names by its first, or by both). */
+export type Identifier =
+  | { set: string; collector_number: string }
+  | { id: string }
+  | { oracle_id: string }
+  | { name: string };
+
+/** Scryfall's set codes with Arena's code for the same set where it differs (`dom` is `dar` on Arena). */
+export interface SetCode {
+  code: string;
+  arena_code?: string;
+}
+
+export interface Lookup {
+  /** The cards found, each once, in the order they were first asked for. */
+  found: Card[];
+  /** What was asked for and is not in the index. */
+  missing: Identifier[];
+  /** How many objects were read: what the lookup cost, for a caller that counts its reads. */
+  reads: number;
+}
+
+export interface CardIndex {
+  /** Every set code the index knows, with Arena's where it differs, as Scryfall's /sets has them. */
+  sets(): Promise<SetCode[]>;
+  /** The cards the identifiers name. A card the index does not have is missing, not an error; a store that cannot be read, or an index that is broken, throws. */
+  lookup(identifiers: readonly Identifier[]): Promise<Lookup>;
+}
+
+export interface Options {
+  /** How long the pointer and the manifest are kept in memory before they are read again, in milliseconds. A new generation is seen at most this long after it is published. */
+  maxAge?: number;
+}
+
+/** An object the generation being read should have and does not: the pointer has moved on, and the generation has been removed. */
+class GoneError extends Error {
+  override readonly name = "GoneError";
+}
+
+interface Live {
+  at: number;
+  generation: string;
+  manifest: Manifest;
+}
+
+const decoder = new TextDecoder();
+
+/** The rest of the line that starts with `key` and a tab, in the body of a chunk or shard, or nothing. Only that line is parsed, which keeps a lookup's CPU time low. */
+const lineOf = (body: string, key: string): string | undefined => {
+  const head = `${key}\t`;
+  let start: number;
+  if (body.startsWith(head)) {
+    start = head.length;
+  } else {
+    const at = body.indexOf(`\n${head}`);
+    if (at === -1) {
+      return undefined;
+    }
+    start = at + 1 + head.length;
+  }
+  const end = body.indexOf("\n", start);
+  return body.slice(start, end === -1 ? undefined : end);
+};
+
+const keyed = (identifier: Identifier): [Kind, string] | undefined => {
+  if ("id" in identifier) {
+    return ["id", identifier.id.toLowerCase()];
+  }
+  if ("oracle_id" in identifier) {
+    return ["oracle", identifier.oracle_id.toLowerCase()];
+  }
+  if ("name" in identifier) {
+    return ["name", nameKey(identifier.name)];
+  }
+  return undefined;
+};
+
+/** A reader of the index kept in `storage`. Make one per Worker, not per request, so that its copy of the pointer and the manifest is shared by the requests it answers. */
+export const createCardIndex = (
+  storage: Storage,
+  { maxAge = 60_000 }: Options = {}
+): CardIndex => {
+  let live: Live | undefined;
+
+  const read = async (
+    key: string,
+    count: { reads: number }
+  ): Promise<string | null> => {
+    count.reads += 1;
+    const body = await storage.get(key);
+    if (body === null) {
+      return null;
+    }
+    if (typeof body === "string") {
+      return body;
+    }
+    return decoder.decode(
+      body instanceof Uint8Array ? body : new Uint8Array(body)
+    );
+  };
+
+  /** The live generation and its manifest: the copy in memory while it is younger than `maxAge`, unless `fresh`, and read again otherwise. The manifest is read again only when the pointer names another generation. */
+  const current = async (
+    count: { reads: number },
+    fresh = false
+  ): Promise<Live> => {
+    if (!fresh && live && Date.now() - live.at < maxAge) {
+      return live;
+    }
+    const pointer = await read(POINTER, count);
+    if (pointer === null) {
+      throw new Error(
+        `The card index has no ${POINTER}: nothing has been published to this store`
+      );
+    }
+    const { generation }: Pointer = JSON.parse(pointer);
+    if (live?.generation === generation) {
+      live = { ...live, at: Date.now() };
+      return live;
+    }
+    const body = await read(manifestKey(generation), count);
+    if (body === null) {
+      throw new GoneError(
+        `${POINTER} names generation ${generation}, which has no manifest`
+      );
+    }
+    const {
+      format,
+      ...manifest
+    }: Omit<Manifest, "format"> & {
+      format?: unknown;
+    } = JSON.parse(body);
+    if (format !== FORMAT) {
+      throw new Error(
+        `The card index is of format ${String(format)}, and this reader reads format ${FORMAT}`
+      );
+    }
+    live = { at: Date.now(), generation, manifest: { format, ...manifest } };
+    return live;
+  };
+
+  const lookupIn = async (
+    { generation, manifest }: Live,
+    identifiers: readonly Identifier[],
+    count: { reads: number }
+  ): Promise<Omit<Lookup, "reads">> => {
+    // Each object is read once however many cards are in it, and all of them at once: the index's shards first, for the cards not asked for by printing, then the printings' chunks.
+    const objects = new Map<string, Promise<string>>();
+    const object = async (key: string): Promise<string> => {
+      let body = objects.get(key);
+      if (body === undefined) {
+        body = (async (): Promise<string> => {
+          const text = await read(key, count);
+          if (text === null) {
+            throw new GoneError(`${key} is missing`);
+          }
+          return text;
+        })();
+        objects.set(key, body);
+      }
+      return body;
+    };
+
+    const printing = async (
+      set: string,
+      collectorNumber: string
+    ): Promise<Card | undefined> => {
+      const chunks = manifest.sets[set]?.chunks ?? 0;
+      if (chunks === 0) {
+        return undefined;
+      }
+      const line = lineOf(
+        await object(printingKey(generation, set, chunks, collectorNumber)),
+        collectorNumber
+      );
+      if (line === undefined) {
+        return undefined;
+      }
+      // The index's own card, written by `card`: not checked again, which would cost the CPU time a lookup has little of.
+      const found: Card = JSON.parse(line);
+      return found;
+    };
+
+    const find = async (identifier: Identifier): Promise<Card | undefined> => {
+      if ("set" in identifier) {
+        return printing(
+          identifier.set.toLowerCase(),
+          identifier.collector_number
+        );
+      }
+      const [kind, key] = keyed(identifier) ?? [];
+      if (kind === undefined || key === undefined) {
+        return undefined;
+      }
+      const line = lineOf(
+        await object(indexKey(generation, kind, manifest.shards[kind], key)),
+        key
+      );
+      if (line === undefined) {
+        return undefined;
+      }
+      const [set = "", collectorNumber = ""] = line.split("\t");
+      return printing(set, collectorNumber);
+    };
+
+    const cards = await Promise.all(identifiers.map(find));
+    const found = new Map<string, Card>();
+    const missing: Identifier[] = [];
+    for (const [at, identifier] of identifiers.entries()) {
+      const card = cards[at];
+      if (card === undefined) {
+        missing.push(identifier);
+      } else if (!found.has(card.id)) {
+        found.set(card.id, card);
+      }
+    }
+    return { found: [...found.values()], missing };
+  };
+
+  return {
+    sets: async () => {
+      const { manifest } = await current({ reads: 0 });
+      return Object.entries(manifest.sets).map(([code, { arena_code }]) =>
+        arena_code === undefined ? { code } : { code, arena_code }
+      );
+    },
+    lookup: async (identifiers) => {
+      const count = { reads: 0 };
+      const started = await current(count);
+      try {
+        return { ...(await lookupIn(started, identifiers, count)), ...count };
+      } catch (error) {
+        if (!(error instanceof GoneError)) {
+          throw error;
+        }
+        // The generation this lookup started with was removed while it read: a new one was published, and the one before it removed, since the pointer was read. The lookup is made again, once, with the generation the pointer names now. Should that one be missing objects too, the index is broken, and that is thrown.
+        const now = await current(count, true);
+        if (now.generation === started.generation) {
+          throw error;
+        }
+        return { ...(await lookupIn(now, identifiers, count)), ...count };
+      }
+    }
+  };
+};

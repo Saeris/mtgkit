@@ -10,7 +10,9 @@ import {
   asText,
   byManaValue,
   byType,
+  colourName,
   inColumns,
+  keyCards,
   sum,
   viewDeck
 } from "../view.ts";
@@ -152,8 +154,42 @@ describe("the pictures of a deck", () => {
     expect(view.cover).toMatchObject({
       name: "Arclight Phoenix",
       artist: "Slawomir Maniak",
-      url: expect.stringContaining("/art_crop/")
+      url: expect.stringMatching(
+        /^https:\/\/cards\.scryfall\.io\/art\/.+\.webp\?\d+$/u
+      )
     });
+  });
+
+  // A picture is half the bytes as Scryfall's WebP as it is as its JPEG, at the same size, and a deck's page shows dozens.
+  it("shows Scryfall's WebP pictures, and none of its JPEGs", () => {
+    const pictures = [
+      view.cover?.url,
+      ...rows.flatMap(({ card }) => card?.faces.map(({ image }) => image))
+    ].filter((url) => url !== undefined);
+
+    expect(pictures.length).toBeGreaterThan(1);
+    expect(pictures.every((url) => /\.webp\?\d+$/u.test(url))).toBe(true);
+  });
+
+  // A site that keeps a copy of the pictures, to show them when Scryfall's image host is down, has to be asked for every one of them: a single picture still loaded from Scryfall is one that breaks with it.
+  it("loads every picture from where the site keeps it, when it says where", () => {
+    const kept = viewDeck(
+      deck,
+      catalogue,
+      (url) => `/copy${new URL(url).pathname}`
+    );
+    const pictures = [
+      kept.cover?.url,
+      ...kept.boards.flatMap(({ rows: board }) =>
+        board.flatMap(({ card }) => [
+          card?.art?.url,
+          ...(card?.faces.map(({ image }) => image) ?? [])
+        ])
+      )
+    ].filter((url) => url !== undefined);
+
+    expect(pictures.length).toBeGreaterThan(1);
+    expect(pictures.every((url) => url.startsWith("/copy/"))).toBe(true);
   });
 
   // Scryfall lets the art be shown apart from the card only beside the artist's name, so a row has both or neither.
@@ -180,7 +216,7 @@ describe("the pictures of a deck", () => {
       expect.stringContaining("/back/")
     ]);
     expect(images("Expansion // Explosion")).toEqual([
-      expect.stringContaining("/normal/"),
+      expect.stringContaining("/grid/"),
       undefined
     ]);
   });
@@ -191,6 +227,63 @@ describe("the pictures of a deck", () => {
 
     expect(bare.cover).toBeUndefined();
     expect(sum(bare.boards.flatMap(({ rows: board }) => board))).toBe(75);
+  });
+});
+
+describe("a deck in a few words", () => {
+  const view = viewDeck(deck, catalogue);
+
+  // Where a deck is told about in a line, as a link's preview is, players know a deck's colours by the name of the guild or clan that has them, and a list of five colour words would say less in more space.
+  it.each([
+    [["U", "R"], "Izzet"],
+    [["W", "B", "G"], "Abzan"],
+    [["R"], "Mono-red"],
+    [[], "Colourless"],
+    [["W", "U", "B", "R"], "Four-colour"],
+    [["W", "U", "B", "R", "G"], "Five-colour"]
+  ])("calls the colours %j %s", (colours, name) => {
+    expect(colourName(colours)).toBe(name);
+  });
+
+  it("names the deck's colours from its cards", () => {
+    expect(colourName(view.colours)).toBe("Izzet");
+  });
+
+  // A few cards say what a deck plays only if they are the ones it is built around: the spells it runs most of, never the lands every deck has.
+  it("names the spells the deck runs the most copies of, in the order of the list", () => {
+    expect(
+      keyCards(view, 4).map(({ quantity, name }) => `${quantity} ${name}`)
+    ).toEqual([
+      "4 Arclight Phoenix",
+      "4 Picklock Prankster",
+      "4 Consider",
+      "4 Opt"
+    ]);
+  });
+
+  // A commander is what a Commander deck is built around, whatever else it runs four of.
+  it("names a deck's commander first", () => {
+    const led = viewDeck(
+      {
+        ...deck,
+        slots: deck.slots.map((slot) =>
+          String(slot.card["name"]).startsWith("Brazen Borrower")
+            ? { ...slot, section: "commander" }
+            : slot
+        )
+      },
+      catalogue
+    );
+
+    expect(keyCards(led, 2).map(({ name }) => name)).toEqual([
+      "Brazen Borrower",
+      "Arclight Phoenix"
+    ]);
+  });
+
+  // Without the card data nothing tells a spell from a land, and naming "5 Island" as what a deck is about would be worse than naming nothing.
+  it("names no cards when no card data could be had", () => {
+    expect(keyCards(viewDeck(deck, { sets: [], cards: [] }), 4)).toEqual([]);
   });
 });
 

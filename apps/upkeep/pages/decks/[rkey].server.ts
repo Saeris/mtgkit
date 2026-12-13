@@ -13,6 +13,7 @@ import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
 import { legalityOf } from "../../src/legality.ts";
 import { deckName } from "../../src/name.ts";
+import { ourCopy } from "../../src/pictures.ts";
 import { cardsOf, sets, unanswered } from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
 
@@ -50,7 +51,7 @@ export const loader = defineHandler(async (c) => {
     name: deck.name ?? "Untitled deck",
     createdAt: deck.createdAt,
     updatedAt: deck.updatedAt,
-    view: viewDeck(deck, { sets: codes, cards }),
+    view: viewDeck(deck, { sets: codes, cards }, ourCopy),
     formats: legalityOf(deck, cards),
     arena: exportArena(deck, { sets: codes })
   };

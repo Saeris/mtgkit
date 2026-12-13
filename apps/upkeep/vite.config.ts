@@ -1,12 +1,27 @@
 import { terrarium } from "@saeris/terrarium/vite";
 import { voidReact } from "@void/react/plugin";
-import { defineConfig, loadEnv } from "vite-plus";
+import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 import { voidPlugin } from "void";
 import { resolveSource } from "../../scripts/source-condition";
 
 // Where the app is reached (.env, which `vp run setup` writes). An address inside a Terrarium sandbox, as https://upkeep.internal is, puts the dev server there: `vp dev` with no account, PDS or PLC directory but the sandbox's own, so nothing a developer does reaches a real account. Any other address is one the network reaches, and the dev server is left on it.
 const { PUBLIC_ORIGIN = "" } = loadEnv("development", import.meta.dirname, "");
 const host = URL.canParse(PUBLIC_ORIGIN) ? new URL(PUBLIC_ORIGIN).hostname : "";
+
+// takumi's WebAssembly is in the app twice: the browser fetches it by its URL to draw a deck's whole list (src/picture.tsx), and the Worker imports it as a module to draw the picture a link unfurls with (durable-objects/account.ts). In the Worker's build the two are the same file, and Cloudflare's plugin moves every file the Worker's build imports by URL to the browser's output, which takes the module out of the Worker. The Worker never draws a whole list, so there the URL is left empty.
+const takumiUrlInBrowserOnly = (): Plugin => ({
+  name: "upkeep:takumi-url-in-browser-only",
+  enforce: "pre",
+  applyToEnvironment: ({ config }) => config.consumer === "server",
+  resolveId: {
+    filter: { id: /takumi_wasm_bg\.wasm\?url$/u },
+    handler: () => "\0takumi-wasm-url"
+  },
+  load: {
+    filter: { id: /^\0takumi-wasm-url$/u },
+    handler: () => "export default '';"
+  }
+});
 
 export default defineConfig({
   // The workspace's own packages are read from source, so the app builds without their dist.
@@ -23,6 +38,7 @@ export default defineConfig({
           })
         ]
       : []),
+    takumiUrlInBrowserOnly(),
     voidPlugin(),
     voidReact()
   ],

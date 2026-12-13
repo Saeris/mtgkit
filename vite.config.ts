@@ -89,12 +89,13 @@ export default defineConfig({
     ]
   }),
   // ── Testing (Vitest) ────────────────────────────────────────────────
-  // Every package, plugin and tool with a vite.config.ts is its own project, configured by the `test` block of that file. Matching the config files rather than the folders keeps a folder without one out of the run. The apps are left out: Void's plugin takes the folder Vitest was started in for the app's own, and writes a config and types there (apps/upkeep has an end-to-end run of its own, `vp run e2e`).
+  // Every package, plugin and tool with a vite.config.ts is its own project, configured by the `test` block of that file. Matching the config files rather than the folders keeps a folder without one out of the run. The apps' own configs are left out: Void's plugin takes the folder Vitest was started in for the app's own, and writes a config and types there. An app's unit tests have a config of their own without it (apps/upkeep/vitest.config.ts); its end-to-end run is apart (`vp run e2e`).
   test: {
     projects: [
       "packages/*/vite.config.ts",
       "plugins/*/vite.config.ts",
-      "tools/*/vite.config.ts"
+      "tools/*/vite.config.ts",
+      "apps/*/vitest.config.ts"
     ]
   }
 });
