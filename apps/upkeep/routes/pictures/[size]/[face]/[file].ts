@@ -1,7 +1,8 @@
 import { defineHandler } from "void";
+import { budget } from "../../../../durable-objects/account.ts";
 import { picture, pictureAt } from "../../../../src/pictures.ts";
 
-// A card's picture, from this app's copy of Scryfall's (src/pictures.ts): `/pictures/grid/front/<id>.webp?v=<version>`, as the pages name them.
+// A card's picture, from this app's copy of Scryfall's (src/pictures.ts): `/pictures/grid/front/<id>.webp?v=<version>&k=<mark>`, as the pages name them.
 export const GET = defineHandler(async (c) => {
   const url = new URL(c.req.url);
   const asked = pictureAt(`${url.pathname}${url.search}`);
@@ -10,7 +11,7 @@ export const GET = defineHandler(async (c) => {
   }
   let found;
   try {
-    found = await picture(asked);
+    found = await picture(asked, budget);
   } catch {
     // Scryfall's host cannot give it and there is no copy: the page shows the card as one with no picture (pages/decks/_broken.ts). Kept nowhere, so that the next page asks again.
     return new Response("The picture could not be had from Scryfall.", {
@@ -20,6 +21,16 @@ export const GET = defineHandler(async (c) => {
   }
   if (!found) {
     return c.notFound();
+  }
+  // The app's budget for pictures is spent (src/budgets.ts): the browser loads this one from Scryfall's own host, as pages did before the app kept a copy, and asks here again in an hour.
+  if ("elsewhere" in found) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: found.elsewhere,
+        "Cache-Control": "public, max-age=3600"
+      }
+    });
   }
   return new Response(found.body, {
     headers: {

@@ -1,8 +1,12 @@
 // The app as a person meets it, on a Terrarium sandbox: the built Worker runs at an address of the sandbox's, the account and its PDS are the sandbox's, and Scryfall is the prototype's fixture. Nothing here reaches the network. Needs the build (`vp run e2e` makes it) and the Chromium that playwright-core drives.
+import { createHmac } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { generateClientAssertionKey } from "@atcute/oauth-node-client";
+import {
+  generateClientAssertionKey,
+  type ClientAssertionPrivateJwk
+} from "@atcute/oauth-node-client";
 import { exportArena } from "@mtgkit/arena/deck";
 import {
   listDecks,
@@ -34,6 +38,7 @@ import {
   it,
   onTestFinished
 } from "vitest";
+import { budgets, type BudgetName } from "../src/budgets.ts";
 
 const origin = "https://upkeep.internal";
 const scryfall = "https://scryfall.test";
@@ -128,6 +133,24 @@ const { id: phoenixId = "", version: phoenixVersion = "" } =
       ?.grid ?? ""
   )?.groups ?? {};
 
+// The app's signing key, which also marks the addresses of the pictures it names (src/pictures.ts).
+let signingKey: ClientAssertionPrivateJwk;
+
+// A picture's address as the app names it on a page: with the mark that only it can make, without which it fetches and keeps nothing.
+const ours = (
+  id: string,
+  version: number | string,
+  size = "grid",
+  face = "front"
+): string =>
+  `/pictures/${size}/${face}/${id}.webp?v=${version}&k=${createHmac(
+    "sha256",
+    signingKey.d
+  )
+    .update(`upkeep picture ${size}/${face}/${id}?${version}`)
+    .digest("base64url")
+    .slice(0, 22)}`;
+
 // The Worker as the build leaves it: one module that imports the rest, for Cloudflare to take as they are. Terrarium runs what Wrangler bundles, so Wrangler is given the same config with the bundling left on.
 const config = (): string => {
   const built = join(import.meta.dirname, "../dist/ssr");
@@ -187,6 +210,37 @@ const at = async (address: string): Promise<Response> => {
   return answer;
 };
 
+// The app's count of what it spends of Cloudflare's allowances (src/budgets.ts): the Durable Object `budgets`, as the app asks it.
+const isCount = (
+  stub: unknown
+): stub is {
+  charge: (
+    charges: Partial<Record<BudgetName, number>>
+  ) => Promise<{ refused: BudgetName[] }>;
+} =>
+  (typeof stub === "object" || typeof stub === "function") &&
+  stub !== null &&
+  typeof Reflect.get(stub, "charge") === "function";
+
+// Spends what is left of a budget, in the count itself, as a day of visitors would.
+const spendAll = async (name: BudgetName): Promise<void> => {
+  const namespace = await app.miniflare.getDurableObjectNamespace("ACCOUNT");
+  const count = namespace.get(namespace.idFromName("budgets"));
+  if (!isCount(count)) {
+    throw new Error("The count of the app's budgets has no charge to make.");
+  }
+  for (
+    let amount = budgets[name].limit;
+    amount >= 1;
+    amount = Math.floor(amount / 2)
+  ) {
+    // oxlint-disable-next-line no-await-in-loop -- each charge is of what the one before it left.
+    while ((await count.charge({ [name]: amount })).refused.length === 0) {
+      // Charged; the same again, until it does not fit.
+    }
+  }
+};
+
 const session = async (): Promise<
   Awaited<ReturnType<BrowserContext["cookies"]>>[number] | undefined
 > =>
@@ -198,6 +252,7 @@ describe("keeping decks in your own account", () => {
     terrarium.mount(new URL(scryfall).host, fakeScryfall);
     terrarium.mount(new URL(images).host, fakeImageHost);
     alice = await terrarium.createAccount({ name: "alice" });
+    signingKey = await generateClientAssertionKey("e2e", "ES256");
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
       config: config(),
@@ -206,9 +261,7 @@ describe("keeping decks in your own account", () => {
       unowned: "refuse",
       vars: {
         PUBLIC_ORIGIN: origin,
-        OAUTH_PRIVATE_KEY: JSON.stringify(
-          await generateClientAssertionKey("e2e", "ES256")
-        ),
+        OAUTH_PRIVATE_KEY: JSON.stringify(signingKey),
         SCRYFALL_ORIGIN: scryfall,
         SCRYFALL_IMAGES: images
       }
@@ -359,7 +412,7 @@ describe("keeping decks in your own account", () => {
     await page.getByText("Flying, haste").waitFor();
     // The card's picture is in the card that opens, whole, as Scryfall serves it, from the app's copy of it; the list itself stays a list of names and costs.
     await expect(phoenix.locator("img").getAttribute("src")).resolves.toBe(
-      `/pictures/grid/front/${phoenixId}.webp?v=${phoenixVersion}`
+      ours(phoenixId, phoenixVersion)
     );
     await expect
       .poll(async () => phoenix.locator("img").isVisible())
@@ -504,7 +557,7 @@ describe("keeping decks in your own account", () => {
     });
     const never = await terrarium.fetch(
       new Request(
-        `${origin}/pictures/grid/front/00000000-0000-4000-8000-000000000000.webp?v=${phoenixVersion}`
+        `${origin}${ours("00000000-0000-4000-8000-000000000000", phoenixVersion)}`
       )
     );
     expect(never.status).toBe(502);
@@ -615,7 +668,7 @@ describe("keeping decks in your own account", () => {
   it("asks Scryfall's image host for its own pictures and nothing else, and keeps a picture's new version in place of the old", async () => {
     const asked = askedOfImageHost.length;
     const picture = (version: number | string): string =>
-      `/pictures/grid/front/${phoenixId}.webp?v=${version}`;
+      ours(phoenixId, version);
 
     // The address names a picture, and the app fetches it from Scryfall's host: anything that is not a picture as Scryfall names one is not fetched, so nobody can have the app fetch anything else, from anywhere else.
     for (const address of [
@@ -624,7 +677,14 @@ describe("keeping decks in your own account", () => {
       `/pictures/grid/front/..%2F${phoenixId}.webp?v=${phoenixVersion}`,
       `${picture(phoenixVersion)}&from=https://example.com`,
       // A version from the future would stand in the copy for the picture's next real one, which would then never be fetched.
-      picture(99_999_999_999)
+      picture(99_999_999_999),
+      // Only a picture the app named on a page is fetched and kept, each a write to R2 and bytes kept for good: an address made by anyone else names a real picture as well as the app's do, a newer version of it each time, but not with its mark.
+      `/pictures/grid/front/${phoenixId}.webp?v=${Number(phoenixVersion) + 5}`,
+      `/pictures/grid/front/${phoenixId}.webp?v=${Number(phoenixVersion) + 5}&k=${"A".repeat(22)}`,
+      ours(phoenixId, phoenixVersion).replace(
+        /&k=.*$/u,
+        `&k=${ours(phoenixId, Number(phoenixVersion) + 5).slice(-22)}`
+      )
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one at a time, to say which was answered how.
       await expect(at(address).then(({ status }) => status)).resolves.toBe(404);
@@ -810,7 +870,7 @@ describe("keeping decks in your own account", () => {
     expect(page.url()).toBe(list);
     await page.keyboard.press("Escape");
     await expect(tile.locator("img").getAttribute("src")).resolves.toBe(
-      `/pictures/art/front/${phoenixId}.webp?v=${phoenixVersion}`
+      ours(phoenixId, phoenixVersion, "art")
     );
   });
 
@@ -924,6 +984,77 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/decks/new`);
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await page.getByLabel("Your handle").waitFor();
+  });
+
+  it("keeps no new picture once the day's budget for keeping them is spent, and sends the browser to Scryfall's own", async () => {
+    // R2 bills every write past its free tier, and Cloudflare cannot be told to refuse them, so the app stops itself short of it (src/budgets.ts). Here every write the day allows has been spent, as a day of new decks would spend them.
+    await spendAll("picture-fills");
+    const asked = askedOfImageHost.length;
+    const unseen = "11111111-1111-4111-8111-111111111111";
+    const address = `${origin}${ours(unseen, phoenixVersion)}`;
+
+    // The first this instance of the Worker hears of it, the picture has been fetched before the count says no: it is given, and not kept.
+    await expect(
+      at(ours(unseen, phoenixVersion)).then(({ status }) => status)
+    ).resolves.toBe(200);
+    // From then on the instance knows. Nothing is fetched, and the browser is sent to the picture's address at Scryfall, where pages loaded it from before the app kept its own copy, to ask here again in an hour.
+    const sent = await terrarium.fetch(
+      new Request(address, { redirect: "manual" })
+    );
+    expect(sent.status).toBe(302);
+    expect(sent.headers.get("location")).toBe(
+      `${images}/grid/front/1/1/${unseen}.webp?${phoenixVersion}`
+    );
+    expect(sent.headers.get("cache-control")).toBe("public, max-age=3600");
+    // A picture kept at an earlier version is better than none of the app's: it is given as it is, for minutes, and not fetched.
+    const stale = await at(ours(phoenixId, Number(phoenixVersion) + 2));
+    expect(stale.status).toBe(200);
+    expect(stale.headers.get("cache-control")).toBe("public, max-age=300");
+    expect(askedOfImageHost.slice(asked)).toEqual([
+      `/grid/front/1/1/${unseen}.webp?${phoenixVersion}`
+    ]);
+  });
+
+  it("reads no picture once the day's budget for reads is spent, and a deck's page still has its pictures, from Scryfall's host", async () => {
+    await spendAll("r2-reads");
+    const kept = `${origin}${ours(phoenixId, phoenixVersion)}`;
+
+    // The instance took its reads from the count a block at a time: it reads what is left of the block it holds, and then no more.
+    let reads = 0;
+    let answer = await terrarium.fetch(
+      new Request(kept, { redirect: "manual" })
+    );
+    while (answer.status === 200 && reads <= budgets["r2-reads"].block) {
+      reads += 1;
+      // oxlint-disable-next-line no-await-in-loop -- one read after another, until the block is spent.
+      await answer.arrayBuffer();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      answer = await terrarium.fetch(new Request(kept, { redirect: "manual" }));
+    }
+    expect(reads).toBeLessThan(budgets["r2-reads"].block);
+    expect(answer.status).toBe(302);
+    expect(answer.headers.get("location")).toBe(
+      `${images}/grid/front/${phoenixId[0]}/${phoenixId[1]}/${phoenixId}.webp?${phoenixVersion}`
+    );
+
+    // A browser that has seen none of the pictures is sent for each to Scryfall's host, and the deck's art arrives from there.
+    const asked = askedOfImageHost.length;
+    const [saved] = await listDecks(repo, alice.did);
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    const shared = await visitor.newPage();
+    await shared.goto(
+      `${origin}/at/${alice.did}/${saved?.uri.split("/").at(-1)}`
+    );
+    const head = shared.locator("header").filter({
+      has: shared.getByRole("heading", { name: saved?.deck?.name ?? "" })
+    });
+    await expect.poll(async () => arrived(head.locator("img"))).toBe(true);
+    expect(askedOfImageHost.slice(asked)).toContain(
+      `/art/front/${phoenixId[0]}/${phoenixId[1]}/${phoenixId}.webp?${phoenixVersion}`
+    );
+    await visitor.close();
   });
 
   it("has a browser load no picture from Scryfall's own host", () => {
