@@ -1,0 +1,212 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join, sep } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createCardIndex, type Storage } from "../client.ts";
+import { fromDirectory } from "../directory.ts";
+import { builtIndex, fixtureLines } from "./source.ts";
+
+const printed = (
+  cards: { set: string; collector_number: string }[]
+): string[] =>
+  cards.map(({ set, collector_number }) => `${set} ${collector_number}`);
+
+/** Every object of an index in a folder, by key, in memory: a store a test can change under a reader. */
+const inMemory = async (root: string): Promise<Map<string, string>> => {
+  const files = await readdir(root, { recursive: true, withFileTypes: true });
+  return new Map(
+    await Promise.all(
+      files
+        .filter((entry) => entry.isFile())
+        .map(async (file): Promise<[string, string]> => {
+          const path = join(file.parentPath, file.name);
+          return [
+            path
+              .slice(root.length + 1)
+              .split(sep)
+              .join("/"),
+            await readFile(path, "utf8")
+          ];
+        })
+    )
+  );
+};
+
+describe("looking cards up", () => {
+  let folder: string;
+
+  beforeAll(async () => {
+    folder = await builtIndex();
+  });
+
+  it("finds a printing by its set and collector number, as an Arena line names one, whatever the set code's case", async () => {
+    const { found, missing } = await createCardIndex(
+      fromDirectory(folder)
+    ).lookup([
+      { set: "DOM", collector_number: "168" },
+      { set: "thb", collector_number: "229" }
+    ]);
+
+    expect(printed(found)).toEqual(["dom 168", "thb 229"]);
+    expect(missing).toEqual([]);
+  });
+
+  it("finds a printing by Scryfall's id for it, and not by an id it does not have", async () => {
+    const delver = (await fixtureLines())
+      .map((line) => JSON.parse(line) as { id: string; set: string })
+      .find(({ set }) => set === "isd");
+    const { found, missing } = await createCardIndex(
+      fromDirectory(folder)
+    ).lookup([
+      { id: delver?.id.toUpperCase() ?? "" },
+      { id: "00000000-0000-0000-0000-000000000000" }
+    ]);
+
+    expect(printed(found)).toEqual(["isd 51"]);
+    expect(missing).toEqual([{ id: "00000000-0000-0000-0000-000000000000" }]);
+  });
+
+  it("finds a card of two whole sides by the Oracle id on its sides, which is how a deck record names a card it holds no printing of", async () => {
+    const { found } = await createCardIndex(fromDirectory(folder)).lookup([
+      { oracle_id: "bc71ebf6-2056-41f7-be35-b2e5c34afa99" }
+    ]);
+
+    expect(printed(found)).toEqual(["rex 21"]);
+  });
+
+  it("finds a card of two names by its first name and by both, as Scryfall does", async () => {
+    const { found, missing } = await createCardIndex(
+      fromDirectory(folder)
+    ).lookup([
+      { name: "Fire" },
+      { name: "Fire // Ice" },
+      { name: "delver of secrets" }
+    ]);
+
+    // Asked for twice, the split card is found once.
+    expect(printed(found)).toEqual(["mh2 290", "isd 51"]);
+    expect(missing).toEqual([]);
+  });
+
+  it("resolves a bare name to a paper printing that is not a promo, and not to the art card that shares the name", async () => {
+    const { found } = await createCardIndex(fromDirectory(folder)).lookup([
+      // dom 168 and fdc 213 are paper, pdom 168 a promo, and pana 4 Arena's own: the newest of the paper ones.
+      { name: "Llanowar Elves" },
+      // amh3 50 is the art series card "Phlage, Titan of Fire's Fury // Phlage, Titan of Fire's Fury".
+      { name: "Phlage, Titan of Fire's Fury" }
+    ]);
+
+    expect(printed(found)).toEqual(["fdc 213", "mh3 197"]);
+  });
+
+  it("reports what the index does not have as missing, without throwing, and spends no read on a set it does not know", async () => {
+    const index = createCardIndex(fromDirectory(folder));
+    await index.lookup([{ set: "thb", collector_number: "229" }]);
+
+    const { found, missing, reads } = await index.lookup([
+      { set: "zzz", collector_number: "1" },
+      { set: "mdc", collector_number: "1" },
+      { name: "Not A Card" }
+    ]);
+
+    expect(found).toEqual([]);
+    expect(missing).toEqual([
+      { set: "zzz", collector_number: "1" },
+      { set: "mdc", collector_number: "1" },
+      { name: "Not A Card" }
+    ]);
+    // Only the name shard: the pointer and manifest are in memory, and neither set has a chunk to read.
+    expect(reads).toBe(1);
+  });
+
+  it("reads each object once however many cards are in it, and counts the reads, so that a caller can meter them", async () => {
+    const asked: string[] = [];
+    const storage: Storage = {
+      get: async (key) => {
+        asked.push(key);
+        return fromDirectory(folder).get(key);
+      }
+    };
+    const { found, reads } = await createCardIndex(storage).lookup([
+      { set: "dom", collector_number: "168" },
+      { set: "dom", collector_number: "168" },
+      { name: "Llanowar Elves" },
+      { oracle_id: "bc71ebf6-2056-41f7-be35-b2e5c34afa99" }
+    ]);
+
+    expect(printed(found)).toEqual(["dom 168", "fdc 213", "rex 21"]);
+    // The pointer, the manifest, dom's chunk, the name and Oracle id shards (one each in so small an index), and the chunks of fdc and rex.
+    expect(asked).toHaveLength(7);
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(reads).toBe(asked.length);
+  });
+
+  it("lists every set code with Arena's where it differs", async () => {
+    const sets = await createCardIndex(fromDirectory(folder)).sets();
+
+    expect(sets).toContainEqual({ code: "dom", arena_code: "dar" });
+    expect(sets).toContainEqual({ code: "thb" });
+    expect(sets).toContainEqual({ code: "mdc" });
+  });
+
+  it("finishes a lookup when the generation it started with is removed while it reads, by reading the one the pointer names now", async () => {
+    // Two generations of the same cards, as two nights' builds are, with the pointer at the first.
+    const older = await inMemory(folder);
+    const newer = await inMemory(
+      await builtIndex({ updatedAt: "2026-12-13T10:06:27.281+00:00" })
+    );
+    const objects = new Map([...older, ...newer]);
+    objects.set("current.json", older.get("current.json") ?? "");
+    let switched = false;
+    const storage: Storage = {
+      get: async (key) => {
+        // A publish lands after the reader has read the old generation's manifest: the pointer moves to the new one, and the old one is removed.
+        if (!switched && key.endsWith("manifest.json")) {
+          switched = true;
+          objects.set(
+            "current.json",
+            JSON.stringify({ generation: "20261213T100627Z" })
+          );
+          for (const old of older.keys()) {
+            if (old.startsWith("g/20261212T100627Z/")) {
+              objects.delete(old);
+            }
+          }
+          return older.get(key) ?? null;
+        }
+        return objects.get(key) ?? null;
+      }
+    };
+    const { found, missing, reads } = await createCardIndex(storage).lookup([
+      { set: "dom", collector_number: "168" },
+      { name: "Fire" }
+    ]);
+
+    expect(printed(found)).toEqual(["dom 168", "mh2 290"]);
+    expect(missing).toEqual([]);
+    // The first try's pointer, manifest, chunk and shard, and the second's pointer, manifest, shard and two chunks.
+    expect(reads).toBe(9);
+  });
+
+  it("throws when the live generation is missing an object, rather than call a card missing that is not", async () => {
+    const objects = await inMemory(folder);
+    const generation = (
+      JSON.parse(objects.get("current.json") ?? "{}") as { generation: string }
+    ).generation;
+    objects.delete(`g/${generation}/p/dom/0.tsv`);
+    const index = createCardIndex({
+      get: async (key) => objects.get(key) ?? null
+    });
+
+    await expect(
+      index.lookup([{ set: "dom", collector_number: "168" }])
+    ).rejects.toThrow(/is missing/u);
+  });
+
+  it("throws when nothing has been published, so that the caller asks Scryfall instead", async () => {
+    const index = createCardIndex({ get: async () => null });
+
+    await expect(index.lookup([{ name: "Fire" }])).rejects.toThrow(
+      /no current\.json/u
+    );
+  });
+});

@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// The `scrykit` command. `check` and `publish`, which hold a bucket's credentials, load nothing but Node's own modules, so that a job can run them with plain Node (24 or later, which strips the types) and no install; `build` is the one that needs the package's dependencies, and is loaded only for itself.
+/* oxlint-disable no-console -- a command's output is its console. */
+import { parseArgs } from "node:util";
+
+const usage = `Usage:
+  scrykit fetch <folder>               Download Scryfall's default_cards bulk file (unless the folder holds it already) and /sets into <folder>.
+  scrykit build <folder> <out>         Build an index into the empty folder <out> from what fetch put in <folder>.
+            [--chunk-bytes <n>]        The size a chunk is made close to (default 32000).
+  scrykit check                        Print generation=, live= and changed= lines: whether Scryfall's file is newer than the live index.
+  scrykit publish <out> [--force]      Upload the index in <out> to the bucket, switch to it, and remove older generations.
+                                       --force publishes a generation much smaller than the live one.
+
+check and publish read the bucket from R2_ACCOUNT_ID (or R2_ENDPOINT), R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.`;
+
+const count = (n: number): string => n.toLocaleString("en-US");
+
+const run = async (): Promise<void> => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      "chunk-bytes": { type: "string" },
+      force: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false }
+    }
+  });
+  const [command, ...rest] = positionals;
+  if (values.help || command === undefined) {
+    console.log(usage);
+    return;
+  }
+  const needs = (n: number): string[] => {
+    if (rest.length !== n) {
+      throw new Error(
+        `scrykit ${command} takes ${n} folder${n === 1 ? "" : "s"}\n\n${usage}`
+      );
+    }
+    return rest;
+  };
+
+  switch (command) {
+    case "fetch": {
+      const [folder = ""] = needs(1);
+      const { fetchSource } = await import("./scryfall.ts");
+      const { bulkData, downloaded } = await fetchSource(folder);
+      console.log(
+        `${downloaded ? "Downloaded" : "Kept the copy on disk of"} ${bulkData.jsonl_download_uri} (${count(bulkData.compressed_size)} bytes, made ${bulkData.updated_at}), and /sets, into ${folder}`
+      );
+      return;
+    }
+    case "build": {
+      const [folder = "", out = ""] = needs(2);
+      const { build } = await import("./build.ts");
+      const chunkBytes = values["chunk-bytes"];
+      const started = performance.now();
+      const { manifest, refused } = await build(
+        folder,
+        out,
+        chunkBytes === undefined ? {} : { chunkBytes: Number(chunkBytes) }
+      );
+      const { objects, shards, printings, generation } = manifest;
+      console.log(
+        [
+          `Built generation ${generation} into ${out} in ${((performance.now() - started) / 1000).toFixed(1)} s:`,
+          `  ${count(printings)} printings (${count(refused)} lines refused), ${count(Object.keys(manifest.sets).length)} sets`,
+          `  ${count(objects.count)} chunks and shards (${shards.id} by id, ${shards.oracle} by Oracle id, ${shards.name} by name) of ${count(objects.bytes)} bytes, and the manifest`,
+          `  Publishing it writes ${count(objects.count + 2)} objects, the pointer among them: as many class A operations, and a few more to check and clean up.`
+        ].join("\n")
+      );
+      return;
+    }
+    case "check": {
+      needs(0);
+      const { fetchBulkData } = await import("./scryfall.ts");
+      const { bucketFromEnvironment, check } = await import("./publish.ts");
+      const bucket = bucketFromEnvironment();
+      const { generation, live, changed } = await check(
+        await fetchBulkData(),
+        bucket
+      );
+      console.error(
+        changed
+          ? `Scryfall's file is generation ${generation}, and the live index ${live ?? "does not exist yet"}: build it.`
+          : `Generation ${generation} is live already: nothing to build.`
+      );
+      // For $GITHUB_OUTPUT.
+      console.log(
+        `generation=${generation}\nlive=${live ?? ""}\nchanged=${changed}`
+      );
+      return;
+    }
+    case "publish": {
+      const [out = ""] = needs(1);
+      const { bucketFromEnvironment, publish } = await import("./publish.ts");
+      const result = await publish(out, bucketFromEnvironment(), {
+        force: values.force
+      });
+      const { classA, classB, free } = result.operations;
+      console.log(
+        [
+          result.published
+            ? `Published generation ${result.generation} (live before: ${result.previous ?? "none"}): ${count(result.uploaded)} objects uploaded; generations removed: ${result.removed.join(", ") || "none"}.`
+            : `Generation ${result.generation} is live already: nothing was written.`,
+          `R2 operations spent: ${count(classA)} class A, ${count(classB)} class B, ${count(free)} free (deletes).`
+        ].join("\n")
+      );
+      return;
+    }
+    default: {
+      throw new Error(`No such command: ${command}\n\n${usage}`);
+    }
+  }
+};
+
+try {
+  await run();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

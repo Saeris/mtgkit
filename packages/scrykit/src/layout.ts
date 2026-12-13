@@ -1,0 +1,104 @@
+// How an index is laid out as objects in a bucket, or as files in a folder: one pointer object, `current.json`, naming the generation that is live, and everything else under that generation's prefix, `g/<generation>/`. A generation is written whole and never changed; the pointer is rewritten last, so switching to a new generation is one write. Nothing here reads or writes: the builder, the publisher and the reader all name objects with it, so that they agree.
+
+/** The layout's version. A reader refuses a manifest of another, rather than misread it. */
+export const FORMAT = 1;
+
+/** The one object outside any generation: which generation is live, and which was before it. */
+export const POINTER = "current.json";
+
+export interface Pointer {
+  generation: string;
+  /** The generation that was live before, kept so that a reader that started with it can finish. */
+  previous?: string | undefined;
+}
+
+/** A set as the index has it: how many printings of it there are, in how many chunks, and Arena's code for it where it is not Scryfall's. A set Scryfall lists with no printing in the bulk file has none and no chunks, and is kept for its codes. */
+export interface IndexedSet {
+  printings: number;
+  chunks: number;
+  arena_code?: string;
+}
+
+/** The kinds of key a card is found by, other than its set and collector number, each with its own shards. */
+export type Kind = "id" | "oracle" | "name";
+
+/** What a generation holds and where it came from. Written last into the generation and read first by a reader. */
+export interface Manifest {
+  format: typeof FORMAT;
+  generation: string;
+  /** The bulk file the generation was built from, as Scryfall's /bulk-data described it, with the SHA-256 of the bytes that were read. */
+  source: {
+    type: string;
+    updated_at: string;
+    uri: string;
+    size: number;
+    sha256: string;
+  };
+  printings: number;
+  /** How many shards each index by id, Oracle id and name is spread over. */
+  shards: Record<Kind, number>;
+  sets: Record<string, IndexedSet>;
+  /** Every object of the generation but the manifest: how many, their size together, and the SHA-256 of their keys and MD5s, one `<key>\t<md5>` line each in key order. A copy of the generation is whole when its objects give the same digest. */
+  objects: { count: number; bytes: number; digest: string };
+}
+
+/** The generation built from a bulk file, named after the time Scryfall made it, to the second: `2026-12-12T22:06:27.281+00:00` is `20261212T220627Z`. Names sort in time order. */
+export const generationOf = (updatedAt: string): string => {
+  const time = new Date(updatedAt);
+  if (Number.isNaN(time.getTime())) {
+    throw new TypeError(`Not a time: ${updatedAt}`);
+  }
+  return `${time.toISOString().slice(0, 19).replaceAll(/[-:]/gu, "")}Z`;
+};
+
+/** 32-bit FNV-1a over a string's UTF-16 code units: which chunk or shard a key is in. Cheap, and the same wherever it runs. */
+export const fnv1a = (text: string): number => {
+  let hash = 0x81_1c_9d_c5;
+  for (let at = 0; at < text.length; at++) {
+    hash ^= text.charCodeAt(at);
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0;
+  }
+  return hash;
+};
+
+/** A card's name as the name index has it: the name of its front, lower case. Scryfall finds a card of two names (Fire // Ice) under its first, and a deck record names it by both. */
+export const nameKey = (name: string): string =>
+  (name.split(" // ")[0] ?? name).toLowerCase();
+
+export const generationPrefix = (generation: string): string =>
+  `g/${generation}/`;
+
+export const manifestKey = (generation: string): string =>
+  `${generationPrefix(generation)}manifest.json`;
+
+/** One chunk of a set's printings: `<collector number>\t<card JSON>` lines in collector number order. Every chunk is written, an empty one too, so that a reader that finds one missing knows its generation is gone. */
+export const chunkKey = (
+  generation: string,
+  set: string,
+  chunk: number
+): string => `${generationPrefix(generation)}p/${set}/${chunk}.tsv`;
+
+/** The chunk that holds a collector number. */
+export const printingKey = (
+  generation: string,
+  set: string,
+  chunks: number,
+  collectorNumber: string
+): string => chunkKey(generation, set, fnv1a(collectorNumber) % chunks);
+
+const folders: Record<Kind, string> = { id: "i", oracle: "o", name: "n" };
+
+/** One shard of an index: `<key>\t<set>\t<collector number>` lines in key order. Every shard is written, as every chunk is. */
+export const shardKey = (
+  generation: string,
+  kind: Kind,
+  shard: number
+): string => `${generationPrefix(generation)}${folders[kind]}/${shard}.tsv`;
+
+/** The shard that holds a key. */
+export const indexKey = (
+  generation: string,
+  kind: Kind,
+  shards: number,
+  key: string
+): string => shardKey(generation, kind, fnv1a(key) % shards);
