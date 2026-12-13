@@ -1,0 +1,43 @@
+{
+  "object": "list",
+  "has_more": true,
+  "next_page": "https://api.scryfall.com/migrations?page=2",
+  "data": [
+    {
+      "object": "migration",
+      "id": "c0793a29-fc56-4af9-b334-ec9b012a9433",
+      "uri": "https://api.scryfall.com/migrations/c0793a29-fc56-4af9-b334-ec9b012a9433",
+      "performed_at": "2026-11-12",
+      "migration_strategy": "merge",
+      "old_scryfall_id": "05771be9-8a55-47a5-b13b-dff81a551834",
+      "new_scryfall_id": "c41554e7-2a07-4cc7-b01b-44deed08e588",
+      "note": "CMM was not released in Portuguese",
+      "metadata": {
+        "id": "05771be9-8a55-47a5-b13b-dff81a551834",
+        "lang": "pt",
+        "name": "Kozilek, the Great Distortion",
+        "set_code": "cmm",
+        "oracle_id": "4c1c1537-e519-4e2f-9bc2-d34b289d4487",
+        "collector_number": "2"
+      }
+    },
+    {
+      "object": "migration",
+      "id": "f4b354bd-29e2-4324-9e63-b3891826a09f",
+      "uri": "https://api.scryfall.com/migrations/f4b354bd-29e2-4324-9e63-b3891826a09f",
+      "performed_at": "2026-11-12",
+      "migration_strategy": "merge",
+      "old_scryfall_id": "171f438f-64f2-42f1-a6da-ec4783aeb79c",
+      "new_scryfall_id": "84238335-e08c-421c-b9b9-70a679ff2967",
+      "note": "CMM was not released in Portuguese",
+      "metadata": {
+        "id": "171f438f-64f2-42f1-a6da-ec4783aeb79c",
+        "lang": "pt",
+        "name": "Morophon, the Boundless",
+        "set_code": "cmm",
+        "oracle_id": "bf418a2f-e639-4e52-9cad-5a0713a1829b",
+        "collector_number": "3"
+      }
+    }
+  ]
+}
