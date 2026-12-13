@@ -213,4 +213,47 @@ describe("an instance of the Worker spending", () => {
     // Not taken for a refusal: the next read asks again.
     expect(budget.spent("r2-reads")).toBe(false);
   });
+
+  // A lookup in the card index is charged the most it could read before it reads, and learns only afterwards what it read. What it did not read is this instance's to spend next, so that the overcount is not kept for good; but the count keeps all of it, so it is never below what was read.
+  it("spends what a charge gave back before asking the count again, and leaves the count as it was", async () => {
+    const now = noon;
+    const shared = count(now);
+    const budget = spender(shared.ask, now);
+
+    await budget.spend({ "r2-reads": 154 });
+    budget.refund({ "r2-reads": 100 }, now());
+    const counted = shared.spent()["r2-reads"]?.used;
+    // The block taken covered 154; 54 were read, so 100 are left to spend.
+    for (let read = 0; read < 100; read += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one read after another, as above.
+      await budget.spend({ "r2-reads": 1 });
+    }
+
+    expect(counted).toBe(154);
+    expect(shared.asked()).toBe(1);
+    await budget.spend({ "r2-reads": 1 });
+    expect(shared.asked()).toBe(2);
+  });
+
+  // Charged before midnight and given back after it, the reads would be spent today out of yesterday's count, which today's never sees.
+  it("gives back nothing charged on a day that has ended", async () => {
+    let clock = at("2026-12-12T23:59:59Z");
+    const shared = count(() => clock);
+    const budget = spender(shared.ask, () => clock);
+
+    const charged = clock;
+    await budget.spend({ "r2-reads": 154 });
+    clock = at("2026-12-13T00:00:01Z");
+    await budget.spend({ "r2-reads": 1 });
+    budget.refund({ "r2-reads": 150 }, charged);
+    for (let read = 0; read < 99; read += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one read after another, as above.
+      await budget.spend({ "r2-reads": 1 });
+    }
+
+    // Today's block of 100 is spent by the 100 reads of today, and the next read asks for another.
+    expect(shared.asked()).toBe(2);
+    await budget.spend({ "r2-reads": 1 });
+    expect(shared.asked()).toBe(3);
+  });
 });

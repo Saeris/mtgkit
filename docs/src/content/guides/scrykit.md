@@ -15,7 +15,7 @@ The dataset is a private, read-only index of Scryfall's card data, for an app th
 npm install @mtgkit/scrykit
 ```
 
-**Early.** It is built for [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep), which uses neither layer yet. The index's layout has a format number, and a reader refuses an index of another; expect both layers to change before 1.0.
+**Early.** It is built for [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep), which looks cards up in the index first and asks Scryfall's API through the client for the rest. The index's layout has a format number, and a reader refuses an index of another; expect both layers to change before 1.0.
 
 ```ts
 import { createScryfall, getCardByName, searchCards } from "@mtgkit/scrykit";

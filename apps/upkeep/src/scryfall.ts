@@ -1,4 +1,5 @@
-// Scryfall, as this app asks it: every card of an Arena export when a deck is saved, the set codes when one is written back out, and the cards of a saved deck when it is shown.
+// Scryfall's card data, as this app asks for it: every card of an Arena export when a deck is saved, the set codes when one is written back out, and the cards of a saved deck when it is shown. The cards are looked up in the card index first (src/cards.ts), and asked of Scryfall's API only where the index cannot give them.
+import { env as bindings } from "cloudflare:workers";
 import type { ArenaDeck } from "@mtgkit/arena";
 import { isPrinting, type SetCode } from "@mtgkit/arena/deck";
 import {
@@ -8,7 +9,8 @@ import {
   fetchSets,
   fromScryfall,
   type Card,
-  type Catalogue
+  type Catalogue,
+  type LookUp
 } from "@mtgkit/decklist-tile/decks";
 import type { Deck } from "@mtgkit/lexicons";
 import {
@@ -18,9 +20,12 @@ import {
   UnexpectedResponseError,
   type Scryfall
 } from "@mtgkit/scrykit";
+import { createCardIndex } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
 import { env } from "void/env";
 import { kv } from "void/kv";
+import { budget } from "../durable-objects/account.ts";
+import { cardsFrom, type Cards } from "./cards.ts";
 
 /** Says in the Worker's log that Scryfall could not be asked, and why. The reason is written out as text because the log Cloudflare keeps has an error's stack without its message, and the message is where the status Scryfall answered with is. Cut short, because what Scryfall answers with can be a whole page. */
 export const unanswered = (error: unknown): void => {
@@ -78,6 +83,33 @@ const patiently = async <T>(ask: () => Promise<T>): Promise<T> => {
   return ask();
 };
 
+// The bucket the card index is kept in, where the Worker has one bound (README, "Deploying it"): a developer's machine or a test may not.
+const isBucket = (
+  value: unknown
+): value is {
+  get: (key: string) => Promise<{ text: () => Promise<string> } | null>;
+} =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "get") === "function";
+const bucket = (): unknown => Reflect.get(bindings, "CARDS");
+
+// One reader for as long as this instance runs, so that requests share its copy of the index's pointer and manifest, read again once a minute.
+const index = createCardIndex({
+  get: async (key) => {
+    const found = bucket();
+    return isBucket(found) ? ((await found.get(key))?.text() ?? null) : null;
+  }
+});
+
+/** The card lookups of one request: the index, then Scryfall (`patiently`, for an import). */
+const lookupsWith = (ask: LookUp = fromScryfall(scryfall())): Cards =>
+  cardsFrom({
+    index: isBucket(bucket()) ? index : undefined,
+    budget,
+    scryfall: ask
+  });
+
 const day = 60 * 60 * 24;
 
 /** Keeps what Scryfall said. A namespace on Cloudflare's free plan takes 1,000 writes a day, and refuses the rest: what Scryfall said is then used once and not kept, rather than lost with the page that asked for it. */
@@ -118,11 +150,17 @@ const kept = async <T>(key: string, ask: () => Promise<T>): Promise<T> => {
 export const sets = async (): Promise<SetCode[]> =>
   kept("scryfall:sets", async () => fetchSets(scryfall()));
 
-/** Every card of an Arena export, for an import, with the set codes as they are kept. Asked again when Scryfall fails for a moment, since nothing can be saved without it. */
-export const catalogueFor = async (deck: ArenaDeck): Promise<Catalogue> =>
-  fetchCatalogue(deck, await sets(), async (identifiers) =>
+/** Every card of an Arena export, for an import, with the set codes the index has (the ones kept from Scryfall where it cannot answer). Scryfall is asked again when it fails for a moment, since nothing can be saved without it. */
+export const catalogueFor = async (deck: ArenaDeck): Promise<Catalogue> => {
+  const lookups = lookupsWith(async (identifiers) =>
     patiently(async () => fromScryfall(scryfall())(identifiers))
   );
+  return fetchCatalogue(
+    deck,
+    (await lookups.sets()) ?? (await sets()),
+    lookups.lookUp
+  );
+};
 
 // One entry for each set of cards, whatever deck names them: a deck renamed, or saved twice, asks for nothing new.
 const cardsKey = async (deck: Deck): Promise<string> => {
@@ -143,11 +181,15 @@ const cardsKey = async (deck: Deck): Promise<string> => {
     .join("")}`;
 };
 
-/** What Scryfall says of the cards a saved deck names: their costs, types, text, pictures and where they are legal, which the record does not hold. Kept as the set codes are. */
-export const cardsOf = async (deck: Deck): Promise<Card[]> =>
-  kept(await cardsKey(deck), async () =>
-    fetchCards(deck, fromScryfall(scryfall()))
-  );
+/** The lookups of one request, for `cardsOf`: a page that shows several decks makes one and shares it, so that an index that cannot answer is tried, and said so in the log, once. */
+export const cardLookups = (): LookUp => lookupsWith().lookUp;
+
+/** What Scryfall's data says of the cards a saved deck names: their costs, types, text, pictures and where they are legal, which the record does not hold. Looked up in the index, then Scryfall, and kept as the set codes are, so that a deck seen today is not looked up again until tomorrow. */
+export const cardsOf = async (
+  deck: Deck,
+  lookUp: LookUp = cardLookups()
+): Promise<Card[]> =>
+  kept(await cardsKey(deck), async () => fetchCards(deck, lookUp));
 
 /** Keeps the cards an import was given as the cards of the deck it saved, so that the deck's page, which is shown next, asks for nothing. Only where every card of the deck is a printing the import found: a card named another way is looked up another way for a page, and could come back as another printing of it. */
 export const keepCardsOf = async (

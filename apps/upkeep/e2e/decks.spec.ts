@@ -39,6 +39,7 @@ import {
   onTestFinished
 } from "vitest";
 import { budgets, type BudgetName } from "../src/budgets.ts";
+import { buildIndex, objectsOf } from "../src/__tests__/card-index.ts";
 
 const origin = "https://upkeep.internal";
 const scryfall = "https://scryfall.test";
@@ -1050,6 +1051,60 @@ describe("keeping decks in your own account", () => {
       .filter({ hasText: "Try again in 45 seconds." })
       .waitFor();
     expect(askedOfScryfall.slice(asked)).toEqual(["/cards/collection"]);
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
+  it("imports a deck from the card index while Scryfall will not answer", async () => {
+    // What the Cards workflow publishes each day (packages/scrykit), here a small generation of real printings, put in the Worker's own bucket for it. Until now the bucket was empty, as it is in production before the first publish, and every lookup asked Scryfall.
+    const cards = await app.miniflare.getR2Bucket("CARDS");
+    for (const [key, body] of await objectsOf(await buildIndex())) {
+      // oxlint-disable-next-line no-await-in-loop -- a few dozen small objects, one after another.
+      await cards.put(key, body);
+    }
+    // Scryfall's wait after the 429 above is not over, and its card lookups are refused besides: an import that asked Scryfall would fail.
+    refusals.push(
+      ...Array.from(
+        { length: 3 },
+        () => new Response("Service unavailable", { status: 503 })
+      )
+    );
+    onTestFinished(() => {
+      refusals.length = 0;
+    });
+    await page.getByLabel("Deck name").fill("Elves from the index");
+    await page
+      .getByLabel("A deck exported from MTG Arena")
+      .fill(
+        [
+          "Deck",
+          "4 Llanowar Elves (DAR) 168",
+          "2 Fire // Ice (MH2) 290",
+          "1 Delver of Secrets (ISD) 51",
+          "1 Uro, Titan of Nature's Wrath (THB) 229",
+          "1 Plains (REX) 21"
+        ].join("\n")
+      );
+    const asked = askedOfScryfall.length;
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Elves from the index" }).waitFor();
+
+    // Nothing was asked of Scryfall, not even the set codes: Arena's DAR was read as Scryfall's dom from the index's own.
+    expect(askedOfScryfall.slice(asked)).toEqual([]);
+    const [saved] = await listDecks(repo, alice.did);
+    expect(
+      saved?.deck?.slots.map(({ card }) =>
+        "set" in card
+          ? `${String(card["set"])} ${String(card["collectorNumber"])}`
+          : card["name"]
+      )
+    ).toEqual(["dom 168", "mh2 290", "isd 51", "thb 229", "rex 21"]);
+    // What the cards say came from the index too: the page has them by type, which the record does not hold.
+    await page.getByRole("heading", { name: "Creatures 6" }).waitFor();
+
+    // Taken away again, so that the decks the rest of the run looks at are the ones it made.
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 

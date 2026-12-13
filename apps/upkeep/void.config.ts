@@ -31,6 +31,8 @@ export default defineConfig({
     name: "mtgkit-upkeep",
     // The namespace `void/kv` keeps sign-ins in progress and card lookups in. Its id is not here: the first deploy made the namespace and recorded it in void.lock.json, and a build writes it from there into the Wrangler config it leaves.
     kv_namespaces: [{ binding: "KV" }],
+    // The card index, which the Cards workflow rebuilds each day from Scryfall's bulk data (packages/scrykit), and which the app only reads (src/scryfall.ts). The bucket already exists: Void binds a bucket named here as it is, and makes only the one `void/storage` asks for (`STORAGE`).
+    r2_buckets: [{ binding: "CARDS", bucket_name: "mtgkit-cards" }],
     // Keeps what the Worker logs, so that a failure someone met can be read afterwards (the Worker's Observability tab) and not only by whoever was watching when it happened.
     observability: { enabled: true }
   }

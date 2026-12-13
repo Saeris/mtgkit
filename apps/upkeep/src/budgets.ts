@@ -4,7 +4,7 @@
 const MONTH = 31;
 // A tenth of each allowance is never budgeted, for what this count does not see: the owner's own use of the bucket from the dashboard or Wrangler, which R2 counts as any other, and a card index that runs more often or asks more of R2 than its share below says.
 const UNBUDGETED = 0.1;
-// The card index that is coming (packages/scrykit), rebuilt by a nightly GitHub workflow that writes about 10,600 objects, which R2 counts as Class A operations, up to once a day. Those writes are made outside this app, so this count cannot see them: their share is kept out of the pictures' budget instead.
+// The card index (packages/scrykit), rebuilt by a nightly GitHub workflow that writes about 10,600 objects, which R2 counts as Class A operations, up to once a day. Those writes are made outside this app, so this count cannot see them: their share is kept out of the pictures' budget instead.
 const INDEX_WRITES_PER_DAY = 10_600;
 
 // R2's free tier, as Cloudflare's pricing page gave it on 12 December 2026 (https://developers.cloudflare.com/r2/pricing/): Class A operations (PutObject, ListObjects, CopyObject and the rest) and Class B operations (GetObject, HeadObject) a month, and storage in GB-months. A GB is counted as 10⁹ bytes, the smaller of the two it can mean.
@@ -20,7 +20,7 @@ interface Budget {
 }
 
 export const budgets = {
-  // Reads from R2 (GetObject), for pictures and, once it is here, the card index: (10,000,000 − a tenth) ÷ 31 = 290,322 a day. A picture is one read; a lookup in the index is up to about 77. Taken a hundred at a time, so the count is asked once in a hundred reads.
+  // Reads from R2 (GetObject), for pictures and the card index: (10,000,000 − a tenth) ÷ 31 = 290,322 a day. A picture is one read; a lookup in the index is up to about 77 (src/cards.ts). Taken a hundred at a time, so the count is asked once in a hundred reads.
   "r2-reads": {
     per: "day",
     limit: Math.floor((R2_CLASS_B_PER_MONTH * (1 - UNBUDGETED)) / MONTH),
@@ -100,10 +100,11 @@ export const settle = (
     : { spent: next, ...answer };
 };
 
-/** What an instance of the Worker spends with: `spend` says whether `charges` may be spent, and counts them if so; `spent` says whether this instance already knows a budget to be spent, so that what it would cost is not even begun. */
+/** What an instance of the Worker spends with: `spend` says whether `charges` may be spent, and counts them if so; `spent` says whether this instance already knows a budget to be spent, so that what it would cost is not even begun; `refund` gives back what a charge made at `at` did not spend, for this instance's next charges. */
 export interface Spender {
   spend: (charges: Charges) => Promise<boolean>;
   spent: (name: BudgetName) => boolean;
+  refund: (charges: Charges, at: Date) => void;
 }
 
 /**
@@ -175,5 +176,18 @@ export const spender = (
     }
     return true;
   };
-  return { spend, spent };
+  // What a charge did not spend goes back to the block this instance holds, never to the count: the count keeps it, so it stays at least what was spent, and this instance spends it before it asks the count for more. Only within the period it was charged in, whose block the instance then holds: given back after midnight, it would let today's reads be spent from yesterday's count.
+  const refund = (charges: Charges, at: Date): void => {
+    for (const [name, amount] of chargesIn(charges)) {
+      const lease = held.get(name);
+      if (
+        amount > 0 &&
+        lease !== undefined &&
+        periodOf(name, now()) === periodOf(name, at)
+      ) {
+        lease.left += amount;
+      }
+    }
+  };
+  return { spend, spent, refund };
 };
