@@ -3,7 +3,6 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Mana } from "@mtgkit/react";
 import { Link } from "@void/react";
 import { useMemo } from "react";
-import { routeUrl } from "void/routes";
 import { useBroken } from "./decks/_broken";
 import { Credit } from "./decks/_credit";
 import styles from "./index.module.css";
@@ -12,6 +11,7 @@ import type { Props } from "./index.server";
 /** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. */
 const Tile = ({
   rkey,
+  path,
   name,
   cards,
   cover: art,
@@ -42,10 +42,7 @@ const Tile = ({
       ) : null}
       <div className={styles.plate}>
         <h2>
-          <Link
-            href={routeUrl("/decks/[rkey]", { params: { rkey } })}
-            className={styles.link}
-          >
+          <Link href={path} className={styles.link}>
             {name ?? "A record this app cannot read"}
           </Link>
         </h2>

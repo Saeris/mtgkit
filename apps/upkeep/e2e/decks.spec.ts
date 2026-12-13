@@ -195,6 +195,7 @@ let browser: Browser;
 let context: BrowserContext;
 let page: Page;
 let alice: Account;
+let bob: Account;
 // Alice's repository as anyone may read it, with no session: what the app says it saved is checked against what her PDS holds.
 let repo: Handler;
 // The address of the picture a link to the deck unfurls with, as it was before the deck was renamed.
@@ -273,6 +274,8 @@ describe("keeping decks in your own account", () => {
     terrarium.mount(new URL(scryfall).host, fakeScryfall);
     terrarium.mount(new URL(images).host, fakeImageHost);
     alice = await terrarium.createAccount({ name: "alice" });
+    // Another account, whose address alice can type but whose decks are not hers to change.
+    bob = await terrarium.createAccount({ name: "bob" });
     signingKey = await generateClientAssertionKey("e2e", "ES256");
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
@@ -392,13 +395,25 @@ describe("keeping decks in your own account", () => {
     ]);
     const [saved, ...others] = await listDecks(repo, alice.did);
     expect(others).toEqual([]);
-    // The page is at the record it wrote, and the record is the deck to the byte of its export: nothing of the deck lives in this app.
+    // The page is at the record it wrote, by its public address, and the record is the deck to the byte of its export: nothing of the deck lives in this app.
     expect(new URL(page.url()).pathname).toBe(
-      `/decks/${saved?.uri.split("/").at(-1)}`
+      `/at/${alice.did}/${saved?.uri.split("/").at(-1)}`
     );
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(arena);
     // A tab with a deck in it is told from the others by the deck's name.
     await expect(page.title()).resolves.toBe("Izzet Phoenix · Upkeep");
+  });
+
+  it("gives a deck one address, the one in its owner's address bar, which is the one they share", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1);
+    // A deck's owner once saw it at `/decks/<key>`, which names no account. Shared from the address bar, that address unfurled as the front page, since whoever followed it was not signed in as the deck's owner. A link made then still leads its owner to the deck.
+    await page.goto(`${origin}/decks/${rkey}`);
+    await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+    expect(new URL(page.url()).pathname).toBe(`/at/${alice.did}/${rkey}`);
+    // Its owner renames and deletes it on the page everyone else sees, so there is no other page of it to share by mistake.
+    await page.getByRole("button", { name: "Rename" }).waitFor();
+    await page.getByRole("button", { name: "Delete", exact: true }).waitFor();
   });
 
   it("lists the deck's cards by type, and opens a card to its picture and what it says", async () => {
@@ -558,15 +573,21 @@ describe("keeping decks in your own account", () => {
     };
     await seen(alice.did);
     await seen(alice.handle);
-    // Nothing of the owner's is offered to a visitor: managing the deck is for whoever is signed in as its account.
+    // Nothing of the owner's is offered to a visitor: renaming and deleting the deck is for whoever is signed in as its account.
     await expect(
-      shared.getByRole("link", { name: "Manage this deck" }).count()
+      shared.getByRole("button", { name: "Rename" }).count()
+    ).resolves.toBe(0);
+    await expect(
+      shared.getByRole("button", { name: "Delete", exact: true }).count()
     ).resolves.toBe(0);
     await expect(visitor.cookies(origin)).resolves.toEqual([]);
 
     // An address with no deck behind it says so, and is not an error.
     const missing = await shared.goto(`${origin}/at/${alice.did}/nothing`);
     expect(missing?.status()).toBe(404);
+    // The owner's old address names no account, so all it can do for a visitor is offer to sign in.
+    await shared.goto(`${origin}/decks/${rkey}`);
+    expect(new URL(shared.url()).pathname).toBe("/");
     await visitor.close();
   });
 
@@ -922,6 +943,26 @@ describe("keeping decks in your own account", () => {
     )?.groups?.["image"];
     expect(image).toMatch(/\/preview\.jpg\?v=/u);
     expect(image).not.toBe(unfurled);
+  });
+
+  it("changes a deck only at its own account's address", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1) ?? "";
+    // A change is written to the signed-in account's own repository, whatever the address says. Posted at another account's address, a rename would change the poster's own deck of the same key, which is not the deck that address shows. Sent from the page, as the browser sends any form.
+    const status = await page.evaluate(
+      async (address) =>
+        (
+          await fetch(address, {
+            method: "POST",
+            body: new URLSearchParams({ name: "Not this one" })
+          })
+        ).status,
+      `/at/${bob.did}/${rkey}?rename`
+    );
+    expect(status).toBe(403);
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      { deck: { name: "Phoenix, renamed" } }
+    ]);
   });
 
   it("deletes a deck from the repository, once the person confirms", async () => {
