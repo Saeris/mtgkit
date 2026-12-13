@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// The `scrykit` command. `check` and `publish`, which hold a bucket's credentials, load nothing but Node's own modules, so that a job can run them with plain Node (24 or later, which strips the types) and no install; `build` is the one that needs the package's dependencies, and is loaded only for itself.
+// The `scrykit` command. Its commands are grouped by the package's layer, and the dataset is the only layer so far: `scrykit dataset <command>`. `check` and `publish`, which hold a bucket's credentials, load nothing but Node's own modules, so that a job can run them with plain Node (24 or later, which strips the types) and no install; `build` is the one that needs the package's dependencies, and is loaded only for itself.
 /* oxlint-disable no-console -- a command's output is its console. */
 import { parseArgs } from "node:util";
 
 const usage = `Usage:
-  scrykit fetch <folder>               Download Scryfall's default_cards bulk file (unless the folder holds it already) and /sets into <folder>.
-  scrykit build <folder> <out>         Build an index into the empty folder <out> from what fetch put in <folder>.
+  scrykit dataset fetch <folder>       Download Scryfall's default_cards bulk file (unless the folder holds it already) and /sets into <folder>.
+  scrykit dataset build <folder> <out> Build an index into the empty folder <out> from what fetch put in <folder>.
             [--chunk-bytes <n>]        The size a chunk is made close to (default 32000).
-  scrykit check                        Print generation=, live= and changed= lines: whether Scryfall's file is newer than the live index.
-  scrykit publish <out> [--force]      Upload the index in <out> to the bucket, switch to it, and remove older generations.
+  scrykit dataset check                Print generation=, live= and changed= lines: whether Scryfall's file is newer than the live index.
+  scrykit dataset publish <out> [--force]
+                                       Upload the index in <out> to the bucket, switch to it, and remove older generations.
                                        --force publishes a generation much smaller than the live one.
 
 check and publish read the bucket from R2_ACCOUNT_ID (or R2_ENDPOINT), R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.`;
@@ -24,7 +25,10 @@ const run = async (): Promise<void> => {
       help: { type: "boolean", short: "h", default: false }
     }
   });
-  const [command, ...rest] = positionals;
+  const [layer, command, ...rest] = positionals;
+  if (layer !== undefined && layer !== "dataset") {
+    throw new Error(`No such command: ${layer}\n\n${usage}`);
+  }
   if (values.help || command === undefined) {
     console.log(usage);
     return;
@@ -32,7 +36,7 @@ const run = async (): Promise<void> => {
   const needs = (n: number): string[] => {
     if (rest.length !== n) {
       throw new Error(
-        `scrykit ${command} takes ${n} folder${n === 1 ? "" : "s"}\n\n${usage}`
+        `scrykit dataset ${command} takes ${n} folder${n === 1 ? "" : "s"}\n\n${usage}`
       );
     }
     return rest;
@@ -41,7 +45,7 @@ const run = async (): Promise<void> => {
   switch (command) {
     case "fetch": {
       const [folder = ""] = needs(1);
-      const { fetchSource } = await import("./scryfall.ts");
+      const { fetchSource } = await import("./dataset/scryfall.ts");
       const { bulkData, downloaded } = await fetchSource(folder);
       console.log(
         `${downloaded ? "Downloaded" : "Kept the copy on disk of"} ${bulkData.jsonl_download_uri} (${count(bulkData.compressed_size)} bytes, made ${bulkData.updated_at}), and /sets, into ${folder}`
@@ -50,7 +54,7 @@ const run = async (): Promise<void> => {
     }
     case "build": {
       const [folder = "", out = ""] = needs(2);
-      const { build } = await import("./build.ts");
+      const { build } = await import("./dataset/build.ts");
       const chunkBytes = values["chunk-bytes"];
       const started = performance.now();
       const { manifest, refused } = await build(
@@ -71,8 +75,9 @@ const run = async (): Promise<void> => {
     }
     case "check": {
       needs(0);
-      const { fetchBulkData } = await import("./scryfall.ts");
-      const { bucketFromEnvironment, check } = await import("./publish.ts");
+      const { fetchBulkData } = await import("./dataset/scryfall.ts");
+      const { bucketFromEnvironment, check } =
+        await import("./dataset/publish.ts");
       const bucket = bucketFromEnvironment();
       const { generation, live, changed } = await check(
         await fetchBulkData(),
@@ -91,7 +96,8 @@ const run = async (): Promise<void> => {
     }
     case "publish": {
       const [out = ""] = needs(1);
-      const { bucketFromEnvironment, publish } = await import("./publish.ts");
+      const { bucketFromEnvironment, publish } =
+        await import("./dataset/publish.ts");
       const result = await publish(out, bucketFromEnvironment(), {
         force: values.force
       });
@@ -107,7 +113,7 @@ const run = async (): Promise<void> => {
       return;
     }
     default: {
-      throw new Error(`No such command: ${command}\n\n${usage}`);
+      throw new Error(`No such command: dataset ${command}\n\n${usage}`);
     }
   }
 };

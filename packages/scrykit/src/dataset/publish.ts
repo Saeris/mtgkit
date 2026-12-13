@@ -385,7 +385,7 @@ const filesUnder = async (root: string, folder: string): Promise<string[]> =>
     );
 
 /**
- * Publishes the index `scrykit build` wrote to `folder`:
+ * Publishes the index `scrykit dataset build` wrote to `folder`:
  *
  * 1. Checks the folder holds the whole generation its manifest describes.
  * 2. Reads the pointer. When it names this generation already, stops: nothing is written. When it names a later one, throws.

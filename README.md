@@ -60,7 +60,7 @@ For decklists kept as records on the [AT Protocol](https://atproto.com). These a
 | [`@mtgkit/arena`][pkg_arena]                 | [![npm][npm_arena_badge]][npm_arena]                 | MTG Arena's decklist text: read, linted and written, and translated to and from deck records.                        |
 | [`@mtgkit/formats`][pkg_formats]             | [![npm][npm_formats_badge]][npm_formats]             | Which formats a decklist is legal in, and why not, from Scryfall's legalities and each format's deck-building rules. |
 | [`@mtgkit/decklist-tile`][pkg_decklist-tile] | [![npm][npm_decklist-tile_badge]][npm_decklist-tile] | Decks on a PDS, the card data they need from Scryfall, what a view of a deck shows, and a Web Tile that shares one.  |
-| [`@mtgkit/scrykit`][pkg_scrykit]             | [![npm][npm_scrykit_badge]][npm_scrykit]             | A private index of Scryfall's card data in an R2 bucket, to look a deck's cards up in.                               |
+| [`@mtgkit/scrykit`][pkg_scrykit]             | [![npm][npm_scrykit_badge]][npm_scrykit]             | Tools for Scryfall's API and data, in layers. So far the dataset: a private index of its card data, kept in R2.      |
 
 > [!NOTE]
 >

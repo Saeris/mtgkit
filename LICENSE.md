@@ -16,7 +16,7 @@ The source code, build scripts, tests, configuration and documentation written f
 
 The components in `@mtgkit/react`, `@mtgkit/vue`, `@mtgkit/svelte` and `@mtgkit/astro` contain no artwork; they draw the icons of the two packages above, whose terms apply to that artwork wherever it is rendered. The docs site and the Figma plugin bundle the artwork of both and are subject to the same terms, as are the deck app and the tiles `@mtgkit/decklist-tile` builds, which carry Mana's.
 
-**Card data.** The deck packages and the deck app hold no card data and no card pictures: those are fetched from [Scryfall](https://scryfall.com) when a deck is shown, or read from the private index `@mtgkit/scrykit` builds from Scryfall's bulk files, which is not part of this repository, and remain Scryfall's and Wizards of the Coast's.
+**Card data.** The deck packages and the deck app hold no card data and no card pictures: those are fetched from [Scryfall](https://scryfall.com) when a deck is shown, or read from the private index `@mtgkit/scrykit`'s dataset layer builds from Scryfall's bulk files, which is not part of this repository, and remain Scryfall's and Wizards of the Coast's.
 
 ## Trademarks and fan content
 

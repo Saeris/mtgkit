@@ -1,6 +1,8 @@
 # @mtgkit/scrykit
 
-A private, read-only index of [Scryfall](https://scryfall.com)'s card data, for an app that looks up many cards at once: build it from Scryfall's bulk files, publish it to an S3-compatible bucket such as Cloudflare R2, and look cards up in it from a Worker by set and collector number, Scryfall id, Oracle id or name. It ships tooling, never data: whoever runs it downloads Scryfall's files and keeps the index for their own app.
+Tools for [Scryfall](https://scryfall.com)'s API and card data, in layers: a client for Scryfall's API, a service for a serverless runtime that answers from Scryfall's API or from a copy of its data, and that copy, the dataset. This release has the dataset layer only; the client and the service are planned.
+
+The dataset is a private, read-only index of Scryfall's card data, for an app that looks up many cards at once: build it from Scryfall's bulk files, publish it to an S3-compatible bucket such as Cloudflare R2, and look cards up in it from a Worker by set and collector number, Scryfall id, Oracle id or name. It ships tooling, never data: whoever runs it downloads Scryfall's files and keeps the index for their own app.
 
 ```sh
 npm install @mtgkit/scrykit
@@ -11,7 +13,7 @@ npm install @mtgkit/scrykit
 > **Early.** It is built for [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep), which does not read it yet. The layout has a format number, and a reader refuses an index of another; expect it to change before 1.0.
 
 ```ts
-import { createCardIndex } from "@mtgkit/scrykit";
+import { createCardIndex } from "@mtgkit/scrykit/dataset";
 
 // In a Worker, with the bucket bound as CARDS. Made once, outside the request handler, so that requests share its copy of the pointer and the manifest.
 const index = createCardIndex({
@@ -43,11 +45,13 @@ The [bulk data page](https://scryfall.com/docs/api/bulk-data) says the files are
 
 ## Entry points
 
-| Entry                   | Runs in                    | What it has                                                                                                               |
-| ----------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@mtgkit/scrykit`       | anywhere, Workers included | `createCardIndex`, and `card`, the [Valibot](https://valibot.dev) schema of what is kept of a card, with its `Card` type. |
-| `@mtgkit/scrykit/node`  | Node                       | `fetchSource`, `build`, `publish` and `check`, which the command below runs, and `fromDirectory`, a store over a folder.  |
-| `scrykit` (the command) | Node 24 or later           | `fetch`, `build`, `check` and `publish`.                                                                                  |
+| Entry                           | Runs in                    | What it has                                                                                                               |
+| ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `@mtgkit/scrykit/dataset`       | anywhere, Workers included | `createCardIndex`, and `card`, the [Valibot](https://valibot.dev) schema of what is kept of a card, with its `Card` type. |
+| `@mtgkit/scrykit/dataset/node`  | Node                       | `fetchSource`, `build`, `publish` and `check`, which the command below runs, and `fromDirectory`, a store over a folder.  |
+| `scrykit dataset` (the command) | Node 24 or later           | `fetch`, `build`, `check` and `publish`.                                                                                  |
+
+There is no `@mtgkit/scrykit` entry yet: it is kept for the API client.
 
 `card` is the shape [`@mtgkit/decklist-tile`](https://github.com/Saeris/mtgkit/tree/main/packages/decklist-tile) reads Scryfall's API answers with, so a card from the index and a card from the API are the same.
 
@@ -69,10 +73,10 @@ Chunks and shards are made close to 32 KB. A bare name or Oracle id resolves to 
 ## Building and publishing an index
 
 ```sh
-scrykit fetch ./scryfall          # /bulk-data, the default_cards file (unless ./scryfall holds it already), and /sets
-scrykit build ./scryfall ./index  # the index, in the empty folder ./index
-scrykit check                     # generation=, live= and changed= lines: whether Scryfall's file is newer than what is live
-scrykit publish ./index           # upload, check, switch, and remove the generations before the one that was live
+scrykit dataset fetch ./scryfall          # /bulk-data, the default_cards file (unless ./scryfall holds it already), and /sets
+scrykit dataset build ./scryfall ./index  # the index, in the empty folder ./index
+scrykit dataset check                     # generation=, live= and changed= lines: whether Scryfall's file is newer than what is live
+scrykit dataset publish ./index           # upload, check, switch, and remove the generations before the one that was live
 ```
 
 `check` and `publish` take the bucket from `R2_ACCOUNT_ID` (or `R2_ENDPOINT`, for another S3 endpoint), `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. They import nothing but Node's own modules and the package's own files, so a job that holds the credentials can run them with plain Node (24 or later strips the types) and install nothing. Requests are signed with AWS Signature Version 4 by Node's own crypto, checked against the AWS test suite's signatures.
@@ -86,9 +90,9 @@ What fails, and what is left as it was:
 
 ### The workflow
 
-`.github/workflows/cards.yml` runs once a day at 10:41 UTC, after Scryfall's morning files, and from the Actions tab (with a `force` box for the shrinkage check). Its three jobs keep the credentials out of any job that runs the workspace's dependencies: `check` (credentials, plain Node) asks which file is newest and which generation is live, and stops the run when they are the same; `build` (no credentials) fetches and builds, and hands the index on as an artifact; `publish` (credentials, plain Node) uploads it. The concurrency group never runs two at once.
+`.github/workflows/cards.yml` runs once a day at 10:41 UTC, after Scryfall's morning files, and from the Actions tab (with a `force` box for the shrinkage check). Its three jobs keep the credentials out of any job that runs the workspace's dependencies: `check` (credentials, plain Node) asks which file is newest and which generation is live, and stops the run when they are the same; `build` (no credentials) fetches and builds, and hands the index on as an artifact; `publish` (credentials, plain Node) uploads it. The concurrency group never runs two at once, and the jobs that hold the credentials run only on `main`.
 
-It cannot run until the bucket and its credentials exist: a private R2 bucket `mtgkit-cards` with no public access, an R2 API token with Object Read & Write on that bucket alone, and a GitHub environment `cards`, restricted to `main`, holding the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` and the variable `R2_ACCOUNT_ID` (the account id, which is not secret: it is in `apps/upkeep/void.lock.json`). Until then its first job fails, saying which is missing. R2 has no spending cap, so the account should also have a budget alert (Manage Account → Billing → Billable Usage) or a Billable Usage notification for R2, to hear as soon as a month passes the free allowance.
+It writes to a private R2 bucket `mtgkit-cards` with no public access, with an R2 API token that has Object Read & Write on that bucket alone, read from three repository secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. If one is missing, its first job fails, saying which. R2 has no spending cap, so the account should also have a budget alert (Manage Account → Billing → Billable Usage) or a Billable Usage notification for R2, to hear as soon as a month passes the free allowance.
 
 ## What it costs on Cloudflare's free plan
 

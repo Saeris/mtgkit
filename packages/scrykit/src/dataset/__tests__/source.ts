@@ -1,4 +1,4 @@
-// A folder as `scrykit fetch` fills it, made from the fixture: eleven real lines of Scryfall's default_cards file (a card of each kind the lookups meet), and the part of /sets that names their sets.
+// A folder as `scrykit dataset fetch` fills it, made from the fixture: eleven real lines of Scryfall's default_cards file (a card of each kind the lookups meet), and the part of /sets that names their sets.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

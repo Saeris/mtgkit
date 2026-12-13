@@ -1,11 +1,13 @@
 ---
 title: "@mtgkit/scrykit"
-description: A private, read-only index of Scryfall's card data, built from its bulk files, kept in an R2 bucket, and read from a Worker.
+description: Tools for Scryfall's API and card data. This release has the dataset, a private index of Scryfall's card data built from its bulk files, kept in an R2 bucket, and read from a Worker.
 section: Packages
 order: 12
 ---
 
-A private, read-only index of [Scryfall](https://scryfall.com)'s card data, for an app that looks up many cards at once: build it from Scryfall's bulk files, publish it to an S3-compatible bucket such as Cloudflare R2, and look cards up in it from a Worker by set and collector number, Scryfall id, Oracle id or name. It ships tooling, never data: whoever runs it downloads Scryfall's files and keeps the index for their own app.
+Tools for [Scryfall](https://scryfall.com)'s API and card data, in layers: a client for Scryfall's API, a service for a serverless runtime that answers from Scryfall's API or from a copy of its data, and that copy, the dataset. This release has the dataset layer only, under `@mtgkit/scrykit/dataset`; the client and the service are planned.
+
+The dataset is a private, read-only index of Scryfall's card data, for an app that looks up many cards at once: build it from Scryfall's bulk files, publish it to an S3-compatible bucket such as Cloudflare R2, and look cards up in it from a Worker by set and collector number, Scryfall id, Oracle id or name. It ships tooling, never data: whoever runs it downloads Scryfall's files and keeps the index for their own app.
 
 ```sh
 npm install @mtgkit/scrykit
@@ -14,7 +16,7 @@ npm install @mtgkit/scrykit
 **Early.** It is built for [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep), which does not read it yet. The layout has a format number, and a reader refuses an index of another; expect it to change before 1.0.
 
 ```ts
-import { createCardIndex } from "@mtgkit/scrykit";
+import { createCardIndex } from "@mtgkit/scrykit/dataset";
 
 // In a Worker, with the bucket bound as CARDS. Made once, outside the request handler, so that requests share its copy of the pointer and the manifest.
 const index = createCardIndex({
@@ -42,7 +44,7 @@ Scryfall makes its [bulk files](https://scryfall.com/docs/api/bulk-data) "once e
 
 ## Looking cards up
 
-`createCardIndex(storage)` takes anything with `get(key)` that gives an object's text or bytes, or `null`: an R2 binding, a folder (`fromDirectory` from `@mtgkit/scrykit/node`), or a wrapper that counts or refuses reads. `lookup(identifiers)` takes the identifiers Scryfall's `/cards/collection` takes:
+`createCardIndex(storage)` takes anything with `get(key)` that gives an object's text or bytes, or `null`: an R2 binding, a folder (`fromDirectory` from `@mtgkit/scrykit/dataset/node`), or a wrapper that counts or refuses reads. `lookup(identifiers)` takes the identifiers Scryfall's `/cards/collection` takes:
 
 - `{ set, collector_number }`: a printing, by Scryfall's set code (`scryfallSet` from `@mtgkit/arena/deck` turns Arena's into Scryfall's).
 - `{ id }`: a printing, by Scryfall's id.
@@ -57,10 +59,10 @@ The reader keeps the pointer and the manifest for a minute. When a publish remov
 ## Building and publishing
 
 ```sh
-scrykit fetch ./scryfall          # /bulk-data, the default_cards file (unless ./scryfall holds it already), and /sets
-scrykit build ./scryfall ./index  # the index, in the empty folder ./index
-scrykit check                     # whether Scryfall's file is newer than what is live
-scrykit publish ./index           # upload, check, switch, and remove the generations before the one that was live
+scrykit dataset fetch ./scryfall          # /bulk-data, the default_cards file (unless ./scryfall holds it already), and /sets
+scrykit dataset build ./scryfall ./index  # the index, in the empty folder ./index
+scrykit dataset check                     # whether Scryfall's file is newer than what is live
+scrykit dataset publish ./index           # upload, check, switch, and remove the generations before the one that was live
 ```
 
 `check` and `publish` take the bucket from `R2_ACCOUNT_ID` (or `R2_ENDPOINT`), `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and import nothing but Node's own modules, so a job that holds the credentials installs nothing.
@@ -71,7 +73,7 @@ Everything but one object lives under a generation, named after the time Scryfal
 - **`publish` refuses**, before it writes anything, a generation older than the live one, and, unless `--force`, one with more than 1% fewer printings, a set lost, or a large set much shrunk.
 - **An upload that fails** leaves the pointer where it was. Old generations are removed only after the switch, and the one live until then is kept.
 
-In this repository, the `Cards` workflow runs it once a day at 10:41 UTC, after Scryfall's morning files, in three jobs: `check` and `publish` hold the bucket's credentials and run plain Node, and `build`, which downloads and builds, holds none.
+In this repository, the `Cards` workflow runs it once a day at 10:41 UTC, after Scryfall's morning files, in three jobs: `check` and `publish` hold the bucket's credentials, read from repository secrets, run plain Node, and run only on `main`; `build`, which downloads and builds, holds none.
 
 ## What it costs on Cloudflare's free plan
 

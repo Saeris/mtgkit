@@ -7,7 +7,7 @@ import {
   type SetCode
 } from "@mtgkit/arena/deck";
 import type { Deck } from "@mtgkit/lexicons";
-import { card, type Card } from "@mtgkit/scrykit";
+import { card, type Card } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
 
 // The fields of a Scryfall card object a deck keeps are @mtgkit/scrykit's, which keeps cards in the same shape in its index of Scryfall's bulk data, so that a card from either is the same.

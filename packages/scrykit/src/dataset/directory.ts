@@ -1,4 +1,4 @@
-// An index kept as files in a folder, as `scrykit build` writes it: what a test, or a look at a build before it is published, reads it from.
+// An index kept as files in a folder, as `scrykit dataset build` writes it: what a test, or a look at a build before it is published, reads it from.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Storage } from "./client.ts";

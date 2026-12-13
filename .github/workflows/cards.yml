@@ -1,10 +1,10 @@
 name: Cards
 
-# Rebuilds the private card index Upkeep reads (packages/scrykit) from Scryfall's bulk data, and publishes it to the R2 bucket `mtgkit-cards`. Scryfall asks that heavy lookups use its bulk files, which it makes about every 12 hours (near 10:00 and 22:00 UTC); once a day is as fresh as a deck needs, and keeps the writes to about a sixth of R2's free allowance (the arithmetic is in packages/scrykit/README.md). A day Scryfall made no new file costs one read and no writes.
+# Rebuilds the private card index, the dataset layer of packages/scrykit, from Scryfall's bulk data, and publishes it to the R2 bucket `mtgkit-cards`. Scryfall asks that heavy lookups use its bulk files, which it makes about every 12 hours (near 10:00 and 22:00 UTC); once a day is as fresh as a deck needs, and keeps the writes to about a sixth of R2's free allowance (the arithmetic is in packages/scrykit/README.md). A day Scryfall made no new file costs one read and no writes.
 #
 # Three jobs, so that the bucket's credentials are never in a job that installs or runs the workspace's dependencies: `check` and `publish` hold them and run the package's own files with plain Node, which imports nothing else; `build` downloads from Scryfall and builds with no credentials at all.
 #
-# It cannot run until the owner has made the bucket, its token, and the `cards` environment (AGENTS.md, "What Only a Human Can Do").
+# The bucket's account id and token are the repository secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (AGENTS.md, "What Only a Human Can Do"). Repository secrets reach a run of any branch, so the jobs that hold them run only on `main`.
 
 on:
   schedule:
@@ -30,10 +30,9 @@ jobs:
   # Asks Scryfall which file is newest and the bucket which generation is live: one API request and one R2 read. Nothing else runs when they are the same.
   check:
     name: Check
-    # Forks of this repository must never publish.
-    if: github.repository == 'Saeris/mtgkit'
+    # Forks of this repository must never publish, and nor must a run started from another branch, whose code has not been reviewed.
+    if: github.repository == 'Saeris/mtgkit' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: cards
     timeout-minutes: 5
     outputs:
       changed: ${{ steps.check.outputs.changed }}
@@ -47,9 +46,9 @@ jobs:
           node-version: 24
 
       - id: check
-        run: node packages/scrykit/src/cli.ts check >> "$GITHUB_OUTPUT"
+        run: node packages/scrykit/src/cli.ts dataset check >> "$GITHUB_OUTPUT"
         env:
-          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: mtgkit-cards
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -71,8 +70,8 @@ jobs:
           node-version: "lts"
           cache: true
 
-      - run: node packages/scrykit/src/cli.ts fetch "$RUNNER_TEMP/scryfall"
-      - run: node packages/scrykit/src/cli.ts build "$RUNNER_TEMP/scryfall" "$RUNNER_TEMP/index"
+      - run: node packages/scrykit/src/cli.ts dataset fetch "$RUNNER_TEMP/scryfall"
+      - run: node packages/scrykit/src/cli.ts dataset build "$RUNNER_TEMP/scryfall" "$RUNNER_TEMP/index"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -87,7 +86,6 @@ jobs:
     name: Publish
     needs: [build]
     runs-on: ubuntu-latest
-    environment: cards
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,13 +104,13 @@ jobs:
       # The input goes through the environment, never into the command line.
       - run: |
           if [ "$FORCE" = "true" ]; then
-            node packages/scrykit/src/cli.ts publish "$RUNNER_TEMP/index" --force
+            node packages/scrykit/src/cli.ts dataset publish "$RUNNER_TEMP/index" --force
           else
-            node packages/scrykit/src/cli.ts publish "$RUNNER_TEMP/index"
+            node packages/scrykit/src/cli.ts dataset publish "$RUNNER_TEMP/index"
           fi
         env:
           FORCE: ${{ inputs.force }}
-          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: mtgkit-cards
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
