@@ -71,7 +71,7 @@ Everything but one object lives under a generation, named after the time Scryfal
 
 - **`build` refuses the file**, and writes nothing, when it is cut short, is another size than Scryfall said, has more than 0.1% of lines that are not cards, or has fewer than 100,000 printings or 1,000 sets. It reads what it wrote back before it finishes.
 - **`publish` refuses**, before it writes anything, a generation older than the live one, and, unless `--force`, one with more than 1% fewer printings, a set lost, or a large set much shrunk.
-- **An upload that fails** leaves the pointer where it was. Old generations are removed only after the switch, and the one live until then is kept.
+- **An upload that fails** leaves the pointer where it was, and a re-run uploads only what is missing. Old generations are removed only after the switch, and the one live until then is kept.
 
 In this repository, the `Cards` workflow runs it once a day at 10:41 UTC, after Scryfall's morning files, in three jobs: `check` and `publish` hold the bucket's credentials, read from repository secrets, run plain Node, and run only on `main`; `build`, which downloads and builds, holds none.
 
@@ -79,8 +79,9 @@ In this repository, the `Cards` workflow runs it once a day at 10:41 UTC, after 
 
 R2's free tier is 10 GB-month of storage, 1 million Class A operations (writes and lists) and 10 million Class B (reads) a month, deletes free ([R2 pricing](https://developers.cloudflare.com/r2/pricing/), read 12 December 2026). Past them R2 bills instead of refusing.
 
-- **Writes.** A generation of the December 2026 file is 5,472 objects, 154.6 MB. A publish spends 5,486 Class A operations; once a day for 31 days, 170,066, **17.0% of the free million**. A day Scryfall made no new file costs one read.
-- **Storage.** At most three generations at once, while a publish runs: 0.46 GB, **4.6% of 10 GB-month**.
+- **Writes.** A generation of the December 2026 file is 5,472 objects, 154.6 MB. A publish spends 5,490 Class A operations; once a day for 31 days, 170,190, **17.0% of the free million**. A day Scryfall made no new file costs one read.
+- **The ceiling, enforced.** A publish may not take the index past **10,600 Class A operations a UTC day**, 328,600 in any 31-day month (32.9% of the free million): the share Upkeep leaves it. It charges a ledger in the bucket (`ledger/<yyyy-mm>.json`) before it spends, is refused when the day has too little left, stops once it has spent what it charged, requests made again among it, and keeps the charge if it dies. A whole generation charges at most 5,595, so a second whole publish on the same day is refused. Nothing overrides it.
+- **Storage.** At most three generations at once, while a publish runs, or four with one a publish left cut short: 0.46 to 0.62 GB, **at most 6.2% of 10 GB-month**, inside the 2 GB Upkeep leaves the index. The ledger does not count storage.
 - **Reads.** About one per printing asked for by set and number, two per card asked for by name or Oracle id, and two more for the pointer and the manifest once a minute. 10 million reads is about 130,000 lookups of 75 scattered printings, or 400,000 of a 26-card deck.
 
 Measured on a desktop, standing in for a Worker (not measured on Cloudflare): 75 random printings by set and number made 77 reads and took 2.3 ms (median) of the free plan's 10 ms of CPU time; a 26-card Arena deck made 25 reads in 0.8 ms; the worst case, 75 printings by Scryfall id, 140 reads in 4.0 ms. A free Worker may make 1,000 subrequests to R2 per request. Building the index takes about 14 seconds and 524 MB of memory.

@@ -85,14 +85,15 @@ What fails, and what is left as it was:
 
 - **`build` refuses the file** (exits 1, writes nothing) when it is cut short, is another size than `/bulk-data` said, has more than 0.1% of lines that are not cards or repeat a printing, or has fewer than 100,000 printings or 1,000 sets. It then reads the index it wrote back through the reader, for about 300 printings by every kind of key, and fails if any reads back otherwise.
 - **`publish` refuses** a folder that does not hold the whole generation its manifest describes, a generation older than the live one, and, unless `--force`, one with more than 1% fewer printings than the live one, a set lost, or a set of more than 50 printings shrunk by more than 10%. All before it writes anything.
-- **An upload that fails** leaves the pointer where it was: objects are sent with their MD5, which R2 checks, and the pointer is written only once a listing shows every object at its size and the manifest reads back the same. A request that fails with a 5xx or does not arrive is made again, up to three times in all.
+- **An upload that fails** leaves the pointer where it was: objects are sent with their MD5, which R2 checks, and the pointer is written only once a listing shows every object at its size and the manifest reads back the same. A request that fails with a 5xx or does not arrive is made again, up to three times in all. A publish of the same generation run again lists what the bucket holds of it and uploads only what is missing, or not at its size and MD5 (its ETag, which R2 does not promise is the MD5: if it is not, everything is uploaded again).
 - **Old generations** are removed only after the switch, and the one live until then is kept, for a reader that started with it.
+- **A publish that would spend past the index's share of R2** is refused, and one that has spent what it charged stops: see below.
 
 ### The workflow
 
 `.github/workflows/cards.yml` runs once a day at 10:41 UTC, after Scryfall's morning files, and from the Actions tab (with a `force` box for the shrinkage check). Its three jobs keep the credentials out of any job that runs the workspace's dependencies: `check` (credentials, plain Node) asks which file is newest and which generation is live, and stops the run when they are the same; `build` (no credentials) fetches and builds, and hands the index on as an artifact; `publish` (credentials, plain Node) uploads it. The concurrency group never runs two at once, and the jobs that hold the credentials run only on `main`.
 
-It writes to a private R2 bucket `mtgkit-cards` with no public access, with an R2 API token that has Object Read & Write on that bucket alone, read from three repository secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. If one is missing, its first job fails, saying which. R2 has no spending cap, so the account should also have a budget alert (Manage Account → Billing → Billable Usage) or a Billable Usage notification for R2, to hear as soon as a month passes the free allowance.
+It writes to a private R2 bucket `mtgkit-cards` with no public access, with an R2 API token that has Object Read & Write on that bucket alone, read from three repository secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. If one is missing, its first job fails, saying which. R2 has no spending cap; the account's budget alert (`AGENTS.md`, "What Only a Human Can Do", step 10) is what would say if it ever cost money.
 
 ## What it costs on Cloudflare's free plan
 
@@ -100,20 +101,30 @@ R2's free tier, per account per month ([R2 pricing](https://developers.cloudflar
 
 **Writes.** One generation of the 12 December 2026 file is 5,471 chunks and shards and a manifest, 154.6 MB. A publish, measured against a local stand-in for R2:
 
-| Operation                                                          | Class A   | Class B | Free  |
-| ------------------------------------------------------------------ | --------- | ------- | ----- |
-| Upload the generation                                              | 5,472     |         |       |
-| Read the pointer and the live manifest                             |           | 2       |       |
-| List the generation (1,000 keys a page) and read the manifest back | 6         | 1       |       |
-| Write the pointer                                                  | 1         |         |       |
-| List the generations, then the one removed                         | 1 + 6     |         |       |
-| Delete the generation removed                                      |           |         | 5,472 |
-| **A publish**                                                      | **5,486** | **3**   |       |
-| The `check` job, every run                                         |           | 1       |       |
+| Operation                                                                       | Class A   | Class B | Free  |
+| ------------------------------------------------------------------------------- | --------- | ------- | ----- |
+| Read the pointer, the live manifest and the month's ledger                      |           | 3       |       |
+| Charge the ledger before the listing and before the uploads, and lower it after | 3         |         |       |
+| List what the bucket holds of the generation already (1,000 keys a page)        | 1         |         |       |
+| Upload the generation                                                           | 5,472     |         |       |
+| List the generation and read the manifest back                                  | 6         | 1       |       |
+| Write the pointer                                                               | 1         |         |       |
+| List the generations, then the one removed                                      | 1 + 6     |         |       |
+| Delete the generation removed                                                   |           |         | 5,472 |
+| **A publish**                                                                   | **5,490** | **4**   |       |
+| The `check` job, every run                                                      |           | 1       |       |
 
-Once a day for a 31-day month: 31 × 5,486 = **170,066 Class A operations, 17.0% of the 1,000,000 free**; Class B 31 × 4 = 124. A day Scryfall made no new file costs one Class B and nothing else. A failed publish that is run again spends its uploads again, so even one re-run every day stays within 34%. More than one run a day only adds writes when Scryfall has made a new file since the last.
+Once a day for a 31-day month: 31 × 5,490 = **170,190 Class A operations, 17.0% of the 1,000,000 free**; Class B 31 × 5 = 155. A day Scryfall made no new file costs one Class B and nothing else.
 
-**Storage.** R2 bills the average of each day's peak. While a publish runs there are three generations (the one before, the live one, the new one): 3 × 0.155 GB = 0.46 GB at most, **4.6% of 10 GB-month**; between publishes, two.
+**What a publish may spend, enforced.** The index's share of R2's Class A operations is **10,600 a UTC day**, the share [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep#what-it-may-spend) keeps out of its own budgets. R2's month is the account's billing period, which need not start on the first, so the share is a day's, as Upkeep's are: 31 × 10,600 = **328,600 at most in any month, 32.9% of the free million**. A publish keeps to it by itself, with a ledger in the bucket, `ledger/<yyyy-mm>.json`, that holds the Class A operations charged on each day of the month:
+
+- **It charges before it spends.** Before it lists the bucket it charges the ledger's write, the listing and 100 tries again; once it knows what is missing, the uploads, the listings, the pointer and two more ledger writes. Each charge is refused, before anything it pays for is made, if it would take the day past 10,600, and the run fails saying so. A ledger that cannot be read or written, or is not a ledger, stops it before it writes anything.
+- **It stops at its charge.** Every Class A request, a request made again among them, is counted, and the one past what was charged is not made: the run fails, and R2 trouble cannot make it spend more.
+- **It only ever overcounts.** A run that dies keeps all it charged; one that finishes lowers its charge to what it spent. A run refused at its second charge keeps its first (107 for the whole generation, of which it spent at most 7).
+- **What that comes to.** A whole generation charges at most 5,595 (5,472 uploads, 6 + 6 + 6 for three listings, 1 for the pointer, 1 for the list of generations, 3 ledger writes and 100 tries again), so a second whole publish on the same UTC day is refused, and a re-run of one that was cut short charges only what it still has to upload. A generation that could charge more than 10,600 is refused before any request, with a message to build it again with a larger `--chunk-bytes`. There is no flag to override any of this: `--force` is for the shrinkage check alone.
+- **What it does not see.** The `check` job's one read a day, and anything else on the account. The workflow's concurrency group keeps two publishes from writing the ledger at once; a publish run by hand at the same time as the workflow's could, and should not be.
+
+**Storage.** R2 bills the average of each day's peak. While a publish runs there are three generations (the one before, the live one, the new one): 3 × 0.155 GB = 0.46 GB at most, **4.6% of 10 GB-month**, and 0.62 GB with a fourth left by a publish that was cut short; between publishes, two. Upkeep leaves the index 2 GB, with at most 1 GB live. Storage is not counted by the ledger: the largest generation a day's share lets a publish write is about 10,400 objects, which at the default chunk size (about 28 KB an object on average) is about 0.3 GB.
 
 **Reads.** A lookup reads the pointer and the manifest when its reader's copy is older than a minute, and then each chunk or shard it needs once: about one read per printing asked for by set and number, two per card asked for by name or Oracle id. 10,000,000 Class B a month is about 130,000 lookups of 75 scattered printings (77 reads each), or about 400,000 of a typical 26-card Arena deck (25).
 

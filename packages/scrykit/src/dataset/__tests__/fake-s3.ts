@@ -21,6 +21,12 @@ const name = "cards";
 const xml = (text: string): string =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+// S3's ETag of an object written whole: its MD5, in hex.
+const etag = (body: Buffer | undefined): string =>
+  createHash("md5")
+    .update(body ?? "")
+    .digest("hex");
+
 const bodyOf = async (request: IncomingMessage): Promise<Buffer> => {
   const parts: Buffer[] = [];
   for await (const part of request) {
@@ -128,7 +134,7 @@ export const startFakeS3 = async (): Promise<FakeS3> => {
             }${page
               .map(
                 (one) =>
-                  `<Contents><Key>${xml(one)}</Key><Size>${objects.get(one)?.length ?? 0}</Size><ETag>"x"</ETag></Contents>`
+                  `<Contents><Key>${xml(one)}</Key><Size>${objects.get(one)?.length ?? 0}</Size><ETag>&quot;${etag(objects.get(one))}&quot;</ETag></Contents>`
               )
               .join(
                 ""
@@ -154,7 +160,7 @@ export const startFakeS3 = async (): Promise<FakeS3> => {
           return;
         }
         objects.set(key, body);
-        response.writeHead(200, { etag: '"x"' }).end();
+        response.writeHead(200, { etag: `"${etag(body)}"` }).end();
         return;
       }
       if (method === "DELETE") {

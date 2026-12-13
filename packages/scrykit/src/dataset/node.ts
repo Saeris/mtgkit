@@ -2,7 +2,17 @@
 export { build, defaults, RefusedError } from "./build.ts";
 export type { BuildOptions } from "./build.ts";
 export { fromDirectory } from "./directory.ts";
-export { bucketFromEnvironment, check, publish, shrinkage } from "./publish.ts";
+export {
+  bucketFromEnvironment,
+  CLASS_A_PER_DAY,
+  check,
+  ledgerKey,
+  publish,
+  ReservationSpentError,
+  reservation,
+  RETRIES,
+  shrinkage
+} from "./publish.ts";
 export type { Bucket, Operations, Published } from "./publish.ts";
 export { fetchBulkData, fetchSource, SOURCE } from "./scryfall.ts";
 export type { BulkData } from "./scryfall.ts";

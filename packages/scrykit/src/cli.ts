@@ -11,6 +11,8 @@ const usage = `Usage:
   scrykit dataset publish <out> [--force]
                                        Upload the index in <out> to the bucket, switch to it, and remove older generations.
                                        --force publishes a generation much smaller than the live one.
+                                       A publish charges the bucket's ledger before it writes, and is refused past
+                                       10,600 class A operations a UTC day; nothing overrides that.
 
 check and publish read the bucket from R2_ACCOUNT_ID (or R2_ENDPOINT), R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.`;
 
@@ -55,6 +57,8 @@ const run = async (): Promise<void> => {
     case "build": {
       const [folder = "", out = ""] = needs(2);
       const { build } = await import("./dataset/build.ts");
+      const { CLASS_A_PER_DAY, reservation } =
+        await import("./dataset/publish.ts");
       const chunkBytes = values["chunk-bytes"];
       const started = performance.now();
       const { manifest, refused } = await build(
@@ -68,7 +72,7 @@ const run = async (): Promise<void> => {
           `Built generation ${generation} into ${out} in ${((performance.now() - started) / 1000).toFixed(1)} s:`,
           `  ${count(printings)} printings (${count(refused)} lines refused), ${count(Object.keys(manifest.sets).length)} sets`,
           `  ${count(objects.count)} chunks and shards (${shards.id} by id, ${shards.oracle} by Oracle id, ${shards.name} by name) of ${count(objects.bytes)} bytes, and the manifest`,
-          `  Publishing it writes ${count(objects.count + 2)} objects, the pointer among them: as many class A operations, and a few more to check and clean up.`
+          `  Publishing it writes ${count(objects.count + 2)} objects, the pointer among them, and charges at most ${count(reservation(objects.count + 1))} class A operations of the ${count(CLASS_A_PER_DAY)} a day the index may spend.`
         ].join("\n")
       );
       return;
@@ -96,18 +100,24 @@ const run = async (): Promise<void> => {
     }
     case "publish": {
       const [out = ""] = needs(1);
-      const { bucketFromEnvironment, publish } =
+      const { bucketFromEnvironment, CLASS_A_PER_DAY, publish } =
         await import("./dataset/publish.ts");
       const result = await publish(out, bucketFromEnvironment(), {
         force: values.force
       });
       const { classA, classB, free } = result.operations;
+      const { charged } = result;
       console.log(
         [
           result.published
             ? `Published generation ${result.generation} (live before: ${result.previous ?? "none"}): ${count(result.uploaded)} objects uploaded; generations removed: ${result.removed.join(", ") || "none"}.`
             : `Generation ${result.generation} is live already: nothing was written.`,
-          `R2 operations spent: ${count(classA)} class A, ${count(classB)} class B, ${count(free)} free (deletes).`
+          `R2 operations spent: ${count(classA)} class A, ${count(classB)} class B, ${count(free)} free (deletes).`,
+          ...(charged === null
+            ? []
+            : [
+                `Charged to the ledger for ${charged.day}: ${count(charged.reserved)} class A reserved before they were spent, lowered to what was spent; ${count(charged.today)} that day of the ${count(CLASS_A_PER_DAY)} a day the index may spend, which a publish cannot pass.`
+              ])
         ].join("\n")
       );
       return;

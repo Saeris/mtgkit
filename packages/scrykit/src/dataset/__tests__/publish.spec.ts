@@ -1,7 +1,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { check, publish, sign } from "../publish.ts";
+import {
+  CLASS_A_PER_DAY,
+  check,
+  publish,
+  ReservationSpentError,
+  reservation,
+  sign
+} from "../publish.ts";
 import { startFakeS3, type FakeS3 } from "./fake-s3.ts";
 import { builtIndex, fixtureLines } from "./source.ts";
 
@@ -68,6 +75,10 @@ describe("signing a request with AWS Signature Version 4", () => {
   });
 });
 
+// When the publishes below are made: a UTC day of December 2026, whose charges are in ledger/2026-12.json.
+const now = new Date("2026-12-12T11:00:00Z");
+const ledger = "ledger/2026-12.json";
+
 describe("publishing an index", () => {
   // Three nights' builds of the same cards, and a fourth with far fewer of them.
   let [first, second, third, shrunk] = ["", "", "", ""];
@@ -112,7 +123,7 @@ describe("publishing an index", () => {
   });
 
   it("uploads every object of the generation, then writes the pointer, last, and counts the operations as R2 bills them", async () => {
-    const result = await publish(first, bucket.bucket);
+    const result = await publish(first, bucket.bucket, { now });
 
     expect(result).toMatchObject({
       generation: "20261212T100627Z",
@@ -121,17 +132,22 @@ describe("publishing an index", () => {
       uploaded: 15
     });
     expect(pointer()).toEqual({ generation: "20261212T100627Z" });
-    expect(bucket.log.at(-2)).toBe("PUT current.json");
-    // 15 objects and the pointer written, two listings; the pointer read, and the manifest read back.
-    expect(result.operations).toEqual({ classA: 18, classB: 2, free: 0 });
+    // The switch, the listing of generations (none to remove), and the ledger lowered to what was spent.
+    expect(bucket.log.slice(-3)).toEqual([
+      "PUT current.json",
+      "GET ?list",
+      `PUT ${ledger}`
+    ]);
+    // 15 objects, the pointer and the ledger three times written, three listings; the pointer and the ledger read, and the manifest read back.
+    expect(result.operations).toEqual({ classA: 22, classB: 3, free: 0 });
     expect(result.operations).toEqual(billed());
   });
 
   it("writes nothing when the generation is live already, so that a day Scryfall made no new file costs no writes", async () => {
-    await publish(first, bucket.bucket);
+    await publish(first, bucket.bucket, { now });
     bucket.log.length = 0;
 
-    const result = await publish(first, bucket.bucket);
+    const result = await publish(first, bucket.bucket, { now });
 
     expect(result.published).toBe(false);
     expect(bucket.log).toEqual(["GET current.json"]);
@@ -139,12 +155,12 @@ describe("publishing an index", () => {
   });
 
   it("leaves the pointer and the live generation as they were when an upload fails", async () => {
-    await publish(first, bucket.bucket);
+    await publish(first, bucket.bucket, { now });
     bucket.log.length = 0;
     bucket.failWith = (method, key) =>
       method === "PUT" && key.includes("/p/dom/") ? 403 : undefined;
 
-    await expect(publish(second, bucket.bucket)).rejects.toThrow(
+    await expect(publish(second, bucket.bucket, { now })).rejects.toThrow(
       /PUT g\/20261213T100627Z\/p\/dom\/0\.tsv answered 403/u
     );
     expect(pointer()).toEqual({ generation: "20261212T100627Z" });
@@ -153,7 +169,7 @@ describe("publishing an index", () => {
 
     // The next try uploads again over what the failed one left, and switches.
     bucket.failWith = () => undefined;
-    await publish(second, bucket.bucket);
+    await publish(second, bucket.bucket, { now });
     expect(pointer()).toEqual({
       generation: "20261213T100627Z",
       previous: "20261212T100627Z"
@@ -161,24 +177,24 @@ describe("publishing an index", () => {
   });
 
   it("leaves the pointer as it was when the bucket does not hold what was uploaded", async () => {
-    await publish(first, bucket.bucket);
+    await publish(first, bucket.bucket, { now });
     // The bucket says it took an object and lost it.
     const put = bucket.objects.set.bind(bucket.objects);
     bucket.objects.set = (key, value) =>
       key.endsWith("/i/0.tsv") ? bucket.objects : put(key, value);
 
-    await expect(publish(second, bucket.bucket)).rejects.toThrow(
+    await expect(publish(second, bucket.bucket, { now })).rejects.toThrow(
       /does not hold generation 20261213T100627Z as it was uploaded/u
     );
     expect(pointer()).toEqual({ generation: "20261212T100627Z" });
   });
 
   it("removes the generations before the one that was live, and only once the pointer has moved past them", async () => {
-    await publish(first, bucket.bucket);
-    await publish(second, bucket.bucket);
+    await publish(first, bucket.bucket, { now });
+    await publish(second, bucket.bucket, { now });
     bucket.log.length = 0;
 
-    const result = await publish(third, bucket.bucket);
+    const result = await publish(third, bucket.bucket, { now });
 
     expect(result.removed).toEqual(["20261212T100627Z"]);
     // The one live until now stays, for a reader that started with it.
@@ -196,23 +212,23 @@ describe("publishing an index", () => {
   });
 
   it("refuses, before writing anything, a generation with far fewer printings or sets than the live one, unless forced", async () => {
-    await publish(first, bucket.bucket);
+    await publish(first, bucket.bucket, { now });
     bucket.log.length = 0;
 
-    await expect(publish(shrunk, bucket.bucket)).rejects.toThrow(
+    await expect(publish(shrunk, bucket.bucket, { now })).rejects.toThrow(
       /more than 1% fewer; set .+ is gone/u
     );
     expect(bucket.log.filter((entry) => entry.startsWith("PUT"))).toEqual([]);
 
     // Scryfall does remove printings now and then; once someone has looked, it can be published.
-    await publish(shrunk, bucket.bucket, { force: true });
+    await publish(shrunk, bucket.bucket, { force: true, now });
     expect(pointer()).toMatchObject({ generation: "20261215T100627Z" });
   });
 
   it("refuses to publish an older file over a newer one, as a re-run of an old build would", async () => {
-    await publish(second, bucket.bucket);
+    await publish(second, bucket.bucket, { now });
 
-    await expect(publish(first, bucket.bucket)).rejects.toThrow(
+    await expect(publish(first, bucket.bucket, { now })).rejects.toThrow(
       /later than 20261212T100627Z/u
     );
     expect(pointer()).toEqual({ generation: "20261213T100627Z" });
@@ -226,6 +242,145 @@ describe("publishing an index", () => {
     await expect(publish(folder, bucket.bucket)).rejects.toThrow(
       /does not hold generation 20261216T100627Z/u
     );
+    expect(bucket.log).toEqual([]);
+  });
+});
+
+describe("charging the ledger, so that a publish cannot spend past the index's share of R2's free tier", () => {
+  // R2 bills every Class A operation past its free million a month, and nothing at Cloudflare stops it: the ledger is the only cap there is.
+  let built = "";
+  let bucket: FakeS3;
+
+  beforeAll(async () => {
+    built = await builtIndex({ updatedAt: "2026-12-12T10:06:27Z" });
+  });
+
+  beforeEach(async () => {
+    bucket = await startFakeS3();
+  });
+
+  afterEach(async () => {
+    await bucket.close();
+  });
+
+  const charges = (): Record<string, number> =>
+    JSON.parse(bucket.objects.get(ledger)?.toString() ?? "{}");
+  const classA = (): number =>
+    bucket.log.filter(
+      (entry) => entry.startsWith("PUT") || entry.endsWith("?list")
+    ).length;
+  const puts = (): string[] =>
+    bucket.log.filter((entry) => entry.startsWith("PUT"));
+  const pointer = (): unknown =>
+    JSON.parse(bucket.objects.get("current.json")?.toString() ?? "null");
+  // The fixture's generation: 14 chunks and shards, and the manifest.
+  const objects = 15;
+
+  it("charges the ledger before its first upload, and lowers the charge to what it spent once it has finished", async () => {
+    const result = await publish(built, bucket.bucket, { now });
+
+    expect(puts()[0]).toBe(`PUT ${ledger}`);
+    expect(result.charged?.reserved).toBe(reservation(objects));
+    // Every Class A operation it made is charged: the ledger says exactly what R2 counted.
+    expect(charges()).toEqual({ "2026-12-12": classA() });
+    expect(result.charged?.today).toBe(classA());
+  });
+
+  it("refuses before writing anything when the day has too little of its share left, and counts only that day", async () => {
+    bucket.objects.set(
+      ledger,
+      Buffer.from(
+        JSON.stringify({
+          "2026-12-11": CLASS_A_PER_DAY,
+          "2026-12-12": CLASS_A_PER_DAY - 50
+        })
+      )
+    );
+
+    await expect(publish(built, bucket.bucket, { now })).rejects.toThrow(
+      /has 50 left of the 10600 a day the index may spend/u
+    );
+    expect(puts()).toEqual([]);
+
+    // The next day is another day's share, whatever the day before spent.
+    await publish(built, bucket.bucket, {
+      now: new Date("2026-12-13T11:00:00Z")
+    });
+    expect(charges()["2026-12-13"]).toBeGreaterThan(0);
+  });
+
+  it("stops once it has spent what it charged when the bucket keeps failing, so that an R2 incident cannot spend more than was charged", async () => {
+    bucket.failWith = (method, key) =>
+      method === "PUT" && key.startsWith("g/") ? 503 : undefined;
+
+    await expect(
+      publish(built, bucket.bucket, { now, retries: 5, waits: [0, 0] })
+    ).rejects.toThrow(ReservationSpentError);
+    // Let the lanes still trying find the reservation spent.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+
+    const charged = reservation(objects, 5);
+    expect(charges()).toEqual({ "2026-12-12": charged });
+    expect(classA()).toBe(charged);
+    expect(bucket.log).not.toContain("PUT current.json");
+  });
+
+  it("keeps the whole of its charge when it dies, since what it spent before dying is not known to be less", async () => {
+    bucket.failWith = (method, key) =>
+      method === "PUT" && key.includes("/p/") ? 403 : undefined;
+
+    await expect(publish(built, bucket.bucket, { now })).rejects.toThrow(
+      /answered 403/u
+    );
+
+    expect(charges()).toEqual({ "2026-12-12": reservation(objects) });
+    expect(classA()).toBeLessThan(reservation(objects));
+  });
+
+  it("writes nothing when the ledger cannot be read, or is not a ledger", async () => {
+    bucket.failWith = (method, key) =>
+      method === "GET" && key === ledger ? 403 : undefined;
+    await expect(publish(built, bucket.bucket, { now })).rejects.toThrow(
+      /GET ledger\/2026-12\.json answered 403/u
+    );
+    expect(puts()).toEqual([]);
+
+    bucket.failWith = () => undefined;
+    bucket.objects.set(ledger, Buffer.from("{ cut short"));
+    await expect(publish(built, bucket.bucket, { now })).rejects.toThrow(
+      /is not a ledger/u
+    );
+    expect(puts()).toEqual([]);
+  });
+
+  it("uploads only what a publish of the same generation that was cut short did not, and charges only that", async () => {
+    // One lane, so the upload stops where it fails: the chunks before it are in the bucket, those after are not.
+    bucket.failWith = (method, key) =>
+      method === "PUT" && key.endsWith("/o/0.tsv") ? 403 : undefined;
+    await expect(
+      publish(built, bucket.bucket, { now, width: 1 })
+    ).rejects.toThrow(/answered 403/u);
+    const before = [...bucket.objects.keys()].filter((key) =>
+      key.startsWith("g/")
+    );
+    bucket.failWith = () => undefined;
+    bucket.log.length = 0;
+
+    const result = await publish(built, bucket.bucket, { now, width: 1 });
+
+    const uploaded = puts().filter((entry) => entry.startsWith("PUT g/"));
+    expect(uploaded).toHaveLength(objects - before.length);
+    expect(result.uploaded).toBe(objects - before.length);
+    expect(result.charged?.reserved).toBeLessThan(reservation(objects));
+    expect(pointer()).toMatchObject({ generation: "20261212T100627Z" });
+  });
+
+  it("refuses, before asking the bucket anything, a generation that could take more than a day's share", async () => {
+    await expect(
+      publish(built, bucket.bucket, { now, retries: CLASS_A_PER_DAY })
+    ).rejects.toThrow(/build it again with a larger --chunk-bytes/u);
     expect(bucket.log).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 name: Cards
 
-# Rebuilds the private card index, the dataset layer of packages/scrykit, from Scryfall's bulk data, and publishes it to the R2 bucket `mtgkit-cards`. Scryfall asks that heavy lookups use its bulk files, which it makes about every 12 hours (near 10:00 and 22:00 UTC); once a day is as fresh as a deck needs, and keeps the writes to about a sixth of R2's free allowance (the arithmetic is in packages/scrykit/README.md). A day Scryfall made no new file costs one read and no writes.
+# Rebuilds the private card index, the dataset layer of packages/scrykit, from Scryfall's bulk data, and publishes it to the R2 bucket `mtgkit-cards`. Scryfall asks that heavy lookups use its bulk files, which it makes about every 12 hours (near 10:00 and 22:00 UTC); once a day is as fresh as a deck needs, and keeps the writes to about a sixth of R2's free allowance (the arithmetic is in packages/scrykit/README.md). A day Scryfall made no new file costs one read and no writes. However often it runs, a publish cannot take the index past 10,600 Class A operations a UTC day, its share: it charges a ledger in the bucket before it spends, and stops at what it charged.
 #
 # Three jobs, so that the bucket's credentials are never in a job that installs or runs the workspace's dependencies: `check` and `publish` hold them and run the package's own files with plain Node, which imports nothing else; `build` downloads from Scryfall and builds with no credentials at all.
 #
@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 
-# One run at a time, and a running one is never cancelled: two publishes at once would each remove what the other wrote.
+# One run at a time, and a running one is never cancelled: two publishes at once would each remove what the other wrote, and each write the ledger over the other's charge.
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -81,7 +81,7 @@ jobs:
           # Long enough to re-run a failed publish over a weekend; the bucket keeps the index, not this.
           retention-days: 3
 
-  # Uploads the built generation, checks it, switches the pointer to it, and removes the generations before the one that was live. It compares the new generation with the live one first, and publishes nothing that has far fewer printings or has lost a set, unless the run was started with `force`. Until the pointer is written, the live index is as it was.
+  # Uploads the built generation, checks it, switches the pointer to it, and removes the generations before the one that was live. It compares the new generation with the live one first, and publishes nothing that has far fewer printings or has lost a set, unless the run was started with `force`. Until the pointer is written, the live index is as it was. It prints the Class A operations it charged and spent, and the day's charge against the 10,600 a day the index may spend.
   publish:
     name: Publish
     needs: [build]

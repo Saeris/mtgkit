@@ -1,4 +1,4 @@
-// Publishes a built index to a bucket through the S3 API, which Cloudflare R2 speaks: the new generation under its own prefix, checked, then the pointer, then the removal of every generation but the new one and the one before it. A publish that fails before the pointer is written leaves the live index as it was. Requests are signed here with AWS Signature Version 4 and Node's own crypto, and nothing but Node's own modules is imported, so that the job holding the bucket's credentials runs this with plain Node and installs nothing.
+// Publishes a built index to a bucket through the S3 API, which Cloudflare R2 speaks: the new generation under its own prefix, checked, then the pointer, then the removal of every generation but the new one and the one before it. A publish that fails before the pointer is written leaves the live index as it was. R2 bills past its free tier with no cap that can be set, so a publish charges what it will spend to a ledger in the bucket before it spends it, and stops itself once it has spent that. Requests are signed here with AWS Signature Version 4 and Node's own crypto, and nothing but Node's own modules is imported, so that the job holding the bucket's credentials runs this with plain Node and installs nothing.
 import { createHash, createHmac } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
@@ -51,6 +51,20 @@ export interface Operations {
   classA: number;
   classB: number;
   free: number;
+}
+
+/**
+ * The Class A operations the index may spend in a UTC day: its share of R2's free 1,000,000 a month, which Upkeep keeps out of its own budgets (`INDEX_WRITES_PER_DAY` in `apps/upkeep/src/budgets.ts`). R2's month is the account's billing period, which need not start on the first, so the share is a day's, as Upkeep's budgets are: 31 days of it, 328,600, fit in a month whichever day it starts on.
+ */
+export const CLASS_A_PER_DAY = 10_600;
+
+/** Where a month's charges are kept: one object a UTC month, `ledger/2026-12.json`, holding the Class A operations charged on each of its days. */
+export const ledgerKey = (day: string): string =>
+  `ledger/${day.slice(0, 7)}.json`;
+
+/** Thrown when a publish has spent the Class A operations it reserved: it stops, and what it reserved stays charged. */
+export class ReservationSpentError extends Error {
+  override readonly name = "ReservationSpentError";
 }
 
 const hex = (data: string | Uint8Array, algorithm = "sha256"): string =>
@@ -156,17 +170,23 @@ const sleep = async (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
+/** An object as a listing gives it. The ETag of an object written whole is its MD5 in hex, as S3 makes it, which R2 does not promise: it is only compared, never trusted to differ. */
+export interface Listed {
+  size: number;
+  etag: string;
+}
+
 /** The S3 requests a publish makes. */
 export interface Store {
   /** An object's text, or null when there is none. One class B operation. */
   get: (key: string) => Promise<string | null>;
   /** Writes an object, which the bucket refuses unless it has the MD5 it is sent with. One class A operation. */
   put: (key: string, body: Uint8Array, contentType: string) => Promise<void>;
-  /** Every object under a prefix with its size, and, with a delimiter, the prefixes one level down. One class A operation per 1,000 keys. */
+  /** Every object under a prefix with its size and ETag, and, with a delimiter, the prefixes one level down. One class A operation per 1,000 keys. */
   list: (
     prefix: string,
     delimiter?: string
-  ) => Promise<{ objects: Map<string, number>; prefixes: string[] }>;
+  ) => Promise<{ objects: Map<string, Listed>; prefixes: string[] }>;
   /** Removes an object. Free. */
   delete: (key: string) => Promise<void>;
 }
@@ -177,8 +197,18 @@ const fail = async (what: string, response: Response): Promise<never> => {
   );
 };
 
-/** The S3 requests a publish makes, each counted in `operations`. A request that the bucket fails with a 5xx, or that does not reach it, is made again, up to three times in all; any other failure throws at once. */
-export const s3 = (bucket: Bucket, operations: Operations): Store => {
+/**
+ * The S3 requests a publish makes, each counted in `operations`. A request that the bucket fails with a 5xx, or that does not reach it, is made again after each of `waits`, up to three times in all; any other failure throws at once.
+ * @param reserved how many Class A requests may be made, tries again among them: the one past it throws `ReservationSpentError` instead of being made.
+ */
+export const s3 = (
+  bucket: Bucket,
+  operations: Operations,
+  {
+    reserved = { classA: Infinity },
+    waits = [1000, 4000]
+  }: { reserved?: { classA: number }; waits?: number[] } = {}
+): Store => {
   const credentials = bucket;
   const region = bucket.region ?? "auto";
   const request = async (
@@ -206,7 +236,12 @@ export const s3 = (bucket: Bucket, operations: Operations): Store => {
       `${bucket.endpoint.replace(/\/$/u, "")}/${path}${search === "" ? "" : `?${search}`}`
     );
     const payloadHash = hex(body ?? "");
-    for (const wait of [1000, 4000, 0]) {
+    for (const wait of [...waits, -1]) {
+      if (kind === "classA" && operations.classA >= reserved.classA) {
+        throw new ReservationSpentError(
+          `${method} ${key} would be Class A operation ${operations.classA + 1}, past the ${reserved.classA} this publish reserved: it stops here, and what it reserved stays charged`
+        );
+      }
       operations[kind] += 1;
       // `host` is signed, and left for fetch to send, as it does from the URL.
       const { host: _, ...signed } = sign({
@@ -233,9 +268,9 @@ export const s3 = (bucket: Bucket, operations: Operations): Store => {
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       }
-      if (wait === 0) {
+      if (wait === -1) {
         throw new Error(
-          `${method} ${key} failed three times, the last with ${failure}`
+          `${method} ${key} failed ${waits.length + 1} times, the last with ${failure}`
         );
       }
       // oxlint-disable-next-line no-console -- the job's log says what was tried again, and why.
@@ -276,8 +311,8 @@ export const s3 = (bucket: Bucket, operations: Operations): Store => {
     list: async (
       prefix: string,
       delimiter?: string
-    ): Promise<{ objects: Map<string, number>; prefixes: string[] }> => {
-      const objects = new Map<string, number>();
+    ): Promise<{ objects: Map<string, Listed>; prefixes: string[] }> => {
+      const objects = new Map<string, Listed>();
       const prefixes: string[] = [];
       let token: string | undefined;
       do {
@@ -298,10 +333,10 @@ export const s3 = (bucket: Bucket, operations: Operations): Store => {
         const xml = await response.text();
         for (const contents of xml.match(/<Contents>.*?<\/Contents>/gsu) ??
           []) {
-          objects.set(
-            tagged(contents, "Key")[0] ?? "",
-            Number(tagged(contents, "Size")[0])
-          );
+          objects.set(tagged(contents, "Key")[0] ?? "", {
+            size: Number(tagged(contents, "Size")[0]),
+            etag: (tagged(contents, "ETag")[0] ?? "").replaceAll('"', "")
+          });
         }
         for (const common of xml.match(
           /<CommonPrefixes>.*?<\/CommonPrefixes>/gsu
@@ -370,10 +405,13 @@ export interface Published {
   previous: string | null;
   /** False when the generation was already live, and nothing was written. */
   published: boolean;
+  /** The objects uploaded: those the bucket did not hold already, from a publish of the same generation that was cut short. */
   uploaded: number;
   /** The generations removed after the switch. */
   removed: string[];
   operations: Operations;
+  /** What was charged to the ledger: the UTC day, the Class A operations this publish reserved, and the day's charge once it had finished, its own lowered to what it spent. */
+  charged: { day: string; reserved: number; today: number } | null;
 }
 
 /** Every file under a folder, by its key: its path under `root`, with forward slashes. */
@@ -384,26 +422,66 @@ const filesUnder = async (root: string, folder: string): Promise<string[]> =>
       relative(root, join(entry.parentPath, entry.name)).split(sep).join("/")
     );
 
+// The pages a listing of `count` keys takes, at 1,000 a page.
+const pages = (count: number): number => Math.max(1, Math.ceil(count / 1000));
+
+/** The Class A requests a publish may make beyond what its work needs, for requests the bucket fails and that are made again. */
+export const RETRIES = 100;
+
+/** What publishing a generation of `objects` objects (the manifest among them) reserves at most: before it lists the bucket, the ledger's write, the listing and `retries`; after, an upload of every object, the listing that checks them, the pointer, the listing of generations and of the one removed (taken to be no larger), and the ledger's two more writes. */
+export const reservation = (objects: number, retries = RETRIES): number =>
+  1 +
+  pages(objects) +
+  retries +
+  objects +
+  pages(objects) +
+  1 +
+  1 +
+  pages(objects) +
+  2;
+
 /**
  * Publishes the index `scrykit dataset build` wrote to `folder`:
  *
- * 1. Checks the folder holds the whole generation its manifest describes.
+ * 1. Checks the folder holds the whole generation its manifest describes, and that publishing it could not take more than a day's `CLASS_A_PER_DAY`.
  * 2. Reads the pointer. When it names this generation already, stops: nothing is written. When it names a later one, throws.
  * 3. Unless `force`, compares the generation with the live one, and throws when it has far fewer printings or has lost a set (`shrinkage`).
- * 4. Uploads every object under the generation's prefix, the manifest last, each refused by the bucket unless its MD5 matches.
- * 5. Lists the prefix and reads the manifest back, and throws unless every object is there at its size and the manifest is the same.
- * 6. Writes the pointer: the switch.
- * 7. Removes every generation but this one and the one before it.
+ * 4. Reads the month's ledger, and charges it with what the publish may spend before the bucket is listed, unless that would take the day past `CLASS_A_PER_DAY`. A ledger that cannot be read or written stops it here.
+ * 5. Lists what the bucket holds of the generation already, from a publish of it that was cut short, and charges the ledger with the rest: the uploads of what it does not hold, the checks, the switch and the removal.
+ * 6. Uploads what the bucket does not hold, the manifest last, each refused by the bucket unless its MD5 matches.
+ * 7. Lists the prefix and reads the manifest back, and throws unless every object is there at its size and the manifest is the same.
+ * 8. Writes the pointer: the switch.
+ * 9. Removes every generation but this one and the one before it.
+ * 10. Lowers its charge in the ledger to what it spent.
  *
- * Until step 6, the live index is as it was.
+ * Until step 8, the live index is as it was. It never makes a Class A request it has not charged: once it has spent what it charged, tries again among them, it stops, and the charge stays. So the ledger only ever says more was spent than was.
  */
 export const publish = async (
   folder: string,
   bucket: Bucket,
-  { force = false, width = 16 }: { force?: boolean; width?: number } = {}
+  {
+    force = false,
+    width = 16,
+    now = new Date(),
+    retries = RETRIES,
+    waits
+  }: {
+    force?: boolean;
+    width?: number;
+    /** When the publish is made, which says the day it is charged to. */
+    now?: Date;
+    /** Class A requests that may be made again; tests make it small. */
+    retries?: number;
+    /** How long to wait before a failed request is made again; tests make them nothing. */
+    waits?: number[];
+  } = {}
 ): Promise<Published> => {
   const operations: Operations = { classA: 0, classB: 0, free: 0 };
-  const store = s3(bucket, operations);
+  const reserved = { classA: 0 };
+  const store = s3(bucket, operations, {
+    reserved,
+    ...(waits === undefined ? {} : { waits })
+  });
 
   const { generation }: Pointer = JSON.parse(
     await readFile(join(folder, POINTER), "utf8")
@@ -425,15 +503,25 @@ export const publish = async (
     // oxlint-disable-next-line no-await-in-loop -- read one after another, as they are hashed.
     bodies.set(key, await readFile(join(folder, ...key.split("/"))));
   }
-  const listing = keys.map(
-    (key) => `${key}\t${hex(bodies.get(key) ?? "", "md5")}`
+  bodies.set(manifestKey(generation), manifestText);
+  const md5 = new Map(
+    [...bodies].map(([key, body]) => [key, hex(body, "md5")])
   );
+  const listing = keys.map((key) => `${key}\t${md5.get(key)}`);
   if (
     keys.length !== manifest.objects.count ||
     hex(`${listing.join("\n")}\n`) !== manifest.objects.digest
   ) {
     throw new Error(
       `${folder} does not hold generation ${generation} as its manifest describes it: ${keys.length} objects of ${manifest.objects.count}, or other bytes`
+    );
+  }
+  // The manifest last, as the mark that the rest is there.
+  const all = [...keys, manifestKey(generation)];
+  const most = reservation(all.length, retries);
+  if (most > CLASS_A_PER_DAY) {
+    throw new Error(
+      `Publishing generation ${generation}, ${all.length} objects, could take ${most} Class A operations, more than the ${CLASS_A_PER_DAY} a day the index may spend: build it again with a larger --chunk-bytes, so that it has fewer objects`
     );
   }
 
@@ -446,7 +534,8 @@ export const publish = async (
     previous,
     uploaded: 0,
     removed: [],
-    operations
+    operations,
+    charged: null
   };
   if (previous === generation) {
     return { ...unchanged, published: false };
@@ -472,24 +561,84 @@ export const publish = async (
     }
   }
 
-  await inParallel(keys, width, async (key) =>
+  // The ledger: what was charged on each day of the month. A day with nothing charged is not in it.
+  const day = now.toISOString().slice(0, 10);
+  const ledgerText = await store.get(ledgerKey(day));
+  let ledger: unknown = {};
+  if (ledgerText !== null) {
+    try {
+      ledger = JSON.parse(ledgerText);
+    } catch {
+      ledger = null;
+    }
+  }
+  if (
+    typeof ledger !== "object" ||
+    ledger === null ||
+    Array.isArray(ledger) ||
+    Object.values(ledger).some(
+      (charge) => typeof charge !== "number" || !(charge >= 0)
+    )
+  ) {
+    throw new Error(
+      `${ledgerKey(day)} is not a ledger of Class A operations by day, so nothing is published: ${(ledgerText ?? "").slice(0, 200)}`
+    );
+  }
+  const days: Record<string, number> = { ...ledger };
+  const before = days[day] ?? 0;
+  const charge = async (amount: number): Promise<void> => {
+    if (before + reserved.classA + amount > CLASS_A_PER_DAY) {
+      throw new Error(
+        `Publishing generation ${generation} needs ${amount} more Class A operations, and ${day} has ${CLASS_A_PER_DAY - before - reserved.classA} left of the ${CLASS_A_PER_DAY} a day the index may spend (${ledgerKey(day)}): it is not published today`
+      );
+    }
+    reserved.classA += amount;
+    days[day] = before + reserved.classA;
+    await store.put(
+      ledgerKey(day),
+      Buffer.from(JSON.stringify(days)),
+      "application/json"
+    );
+  };
+
+  // The ledger's write, the listing, and the tries again.
+  await charge(1 + pages(all.length) + retries);
+  const { objects: held } = await store.list(generationPrefix(generation));
+  const missing = all.filter((key) => {
+    const there = held.get(key);
+    return (
+      there?.size !== bodies.get(key)?.length || there?.etag !== md5.get(key)
+    );
+  });
+  // The uploads, the listing that checks them, the pointer, the listings of generations and of the one removed, and the ledger's write now and at the end.
+  await charge(
+    missing.length + pages(all.length) + 1 + 1 + pages(all.length) + 2
+  );
+
+  const upload = async (key: string): Promise<void> =>
     store.put(
       key,
       bodies.get(key) ?? Buffer.alloc(0),
-      "text/tab-separated-values; charset=utf-8"
-    )
+      key === manifestKey(generation)
+        ? "application/json"
+        : "text/tab-separated-values; charset=utf-8"
+    );
+  await inParallel(
+    missing.filter((key) => key !== manifestKey(generation)),
+    width,
+    upload
   );
-  await store.put(manifestKey(generation), manifestText, "application/json");
+  if (missing.includes(manifestKey(generation))) {
+    await upload(manifestKey(generation));
+  }
 
   const { objects } = await store.list(generationPrefix(generation));
-  const wrong = [...keys, manifestKey(generation)].filter(
-    (key) =>
-      objects.get(key) !==
-      (key === manifestKey(generation) ? manifestText : bodies.get(key))?.length
+  const wrong = all.filter(
+    (key) => objects.get(key)?.size !== bodies.get(key)?.length
   );
-  if (wrong.length > 0 || objects.size !== keys.length + 1) {
+  if (wrong.length > 0 || objects.size !== all.length) {
     throw new Error(
-      `The bucket does not hold generation ${generation} as it was uploaded (${objects.size} objects of ${keys.length + 1}; wrong or missing: ${wrong.slice(0, 5).join(", ")}): the pointer is left as it was`
+      `The bucket does not hold generation ${generation} as it was uploaded (${objects.size} objects of ${all.length}; wrong or missing: ${wrong.slice(0, 5).join(", ")}): the pointer is left as it was`
     );
   }
   if (
@@ -517,13 +666,24 @@ export const publish = async (
     // oxlint-disable-next-line no-await-in-loop -- as above.
     await inParallel([...gone.keys()], width, store.delete);
   }
+
+  // What it spent, this write among it.
+  const charged = { day, reserved: reserved.classA, today: days[day] ?? 0 };
+  days[day] = before + operations.classA + 1;
+  await store.put(
+    ledgerKey(day),
+    Buffer.from(JSON.stringify(days)),
+    "application/json"
+  );
+  charged.today = days[day];
   return {
     generation,
     previous,
     published: true,
-    uploaded: keys.length + 1,
+    uploaded: missing.length,
     removed,
-    operations
+    operations,
+    charged
   };
 };
 
