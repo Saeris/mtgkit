@@ -86,7 +86,7 @@ The reader keeps the pointer and the manifest for a minute. When a publish remov
 
 ## Matching a name as a person wrote it
 
-A lookup by name finds a name written as Scryfall writes it, in any case. For a name written otherwise, each generation keeps a list of every card's name, one a line (tokens, emblems and art cards left out), which `names(generation)` reads in one read; `generation()` names the live generation and says whether it has a list. `createNameMatcher(names)` matches against it, and `match(written)` answers with one of three:
+A lookup by name finds a name written as Scryfall writes it, in any case. For a name written otherwise, each generation keeps a list of every card's name, one a line (tokens, emblems and art cards left out), which `names(generation)` reads in one read; `generation()` names the live generation and says whether it has a list. `createNameMatcher(names)` matches against it, and `match(written)` answers with one of four:
 
 ```ts
 import { createNameMatcher } from "@mtgkit/scrykit/dataset";
@@ -97,14 +97,16 @@ const matcher = createNameMatcher(list?.split("\n") ?? []);
 
 matcher.match("uro, titan of natures wrath"); // { kind: "clear", name: "Uro, Titan of Nature's Wrath" }
 matcher.match("Lightning Bolf"); // { kind: "ambiguous", candidates: ["Lightning Bolt"] }
+matcher.match("Bolt"); // { kind: "partial", candidates: ["Tax Bolt", "Bolt Bend", …], more: 27 }
 matcher.match("Xyzzy Plugh"); // { kind: "none" }
 ```
 
 - **`clear`**: the one card's name, as Scryfall writes it, for a name that differs from it only in case, accents (`Lim-Dul`), `ae` for `Æ`, apostrophes and quotation marks, spaces and other punctuation, or that is the front of a card of two faces alone, or both faces with `//`.
+- **`partial`**: part of a card's name, every word of it a whole word of one longer name (`Jace`, `Bolt`), which only the person can make whole, so it is taken for no card, not even one a slip away. At most five candidates, the cards with its every word first, shortest first, then those it is a slip from, and `more`, how many others there are. A name written as a card's is still that card's (`Opt`), and one with a word no longer name has is a slip (`Llanowar Elfs`).
 - **`ambiguous`**: the cards a name could be, nearest first, at most five: a name one or more slips (a letter added, left out, changed, or two swapped) from a card's, up to one slip in a name shorter than ten letters, two from ten and three from fifteen, or a name several cards are written as but for case and punctuation. A slip with one card near it is still `ambiguous`, so that it is shown rather than hidden.
 - **`none`**: no card is near it.
 
-It is pure and needs only the names, so a page and a Worker match alike. Over Scryfall's 35,667 names (240 KB gzipped), measured on a desktop, it is made in about 16 ms the first time and 10 ms after, and matches a name written as a card's in a twentieth of a millisecond, and a slip in under half of one. Making it takes more than the 10 ms of CPU time a free Worker's request may spend, so match in the browser, or where a request may spend more.
+It is pure and needs only the names, so a page and a Worker match alike. Over Scryfall's 35,667 names (240 KB gzipped), measured on a desktop, it is made in about 16 ms the first time and 10 ms after, and matches a name written as a card's in a twentieth of a millisecond, and a slip in about one. Making it takes more than the 10 ms of CPU time a free Worker's request may spend, so match in the browser, or where a request may spend more.
 
 ## Building and publishing
 

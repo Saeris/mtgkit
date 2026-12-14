@@ -1,8 +1,9 @@
-// Matches a card's name as a person wrote it against the name of every card: the list a generation keeps (`namesKey`), or any other. A name written as Scryfall writes it but for its case, its accents, its apostrophes or its punctuation, or as the front alone of a card of two faces, is that card's; a name a typing slip or two from a card's, or written as several cards' are, is one of those, for the person to choose; and a name like no card's is none. Pure, and needing nothing but the names, so that a page, a Worker and a service each match alike.
+// Matches a card's name as a person wrote it against the name of every card: the list a generation keeps (`namesKey`), or any other. A name written as Scryfall writes it but for its case, its accents, its apostrophes or its punctuation, or as the front alone of a card of two faces, is that card's; a name written as part of a card's, every word of it a whole word of a card's longer name, is part of one of those, which only the person can say; a name a typing slip or two from a card's, or written as several cards' are, is one of those, for the person to choose; and a name like no card's is none. Pure, and needing nothing but the names, so that a page, a Worker and a service each match alike.
 
-/** What a written name is: one card's, as Scryfall writes it (`name`: the whole name, or the front's where only the front was written); one of several cards' that it is near, nearest first (`candidates`); or no card's. */
+/** What a written name is: one card's, as Scryfall writes it (`name`: the whole name, or the front's where only the front was written); part of a card's name, which any of several could have (`candidates`: those with the name's every word, shortest first, then those a slip or two from it, at most five, and `more`, how many others there are); one of several cards' that it is near, nearest first (`candidates`); or no card's. */
 export type NameMatch =
   | { kind: "clear"; name: string }
+  | { kind: "partial"; candidates: string[]; more: number }
   | { kind: "ambiguous"; candidates: string[] }
   | { kind: "none" };
 
@@ -158,11 +159,12 @@ const slips = (
 };
 
 /**
- * A matcher over card names, each a card's whole name as Scryfall writes it (`Fire // Ice`), such as the lines of a generation's list of names. Making one notes, for every name and for the front of every card of two faces, how many letters and digits it has and which: a name is then matched by measuring it against only those that could be near it, so that a name written as a card's is matched in a twentieth of a millisecond over every card's name, and a slip in under half of one.
+ * A matcher over card names, each a card's whole name as Scryfall writes it (`Fire // Ice`), such as the lines of a generation's list of names. Making one notes, for every name and for the front of every card of two faces, how many letters and digits it has and which: a name is then matched by measuring it against only those that could be near it, so that a name written as a card's is matched in a twentieth of a millisecond over every card's name, and a slip in about one.
  */
 export const createNameMatcher = (names: Iterable<string>): NameMatcher => {
-  // Every way a card is written: its whole name, and its front's alone.
+  // Every way a card is written: its whole name, and its front's alone, which follows it.
   const forms: string[] = [];
+  const fronted = new Set<number>();
   for (const name of names) {
     if (name === "") {
       continue;
@@ -170,6 +172,7 @@ export const createNameMatcher = (names: Iterable<string>): NameMatcher => {
     forms.push(name);
     const faces = name.indexOf(" // ");
     if (faces !== -1) {
+      fronted.add(forms.length - 1);
       forms.push(name.slice(0, faces));
     }
   }
@@ -229,20 +232,6 @@ export const createNameMatcher = (names: Iterable<string>): NameMatcher => {
           same.push(at);
         }
       }
-      // Otherwise the forms near it, by how many slips.
-      const near: Array<{ at: number; slips: number }> = [];
-      for (let at = 0; at < forms.length && same.length === 0; at++) {
-        if (
-          Math.abs((counts[at] ?? 0) - count) > most ||
-          ones(bits ^ (letters[at] ?? 0)) > 2 * most
-        ) {
-          continue;
-        }
-        const found = slips(key, keyOf(at), most, rows);
-        if (found <= most) {
-          near.push({ at, slips: found });
-        }
-      }
       if (same.length > 0) {
         // A name several cards are written as but for case and punctuation is in doubt, and the person chooses.
         const alike = named(same);
@@ -254,24 +243,66 @@ export const createNameMatcher = (names: Iterable<string>): NameMatcher => {
               candidates: alike.toSorted((a, b) => a.localeCompare(b, "en"))
             };
       }
-      if (near.length === 0) {
-        return { kind: "none" };
+      // The forms longer than it that have its every word, whole: those it could be part of. A form with more letters than the name, and every letter of it, is the only kind that can.
+      const words = key.split(" ");
+      const whole = new Set<number>();
+      for (let at = 0; at < forms.length; at++) {
+        if (
+          (counts[at] ?? 0) <= count ||
+          ((letters[at] ?? 0) & bits) !== bits
+        ) {
+          continue;
+        }
+        const spaced = ` ${keyOf(at)} `;
+        if (words.every((word) => spaced.includes(` ${word} `))) {
+          whole.add(at);
+        }
+      }
+      // Otherwise the forms near it, by how many slips.
+      const near: Array<{ at: number; slips: number }> = [];
+      for (let at = 0; at < forms.length; at++) {
+        if (
+          Math.abs((counts[at] ?? 0) - count) > most ||
+          ones(bits ^ (letters[at] ?? 0)) > 2 * most
+        ) {
+          continue;
+        }
+        const found = slips(key, keyOf(at), most, rows);
+        if (found <= most) {
+          near.push({ at, slips: found });
+        }
       }
       // The nearest, and those one slip further: a name one slip from a card is not offered the cards three slips away.
       const nearest = Math.min(...near.map((one) => one.slips));
-      return {
-        kind: "ambiguous",
-        candidates: named(
-          near
-            .filter((one) => one.slips <= nearest + 1)
+      const nearby = near
+        .filter((one) => one.slips <= nearest + 1)
+        .toSorted(
+          (a, b) =>
+            a.slips - b.slips ||
+            (forms[a.at] ?? "").localeCompare(forms[b.at] ?? "", "en")
+        )
+        .map((one) => one.at);
+      if (whole.size > 0) {
+        // Part of a name is not taken for any one card, though it is a slip from one, since only the person knows which card they meant: the cards with its every word are offered first, shortest first, then those it is a slip from. A card of two faces is offered by its front alone where that has every word too, as Arena writes it.
+        const offered = named([
+          ...[...whole]
+            .filter((at) => !(fronted.has(at) && whole.has(at + 1)))
             .toSorted(
               (a, b) =>
-                a.slips - b.slips ||
-                (forms[a.at] ?? "").localeCompare(forms[b.at] ?? "", "en")
-            )
-            .map((one) => one.at)
-        ).slice(0, OFFERED)
-      };
+                (forms[a] ?? "").length - (forms[b] ?? "").length ||
+                (forms[a] ?? "").localeCompare(forms[b] ?? "", "en")
+            ),
+          ...nearby
+        ]);
+        return {
+          kind: "partial",
+          candidates: offered.slice(0, OFFERED),
+          more: Math.max(0, offered.length - OFFERED)
+        };
+      }
+      return nearby.length === 0
+        ? { kind: "none" }
+        : { kind: "ambiguous", candidates: named(nearby).slice(0, OFFERED) };
     }
   };
 };

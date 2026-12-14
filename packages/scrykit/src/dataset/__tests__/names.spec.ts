@@ -115,6 +115,70 @@ describe("matching a name as a person wrote it", () => {
     expect(matcher.match("")).toEqual({ kind: "none" });
   });
 
+  // Part of a name could be any of the cards that have it: Jace is many planeswalkers, and only the person knows which they meant, so it is not taken for the one a slip away (Jolt), nor for the nearest. The cards with its every word come first, shortest first, then the cards it is a slip from.
+  it("takes a name written as part of longer names as part of one, though it is a slip from another card", () => {
+    expect(
+      createNameMatcher(["Lightning Bolt", "Jolt", "Opt"]).match("bolt")
+    ).toEqual({
+      kind: "partial",
+      candidates: ["Lightning Bolt", "Jolt"],
+      more: 0
+    });
+    // A card of two faces is offered as Arena writes it, by its front, and once.
+    expect(matcher.match("Delver")).toEqual({
+      kind: "partial",
+      candidates: ["Delver of Secrets"],
+      more: 0
+    });
+  });
+
+  it("offers five of the cards a part of a name could be, and says how many more there are", () => {
+    const jaces = createNameMatcher([
+      "Jace Beleren",
+      "Jace, the Mind Sculptor",
+      "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+      "Jace, Architect of Thought",
+      "Jace, Memory Adept",
+      "Jace, Cunning Castaway",
+      "Jace, the Living Guildpact",
+      "Jace's Ingenuity"
+    ]);
+
+    // Jace's is not Jace: the word is jaces.
+    expect(jaces.match("Jace")).toEqual({
+      kind: "partial",
+      candidates: [
+        "Jace Beleren",
+        "Jace, Memory Adept",
+        "Jace, Vryn's Prodigy",
+        "Jace, Cunning Castaway",
+        "Jace, the Mind Sculptor"
+      ],
+      more: 2
+    });
+  });
+
+  // Only a name that could be part of a card's is: a name written as a card's is that card, though other names have it as a word; a name with a word no longer name has is a slip; and the words must all be one card's.
+  it("takes a name as part of a card's only when one card has its every word", () => {
+    const some = createNameMatcher([
+      "Shock",
+      "Shock Troops",
+      "Llanowar Elves",
+      "Llanowar Envoy",
+      "Llanowar Behemoth",
+      "Lightning Bolt"
+    ]);
+
+    expect(some.match("shock")).toEqual({ kind: "clear", name: "Shock" });
+    expect(some.match("Llanowar Elfs")).toEqual({
+      kind: "ambiguous",
+      candidates: ["Llanowar Elves"]
+    });
+    // Llanowar Behemoth has every letter of it, and Lightning Bolt its last word, but no card both words.
+    expect(some.match("Llanowar Bolt")).toEqual({ kind: "none" });
+    expect(some.match("llanowar")).toMatchObject({ kind: "partial" });
+  });
+
   // Scryfall has two cards named with underscores alone, which have no letters to be matched by: written as they are, they are those cards, and not refused as no card's.
   it("takes a name of nothing but punctuation as the card's it is only when it is written as that card's", () => {
     const blanks = createNameMatcher(["_____", "______", "Opt"]);
