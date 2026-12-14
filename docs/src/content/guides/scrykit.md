@@ -104,7 +104,7 @@ matcher.match("Xyzzy Plugh"); // { kind: "none" }
 - **`ambiguous`**: the cards a name could be, nearest first, at most five: a name one or more slips (a letter added, left out, changed, or two swapped) from a card's, up to one slip in a name shorter than ten letters, two from ten and three from fifteen, or a name several cards are written as but for case and punctuation. A slip with one card near it is still `ambiguous`, so that it is shown rather than hidden.
 - **`none`**: no card is near it.
 
-It is pure and needs only the names, so a page and a Worker match alike. Over 33,000 names, measured on a desktop, it is made in about 20 ms the first time and 5 ms after, and matches a name written as a card's in a twentieth of one, and a slip in about 1.5 ms.
+It is pure and needs only the names, so a page and a Worker match alike. Over Scryfall's 35,667 names (240 KB gzipped), measured on a desktop, it is made in about 16 ms the first time and 10 ms after, and matches a name written as a card's in a twentieth of a millisecond, and a slip in under half of one. Making it takes more than the 10 ms of CPU time a free Worker's request may spend, so match in the browser, or where a request may spend more.
 
 ## Building and publishing
 

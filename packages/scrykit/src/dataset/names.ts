@@ -158,7 +158,7 @@ const slips = (
 };
 
 /**
- * A matcher over card names, each a card's whole name as Scryfall writes it (`Fire // Ice`), such as the lines of a generation's list of names. Making one notes, for every name and for the front of every card of two faces, how many letters and digits it has and which: a name is then matched by measuring it against only those that could be near it, so that a name written as a card's is matched in a twentieth of a millisecond over every card's name, and a slip in about one and a half.
+ * A matcher over card names, each a card's whole name as Scryfall writes it (`Fire // Ice`), such as the lines of a generation's list of names. Making one notes, for every name and for the front of every card of two faces, how many letters and digits it has and which: a name is then matched by measuring it against only those that could be near it, so that a name written as a card's is matched in a twentieth of a millisecond over every card's name, and a slip in under half of one.
  */
 export const createNameMatcher = (names: Iterable<string>): NameMatcher => {
   // Every way a card is written: its whole name, and its front's alone.
@@ -205,8 +205,11 @@ export const createNameMatcher = (names: Iterable<string>): NameMatcher => {
     match: (name) => {
       const written = name.trim();
       const key = normalizeName(written);
+      // A name of nothing but punctuation is matched only as it is written: Unhinged's _____ is a card, and has no letters to match by.
       if (key === "") {
-        return { kind: "none" };
+        return forms.includes(written)
+          ? { kind: "clear", name: written }
+          : { kind: "none" };
       }
       const mine = [new Int32Array(1), new Int32Array(1)] as const;
       tally(key, ...mine, 0);

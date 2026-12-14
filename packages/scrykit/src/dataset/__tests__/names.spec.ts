@@ -115,6 +115,14 @@ describe("matching a name as a person wrote it", () => {
     expect(matcher.match("")).toEqual({ kind: "none" });
   });
 
+  // Scryfall has two cards named with underscores alone, which have no letters to be matched by: written as they are, they are those cards, and not refused as no card's.
+  it("takes a name of nothing but punctuation as the card's it is only when it is written as that card's", () => {
+    const blanks = createNameMatcher(["_____", "______", "Opt"]);
+
+    expect(blanks.match("_____")).toEqual({ kind: "clear", name: "_____" });
+    expect(blanks.match("____")).toEqual({ kind: "none" });
+  });
+
   it("matches the longest name any card has, written as it is, in lower case, and with a slip", () => {
     const longest = names.find((name) => name.length === 141) ?? "";
 
@@ -147,7 +155,7 @@ describe("normalising a name", () => {
 });
 
 describe("matching against every card's name", () => {
-  // About as many names as Scryfall has cards (33,000 or so), made up, with the real ones among them. A page matches a pasted deck's lines against them, and a Worker, which has 10 ms of CPU time on Cloudflare's free plan, matches the lines a page could not.
+  // About as many names as Scryfall has cards (35,667 in December 2026), made up, with the real ones among them, as a page matches a pasted deck's lines against them.
   const syllables = [
     "ka",
     "lor",
