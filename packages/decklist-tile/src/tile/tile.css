@@ -58,9 +58,9 @@ h1 {
   font-size: 0.87rem;
 }
 
-/* What the tile's host said of the record since it was shared (tile.js): a quiet line under the name, never in place of the deck. */
+/* What the tile's host said of the record since it was shared (tile.js): a quiet line under the header, never in place of the deck. */
 .record {
-  margin: 0.3rem 0 0;
+  margin: 0.6rem 0 0;
   color: var(--accent);
   font-size: 0.8rem;
 }

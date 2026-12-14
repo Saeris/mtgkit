@@ -203,7 +203,8 @@ const show = (live, snapshot) => {
     note = document.createElement("p");
     note.className = "record";
     note.setAttribute("role", "status");
-    deck.querySelector("header > div").append(note);
+    // Under the header, not inside it: beside the name, a line this long would push the mana curve onto a row of its own, and the tile would change its shape for a sentence.
+    deck.querySelector("header").after(note);
   }
   note.textContent =
     state === "deleted"
