@@ -90,9 +90,15 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
   const { pathname } = new URL(request.url);
   askedOfScryfall.push(pathname);
   if (pathname === "/sets") {
+    // Every set, as Scryfall lists them: the fixture's, which are the ones Arena writes another code for, and those of its cards.
     return Response.json({
       object: "list",
-      data: catalogue.sets.map(asScryfallSet)
+      data: [
+        ...catalogue.sets,
+        ...[...new Set(catalogue.cards.map(({ set }) => set))]
+          .filter((code) => !catalogue.sets.some((set) => set.code === code))
+          .map((code) => ({ code }))
+      ].map(asScryfallSet)
     });
   }
   const refusal = pathname === "/cards/collection" && refusals.shift();
@@ -101,17 +107,25 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
   }
   if (pathname === "/cards/collection") {
     const asked = v.parse(identifiers, await request.json()).identifiers;
+    const names = (
+      identifier: (typeof asked)[number],
+      card: Catalogue["cards"][number]
+    ): boolean =>
+      "name" in identifier
+        ? // A card of two names under the first of them, and not under both together.
+          identifier.name === card.name.split(" // ")[0]
+        : "oracle_id" in identifier
+          ? identifier.oracle_id === card.oracle_id
+          : identifier.set === card.set &&
+            identifier.collector_number === card.collector_number;
+    // What Scryfall has no card for is not an error: it is left out of the cards, and given back as it was asked for.
     return Response.json({
       object: "list",
       data: catalogue.cards.filter((card) =>
-        asked.some((identifier) =>
-          "name" in identifier
-            ? identifier.name === card.name
-            : "oracle_id" in identifier
-              ? identifier.oracle_id === card.oracle_id
-              : identifier.set === card.set &&
-                identifier.collector_number === card.collector_number
-        )
+        asked.some((identifier) => names(identifier, card))
+      ),
+      not_found: asked.filter(
+        (identifier) => !catalogue.cards.some((card) => names(identifier, card))
       )
     });
   }
@@ -290,7 +304,10 @@ describe("keeping decks in your own account", () => {
         SCRYFALL_IMAGES: images
       }
     });
-    browser = await chromium.launch();
+    // With scroll bars, as a browser on Windows or Linux draws them, in the width they take: Playwright hides them, where a field that scrolls is narrower for its bar.
+    browser = await chromium.launch({
+      ignoreDefaultArgs: ["--hide-scrollbars"]
+    });
     context = await browser.newContext();
     await route(context, terrarium);
     await noScryfall(context);
@@ -993,6 +1010,171 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
       arena.replace("Name Izzet Phoenix", "Name Phoenix for Friday")
     );
+  });
+
+  it("refuses a list that names cards Scryfall does not have, and marks each line in the field", async () => {
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    const saved = await listDecks(repo, alice.did);
+    const paste = page.getByLabel("A deck exported from MTG Arena");
+    // The layer behind the field that marks its lines, line by line.
+    const marks = paste.locator("xpath=..").locator("[data-line]");
+    const marked = async (): Promise<(string | null)[]> =>
+      marks.evaluateAll((lines: HTMLElement[]) =>
+        lines.map((line) => line.dataset["severity"] ?? null)
+      );
+    await page.getByLabel("Deck name").fill("Mistakes");
+    // A typing slip in the longest name a card has, which wraps in the field, a set code that is no set's, and a number Opt was never printed at: each of them a line Arena reads, and each was saved as a card no app could show.
+    await paste.fill(
+      [
+        "Deck",
+        "4 Arclight Phoenix (GRN) 91",
+        "1 Our Market Research Shows That Players Like Really Long Card Names So We Made This Card to Have the Absolute Longest Card Name Ever Elementals",
+        "4 Opt (XYZ) 65",
+        "4 Opt (XLN) 999",
+        "4 Consider (MID) 44"
+      ].join("\n")
+    );
+    const asked = askedOfScryfall.length;
+    await page.getByRole("button", { name: "Save to my account" }).click();
+
+    await page
+      .getByRole("alert")
+      .filter({
+        hasText:
+          "3 lines name cards that Scryfall does not have as they are written, so nothing was saved."
+      })
+      .waitFor();
+    // Each line is said for what it is, and goes to its line, as the problems found while typing do.
+    await page
+      .getByRole("button", {
+        name: /^Error Line 3 names a card Scryfall does not have: "1 Our Market Research/u
+      })
+      .waitFor();
+    await page
+      .getByRole("button", {
+        name: /^Error Line 4 names a set Scryfall does not have, XYZ/u
+      })
+      .waitFor();
+    await page
+      .getByRole("button", {
+        name: /^Error Line 5 names Opt, which Scryfall has, but not as number 999 of XLN/u
+      })
+      .click();
+    await expect
+      .poll(async () =>
+        paste.evaluate((area: HTMLTextAreaElement) =>
+          area.value.slice(area.selectionStart, area.selectionEnd)
+        )
+      )
+      .toBe("4 Opt (XLN) 999");
+    // Nothing was written: a deck with these in it could not be shown as the deck it is.
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+    // The cards, then, for the printing that is not one, its card by name: which is how the page can say that Opt is a card and 999 is not its number.
+    expect(askedOfScryfall.slice(asked)).toEqual([
+      "/cards/collection",
+      "/cards/collection"
+    ]);
+    // The lines are marked in the field itself, where the person is looking, and the field says it is not right.
+    await expect
+      .poll(marked)
+      .toEqual([null, null, "error", "error", "error", null]);
+    await expect(paste.getAttribute("aria-invalid")).resolves.toBe("true");
+
+    // A mark is behind its own line only while the layer lays the text out as the field does: wrapped at a phone's width, and scrolled with it.
+    await page.setViewportSize({ width: 375, height: 667 });
+    onTestFinished(async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+    // Its height, its width for the text, and how far it is scrolled, of the field and of the layer.
+    const layout = async (): Promise<{
+      field: number[];
+      layer: number[];
+    }> =>
+      paste.evaluate((area: HTMLTextAreaElement) => {
+        const layer = area.previousElementSibling;
+        return {
+          field: [area.scrollHeight, area.clientWidth, area.scrollTop],
+          layer: [
+            layer?.scrollHeight ?? 0,
+            layer?.clientWidth ?? 0,
+            layer?.scrollTop ?? 0
+          ]
+        };
+      });
+    // Made short enough to scroll, and scrolled to its end.
+    await paste.evaluate((area: HTMLTextAreaElement) => {
+      area.style.minHeight = "0";
+      area.style.height = "6rem";
+      area.scrollTop = area.scrollHeight;
+    });
+    await expect.poll(async () => (await layout()).layer[2]).toBeGreaterThan(0);
+    const { field, layer } = await layout();
+    expect(layer).toEqual(field);
+    await paste.evaluate((area: HTMLTextAreaElement) => {
+      area.style.minHeight = "";
+      area.style.height = "";
+    });
+
+    // The line typed over is no longer what was judged, and is not marked as if it were; the others still are, until they too are fixed.
+    await page
+      .getByRole("button", { name: /^Error Line 3 names a card/u })
+      .click();
+    await page.keyboard.insertText(
+      "1 Our Market Research Shows That Players Like Really Long Card Names So We Made This Card to Have the Absolute Longest Card Name Ever Elemental"
+    );
+    await expect
+      .poll(marked)
+      .toEqual([null, null, null, "error", "error", null]);
+    await expect(
+      page.getByRole("button", { name: /^Error Line 3 names/u }).count()
+    ).resolves.toBe(0);
+    await page.getByRole("button", { name: /^Error Line 4 names/u }).waitFor();
+
+    // Scryfall down is not a card it does not have: the import says to try again, as it did, and marks no line.
+    refusals.push(
+      ...Array.from(
+        { length: 3 },
+        () => new Response("Service unavailable", { status: 503 })
+      )
+    );
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page
+      .getByRole("alert")
+      .filter({
+        hasText:
+          "The cards could not be looked up on Scryfall just now, so nothing was saved."
+      })
+      .waitFor();
+    await expect.poll(marked).toEqual([null, null, null, null, null, null]);
+    await expect(
+      page.getByRole("button", { name: /^Error Line \d names/u }).count()
+    ).resolves.toBe(0);
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+
+    // Fixed, the list is saved, every card of it a printing.
+    await paste.fill(
+      [
+        "Deck",
+        "4 Arclight Phoenix (GRN) 91",
+        "4 Lightning Axe (JMP) 341",
+        "4 Opt (XLN) 65",
+        "4 Spell Pierce (XLN) 81",
+        "4 Consider (MID) 44"
+      ].join("\n")
+    );
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Mistakes" }).waitFor();
+    const [mistakes] = await listDecks(repo, alice.did);
+    expect(mistakes?.deck?.slots.map(({ card }) => card.$type)).toEqual(
+      Array.from({ length: 5 }, () => "dev.mtgkit.test.defs#printingRef")
+    );
+
+    // Taken away again, so that the decks the rest of the run counts are the ones it made.
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
   });
 
   it("waits out a moment's failure of Scryfall's, and saves the deck", async () => {

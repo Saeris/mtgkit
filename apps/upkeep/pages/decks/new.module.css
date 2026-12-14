@@ -1,5 +1,7 @@
 @layer components {
   .form {
+    /* What a warning is said and marked in. */
+    --warning: light-dark(oklch(0.48 0.11 75), oklch(0.83 0.12 85));
     display: grid;
     gap: 0.75rem;
     margin-top: 1.5rem;
@@ -25,18 +27,85 @@
     color: var(--fg);
   }
 
-  .form textarea {
-    width: 100%;
-    min-height: 22rem;
+  /* The field, and the layer behind it that marks the lines with problems. The field is see-through, so the marks show behind its text. */
+  .field {
+    position: relative;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  /* The layer lays out the text as the field does, to the pixel, or a mark is behind another line than its own: the same box, the same font, and the same wrapping, with room for a scroll bar in both whether or not the text needs one. */
+  .form textarea,
+  .marks {
     padding: 0.75rem;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--fg);
     font-family: var(--font-mono);
     font-size: max(16px, 0.9rem);
     line-height: 1.4;
+    white-space: pre-wrap;
+    text-wrap: wrap;
+    overflow-wrap: break-word;
+    scrollbar-gutter: stable;
+  }
+
+  .form textarea {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 22rem;
+    background: transparent;
+    color: var(--fg);
     resize: vertical;
+  }
+
+  /* Under the field, as large as it is however long the text: scrolled by the page's script as the field is. */
+  .marks {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-color: transparent;
+    color: transparent;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* A marked line, the whole width of the field: a tint of its problem's colour, and a bar of it at its start, parted from a marked line under it by a hair of the field's own colour. */
+  .marks [data-severity] {
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    background: color-mix(in oklch, var(--mark) 14%, transparent);
+    box-shadow:
+      inset 3px 0 var(--mark),
+      inset 0 -1px var(--surface);
+  }
+
+  .marks [data-severity="error"] {
+    --mark: var(--danger);
+  }
+
+  .marks [data-severity="warning"] {
+    --mark: var(--warning);
+  }
+
+  /* A mode that paints every background its own colour would paint the marks away, and the layer's text over the field's: the layer keeps its own colours, the text none, and each mark is a bar in the mode's colour for what is selected, wider for an error. */
+  @media (forced-colors: active) {
+    .marks {
+      forced-color-adjust: none;
+    }
+
+    .marks [data-severity] {
+      background: none;
+      box-shadow:
+        inset 3px 0 Highlight,
+        inset 0 -1px Canvas;
+    }
+
+    .marks [data-severity="error"] {
+      box-shadow:
+        inset 6px 0 Highlight,
+        inset 0 -1px Canvas;
+    }
   }
 
   .problems {
@@ -64,7 +133,7 @@
   }
 
   .problems strong {
-    color: light-dark(oklch(0.48 0.11 75), oklch(0.83 0.12 85));
+    color: var(--warning);
   }
 
   .problems [data-severity="error"] strong {
