@@ -81,9 +81,12 @@ export default defineConfig({
         ],
         rules: { "no-console": "off" }
       },
-      // The decklist tile's own script runs in a browser, inside the tile, and is shipped as it is written.
+      // The decklist tile's own script runs in a browser, inside the tile, and is shipped as it is written; so does the atproto module its end-to-end run serves beside it.
       {
-        files: ["packages/decklist-tile/src/tile/*.js"],
+        files: [
+          "packages/decklist-tile/src/tile/*.js",
+          "packages/decklist-tile/e2e/atproto/*.js"
+        ],
         env: { browser: true }
       }
     ]
