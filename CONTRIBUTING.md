@@ -52,17 +52,18 @@ Each workspace has its own `vite.config.ts` with its tasks and its `test` block;
 
 Tasks live in the `run.tasks` of each `vite.config.ts` (or a workspace's `package.json` scripts). From the repository root:
 
-| Command                                     | What it does                                                                                                    |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `vp run build`                              | Builds every workspace in dependency order (`vp run -r build`).                                                 |
-| `vp run generate`                           | Regenerates both cores' `src/generated` from their pinned upstream packages, and Beleren's output. No network.  |
-| `vp run logo`                               | Rewrites `docs/public/logo-light.svg` and `logo-dark.svg` from the Keyrune core and the Beleren font.           |
-| `vp run figma-listing`                      | Rewrites the Figma Community listing images in `plugins/figma/listing` (`scripts/images/figma-listing.tsx`).    |
-| `vp run bluesky-banner`                     | Rewrites the Bluesky profile banner, `.github/assets/bluesky-banner.png` (`scripts/images/bluesky-banner.tsx`). |
-| `vp run social-card`                        | Rewrites the site's social card, `docs/public/og.png` (`scripts/images/social-card.tsx`).                       |
-| `vp run dev`                                | Every workspace's watch mode at once. Usually you want one: `vp run --filter @mtgkit/docs dev`.                 |
-| `vp test --project @mtgkit/react`           | One workspace's tests.                                                                                          |
-| `vp run --filter @mtgkit/keyrune sync-sets` | Refreshes Keyrune's set names and release dates from Scryfall's API. The only task that needs the network.      |
+| Command                                     | What it does                                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `vp run build`                              | Builds every workspace in dependency order (`vp run -r build`).                                                                |
+| `vp run generate`                           | Regenerates both cores' `src/generated` from their pinned upstream packages, and Beleren's output. No network.                 |
+| `vp run logo`                               | Rewrites `docs/public/logo-light.svg` and `logo-dark.svg` from the Keyrune core and the Beleren font.                          |
+| `vp run figma-listing`                      | Rewrites the Figma Community listing images in `plugins/figma/listing` (`scripts/images/figma-listing.tsx`).                   |
+| `vp run bluesky-banner`                     | Rewrites the Bluesky profile banner, `.github/assets/bluesky-banner.png` (`scripts/images/bluesky-banner.tsx`).                |
+| `vp run social-card`                        | Rewrites the site's social card, `docs/public/og.png` (`scripts/images/social-card.tsx`).                                      |
+| `vp run discord-emoji`                      | Rewrites the mana-cost emoji for the Discord application, `.github/assets/discord-emoji` (`scripts/images/discord-emoji.tsx`). |
+| `vp run dev`                                | Every workspace's watch mode at once. Usually you want one: `vp run --filter @mtgkit/docs dev`.                                |
+| `vp test --project @mtgkit/react`           | One workspace's tests.                                                                                                         |
+| `vp run --filter @mtgkit/keyrune sync-sets` | Refreshes Keyrune's set names and release dates from Scryfall's API. The only task that needs the network.                     |
 
 What each workspace's `build` runs:
 

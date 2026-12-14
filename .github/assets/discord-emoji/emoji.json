@@ -1,0 +1,294 @@
+{
+  "{W}": {
+    "name": "mana_w",
+    "id": ""
+  },
+  "{U}": {
+    "name": "mana_u",
+    "id": ""
+  },
+  "{B}": {
+    "name": "mana_b",
+    "id": ""
+  },
+  "{R}": {
+    "name": "mana_r",
+    "id": ""
+  },
+  "{G}": {
+    "name": "mana_g",
+    "id": ""
+  },
+  "{C}": {
+    "name": "mana_c",
+    "id": ""
+  },
+  "{S}": {
+    "name": "mana_s",
+    "id": ""
+  },
+  "{X}": {
+    "name": "mana_x",
+    "id": ""
+  },
+  "{Y}": {
+    "name": "mana_y",
+    "id": ""
+  },
+  "{Z}": {
+    "name": "mana_z",
+    "id": ""
+  },
+  "{0}": {
+    "name": "mana_0",
+    "id": ""
+  },
+  "{1}": {
+    "name": "mana_1",
+    "id": ""
+  },
+  "{2}": {
+    "name": "mana_2",
+    "id": ""
+  },
+  "{3}": {
+    "name": "mana_3",
+    "id": ""
+  },
+  "{4}": {
+    "name": "mana_4",
+    "id": ""
+  },
+  "{5}": {
+    "name": "mana_5",
+    "id": ""
+  },
+  "{6}": {
+    "name": "mana_6",
+    "id": ""
+  },
+  "{7}": {
+    "name": "mana_7",
+    "id": ""
+  },
+  "{8}": {
+    "name": "mana_8",
+    "id": ""
+  },
+  "{9}": {
+    "name": "mana_9",
+    "id": ""
+  },
+  "{10}": {
+    "name": "mana_10",
+    "id": ""
+  },
+  "{11}": {
+    "name": "mana_11",
+    "id": ""
+  },
+  "{12}": {
+    "name": "mana_12",
+    "id": ""
+  },
+  "{13}": {
+    "name": "mana_13",
+    "id": ""
+  },
+  "{14}": {
+    "name": "mana_14",
+    "id": ""
+  },
+  "{15}": {
+    "name": "mana_15",
+    "id": ""
+  },
+  "{16}": {
+    "name": "mana_16",
+    "id": ""
+  },
+  "{17}": {
+    "name": "mana_17",
+    "id": ""
+  },
+  "{18}": {
+    "name": "mana_18",
+    "id": ""
+  },
+  "{19}": {
+    "name": "mana_19",
+    "id": ""
+  },
+  "{20}": {
+    "name": "mana_20",
+    "id": ""
+  },
+  "{100}": {
+    "name": "mana_100",
+    "id": ""
+  },
+  "{1000000}": {
+    "name": "mana_1000000",
+    "id": ""
+  },
+  "{½}": {
+    "name": "mana_half",
+    "id": ""
+  },
+  "{∞}": {
+    "name": "mana_infinity",
+    "id": ""
+  },
+  "{W/U}": {
+    "name": "mana_wu",
+    "id": ""
+  },
+  "{W/B}": {
+    "name": "mana_wb",
+    "id": ""
+  },
+  "{U/B}": {
+    "name": "mana_ub",
+    "id": ""
+  },
+  "{U/R}": {
+    "name": "mana_ur",
+    "id": ""
+  },
+  "{B/R}": {
+    "name": "mana_br",
+    "id": ""
+  },
+  "{B/G}": {
+    "name": "mana_bg",
+    "id": ""
+  },
+  "{R/W}": {
+    "name": "mana_rw",
+    "id": ""
+  },
+  "{R/G}": {
+    "name": "mana_rg",
+    "id": ""
+  },
+  "{G/W}": {
+    "name": "mana_gw",
+    "id": ""
+  },
+  "{G/U}": {
+    "name": "mana_gu",
+    "id": ""
+  },
+  "{2/W}": {
+    "name": "mana_2w",
+    "id": ""
+  },
+  "{2/U}": {
+    "name": "mana_2u",
+    "id": ""
+  },
+  "{2/B}": {
+    "name": "mana_2b",
+    "id": ""
+  },
+  "{2/R}": {
+    "name": "mana_2r",
+    "id": ""
+  },
+  "{2/G}": {
+    "name": "mana_2g",
+    "id": ""
+  },
+  "{C/W}": {
+    "name": "mana_cw",
+    "id": ""
+  },
+  "{C/U}": {
+    "name": "mana_cu",
+    "id": ""
+  },
+  "{C/B}": {
+    "name": "mana_cb",
+    "id": ""
+  },
+  "{C/R}": {
+    "name": "mana_cr",
+    "id": ""
+  },
+  "{C/G}": {
+    "name": "mana_cg",
+    "id": ""
+  },
+  "{W/P}": {
+    "name": "mana_wp",
+    "id": ""
+  },
+  "{U/P}": {
+    "name": "mana_up",
+    "id": ""
+  },
+  "{B/P}": {
+    "name": "mana_bp",
+    "id": ""
+  },
+  "{R/P}": {
+    "name": "mana_rp",
+    "id": ""
+  },
+  "{G/P}": {
+    "name": "mana_gp",
+    "id": ""
+  },
+  "{W/U/P}": {
+    "name": "mana_wup",
+    "id": ""
+  },
+  "{W/B/P}": {
+    "name": "mana_wbp",
+    "id": ""
+  },
+  "{U/B/P}": {
+    "name": "mana_ubp",
+    "id": ""
+  },
+  "{U/R/P}": {
+    "name": "mana_urp",
+    "id": ""
+  },
+  "{B/R/P}": {
+    "name": "mana_brp",
+    "id": ""
+  },
+  "{B/G/P}": {
+    "name": "mana_bgp",
+    "id": ""
+  },
+  "{R/W/P}": {
+    "name": "mana_rwp",
+    "id": ""
+  },
+  "{R/G/P}": {
+    "name": "mana_rgp",
+    "id": ""
+  },
+  "{G/W/P}": {
+    "name": "mana_gwp",
+    "id": ""
+  },
+  "{G/U/P}": {
+    "name": "mana_gup",
+    "id": ""
+  },
+  "{H}": {
+    "name": "mana_h",
+    "id": ""
+  },
+  "{HW}": {
+    "name": "mana_hw",
+    "id": ""
+  },
+  "{HR}": {
+    "name": "mana_hr",
+    "id": ""
+  }
+}
