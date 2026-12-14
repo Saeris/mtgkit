@@ -1,0 +1,5 @@
+---
+"@mtgkit/scrykit": minor
+---
+
+The dataset matches a card's name as a person wrote it. Each generation keeps a list of every card's name (`g/<generation>/names.tsv`, one object, tokens, emblems and art cards left out), counted in the manifest's `names` and in its digest, and published with the rest: one more Class A operation a publish. `createCardIndex` reads it with `names(generation)`, and `generation()` says which generation is live and whether it has a list. `createNameMatcher(names)`, from `@mtgkit/scrykit/dataset`, matches a written name against the list: `clear`, with the card's name as Scryfall writes it, for a name written otherwise only in case, accents, `ae` for `Æ`, apostrophes, spaces or punctuation, or as the front of a card of two faces; `ambiguous`, with the cards it could be, nearest first, for a name a slip or more from one or more cards' (a slip near one card included, so that it is shown); and `none`. It is pure, needs only the names, and is exported with `normalizeName` and the `NameMatch` and `NameMatcher` types.

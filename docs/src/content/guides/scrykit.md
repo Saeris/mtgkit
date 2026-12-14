@@ -84,6 +84,28 @@ The reader keeps the pointer and the manifest for a minute. When a publish remov
 
 `card`, the [Valibot](https://valibot.dev) schema of what is kept of a card, is the one [`@mtgkit/decklist-tile`](/guides/decklist-tile/) reads Scryfall's API answers with, so a card from either is the same.
 
+## Matching a name as a person wrote it
+
+A lookup by name finds a name written as Scryfall writes it, in any case. For a name written otherwise, each generation keeps a list of every card's name, one a line (tokens, emblems and art cards left out), which `names(generation)` reads in one read; `generation()` names the live generation and says whether it has a list. `createNameMatcher(names)` matches against it, and `match(written)` answers with one of three:
+
+```ts
+import { createNameMatcher } from "@mtgkit/scrykit/dataset";
+
+const { generation, names } = await index.generation();
+const list = names === undefined ? null : await index.names(generation);
+const matcher = createNameMatcher(list?.split("\n") ?? []);
+
+matcher.match("uro, titan of natures wrath"); // { kind: "clear", name: "Uro, Titan of Nature's Wrath" }
+matcher.match("Lightning Bolf"); // { kind: "ambiguous", candidates: ["Lightning Bolt"] }
+matcher.match("Xyzzy Plugh"); // { kind: "none" }
+```
+
+- **`clear`**: the one card's name, as Scryfall writes it, for a name that differs from it only in case, accents (`Lim-Dul`), `ae` for `Æ`, apostrophes and quotation marks, spaces and other punctuation, or that is the front of a card of two faces alone, or both faces with `//`.
+- **`ambiguous`**: the cards a name could be, nearest first, at most five: a name one or more slips (a letter added, left out, changed, or two swapped) from a card's, up to one slip in a name shorter than ten letters, two from ten and three from fifteen, or a name several cards are written as but for case and punctuation. A slip with one card near it is still `ambiguous`, so that it is shown rather than hidden.
+- **`none`**: no card is near it.
+
+It is pure and needs only the names, so a page and a Worker match alike. Over 33,000 names, measured on a desktop, it is made in about 20 ms the first time and 5 ms after, and matches a name written as a card's in a twentieth of one, and a slip in about 1.5 ms.
+
 ## Building and publishing
 
 ```sh
@@ -95,7 +117,7 @@ scrykit dataset publish ./index           # upload, check, switch, and remove th
 
 `check` and `publish` take the bucket from `R2_ACCOUNT_ID` (or `R2_ENDPOINT`), `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and import nothing but Node's own modules, so a job that holds the credentials installs nothing.
 
-Everything but one object lives under a generation, named after the time Scryfall made the file (`g/20261212T220627Z/`): a manifest, each set's printings in chunks of about 32 KB, and shards that point an id, an Oracle id or a name at a printing. `current.json` names the live generation and is written last, so switching is one write.
+Everything but one object lives under a generation, named after the time Scryfall made the file (`g/20261212T220627Z/`): a manifest, each set's printings in chunks of about 32 KB, shards that point an id, an Oracle id or a name at a printing, and the list of every card's name. `current.json` names the live generation and is written last, so switching is one write.
 
 - **`build` refuses the file**, and writes nothing, when it is cut short, is another size than Scryfall said, has more than 0.1% of lines that are not cards, or has fewer than 100,000 printings or 1,000 sets. It reads what it wrote back before it finishes.
 - **`publish` refuses**, before it writes anything, a generation older than the live one, and, unless `--force`, one with more than 1% fewer printings, a set lost, or a large set much shrunk.
@@ -107,8 +129,8 @@ In this repository, the `Cards` workflow runs it once a day at 10:41 UTC, after 
 
 R2's free tier is 10 GB-month of storage, 1 million Class A operations (writes and lists) and 10 million Class B (reads) a month, deletes free ([R2 pricing](https://developers.cloudflare.com/r2/pricing/), read 12 December 2026). Past them R2 bills instead of refusing.
 
-- **Writes.** A generation of the December 2026 file is 5,472 objects, 154.6 MB. A publish spends 5,490 Class A operations; once a day for 31 days, 170,190, **17.0% of the free million**. A day Scryfall made no new file costs one read.
-- **The ceiling, enforced.** A publish may not take the index past **10,600 Class A operations a UTC day**, 328,600 in any 31-day month (32.9% of the free million): the share Upkeep leaves it. It charges a ledger in the bucket (`ledger/<yyyy-mm>.json`) before it spends, is refused when the day has too little left, stops once it has spent what it charged, requests made again among it, and keeps the charge if it dies. A whole generation charges at most 5,595, so a second whole publish on the same day is refused. Nothing overrides it.
+- **Writes.** A generation of the December 2026 file is 5,473 objects, 154.6 MB without the list of names, which came after that measurement. A publish spends 5,491 Class A operations; once a day for 31 days, 170,221, **17.0% of the free million**. A day Scryfall made no new file costs one read.
+- **The ceiling, enforced.** A publish may not take the index past **10,600 Class A operations a UTC day**, 328,600 in any 31-day month (32.9% of the free million): the share Upkeep leaves it. It charges a ledger in the bucket (`ledger/<yyyy-mm>.json`) before it spends, is refused when the day has too little left, stops once it has spent what it charged, requests made again among it, and keeps the charge if it dies. A whole generation charges at most 5,596, so a second whole publish on the same day is refused. Nothing overrides it.
 - **Storage.** At most three generations at once, while a publish runs, or four with one a publish left cut short: 0.46 to 0.62 GB, **at most 6.2% of 10 GB-month**, inside the 2 GB Upkeep leaves the index. The ledger does not count storage.
 - **Reads.** About one per printing asked for by set and number, two per card asked for by name or Oracle id, and two more for the pointer and the manifest once a minute. 10 million reads is about 130,000 lookups of 75 scattered printings, or 400,000 of a 26-card deck.
 

@@ -5,6 +5,7 @@ import {
   indexKey,
   manifestKey,
   nameKey,
+  namesKey,
   POINTER,
   printingKey,
   type Kind,
@@ -44,6 +45,10 @@ export interface CardIndex {
   sets(): Promise<SetCode[]>;
   /** The cards the identifiers name. A card the index does not have is missing, not an error; a store that cannot be read, or an index that is broken, throws. */
   lookup(identifiers: readonly Identifier[]): Promise<Lookup>;
+  /** The generation the index reads, and how many card names its list of names has (`names`), which a generation built before the list was written does not. Reads the pointer and the manifest at most, as `sets` does. */
+  generation(): Promise<{ generation: string; names?: number }>;
+  /** A generation's list of card names, one a line, for `createNameMatcher`: the live generation's, or the one before it, which a page that started with it may still ask for. Null when the generation has no list, or is gone. One read. */
+  names(generation: string): Promise<string | null>;
 }
 
 export interface Options {
@@ -259,6 +264,13 @@ export const createCardIndex = (
         }
         return { ...(await lookupIn(now, identifiers, count)), ...count };
       }
-    }
+    },
+    generation: async () => {
+      const { generation, manifest } = await current({ reads: 0 });
+      return manifest.names === undefined
+        ? { generation }
+        : { generation, names: manifest.names };
+    },
+    names: async (generation) => read(namesKey(generation), { reads: 0 })
   };
 };

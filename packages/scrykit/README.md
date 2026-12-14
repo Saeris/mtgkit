@@ -61,12 +61,12 @@ The [bulk data page](https://scryfall.com/docs/api/bulk-data) says the files are
 
 ## Entry points
 
-| Entry                           | Runs in                    | What it has                                                                                                               |
-| ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@mtgkit/scrykit`               | anywhere `fetch` does      | The client: `createScryfall`, a function for each of Scryfall's endpoints, the schemas of its objects, and its errors.    |
-| `@mtgkit/scrykit/dataset`       | anywhere, Workers included | `createCardIndex`, and `card`, the [Valibot](https://valibot.dev) schema of what is kept of a card, with its `Card` type. |
-| `@mtgkit/scrykit/dataset/node`  | Node                       | `fetchSource`, `build`, `publish` and `check`, which the command below runs, and `fromDirectory`, a store over a folder.  |
-| `scrykit dataset` (the command) | Node 24 or later           | `fetch`, `build`, `check` and `publish`.                                                                                  |
+| Entry                           | Runs in                    | What it has                                                                                                                                    |
+| ------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@mtgkit/scrykit`               | anywhere `fetch` does      | The client: `createScryfall`, a function for each of Scryfall's endpoints, the schemas of its objects, and its errors.                         |
+| `@mtgkit/scrykit/dataset`       | anywhere, Workers included | `createCardIndex`, `createNameMatcher`, and `card`, the [Valibot](https://valibot.dev) schema of what is kept of a card, with its `Card` type. |
+| `@mtgkit/scrykit/dataset/node`  | Node                       | `fetchSource`, `build`, `publish` and `check`, which the command below runs, and `fromDirectory`, a store over a folder.                       |
+| `scrykit dataset` (the command) | Node 24 or later           | `fetch`, `build`, `check` and `publish`.                                                                                                       |
 
 Neither `@mtgkit/scrykit` nor `@mtgkit/scrykit/dataset` imports the other, or anything of Node's.
 
@@ -240,16 +240,29 @@ It follows [discordkit](https://github.com/discordkit/discordkit)'s pattern: eac
 
 Everything but one object lives under a generation, named after the time Scryfall made the file it was built from (`20261212T220627Z`). A generation is written whole and never changed.
 
-| Object                           | What it holds                                                                                                                                                                                              |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `current.json`                   | `{ "generation": …, "previous": … }`: which generation is live, and which was before it. Written last; rewriting it is the switch.                                                                         |
-| `g/<generation>/manifest.json`   | Where the file came from (its time, address, size and SHA-256), how many printings there are, each set's printing count, chunk count and Arena code, the shard counts, and a digest of every other object. |
-| `g/<generation>/p/<set>/<n>.tsv` | A set's printings, `<collector number>\t<card JSON>` a line. A printing is in chunk `fnv1a(collector number) mod chunks`.                                                                                  |
-| `g/<generation>/i/<n>.tsv`       | `<Scryfall id>\t<set>\t<collector number>`, in shard `fnv1a(id) mod shards`.                                                                                                                               |
-| `g/<generation>/o/<n>.tsv`       | `<Oracle id>\t<set>\t<collector number>` of the printing an Oracle id resolves to.                                                                                                                         |
-| `g/<generation>/n/<n>.tsv`       | `<name of the card's front, lower case>\t<set>\t<collector number>` of the printing a name resolves to.                                                                                                    |
+| Object                           | What it holds                                                                                                                                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current.json`                   | `{ "generation": …, "previous": … }`: which generation is live, and which was before it. Written last; rewriting it is the switch.                                                                                                      |
+| `g/<generation>/manifest.json`   | Where the file came from (its time, address, size and SHA-256), how many printings there are, each set's printing count, chunk count and Arena code, the shard counts, how many names the list has, and a digest of every other object. |
+| `g/<generation>/p/<set>/<n>.tsv` | A set's printings, `<collector number>\t<card JSON>` a line. A printing is in chunk `fnv1a(collector number) mod chunks`.                                                                                                               |
+| `g/<generation>/i/<n>.tsv`       | `<Scryfall id>\t<set>\t<collector number>`, in shard `fnv1a(id) mod shards`.                                                                                                                                                            |
+| `g/<generation>/o/<n>.tsv`       | `<Oracle id>\t<set>\t<collector number>` of the printing an Oracle id resolves to.                                                                                                                                                      |
+| `g/<generation>/n/<n>.tsv`       | `<name of the card's front, lower case>\t<set>\t<collector number>` of the printing a name resolves to.                                                                                                                                 |
+| `g/<generation>/names.tsv`       | Every card's whole name as Scryfall writes it (`Fire // Ice`), each once, one a line, in code unit order: not tokens, emblems or art cards. One object, read whole, for matching a name as a person wrote it.                           |
 
-Chunks and shards are made close to 32 KB. A bare name or Oracle id resolves to one printing: a card before a token, emblem or art card, paper before digital only, not a promo, a high-resolution scan, English, and the newest. Scryfall does not say how it chooses, so it may choose another printing than Scryfall would.
+Chunks and shards are made close to 32 KB. A generation built before the list of names was written has none, and its manifest no count of names. A bare name or Oracle id resolves to one printing: a card before a token, emblem or art card, paper before digital only, not a promo, a high-resolution scan, English, and the newest. Scryfall does not say how it chooses, so it may choose another printing than Scryfall would.
+
+## Matching a name as a person wrote it
+
+A lookup by name finds a name written as Scryfall writes it, in any case. For any other way of writing it, `index.generation()` names the live generation and how many names its list has (none for a generation built before the list), `index.names(generation)` reads the list in one read, and `createNameMatcher(list.split("\n"))` matches against it. `match(written)` answers with:
+
+- `{ kind: "clear", name }`: one card's name, as Scryfall writes it. A name written as it but for its case, its accents (`Lim-Dul`), `ae` for `Æ`, its apostrophes and quotation marks, its spaces and its other punctuation; the front of a card of two faces alone (`delver of secrets` is `Delver of Secrets`); both faces (`fire // ice`, `Fire/Ice`).
+- `{ kind: "ambiguous", candidates }`: the cards it could be, nearest first, at most five. A name a few slips from one or more cards' (a letter added, left out or changed, or two side by side swapped; one slip in a name shorter than ten letters, two from ten, three from fifteen), with those one slip further than the nearest; or a name that several cards are written as but for case and punctuation. A slip with only one card near it is ambiguous too, so that an app shows it rather than hide it.
+- `{ kind: "none" }`: no card is near it.
+
+`normalizeName` is what is compared: lower case, without accents or apostrophes, and one space between words. The matcher is pure and needs only the names, so that a page and a Worker match alike, and the service planned could too.
+
+It notes, for each name and each front, how many letters and digits it has and which, and measures a name only against those a slip or three could make it (`match` first looks for one written alike, which has the same letters). Measured on a desktop, over 33,000 made-up names about as long as cards' (made up, as it was measured without a copy of Scryfall's file): making a matcher takes about 20 ms the first time in a process and 5 ms once the engine has compiled it, a name written as a card's about 0.05 ms, and a slip about 1.5 ms. A Worker on the free plan has 10 ms of CPU time a request: one that makes a matcher in a fresh instance can go past it.
 
 ## Building and publishing an index
 
@@ -280,34 +293,34 @@ It writes to a private R2 bucket `mtgkit-cards` with no public access, with an R
 
 R2's free tier, per account per month ([R2 pricing](https://developers.cloudflare.com/r2/pricing/), read 12 December 2026): 10 GB-month of storage, 1 million Class A operations (`PutObject`, `ListObjects` and the like), 10 million Class B operations (`GetObject`, `HeadObject`), and `DeleteObject` free. Past them R2 bills (Class A $4.50 a million, Class B $0.36 a million) rather than refusing, and the allowance is shared by every bucket of the account, Upkeep's picture cache included.
 
-**Writes.** One generation of the 12 December 2026 file is 5,471 chunks and shards and a manifest, 154.6 MB. A publish, measured against a local stand-in for R2:
+**Writes.** One generation of the 12 December 2026 file is 5,471 chunks and shards, a list of names and a manifest: 5,473 objects, 154.6 MB without the list, which was added after this was measured. A publish, measured against a local stand-in for R2, with the list added to its uploads:
 
 | Operation                                                                       | Class A   | Class B | Free  |
 | ------------------------------------------------------------------------------- | --------- | ------- | ----- |
 | Read the pointer, the live manifest and the month's ledger                      |           | 3       |       |
 | Charge the ledger before the listing and before the uploads, and lower it after | 3         |         |       |
 | List what the bucket holds of the generation already (1,000 keys a page)        | 1         |         |       |
-| Upload the generation                                                           | 5,472     |         |       |
+| Upload the generation                                                           | 5,473     |         |       |
 | List the generation and read the manifest back                                  | 6         | 1       |       |
 | Write the pointer                                                               | 1         |         |       |
 | List the generations, then the one removed                                      | 1 + 6     |         |       |
-| Delete the generation removed                                                   |           |         | 5,472 |
-| **A publish**                                                                   | **5,490** | **4**   |       |
+| Delete the generation removed                                                   |           |         | 5,473 |
+| **A publish**                                                                   | **5,491** | **4**   |       |
 | The `check` job, every run                                                      |           | 1       |       |
 
-Once a day for a 31-day month: 31 × 5,490 = **170,190 Class A operations, 17.0% of the 1,000,000 free**; Class B 31 × 5 = 155. A day Scryfall made no new file costs one Class B and nothing else.
+Once a day for a 31-day month: 31 × 5,491 = **170,221 Class A operations, 17.0% of the 1,000,000 free**; Class B 31 × 5 = 155. A day Scryfall made no new file costs one Class B and nothing else.
 
 **What a publish may spend, enforced.** The index's share of R2's Class A operations is **10,600 a UTC day**, the share [Upkeep](https://github.com/Saeris/mtgkit/tree/main/apps/upkeep#what-it-may-spend) keeps out of its own budgets. R2's month is the account's billing period, which need not start on the first, so the share is a day's, as Upkeep's are: 31 × 10,600 = **328,600 at most in any month, 32.9% of the free million**. A publish keeps to it by itself, with a ledger in the bucket, `ledger/<yyyy-mm>.json`, that holds the Class A operations charged on each day of the month:
 
 - **It charges before it spends.** Before it lists the bucket it charges the ledger's write, the listing and 100 tries again; once it knows what is missing, the uploads, the listings, the pointer and two more ledger writes. Each charge is refused, before anything it pays for is made, if it would take the day past 10,600, and the run fails saying so. A ledger that cannot be read or written, or is not a ledger, stops it before it writes anything.
 - **It stops at its charge.** Every Class A request, a request made again among them, is counted, and the one past what was charged is not made: the run fails, and R2 trouble cannot make it spend more.
 - **It only ever overcounts.** A run that dies keeps all it charged; one that finishes lowers its charge to what it spent. A run refused at its second charge keeps its first (107 for the whole generation, of which it spent at most 7).
-- **What that comes to.** A whole generation charges at most 5,595 (5,472 uploads, 6 + 6 + 6 for three listings, 1 for the pointer, 1 for the list of generations, 3 ledger writes and 100 tries again), so a second whole publish on the same UTC day is refused, and a re-run of one that was cut short charges only what it still has to upload. A generation that could charge more than 10,600 is refused before any request, with a message to build it again with a larger `--chunk-bytes`. There is no flag to override any of this: `--force` is for the shrinkage check alone.
+- **What that comes to.** A whole generation charges at most 5,596 (5,473 uploads, 6 + 6 + 6 for three listings, 1 for the pointer, 1 for the list of generations, 3 ledger writes and 100 tries again), so a second whole publish on the same UTC day is refused, and a re-run of one that was cut short charges only what it still has to upload. A generation that could charge more than 10,600 is refused before any request, with a message to build it again with a larger `--chunk-bytes`. There is no flag to override any of this: `--force` is for the shrinkage check alone.
 - **What it does not see.** The `check` job's one read a day, and anything else on the account. The workflow's concurrency group keeps two publishes from writing the ledger at once; a publish run by hand at the same time as the workflow's could, and should not be.
 
 **Storage.** R2 bills the average of each day's peak. While a publish runs there are three generations (the one before, the live one, the new one): 3 × 0.155 GB = 0.46 GB at most, **4.6% of 10 GB-month**, and 0.62 GB with a fourth left by a publish that was cut short; between publishes, two. Upkeep leaves the index 2 GB, with at most 1 GB live. Storage is not counted by the ledger: the largest generation a day's share lets a publish write is about 10,400 objects, which at the default chunk size (about 28 KB an object on average) is about 0.3 GB.
 
-**Reads.** A lookup reads the pointer and the manifest when its reader's copy is older than a minute, and then each chunk or shard it needs once: about one read per printing asked for by set and number, two per card asked for by name or Oracle id. 10,000,000 Class B a month is about 130,000 lookups of 75 scattered printings (77 reads each), or about 400,000 of a typical 26-card Arena deck (25).
+**Reads.** A lookup reads the pointer and the manifest when its reader's copy is older than a minute, and then each chunk or shard it needs once: about one read per printing asked for by set and number, two per card asked for by name or Oracle id. The list of names is one read of one object, which an app should keep rather than read for every name (Upkeep keeps it in each data centre's cache, once a generation). 10,000,000 Class B a month is about 130,000 lookups of 75 scattered printings (77 reads each), or about 400,000 of a typical 26-card Arena deck (25).
 
 ## What a lookup costs in a Worker
 

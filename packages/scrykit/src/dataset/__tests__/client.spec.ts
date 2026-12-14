@@ -148,6 +148,43 @@ describe("looking cards up", () => {
     expect(sets).toContainEqual({ code: "mdc" });
   });
 
+  it("names the live generation and gives its list of card names, for a matcher, in one read", async () => {
+    const objects = await inMemory(folder);
+    const asked: string[] = [];
+    const index = createCardIndex({
+      get: async (key) => {
+        asked.push(key);
+        return objects.get(key) ?? null;
+      }
+    });
+    const { generation, names } = await index.generation();
+    asked.length = 0;
+    const list = await index.names(generation);
+
+    expect(names).toBe(6);
+    expect(list?.split("\n")).toContain("Fire // Ice");
+    expect(asked).toEqual([`g/${generation}/names.tsv`]);
+    // A generation that is not there, or one built before the list was written, has none, which a caller takes as no matching rather than a failure.
+    await expect(index.names("20200101T000000Z")).resolves.toBeNull();
+  });
+
+  it("says a generation built before the list of names was written has none, so that a caller does not ask for it", async () => {
+    const objects = await inMemory(folder);
+    const { generation } = JSON.parse(objects.get("current.json") ?? "{}") as {
+      generation: string;
+    };
+    const { names: _, ...older } = JSON.parse(
+      objects.get(`g/${generation}/manifest.json`) ?? "{}"
+    ) as Record<string, unknown>;
+    objects.set(`g/${generation}/manifest.json`, JSON.stringify(older));
+
+    await expect(
+      createCardIndex({
+        get: async (key) => objects.get(key) ?? null
+      }).generation()
+    ).resolves.toEqual({ generation });
+  });
+
   it("finishes a lookup when the generation it started with is removed while it reads, by reading the one the pointer names now", async () => {
     // Two generations of the same cards, as two nights' builds are, with the pointer at the first.
     const older = await inMemory(folder);
