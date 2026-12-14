@@ -1,13 +1,24 @@
 import { parseArena } from "@mtgkit/arena";
 import { importArena } from "@mtgkit/arena/deck";
-import { saveDeck } from "@mtgkit/decklist-tile/decks";
+import { saveDeck, type Card } from "@mtgkit/decklist-tile/decks";
 import { RateLimitError } from "@mtgkit/scrykit";
 import * as v from "valibot";
 import { defineHandler, defineHead } from "void";
 import { ValidationError } from "void/handler";
 import { deckName } from "../../src/name.ts";
-import { catalogueFor, keepCardsOf, unanswered } from "../../src/scryfall.ts";
+import {
+  cardsNamed,
+  catalogueFor,
+  keepCardsOf,
+  unanswered
+} from "../../src/scryfall.ts";
 import { signedIn } from "../../src/session.ts";
+import {
+  asErrors,
+  describe,
+  printingNames,
+  unfound
+} from "../../src/unknown.ts";
 
 export const head = defineHead(() => ({ title: "Import a deck" }));
 
@@ -51,6 +62,28 @@ export const action = defineHandler.withValidator({
           ? `Scryfall, where the cards are looked up, asked for a pause, so nothing was saved. Try again in ${error.seconds === 1 ? "a second" : `${error.seconds} seconds`}.`
           : "The cards could not be looked up on Scryfall just now, so nothing was saved. Try again in a moment."
     });
+  }
+  // A line that names a card Scryfall does not have would be saved as a card that no app can show, so the import is refused, with every such line and what is wrong with it.
+  const missing = unfound(arena, catalogue);
+  if (missing.length > 0) {
+    // A printing that is not found may be of a card that is, which only asking for the card by its name can say. Not needed to refuse the import: if the asking fails, the lines are refused without saying it.
+    const names = printingNames(missing, catalogue);
+    let named: Card[] = [];
+    if (names.length > 0) {
+      try {
+        named = await cardsNamed(names);
+      } catch (error) {
+        unanswered(error);
+      }
+    }
+    throw new ValidationError(
+      asErrors(
+        describe(missing, {
+          ...catalogue,
+          cards: [...catalogue.cards, ...named]
+        })
+      )
+    );
   }
   const deck = {
     ...importArena(arena, catalogue, new Date().toISOString()),
