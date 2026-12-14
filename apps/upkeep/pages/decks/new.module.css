@@ -118,7 +118,7 @@
   }
 
   /* Each problem is a button that goes to its line. */
-  .problems button {
+  .problems li > button {
     padding: 0.25rem 0;
     border: 0;
     background: none;
@@ -138,6 +138,22 @@
 
   .problems [data-severity="error"] strong {
     color: var(--danger);
+  }
+
+  /* The cards a line could name, under what is said of it: one button each, which writes its card into the line. */
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    margin: 0.25rem 0 0.5rem;
+    padding: 0;
+    border: 0;
+  }
+
+  .said {
+    margin: 0;
+    font-size: 0.9rem;
   }
 
   .actions {

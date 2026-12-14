@@ -1,4 +1,4 @@
-// The lines of an import that name a card Scryfall's data does not have, and why, for the person to fix before anything is saved. Such a line used to be saved as a card known only by what the line said (`slotOf`, in @mtgkit/arena), which no app can show: a typing slip, a set code that is no set's, a printing that does not exist. A line is one of these exactly when the import would have saved it that way, since both ask `findCard` of the same catalogue.
+// The lines of an import that name a card Scryfall's data does not have, and why, for the person to fix before anything is saved. Such a line used to be saved as a card known only by what the line said (`slotOf`, in @mtgkit/arena), which no app can show: a typing slip, a set code that is no set's, a printing that does not exist. A line is one of these exactly when the import would have saved it that way, since both ask `findCard` of the same catalogue. A name written otherwise than Scryfall writes it (in another case, without its accents, a slip away) is first matched against every card's (src/names.ts), and the line read as the card it is, or the nearest it could be, which the page warned of as it was typed.
 import { parseLine, type ArenaLine } from "@mtgkit/arena";
 import {
   findCard,
@@ -7,20 +7,16 @@ import {
   type Printing,
   type SetCode
 } from "@mtgkit/arena/deck";
+import type { NameMatch, NameMatcher } from "@mtgkit/scrykit/dataset";
 
-const codes = [
-  "unknown-card",
-  "card-name-case",
-  "unknown-set",
-  "unknown-printing"
-] as const;
+const codes = ["unknown-card", "unknown-set", "unknown-printing"] as const;
 
 /** A line an import is refused for, in the shape of the problems `lint` finds as the text is typed (`Problem`, from @mtgkit/arena), so that the form lists and marks both alike. Each is an error: nothing is saved while one is left. */
 export interface Unknown {
   /** The line of the person's text, counting from 1. */
   line: number;
   severity: "error";
-  /** Which kind: a name no card has; a name written otherwise than Scryfall writes it; a set code that is no set's; a set and collector number that are no printing. */
+  /** Which kind: a name no card has; a set code that is no set's; a set and collector number that are no printing. */
   code: (typeof codes)[number];
   /** What is wrong, as a sentence that names its line, as `lint`'s do. */
   message: string;
@@ -58,6 +54,10 @@ export const printingNames = (
   )
 ];
 
+/** What is said of a line that names no card: by the import that refuses it, and by the page that matches its name as it is typed. */
+const noCard = (at: number, raw: string): string =>
+  `Line ${at} names a card Scryfall does not have: "${raw}". Check the name, which is the card's English one.`;
+
 // The name a card of the catalogue has that is this one, whatever its case: as Scryfall writes it, the whole name or a face's. Scryfall and the card index find a name in any case, where `findCard` takes it only as Scryfall writes it.
 const named = (
   cards: readonly Printing[],
@@ -76,18 +76,10 @@ const describeOne = (
   { at, card: { raw, name, set, collectorNumber } }: Unfound,
   { sets, cards }: Catalogue
 ): Pick<Unknown, "code" | "message"> => {
-  const known = named(cards, name);
   if (set === undefined || collectorNumber === undefined) {
-    return known === undefined
-      ? {
-          code: "unknown-card",
-          message: `Line ${at} names a card Scryfall does not have: "${raw}". Check the name, which is the card's English one.`
-        }
-      : {
-          code: "card-name-case",
-          message: `Line ${at} names ${name}, which Scryfall writes as ${known}: "${raw}". Write it as Scryfall does.`
-        };
+    return { code: "unknown-card", message: noCard(at, raw) };
   }
+  const known = named(cards, name);
   if (!isSet(sets, set)) {
     return {
       code: "unknown-set",
@@ -142,5 +134,104 @@ export const unknownIn = (
     const { line, code } = key.exec(field)?.groups ?? {};
     return isCode(code)
       ? [{ line: Number(line), severity: "error" as const, code, message }]
+      : [];
+  });
+
+/** Where the name is in a card line as it was written, which the line's count, and its set and number if it has them, are around. */
+export const nameIn = (
+  written: string
+): { start: number; end: number; name: string } | undefined => {
+  const card = parseLine(written.trim());
+  if (card === undefined) {
+    return undefined;
+  }
+  // After the count, which is digits: a name may start with digits too, so it is looked for past them.
+  const count = /^\s*\d+x?\s+/u.exec(written)?.[0].length ?? 0;
+  const start = written.indexOf(card.name, count);
+  return start === -1
+    ? undefined
+    : { start, end: start + card.name.length, name: card.name };
+};
+
+/** The text with the names of some of its lines replaced, by line, and everything else as it was. */
+export const renamed = (
+  text: string,
+  names: ReadonlyMap<number, string>
+): string =>
+  text
+    .split("\n")
+    .map((written, index) => {
+      const name = names.get(index + 1);
+      const at = name === undefined ? undefined : nameIn(written);
+      return name === undefined || at === undefined
+        ? written
+        : `${written.slice(0, at.start)}${name}${written.slice(at.end)}`;
+    })
+    .join("\n");
+
+/**
+ * The name each of the lines names as Scryfall writes it, by line, for the lines whose name a matcher reads as one card's (`clear`), and, when `nearest`, as the nearest of several (`ambiguous`), which is what the page warned the person it would save. A line whose name is no card's is left out.
+ */
+export const renames = (
+  lines: readonly Unfound[],
+  matcher: NameMatcher,
+  { nearest }: { nearest: boolean }
+): Map<number, string> =>
+  new Map(
+    lines.flatMap(({ at, card: { name } }): Array<[number, string]> => {
+      const found = matcher.match(name);
+      if (found.kind === "clear") {
+        return [[at, found.name]];
+      }
+      const [best] =
+        found.kind === "ambiguous" && nearest ? found.candidates : [];
+      return best === undefined ? [] : [[at, best]];
+    })
+  );
+
+/** What the page says of a line whose name it matched against every card's as it was typed: a warning, with the cards it could name, nearest first, for a name near one or more but no card's; an error for a name like no card's, as the import refuses it. */
+export interface Doubt {
+  line: number;
+  severity: "warning" | "error";
+  code: "near-card-name" | "unknown-card";
+  message: string;
+  /** The cards the line could name, for the person to choose one of; none for an error. */
+  candidates: string[];
+}
+
+/** The doubts of the text's lines that name a card by its name alone: a line that names a set and number is found by those, whatever its name says. `match` is the matcher's, which the page keeps the answers of, by name, so that a line is matched once however often the text changes around it. */
+export const doubts = (
+  text: string,
+  match: (name: string) => NameMatch
+): Doubt[] =>
+  text.split("\n").flatMap((written, index): Doubt[] => {
+    const at = index + 1;
+    const card = parseLine(written.trim());
+    if (card === undefined || card.set !== undefined) {
+      return [];
+    }
+    const found = match(card.name);
+    if (found.kind === "ambiguous") {
+      const [best = ""] = found.candidates;
+      return [
+        {
+          line: at,
+          severity: "warning",
+          code: "near-card-name",
+          message: `Line ${at} names no card as it is written: "${card.raw}". Choose the card it means; left as it is, it is saved as ${best}.`,
+          candidates: found.candidates
+        }
+      ];
+    }
+    return found.kind === "none"
+      ? [
+          {
+            line: at,
+            severity: "error",
+            code: "unknown-card",
+            message: noCard(at, card.raw),
+            candidates: []
+          }
+        ]
       : [];
   });

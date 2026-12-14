@@ -193,6 +193,9 @@ const cardsKey = async (deck: Deck): Promise<string> => {
     .join("")}`;
 };
 
+/** The card index of one request, for its list of card names (src/names.ts), with its reads charged as a lookup's are. */
+export const cardIndex = (): Cards => lookupsWith();
+
 /** The lookups of one request, for `cardsOf`: a page that shows several decks makes one and shares it, so that an index that cannot answer is tried, and said so in the log, once. */
 export const cardLookups = (): LookUp => lookupsWith().lookUp;
 
