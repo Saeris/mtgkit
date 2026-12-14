@@ -2447,7 +2447,7 @@ __metadata:
     "@mtgkit/lexicons": "workspace:^"
     "@mtgkit/mana": "workspace:^"
     "@mtgkit/scrykit": "workspace:^"
-    "@saeris/terrarium": "npm:^0.16.0"
+    "@saeris/terrarium": "npm:^0.16.1"
     playwright-core: "npm:^1.48.0"
     valibot: "npm:^1.5.0"
   languageName: unknown
@@ -2621,7 +2621,7 @@ __metadata:
     "@mtgkit/mana": "workspace:*"
     "@mtgkit/react": "workspace:*"
     "@mtgkit/scrykit": "workspace:*"
-    "@saeris/terrarium": "npm:^0.16.0"
+    "@saeris/terrarium": "npm:^0.16.1"
     "@takumi-rs/helpers": "npm:^2.22.1"
     "@takumi-rs/wasm": "npm:^2.22.1"
     "@types/react": "catalog:"
@@ -3315,9 +3315,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@saeris/terrarium@npm:0.16.0":
-  version: 0.16.0
-  resolution: "@saeris/terrarium@npm:0.16.0"
+"@saeris/terrarium@npm:^0.16.1":
+  version: 0.16.1
+  resolution: "@saeris/terrarium@npm:0.16.1"
   dependencies:
     "@atcute/car": "npm:6.1.1"
     "@atcute/cbor": "npm:^2.3.8"
@@ -3359,55 +3359,7 @@ __metadata:
       optional: true
   bin:
     terrarium: dist/cli.mjs
-  checksum: 10/9bbab81efb7b62ee34cd1d6b5fd581479ec18ce430e6077eb055d06e1e66cc44bc5c0f973a24cf06badc8b570358f44d637f269cacacc36edfd0b67d7d03fb97
-  languageName: node
-  linkType: hard
-
-"@saeris/terrarium@patch:@saeris/terrarium@npm%3A0.16.0#~/.yarn/patches/@saeris-terrarium-npm-0.16.0-ca3016a05f.patch":
-  version: 0.16.0
-  resolution: "@saeris/terrarium@patch:@saeris/terrarium@npm%3A0.16.0#~/.yarn/patches/@saeris-terrarium-npm-0.16.0-ca3016a05f.patch::version=0.16.0&hash=4fd82c"
-  dependencies:
-    "@atcute/car": "npm:6.1.1"
-    "@atcute/cbor": "npm:^2.3.8"
-    "@atcute/cid": "npm:^2.5.0"
-    "@atcute/crypto": "npm:^3.0.0"
-    "@atcute/did-plc": "npm:2.0.0"
-    "@bomb.sh/router": "npm:0.8.0"
-    "@clack/prompts": "npm:1.9.0"
-    bcryptjs: "npm:^3.0.3"
-    miniflare: "npm:5.20261104.0-beta"
-    node-forge: "npm:1.4.4"
-    valibot: "npm:^1.5.0"
-    ws: "npm:^8.23.0"
-  peerDependencies:
-    "@atproto/pds": ^0.6.1
-    "@modelcontextprotocol/server": ^2.4.0
-    msw: ^3.0.0
-    playwright-core: ^1.48.0
-    vite: "*"
-    vitest: ^5.0.0
-    wrangler: ^4.130.0
-  dependenciesMeta:
-    better-sqlite3:
-      built: true
-  peerDependenciesMeta:
-    "@atproto/pds":
-      optional: true
-    "@modelcontextprotocol/server":
-      optional: true
-    msw:
-      optional: true
-    playwright-core:
-      optional: true
-    vite:
-      optional: true
-    vitest:
-      optional: true
-    wrangler:
-      optional: true
-  bin:
-    terrarium: dist/cli.mjs
-  checksum: 10/ae1b1973cbcdf7fd934cf348bf75162048ccb777c7cc28bc573e88087040df6c59946dcf38cf0dbc23823da9a30d95fc6f93700624601fce53c3d8e81c4fd37d
+  checksum: 10/014a374b7f99fcd14b5680064c72d47dafbc30ea948d4ce0b3a6fa56353459e027a7164c386e38809ff4e63cf6bcadce8a8068e5a3e518435fce8e6f2c132cfd
   languageName: node
   linkType: hard
 
