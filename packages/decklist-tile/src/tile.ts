@@ -7,6 +7,7 @@ import { exportArena } from "@mtgkit/arena/deck";
 import type { Deck } from "@mtgkit/lexicons";
 import { renderToString, resolveSymbol } from "@mtgkit/mana";
 import type { Catalogue } from "./catalogue.ts";
+import type { StrongRef } from "./pds.ts";
 import { band as bandOf, byType, sum, viewDeck, type Row } from "./view.ts";
 
 export interface TileFile {
@@ -21,6 +22,8 @@ export interface Tile {
   /** The size the tile asks its host for, in CSS pixels; `fit` has the host follow the content's height. */
   sizing: { width: number; height: number; minHeight: number; fit: "height" };
   icons: Array<{ src: string }>;
+  /** What the tile asks of a host that speaks the proposed `atproto` tiles protocol (https://tangled.org/ngerakines.me/tp-atproto): to read the deck's record as it is now, and nothing else. Only a tile that knows the version of the record it shows has it. */
+  protocols?: { atproto: { signIn: "optional"; scopes: string[] } };
   files: Map<string, TileFile>;
 }
 
@@ -79,12 +82,14 @@ const says = ({ faces, url }: NonNullable<Row["card"]>, id: string): string =>
 const encode = (text: string): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(text);
 
-/** Builds the tile for `deck`. `uri` is where the deck record is, once it has been saved. */
+/** Builds the tile for `deck`. `saved` is where the deck record is, once it has been saved: its `uri`, or the `{ uri, cid }` that saveDeck(), updateDeck() and listDecks() give, whose CID names the version of the record the tile shows. With the CID, the tile checks the record on a host that speaks the proposed `atproto` tiles protocol, and says when it has changed or gone since. */
 export const buildTile = (
   deck: Deck,
   catalogue: Catalogue,
-  uri?: string
+  saved?: string | StrongRef
 ): Tile => {
+  const { uri, cid }: Partial<StrongRef> =
+    typeof saved === "string" ? { uri: saved } : (saved ?? {});
   let order = 0;
   // One row of a board. The name of a card the catalogue knows is a button that opens what the card says, which needs no script; that is inside the row, so that a pointer on it is still on the row (tile.js).
   const entry = (row: Row): string => {
@@ -218,23 +223,44 @@ ${boards.join("\n")}
         contentType: "image/svg+xml"
       }
     ],
-    // The record the tile was made from, for whoever holds the tile and not the PDS.
+    // The record the tile was made from, for whoever holds the tile and not the PDS, and the CID of that version of it, by which the tile's script tells whether the record is still the same (tile.js).
     [
       "/deck.json",
       {
         bytes: encode(
-          JSON.stringify({ ...(uri ? { uri } : {}), record: deck })
+          JSON.stringify({
+            ...(uri ? { uri } : {}),
+            ...(uri && cid ? { cid } : {}),
+            record: deck
+          })
         ),
         contentType: "application/json"
       }
     ]
   ]);
 
+  // The one record the tile reads, in the repository its URI names. Not `repos=author`: that is whoever published the tile, who need not be the deck's owner, and a tile loaded from a file has no author at all.
+  const [repo = "", collection = "", rkey = ""] = (uri ?? "")
+    .replace("at://", "")
+    .split("/");
+
   return {
     name,
     description: `${summary}. A Magic: The Gathering decklist, with an export for MTG Arena.`,
     sizing: { width: 560, height: 640, minHeight: 240, fit: "height" },
     icons: [{ src: "/icon.svg" }],
+    ...(uri && cid
+      ? {
+          protocols: {
+            atproto: {
+              signIn: "optional",
+              scopes: [
+                `repo:${collection}?action=read&repos=${repo}&rkey=${rkey}`
+              ]
+            }
+          }
+        }
+      : {}),
     files
   };
 };

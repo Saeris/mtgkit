@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { tileCSP } from "@dasl/tile-lexicon";
 import { exportArena, importArena } from "@mtgkit/arena/deck";
 import { DECK, documents } from "@mtgkit/lexicons";
 import {
@@ -13,6 +14,7 @@ import { route } from "@saeris/terrarium/playwright";
 import {
   chromium,
   type Browser,
+  type BrowserContext,
   type Frame,
   type Locator,
   type Page
@@ -21,6 +23,7 @@ import * as v from "valibot";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Catalogue } from "../src/catalogue.ts";
 import {
+  deleteDeck,
   publishTile,
   readDeck,
   reader,
@@ -28,6 +31,7 @@ import {
   shareTile,
   signIn,
   TILE,
+  updateDeck,
   type PublishedTile,
   type Request,
   type Session,
@@ -75,6 +79,17 @@ const rkeyOf = (uri: string): string => uri.split("/").at(-1) ?? "";
 const rowOf = (frame: Frame, name: string): Locator =>
   frame.locator('[data-section="mainboard"] li', {
     has: frame.getByRole("button", { name })
+  });
+
+// What a tile on a host that speaks atproto found of its record, once it has heard back: `current`, `changed` or `deleted` (tile.js).
+const checked = async (frame: Frame): Promise<string | null> =>
+  // oxlint-disable-next-line unicorn/prefer-dom-node-dataset -- a Playwright locator, not a DOM node: it has no dataset
+  frame.locator("main").getAttribute("data-record");
+
+// Long enough for a tile that was going to ask its host to have asked: what the tile did not do has no event to wait for.
+const settle = async (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 500);
   });
 
 // Where what a card says is, against its row, in the tile's own frame: beside the row and not over it, and wholly inside the tile, since a frame shows nothing past its edge.
@@ -141,7 +156,7 @@ describe("an Arena decklist, shared as a tile", () => {
       tile = buildTile(
         await readDeck(reader(alice.endpoint, request), deck.uri),
         catalogue,
-        deck.uri
+        deck
       );
       published = await publishTile(session, tile, now);
 
@@ -478,6 +493,261 @@ describe("an Arena decklist, shared as a tile", () => {
       const frame = await tileFrame();
 
       await expect(frame.locator("textarea").inputValue()).resolves.toBe(arena);
+    });
+  });
+
+  // A host of the proposed atproto tiles protocol (https://tangled.org/ngerakines.me/tp-atproto), as much of one as the tile uses: it serves the tile on an origin of its own with the module the protocol puts there, answers the tile's `listen()` with a context whose `describe` gives every permission the published manifest declares the state a test asks for, and answers `getRecord` from alice's PDS for a record those permissions name. No tile loader here can serve a module of its own on a tile's origin (@dasl/tile-server's worker answers only its own files under /.well-known/web-tiles/), so this host is a page and Playwright's routes, and nothing listens on a port.
+  describe("in a page that speaks atproto", () => {
+    const TILE_ORIGIN = "https://tile.example";
+    const UP = "tiles-protocol-up-atproto-";
+    const DOWN = "tiles-protocol-down-atproto-";
+    const renamed = "Izzet Phoenix, after the ban";
+
+    let browser: Browser;
+    let context: BrowserContext;
+    let declared: string[];
+
+    interface Message {
+      action: string;
+      payload?: unknown;
+    }
+
+    const question = v.object({
+      id: v.string(),
+      op: v.string(),
+      args: v.object({ uri: v.string() })
+    });
+
+    // What a host answers to a read: the state of the permission it falls under, or the record with its CID. The proposal has no code for a record that is not there, and the reference runner answers `failed`, as it does when the PDS cannot be reached; this host answers `ready` with `null`, which is the tile's reading (README, "A Web Tile").
+    const read = async (uri: string, state: string): Promise<object> => {
+      const [repo = "", collection = "", rkey = ""] = uri
+        .replace("at://", "")
+        .split("/");
+      if (
+        !declared.includes(
+          `repo:${collection}?action=read&repos=${repo}&rkey=${rkey}`
+        )
+      ) {
+        return { result: "not-declared" };
+      }
+      if (state !== "ready") {
+        return { result: state };
+      }
+      const response = await xrpc("com.atproto.repo.getRecord", {
+        repo,
+        collection,
+        rkey
+      });
+      if (response.ok) {
+        return { result: "ready", value: await response.json() };
+      }
+      const refused = v.safeParse(
+        v.object({ error: v.string() }),
+        await response.json()
+      );
+      return refused.success && refused.output.error === "RecordNotFound"
+        ? { result: "ready", value: null }
+        : { result: "failed" };
+    };
+
+    // A page with the tile in it, whose host reports reading the deck as `state` until told otherwise. `heard` is every message the tile sent, and `push` sends the tile a new context, as a host does when what the tile may do changes: the next revision, unless it is given one.
+    const open = async (
+      state: string
+    ): Promise<{
+      frame: Frame;
+      heard: string[];
+      push: (state: string, rev?: number) => Promise<void>;
+    }> => {
+      const page = await context.newPage();
+      const heard: string[] = [];
+      let rev = 0;
+      let current = state;
+      const contextOf = (at = ++rev): Message => ({
+        action: `${DOWN}context`,
+        payload: {
+          rev: at,
+          author: { did: alice.did, handle: alice.handle },
+          scopes: [],
+          spaces: {},
+          params: {},
+          describe: {
+            scopes: Object.fromEntries(
+              declared.map((scope) => [scope, current])
+            ),
+            unauthenticated: "not-declared"
+          }
+        }
+      });
+      await page.exposeFunction(
+        "host",
+        async ({ action, payload }: Message): Promise<Message[]> => {
+          heard.push(action.replace(UP, ""));
+          if (action === `${UP}ready`) {
+            return [contextOf()];
+          }
+          const asked = v.safeParse(question, payload);
+          if (action !== `${UP}request` || !asked.success) {
+            return [];
+          }
+          const { id, op, args } = asked.output;
+          return [
+            {
+              action: `${DOWN}result`,
+              payload: {
+                id,
+                ...(op === "getRecord"
+                  ? await read(args.uri, current)
+                  : { result: "not-offered" })
+              }
+            }
+          ];
+        }
+      );
+      await page.goto("https://host.example/");
+      const frame = page
+        .frames()
+        .find((each) => each.url() === `${TILE_ORIGIN}/`);
+      if (!frame) {
+        throw new Error("The page has no tile");
+      }
+      return {
+        frame,
+        heard,
+        push: async (next, at) => {
+          current = next;
+          await page.evaluate((message) => {
+            (globalThis as unknown as { down: (sent: Message) => void }).down(
+              message
+            );
+          }, contextOf(at));
+        }
+      };
+    };
+
+    beforeAll(async () => {
+      // The host goes by what the published record declares, not by the tile in memory.
+      const response = await xrpc("com.atproto.repo.getRecord", {
+        repo: alice.did,
+        collection: TILE,
+        rkey: rkeyOf(published.uri)
+      });
+      declared = v.parse(
+        v.object({
+          value: v.object({
+            tile: v.object({
+              protocols: v.object({
+                atproto: v.object({ scopes: v.array(v.string()) })
+              })
+            })
+          })
+        }),
+        await response.json()
+      ).value.tile.protocols.atproto.scopes;
+
+      browser = await chromium.launch();
+      context = await browser.newContext();
+      // Nothing reaches the network: what these routes do not answer is refused.
+      await context.route("**", async (routed) => routed.abort());
+      await context.route("https://host.example/", async (routed) =>
+        routed.fulfill({
+          contentType: "text/html",
+          body: readFileSync(
+            join(import.meta.dirname, "atproto", "index.html"),
+            "utf8"
+          )
+        })
+      );
+      // The tile's files, under the policy every tile runs under, and the protocol's module beside them.
+      await context.route(`${TILE_ORIGIN}/**`, async (routed) => {
+        const { pathname } = new URL(routed.request().url());
+        if (pathname === "/.well-known/web-tiles/atproto.js") {
+          return routed.fulfill({
+            contentType: "text/javascript",
+            body: readFileSync(
+              join(import.meta.dirname, "atproto", "atproto.js"),
+              "utf8"
+            )
+          });
+        }
+        const file = tile.files.get(pathname);
+        return file
+          ? routed.fulfill({
+              contentType: file.contentType,
+              headers: { "content-security-policy": tileCSP },
+              body: Buffer.from(file.bytes)
+            })
+          : routed.fulfill({ status: 404 });
+      });
+    }, 60_000);
+
+    afterAll(async () => {
+      await browser.close();
+    });
+
+    it("shows the snapshot as it is while the record has not changed", async () => {
+      const { frame, heard } = await open("ready");
+
+      await expect.poll(async () => checked(frame)).toBe("current");
+      expect(heard).toEqual(["ready", "request"]);
+      await expect(frame.locator("h1").textContent()).resolves.toBe(
+        "Izzet Phoenix"
+      );
+      await expect(frame.locator(".record").count()).resolves.toBe(0);
+    });
+
+    // A host that does not offer the read, or whose visitor may not use it, leaves the tile what it was made as, and the tile does not ask.
+    it("leaves the snapshot as it is until reading the record is ready", async () => {
+      await updateDeck(
+        session,
+        rkeyOf(deck.uri),
+        (saved) => ({ ...saved, name: renamed }),
+        now
+      );
+      const { frame, heard, push } = await open("not-offered");
+
+      await expect.poll(async () => heard).toEqual(["ready"]);
+      await settle();
+      expect(heard).toEqual(["ready"]);
+      await expect(checked(frame)).resolves.toBeNull();
+      await expect(frame.locator("h1").textContent()).resolves.toBe(
+        "Izzet Phoenix"
+      );
+
+      // A context that comes late, after a newer one, says nothing of now.
+      await push("ready", 1);
+      await settle();
+      expect(heard).toEqual(["ready"]);
+
+      // The same tile, told that it may read now, does.
+      await push("ready");
+      await expect.poll(async () => checked(frame)).toBe("changed");
+    });
+
+    // The cards stay as they were: a card the deck has gained since has no cost or text in the tile, so the note says what the list is.
+    it("names a deck its owner has renamed as it is now, and says that it has changed", async () => {
+      const { frame } = await open("ready");
+
+      await expect.poll(async () => checked(frame)).toBe("changed");
+      await expect(frame.locator("h1").textContent()).resolves.toBe(renamed);
+      await expect(frame.locator(".record").textContent()).resolves.toMatch(
+        /^Changed by its owner since it was shared/
+      );
+      await expect(
+        frame.getByRole("button", { name: "Arclight Phoenix" }).count()
+      ).resolves.toBeGreaterThan(0);
+    });
+
+    it("says that a deck its owner has deleted is gone", async () => {
+      await deleteDeck(session, rkeyOf(deck.uri));
+      const { frame } = await open("ready");
+
+      await expect.poll(async () => checked(frame)).toBe("deleted");
+      await expect(frame.locator(".record").textContent()).resolves.toBe(
+        "Deleted by its owner since it was shared."
+      );
+      await expect(frame.locator("h1").textContent()).resolves.toBe(
+        "Izzet Phoenix"
+      );
     });
   });
 });
