@@ -13,6 +13,8 @@ import {
   printingNames,
   renamed,
   renames,
+  resolutions,
+  resolved,
   unfound,
   unknownIn
 } from "../unknown.ts";
@@ -64,10 +66,7 @@ const found = createNameMatcher(catalogue.cards.map(({ name }) => name));
 const byName = unfound(text, catalogue).filter(
   ({ card }) => card.set === undefined
 );
-const fixed = unfound(
-  renamed(text, renames(byName, found, { nearest: false })),
-  catalogue
-);
+const fixed = unfound(renamed(text, renames(byName, found)), catalogue);
 
 group("the cards of an import that Scryfall does not have", () => {
   // The import is refused for exactly the lines it would otherwise have saved as cards no app can show: a card known only by what its line said, with none of Scryfall's data.
@@ -92,13 +91,11 @@ group("the cards of an import that Scryfall does not have", () => {
 
   // A name written in another case is the card's, and nothing is in doubt: the line is saved as the card, under the name Scryfall writes. A slip is not taken for the card it is near without every card's name to say no other is nearer.
   it("read a name written in another case as the card found by it", () => {
-    expect(renames(byName, found, { nearest: false })).toEqual(
-      new Map([[13, "Consider"]])
-    );
+    expect(renames(byName, found)).toEqual(new Map([[13, "Consider"]]));
     expect(fixed.map(({ at }) => at)).toEqual([6, 8, 9, 10]);
-    expect(
-      renames(unfound("Deck\n2 Consder", catalogue), found, { nearest: false })
-    ).toEqual(new Map());
+    expect(renames(unfound("Deck\n2 Consder", catalogue), found)).toEqual(
+      new Map()
+    );
   });
 
   // Each is said for what it is, since each is fixed differently: a name spelt as no card is, a set code that is no set's, and a number the set has no such card at.
@@ -163,12 +160,34 @@ group("a name matched against every card's", () => {
     "Wonder"
   ]);
 
+  // The page sends the card it read each line as, for the lines whose name it reads otherwise than it is written: the one card it is, or the nearest of several, which it warned the line would be saved as. A line it read as written, a line with a set and number, and a name like no card's, which the import refuses, need nothing sent.
+  it("is sent with the text as the card the page read the line as", () => {
+    expect(
+      resolutions(
+        [
+          "Deck",
+          "4 Opt",
+          "2 consider",
+          "4 Bonder",
+          "1 Xyzzy Plugh",
+          "4 Lightning Bolf (XYZ) 1"
+        ].join("\n"),
+        (name) => every.match(name)
+      )
+    ).toEqual([
+      { line: 3, written: "2 consider", name: "Consider" },
+      { line: 4, written: "4 Bonder", name: "Ponder" }
+    ]);
+  });
+
   // The page warned that the line would be saved as the nearest card, and the person left it: it is saved as that card, under the name Scryfall writes, and not as a card known only by its line.
-  it("is saved as the nearest card when it is a slip away from one", () => {
+  it("is saved as the card the page read it as", () => {
     const slipped = "Deck\n4 Opt (XLN) 65\n2 Treasure Cruse";
-    const names = renames(unfound(slipped, catalogue), every, {
-      nearest: true
-    });
+    const names = resolved(
+      slipped,
+      unfound(slipped, catalogue),
+      resolutions(slipped, (name) => every.match(name))
+    );
     const saved = importArena(
       renamed(slipped, names),
       catalogue,
@@ -182,6 +201,55 @@ group("a name matched against every card's", () => {
     });
     // The line is not kept as it was written: it was not a card's, and the card it is says the same.
     expect(saved.slots[1]).not.toHaveProperty("sourceLine");
+  });
+
+  // What the page read of a line is of that line as it was when it was read: a line changed since, or moved by a line added above it, says something the page did not read, and the card read for it is not written into it.
+  it("is not taken for a line that no longer says what the page read", () => {
+    const read = "Deck\n2 Treasure Cruse\n4 Bonder";
+    const sent = resolutions(read, (name) => every.match(name));
+    const changed = "Deck\n2 Treasure Crux\n4 Bonder";
+    const moved = "Deck\n1 Xyzzy Plugh\n2 Treasure Cruse\n4 Bonder";
+
+    expect(resolved(read, unfound(read, catalogue), sent)).toEqual(
+      new Map([
+        [2, "Treasure Cruise"],
+        [3, "Ponder"]
+      ])
+    );
+    expect(resolved(changed, unfound(changed, catalogue), sent)).toEqual(
+      new Map([[3, "Ponder"]])
+    );
+    expect(resolved(moved, unfound(moved, catalogue), sent)).toEqual(new Map());
+  });
+
+  // Which card a slip meant is the person's to say, but what is sent is only a card's name: one that would write a set and number, or another line, into the text is not taken, and neither is one for a line the import found as it is written.
+  it("is taken only as a card's name, for a line the import did not find", () => {
+    const sent = "Deck\n4 Opt\n2 Treasure Cruse";
+    const lines = unfound(sent, catalogue);
+    const sending = (name: string, line = 3): ReturnType<typeof resolved> =>
+      resolved(sent, lines, [
+        { line, written: line === 3 ? "2 Treasure Cruse" : "4 Opt", name }
+      ]);
+
+    expect(sending("Treasure Cruise")).toEqual(
+      new Map([[3, "Treasure Cruise"]])
+    );
+    expect(sending("Opt (XLN) 65")).toEqual(new Map());
+    expect(sending("Opt\nSideboard\n4 Opt")).toEqual(new Map());
+    expect(sending("Consider", 2)).toEqual(new Map());
+  });
+
+  // A card the page read a line as is looked up as any name is: one Scryfall does not have is not found, and the line is refused as the person wrote it, whatever was sent for it.
+  it("is refused when it names no card", () => {
+    const sent = "Deck\n2 Treasure Cruse";
+    const names = resolved(sent, unfound(sent, catalogue), [
+      { line: 2, written: "2 Treasure Cruse", name: "Treasure Cruse Deluxe" }
+    ]);
+
+    expect(names).toEqual(new Map([[2, "Treasure Cruse Deluxe"]]));
+    expect(unfound(renamed(sent, names), catalogue)).toMatchObject([
+      { at: 2, card: { name: "Treasure Cruse Deluxe" } }
+    ]);
   });
 
   // Only the name is the person's to fix: the count, and the set and number of another line, stay.

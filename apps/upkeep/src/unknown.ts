@@ -1,4 +1,4 @@
-// The lines of an import that name a card Scryfall's data does not have, and why, for the person to fix before anything is saved. Such a line used to be saved as a card known only by what the line said (`slotOf`, in @mtgkit/arena), which no app can show: a typing slip, a set code that is no set's, a printing that does not exist. A line is one of these exactly when the import would have saved it that way, since both ask `findCard` of the same catalogue. A name written otherwise than Scryfall writes it (in another case, without its accents, a slip away) is first matched against every card's (src/names.ts), and the line read as the card it is, or the nearest it could be, which the page warned of as it was typed.
+// The lines of an import that name a card Scryfall's data does not have, and why, for the person to fix before anything is saved. Such a line used to be saved as a card known only by what the line said (`slotOf`, in @mtgkit/arena), which no app can show: a typing slip, a set code that is no set's, a printing that does not exist. A line is one of these exactly when the import would have saved it that way, since both ask `findCard` of the same catalogue. A name written otherwise than Scryfall writes it (in another case, without its accents, a slip away) is matched by the page against every card's (src/names.ts) as it is typed, and the card the page read it as is sent with the text (`resolutions`), for the import to take for the line while the line still says what was read (`resolved`). Without them, the import reads a name only in another case, against the cards it found.
 import { parseLine, type ArenaLine } from "@mtgkit/arena";
 import {
   findCard,
@@ -170,24 +170,70 @@ export const renamed = (
     .join("\n");
 
 /**
- * The name each of the lines names as Scryfall writes it, by line, for the lines whose name a matcher reads as one card's (`clear`), and, when `nearest`, as the nearest of several (`ambiguous`), which is what the page warned the person it would save. A line whose name is no card's is left out.
- */
+/** The name each of the lines names as Scryfall writes it, by line, for the lines whose name a matcher reads as one card's (`clear`). A line whose name is near several, or no card's, is left out. */
 export const renames = (
   lines: readonly Unfound[],
-  matcher: NameMatcher,
-  { nearest }: { nearest: boolean }
+  matcher: NameMatcher
 ): Map<number, string> =>
   new Map(
     lines.flatMap(({ at, card: { name } }): Array<[number, string]> => {
       const found = matcher.match(name);
-      if (found.kind === "clear") {
-        return [[at, found.name]];
-      }
-      const [best] =
-        found.kind === "ambiguous" && nearest ? found.candidates : [];
-      return best === undefined ? [] : [[at, best]];
+      return found.kind === "clear" ? [[at, found.name]] : [];
     })
   );
+
+/** The card the page read a line's name as, sent with the text: the line, what it said when it was read, and the card's name as Scryfall writes it. */
+export interface Resolution {
+  line: number;
+  written: string;
+  name: string;
+}
+
+/** What the page sends with the text: for each line that names a card by its name alone, and by a name the matcher reads otherwise than it is written, the card it read it as: the one card it is, the card the person chose, or the nearest of the cards it could be, which the page warned it would be saved as. `match` is the page's, as for `doubts`. */
+export const resolutions = (
+  text: string,
+  match: (name: string) => NameMatch
+): Resolution[] =>
+  text.split("\n").flatMap((written, index): Resolution[] => {
+    const card = parseLine(written.trim());
+    if (card === undefined || card.set !== undefined) {
+      return [];
+    }
+    const found = match(card.name);
+    const name =
+      found.kind === "clear"
+        ? found.name
+        : found.kind === "ambiguous"
+          ? found.candidates[0]
+          : undefined;
+    return name === undefined || name === card.name
+      ? []
+      : [{ line: index + 1, written, name }];
+  });
+
+/**
+ * The cards the page read the lines as, by line, for the import to look up as it looks up any name: which card a slip meant is the person's to say, as the text is, and the import only finds that the card is one Scryfall has. Each is taken only for one of the lines, which are the ones the import could not find, and only while the line still says what the page read, so that what was read of one line is never written into another, or into the line as it was changed since; and only when the card's name, written in, is read back from the line as it, so that no name can write a set, a number or another line into the text, and a line named by its set and number stays found by those.
+ */
+export const resolved = (
+  text: string,
+  lines: readonly Unfound[],
+  sent: readonly Resolution[]
+): Map<number, string> => {
+  const written = text.split("\n");
+  return new Map(
+    lines.flatMap(({ at }): Array<[number, string]> => {
+      const one = sent.find(({ line }) => line === at);
+      const now = written[at - 1] ?? "";
+      if (one === undefined || one.written.trim() !== now.trim()) {
+        return [];
+      }
+      const read = parseLine(renamed(now, new Map([[1, one.name]])).trim());
+      return read?.name === one.name && read.set === undefined
+        ? [[at, one.name]]
+        : [];
+    })
+  );
+};
 
 /** What the page says of a line whose name it matched against every card's as it was typed: a warning, with the cards it could name, nearest first, for a name near one or more but no card's; an error for a name like no card's, as the import refuses it. */
 export interface Doubt {

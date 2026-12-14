@@ -11,7 +11,7 @@ import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
 import { deckName } from "../../src/name.ts";
-import { liveMatcher, namesAddress } from "../../src/names.ts";
+import { namesAddress } from "../../src/names.ts";
 import {
   cardIndex,
   cardsNamed,
@@ -26,6 +26,7 @@ import {
   printingNames,
   renamed,
   renames,
+  resolved,
   unfound
 } from "../../src/unknown.ts";
 
@@ -54,9 +55,20 @@ export const action = defineHandler.withValidator({
   body: v.object({
     arena: v.string(),
     // The deck is called what the form's field says, and nothing else: an export that names itself has filled that field in, where the person could change it.
-    name: v.pipe(deckName, v.nonEmpty("Give the deck a name."))
+    name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
+    // The card the page read each line's name as (`resolutions`, in src/unknown.ts), which a form sent without the page's script, or by a page without the list of names, does not have. What is not that is read as nothing: the import then reads the names as they are written.
+    resolved: v.fallback(
+      v.array(
+        v.object({
+          line: v.pipe(v.number(), v.integer(), v.minValue(1)),
+          written: v.string(),
+          name: v.pipe(v.string(), v.nonEmpty(), v.maxLength(200))
+        })
+      ),
+      []
+    )
   })
-})(async (c, { body: { arena, name } }) => {
+})(async (c, { body: { arena, name, resolved: sent } }) => {
   const account = signedIn(c);
   let parsed;
   try {
@@ -79,27 +91,17 @@ export const action = defineHandler.withValidator({
   } catch (error) {
     throw unreachable(error);
   }
-  // A line that names a card by a name Scryfall does not write so is read as the card it names: first against the cards found, since Scryfall and the index find a name in any case; then against every card's name, for a name without its accents or its apostrophe, or a slip away from a card's, which is read as the nearest card, as the page warned. The list of every name is read only when the cards found do not answer, since making its matcher is most of what this request may spend of the Worker's CPU time. Without it, only the case is forgiven, as before.
+  // A line that names a card by a name Scryfall does not write so is read as the card it names: as the page read it, against every card's name, while the line says what the page read; otherwise against the cards found, for a name written in another case, since Scryfall and the index find a name in any case. The import matches no name against every card's itself: making that matcher would spend more of the Worker's CPU time than the free plan lets a request. The cards the lines are read as are looked up as any name is, and a line whose card is still not found is refused as written.
   let text = arena;
   let missing = unfound(arena, catalogue);
   const byName = missing.filter(({ card }) => card.set === undefined);
   if (byName.length > 0) {
-    const names = renames(
-      byName,
-      createNameMatcher(catalogue.cards.map(({ name: card }) => card)),
-      { nearest: false }
-    );
-    const rest = byName.filter(({ at }) => !names.has(at));
-    const matcher =
-      rest.length === 0
-        ? undefined
-        : await liveMatcher(cardIndex(), c.req.url, (work) => {
-            c.executionCtx.waitUntil(work);
-          });
-    for (const [at, card] of matcher
-      ? renames(rest, matcher, { nearest: true })
-      : []) {
-      names.set(at, card);
+    const names = resolved(arena, byName, sent);
+    for (const [line, card] of renames(
+      byName.filter(({ at }) => !names.has(at)),
+      createNameMatcher(catalogue.cards.map(({ name: found }) => found))
+    )) {
+      names.set(line, card);
     }
     const asking = [...new Set(names.values())].filter(
       (card) => findCard(catalogue, { name: card }) === undefined

@@ -1,5 +1,4 @@
-// The list of every card's name that the card index keeps (@mtgkit/scrykit/dataset), for matching a name as a person wrote it: the import's page matches each line as it is typed, and the import matches again the lines it could not find, so that a name written in another case, without its accents or its apostrophe, or a slip away from a card's, is read as the card it is. The list is read whole, every name at once, so it is kept: by the browser for good, since its address names its generation and a generation never changes, and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each.
-import { createNameMatcher, type NameMatcher } from "@mtgkit/scrykit/dataset";
+// The list of every card's name that the card index keeps (@mtgkit/scrykit/dataset), for matching a name as a person wrote it: the import's page matches each line as it is typed, so that a name written in another case, without its accents or its apostrophe, or a slip away from a card's, is read as the card it is, and sends the import the card it read each line as (`resolutions`, in src/unknown.ts). The import does not match names against the list itself: making a matcher over every name takes about 20 milliseconds of CPU time, twice what the free plan lets one request of the Worker spend. The list is read whole, every name at once, so it is kept: by the browser for good, since its address names its generation and a generation never changes, and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each.
 import type { Cards } from "./cards.ts";
 
 /** A generation's name, as the index names them: the time Scryfall made its file, to the second. */
@@ -47,36 +46,4 @@ export const namesAt = async (
   }
   keep(cache.put(address, new Response(text, { headers: namesHeaders })));
   return text;
-};
-
-// The matcher of the last generation an import needed, for as long as this instance of the Worker runs: making one reads every name, which an import that finds every card by its name as written never needs, and one that does need not do twice.
-let made: { generation: string; matcher: NameMatcher } | undefined;
-
-/** The matcher over the live generation's list, for an import: nothing when there is no list to be had, and the import then matches names only against the cards it found. */
-export const liveMatcher = async (
-  cards: Cards,
-  origin: string,
-  keep: (work: Promise<unknown>) => void
-): Promise<NameMatcher | undefined> => {
-  const live = await cards.generation();
-  if (live?.names === undefined) {
-    return undefined;
-  }
-  if (made?.generation === live.generation) {
-    return made.matcher;
-  }
-  const text = await namesAt(
-    cards,
-    live.generation,
-    new URL(namesPath(live.generation), origin),
-    keep
-  );
-  if (text === undefined) {
-    return undefined;
-  }
-  made = {
-    generation: live.generation,
-    matcher: createNameMatcher(text.split("\n"))
-  };
-  return made.matcher;
 };

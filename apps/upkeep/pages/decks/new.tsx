@@ -16,8 +16,10 @@ import {
 import {
   doubts,
   nameIn,
+  resolutions,
   unknownIn,
   type Doubt,
+  type Resolution,
   type Unknown
 } from "../../src/unknown.ts";
 import styles from "./new.module.css";
@@ -66,7 +68,7 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
   // A failure stays beside the text it is about, which the person has not lost.
   const form = useForm(
     "/decks/new",
-    { name: "", arena: "" },
+    { name: "", arena: "", resolved: [] as Resolution[] },
     {
       throwOnError: false,
       onError: (errors) => {
@@ -199,11 +201,12 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
     },
     [form]
   );
-  // What the server says of the text is of the text as it was sent, and of no other.
+  // What the server says of the text is of the text as it was sent, and of no other. Sent with it is the card each line named by a name the list reads otherwise was read as, of the text as it is now, which the typing may not have paused over: without them, the import reads the names as they are written.
   const send = useCallback(() => {
     sent.current = form.data.arena;
     setJudged(undefined);
-  }, [form.data.arena]);
+    form.setData("resolved", match ? resolutions(form.data.arena, match) : []);
+  }, [form, match]);
   // Puts the person at the problem's line in their text, selected, ready to be typed over.
   const go = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
     const area = field.current;

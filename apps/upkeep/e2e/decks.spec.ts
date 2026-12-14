@@ -1261,6 +1261,44 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe(1);
     await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
 
+    // What the page sends of the cards it read the lines as is the person's to say, as the text is, and the import finds only that each card is one Scryfall has. A card sent for a line that does not say what was read is not written into it, though it is a card; a card Scryfall does not have is not found. Either way the line is refused as the person wrote it.
+    let added: { line: number; written: string; name: string }[] = [];
+    await page.route(`${origin}/decks/new**`, async (asked) => {
+      const request = asked.request();
+      if (request.method() !== "POST") {
+        await asked.fallback();
+        return;
+      }
+      const { resolved, ...body } = request.postDataJSON();
+      await asked.fallback({
+        postData: JSON.stringify({ ...body, resolved: [...resolved, ...added] })
+      });
+    });
+    for (const one of [
+      { line: 7, written: "1 Delver of Secrets", name: "Treasure Cruise" },
+      { line: 7, written: "1 Xyzzy Plugh", name: "Xyzzy Plugh the Unfound" }
+    ]) {
+      added = [one];
+      const answered = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/decks/new"
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one import after another, each refused before the next is sent.
+      await page.getByRole("button", { name: "Save to my account" }).click();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await answered;
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await page
+        .getByRole("button", {
+          name: /^Error Line 7 names a card Scryfall does not have: "1 Xyzzy Plugh"/u
+        })
+        .waitFor();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+    }
+    await page.unroute(`${origin}/decks/new**`);
+
     // The card the slip could be is chosen from the keyboard, from the warning: it is written into the line in place of the name alone, the person is left in the field, and the choice is said.
     await warning.focus();
     await page.keyboard.press("Tab");
