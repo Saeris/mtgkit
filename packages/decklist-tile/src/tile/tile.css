@@ -58,6 +58,13 @@ h1 {
   font-size: 0.87rem;
 }
 
+/* What the tile's host said of the record since it was shared (tile.js): a quiet line under the name, never in place of the deck. */
+.record {
+  margin: 0.3rem 0 0;
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
 .pips {
   display: inline-flex;
   gap: 0.15rem;

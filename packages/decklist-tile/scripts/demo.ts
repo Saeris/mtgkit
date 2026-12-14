@@ -47,7 +47,7 @@ const now = new Date().toISOString();
 const session = await signIn(alice.local, alice.handle, alice.password);
 const record = importArena(arena, catalogue, now);
 const deck = await saveDeck(session, record);
-const tile = buildTile(record, catalogue, deck.uri);
+const tile = buildTile(record, catalogue, deck);
 const published = await publishTile(session, tile, now);
 const post = await shareTile(
   session,

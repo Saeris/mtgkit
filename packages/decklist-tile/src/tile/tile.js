@@ -1,5 +1,5 @@
-// The decklist tile's script. The page is complete without it: the builder writes every card into the HTML, grouped by type, and what a card says opens from its name. This adds what markup cannot do: regrouping the cards, copying the Arena export, and putting what a card says beside its row, where it also shows while a mouse rests on the row.
-// A tile's script has no network and no way out of its frame, so this touches only its own document.
+// The decklist tile's script. The page is complete without it: the builder writes every card into the HTML, grouped by type, and what a card says opens from its name. This adds what markup cannot do: regrouping the cards, copying the Arena export, and putting what a card says beside its row, where it also shows while a mouse rests on the row. On a host that reads records for its tiles, it also says whether the deck has changed or gone since it was shared.
+// A tile's script has no network and no way out of its frame, so this touches only its own document, and asks its host for anything else.
 
 const groupings = {
   type: (row) => row.dataset.type,
@@ -177,4 +177,70 @@ if (copy && text) {
       copy.textContent = "Selected: press Ctrl+C";
     }
   });
+}
+
+// The deck as it is now, from a host that speaks the proposed atproto tiles protocol (https://tangled.org/ngerakines.me/tp-atproto), which reads public records for its tiles. The tile is a snapshot of the deck when it was shared, and stays one wherever this cannot say more: on a host without the protocol, whose import fails, and with any answer but `ready`. Only what the record alone can show changes, its name and a note: the cards stay as they were, since a card the deck has gained since has no cost or text in the tile.
+const deck = document.querySelector(".deck");
+
+const show = (live, snapshot) => {
+  // A host that read nothing answers `null`: the record is not there. The proposal gives no code for that (README, "The deck as it is now").
+  if (live !== null && typeof live?.cid !== "string") {
+    return;
+  }
+  const state =
+    live === null ? "deleted" : live.cid === snapshot ? "current" : "changed";
+  deck.dataset.record = state;
+  if (state === "current") {
+    return;
+  }
+  const name = live?.value?.name;
+  if (typeof name === "string" && name !== "") {
+    document.querySelector("h1").textContent = name;
+    document.title = name;
+  }
+  let note = deck.querySelector(".record");
+  if (!note) {
+    note = document.createElement("p");
+    note.className = "record";
+    note.setAttribute("role", "status");
+    deck.querySelector("header > div").append(note);
+  }
+  note.textContent =
+    state === "deleted"
+      ? "Deleted by its owner since it was shared."
+      : "Changed by its owner since it was shared: the cards below are as they were then.";
+};
+
+try {
+  // A host that does not speak the protocol has no such module, and the import fails.
+  const atproto = await import("/.well-known/web-tiles/atproto.js");
+  const { uri, cid } = await (await fetch("/deck.json")).json();
+  // The permission as the builder declares it (tile.ts): `describe` reports each one under the string the manifest has. A tile built without the record's CID declares none, and has nothing to compare with.
+  const [repo, collection, rkey] = String(uri).replace("at://", "").split("/");
+  const scope = `repo:${collection}?action=read&repos=${repo}&rkey=${rkey}`;
+  let applied = 0;
+  let asked = 0;
+  atproto.addContextHandler(async (context) => {
+    try {
+      // A context replaces every one before it, and an older one that arrives late is not applied.
+      if (typeof cid !== "string" || !(context?.rev > applied)) {
+        return;
+      }
+      applied = context.rev;
+      if (context.describe?.scopes?.[scope] !== "ready") {
+        return;
+      }
+      // Only the answer to the latest question is shown.
+      const question = ++asked;
+      const answer = await atproto.getRecord({ uri });
+      if (question === asked && answer?.result === "ready") {
+        show(answer.value, cid);
+      }
+    } catch {
+      // Whatever the host sends, the tile goes on as it was.
+    }
+  });
+  atproto.listen();
+} catch {
+  // No protocol, or nothing to check: the tile stays the snapshot it was made as.
 }
