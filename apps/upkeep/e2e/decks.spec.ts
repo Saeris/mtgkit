@@ -1200,7 +1200,7 @@ describe("keeping decks in your own account", () => {
       marks.evaluateAll((lines: HTMLElement[]) =>
         lines.map((line) => line.dataset["severity"] ?? null)
       );
-    // Nothing is sent while the list is typed but a request for the list of names, once, which the browser keeps for good: its address names its generation.
+    // Nothing is sent while the list is typed but a request for the list of names, once, which the browser keeps for good: its address names its generation. The names are matched off the page's thread, in a worker of their own.
     const sent: string[] = [];
     const listen = (request: { url: () => string }): void => {
       sent.push(new URL(request.url()).pathname);
@@ -1209,8 +1209,9 @@ describe("keeping decks in your own account", () => {
     const names = page.waitForResponse((response) =>
       response.url().includes("/cards/names/")
     );
+    const matching = page.waitForEvent("worker");
     await page.getByLabel("Deck name").fill("Names as written");
-    // In another case, without an apostrophe, by both faces in another case, by the front alone, a slip away from a card, and like no card at all.
+    // In another case, without an apostrophe, by both faces in another case, by the front alone, a slip away from a card, like no card at all, and by part of two cards' names.
     await paste.fill(
       [
         "Deck",
@@ -1219,16 +1220,18 @@ describe("keeping decks in your own account", () => {
         "2 fire // ice",
         "1 Delver of Secrets",
         "1 Phlage, Titan of Fires Fry",
-        "1 Xyzzy Plugh"
+        "1 Xyzzy Plugh",
+        "1 Titan"
       ].join("\n")
     );
+    expect((await matching).url()).toMatch(/names\.worker/u);
     const list = await names;
     expect(list.status()).toBe(200);
     expect(list.headers()["cache-control"]).toBe(
       "public, max-age=31536000, immutable"
     );
 
-    // The slip is a warning, with the card it could be: it does not stop the deck being saved, as the card it is nearest. The name like no card's is an error, as the import says it is. The rest is not in doubt, and nothing is said of it.
+    // The slip is a warning, with the card it could be: it does not stop the deck being saved, as the card it is nearest. The name like no card's is an error, as the import says it is. Part of a name is an error too, with the cards it could be part of: only the person knows which they meant, so none is taken for them. The rest is not in doubt, and nothing is said of it.
     const warning = page.getByRole("button", {
       name: /^Warning Line 6 names no card as it is written: "1 Phlage, Titan of Fires Fry"\. Choose the card it means; left as it is, it is saved as Phlage, Titan of Fire's Fury\.$/u
     });
@@ -1238,27 +1241,44 @@ describe("keeping decks in your own account", () => {
         name: /^Error Line 7 names a card Scryfall does not have: "1 Xyzzy Plugh"/u
       })
       .waitFor();
+    const partial = page.getByRole("button", {
+      name: "Error Line 8 names only part of a card's name: \"1 Titan\". Write the card's whole name, or choose it."
+    });
+    await partial.waitFor();
+    await expect(
+      page
+        .getByRole("group", { name: "Cards line 8 could name" })
+        .getByRole("button")
+        .allTextContents()
+    ).resolves.toEqual([
+      "Phlage, Titan of Fire's Fury",
+      "Uro, Titan of Nature's Wrath"
+    ]);
     await expect
       .poll(marked)
-      .toEqual([null, null, null, null, null, "warning", "error"]);
+      .toEqual([null, null, null, null, null, "warning", "error", "error"]);
     await expect(paste.getAttribute("aria-invalid")).resolves.toBe("true");
     page.off("request", listen);
     expect(sent.filter((path) => !path.startsWith("/assets/"))).toEqual([
       new URL(list.url()).pathname
     ]);
 
-    // Sent as it is, the import refuses the line like no card's, and says so once, though the page said it too.
+    // Sent as it is, the import refuses the line like no card's and the part of a name, which the page sent no card for, and each is said once, though the page said it too: the part of a name as the page says it, with the cards it could be.
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page
       .getByRole("alert")
       .filter({
         hasText:
-          "One line names a card that Scryfall does not have as it is written, so nothing was saved."
+          "2 lines name cards that Scryfall does not have as they are written, so nothing was saved."
       })
       .waitFor();
     await expect(
       page.getByRole("button", { name: /^Error Line 7 names/u }).count()
     ).resolves.toBe(1);
+    await expect(
+      page.getByRole("button", { name: /^Error Line 8 names/u }).count()
+    ).resolves.toBe(1);
+    await partial.waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
 
     // What the page sends of the cards it read the lines as is the person's to say, as the text is, and the import finds only that each card is one Scryfall has. A card sent for a line that does not say what was read is not written into it, though it is a card; a card Scryfall does not have is not found. Either way the line is refused as the person wrote it.
@@ -1323,15 +1343,19 @@ describe("keeping decks in your own account", () => {
     await expect(warning.count()).resolves.toBe(0);
     await expect
       .poll(marked)
-      .toEqual([null, null, null, null, null, null, "error"]);
+      .toEqual([null, null, null, null, null, null, "error", "error"]);
     // Written as typing writes, so that undoing takes it back.
     await page.keyboard.press("Control+Z");
     await expect
       .poll(async () => paste.inputValue())
       .toContain("\n1 Phlage, Titan of Fires Fry\n");
 
-    // Left as a slip, with the line like no card's taken out, the deck is saved: each card under the name Scryfall writes, and as the card, not as a card known only by its line.
-    await paste.fill((await paste.inputValue()).replace("\n1 Xyzzy Plugh", ""));
+    // Left as a slip, with the line like no card's and the part of a name taken out, the deck is saved: each card under the name Scryfall writes, and as the card, not as a card known only by its line.
+    await paste.fill(
+      (await paste.inputValue())
+        .replace("\n1 Xyzzy Plugh", "")
+        .replace("\n1 Titan", "")
+    );
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Names as written" }).waitFor();
     const [made] = await listDecks(repo, alice.did);

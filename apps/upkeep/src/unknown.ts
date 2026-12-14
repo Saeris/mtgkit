@@ -189,10 +189,10 @@ export interface Resolution {
   name: string;
 }
 
-/** What the page sends with the text: for each line that names a card by its name alone, and by a name the matcher reads otherwise than it is written, the card it read it as: the one card it is, the card the person chose, or the nearest of the cards it could be, which the page warned it would be saved as. `match` is the page's, as for `doubts`. */
+/** What the page sends with the text: for each line that names a card by its name alone, and by a name the matcher reads otherwise than it is written, the card it read it as: the one card it is, the card the person chose, or the nearest of the cards it could be, which the page warned it would be saved as. Nothing for part of a name, which only the person can make whole, or for a name not yet matched. `match` is the page's, as for `doubts`. */
 export const resolutions = (
   text: string,
-  match: (name: string) => NameMatch
+  match: (name: string) => NameMatch | undefined
 ): Resolution[] =>
   text.split("\n").flatMap((written, index): Resolution[] => {
     const card = parseLine(written.trim());
@@ -201,11 +201,13 @@ export const resolutions = (
     }
     const found = match(card.name);
     const name =
-      found.kind === "clear"
-        ? found.name
-        : found.kind === "ambiguous"
-          ? found.candidates[0]
-          : undefined;
+      found === undefined
+        ? undefined
+        : found.kind === "clear"
+          ? found.name
+          : found.kind === "ambiguous"
+            ? found.candidates[0]
+            : undefined;
     return name === undefined || name === card.name
       ? []
       : [{ line: index + 1, written, name }];
@@ -235,20 +237,22 @@ export const resolved = (
   );
 };
 
-/** What the page says of a line whose name it matched against every card's as it was typed: a warning, with the cards it could name, nearest first, for a name near one or more but no card's; an error for a name like no card's, as the import refuses it. */
+/** What the page says of a line whose name it matched against every card's as it was typed: a warning, with the cards it could name, nearest first, for a name near one or more but no card's; an error, with the cards it could be part of, for part of a name, which the import refuses as no card's; an error for a name like no card's, as the import refuses it. */
 export interface Doubt {
   line: number;
   severity: "warning" | "error";
-  code: "near-card-name" | "unknown-card";
+  code: "near-card-name" | "partial-card-name" | "unknown-card";
   message: string;
-  /** The cards the line could name, for the person to choose one of; none for an error. */
+  /** The cards the line could name, for the person to choose one of; none for a name like no card's. */
   candidates: string[];
+  /** How many other cards it could name, not offered. */
+  more: number;
 }
 
-/** The doubts of the text's lines that name a card by its name alone: a line that names a set and number is found by those, whatever its name says. `match` is the matcher's, which the page keeps the answers of, by name, so that a line is matched once however often the text changes around it. */
+/** The doubts of the text's lines that name a card by its name alone: a line that names a set and number is found by those, whatever its name says. `match` gives the matcher's answers, which the page keeps, by name, so that a line is matched once however often the text changes around it; nothing is said of a name it has no answer for yet. */
 export const doubts = (
   text: string,
-  match: (name: string) => NameMatch
+  match: (name: string) => NameMatch | undefined
 ): Doubt[] =>
   text.split("\n").flatMap((written, index): Doubt[] => {
     const at = index + 1;
@@ -257,7 +261,19 @@ export const doubts = (
       return [];
     }
     const found = match(card.name);
-    if (found.kind === "ambiguous") {
+    if (found?.kind === "partial") {
+      return [
+        {
+          line: at,
+          severity: "error",
+          code: "partial-card-name",
+          message: `Line ${at} names only part of a card's name: "${card.raw}". Write the card's whole name, or choose it.`,
+          candidates: found.candidates,
+          more: found.more
+        }
+      ];
+    }
+    if (found?.kind === "ambiguous") {
       const [best = ""] = found.candidates;
       return [
         {
@@ -265,18 +281,20 @@ export const doubts = (
           severity: "warning",
           code: "near-card-name",
           message: `Line ${at} names no card as it is written: "${card.raw}". Choose the card it means; left as it is, it is saved as ${best}.`,
-          candidates: found.candidates
+          candidates: found.candidates,
+          more: 0
         }
       ];
     }
-    return found.kind === "none"
+    return found?.kind === "none"
       ? [
           {
             line: at,
             severity: "error",
             code: "unknown-card",
             message: noCard(at, card.raw),
-            candidates: []
+            candidates: [],
+            more: 0
           }
         ]
       : [];

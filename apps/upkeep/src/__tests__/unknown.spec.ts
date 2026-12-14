@@ -160,7 +160,7 @@ group("a name matched against every card's", () => {
     "Wonder"
   ]);
 
-  // The page sends the card it read each line as, for the lines whose name it reads otherwise than it is written: the one card it is, or the nearest of several, which it warned the line would be saved as. A line it read as written, a line with a set and number, and a name like no card's, which the import refuses, need nothing sent.
+  // The page sends the card it read each line as, for the lines whose name it reads otherwise than it is written: the one card it is, or the nearest of several, which it warned the line would be saved as. A line it read as written, a line with a set and number, and a name like no card's, which the import refuses, need nothing sent; nor does part of a name, which only the person can make whole, or a name the matcher has not answered for by the time the text is sent.
   it("is sent with the text as the card the page read the line as", () => {
     expect(
       resolutions(
@@ -170,9 +170,11 @@ group("a name matched against every card's", () => {
           "2 consider",
           "4 Bonder",
           "1 Xyzzy Plugh",
-          "4 Lightning Bolf (XYZ) 1"
+          "4 Lightning Bolf (XYZ) 1",
+          "2 Brazen",
+          "4 Treasure Cruse"
         ].join("\n"),
-        (name) => every.match(name)
+        (name) => (name === "Treasure Cruse" ? undefined : every.match(name))
       )
     ).toEqual([
       { line: 3, written: "2 consider", name: "Consider" },
@@ -268,7 +270,7 @@ group("a name matched against every card's", () => {
     });
   });
 
-  // As the text is typed, the page says of each line named by its name alone what the import would do with it: nothing of a name that is a card's however it is written, a warning with the cards it could name of a name near some, and an error of a name like none, which the import refuses.
+  // As the text is typed, the page says of each line named by its name alone what the import would do with it: nothing of a name that is a card's however it is written, a warning with the cards it could name of a name near some, an error with the cards it could be of part of a name, which only the person can make whole, and an error of a name like none, which the import refuses. A name the matcher has not answered for yet is said nothing of.
   it("is said of as the text is typed, for each line named by its name alone", () => {
     expect(
       doubts(
@@ -277,9 +279,11 @@ group("a name matched against every card's", () => {
           "2 consider",
           "4 Bonder",
           "1 Xyzzy Plugh",
-          "4 Lightning Bolf (XYZ) 1"
+          "4 Lightning Bolf (XYZ) 1",
+          "2 Brazen",
+          "1 Not Yet Matched"
         ].join("\n"),
-        (name) => every.match(name)
+        (name) => (name === "Not Yet Matched" ? undefined : every.match(name))
       )
     ).toEqual([
       {
@@ -287,14 +291,24 @@ group("a name matched against every card's", () => {
         severity: "warning",
         code: "near-card-name",
         message: `Line 3 names no card as it is written: "4 Bonder". Choose the card it means; left as it is, it is saved as Ponder.`,
-        candidates: ["Ponder", "Wonder"]
+        candidates: ["Ponder", "Wonder"],
+        more: 0
       },
       {
         line: 4,
         severity: "error",
         code: "unknown-card",
         message: `Line 4 names a card Scryfall does not have: "1 Xyzzy Plugh". Check the name, which is the card's English one.`,
-        candidates: []
+        candidates: [],
+        more: 0
+      },
+      {
+        line: 6,
+        severity: "error",
+        code: "partial-card-name",
+        message: `Line 6 names only part of a card's name: "2 Brazen". Write the card's whole name, or choose it.`,
+        candidates: ["Brazen Borrower"],
+        more: 0
       }
     ]);
   });

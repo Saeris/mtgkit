@@ -1,9 +1,5 @@
 import { lint, parseLine, readArena, type Problem } from "@mtgkit/arena";
-import {
-  createNameMatcher,
-  type NameMatch,
-  type NameMatcher
-} from "@mtgkit/scrykit/dataset";
+import type { NameMatch } from "@mtgkit/scrykit/dataset";
 import { isVoidActionError, Link, useForm } from "@void/react";
 import {
   useCallback,
@@ -13,6 +9,7 @@ import {
   useRef,
   useState
 } from "react";
+import type { Answered, Asked } from "../../src/names.worker.ts";
 import {
   doubts,
   nameIn,
@@ -39,24 +36,15 @@ const useSettled = (value: string, wait: number): string => {
   return settled;
 };
 
-// Whether a line names a card by its name alone, which is what the list of names is matched against: a line with a set and number is found by those.
-const isByName = (written: string): boolean => {
-  const card = parseLine(written.trim());
-  return card !== undefined && card.set === undefined;
-};
-
-/** A matcher's answers, kept by name: a line is matched once however often the text around it changes. */
-const remembering = (matcher: NameMatcher): ((name: string) => NameMatch) => {
-  const answers = new Map<string, NameMatch>();
-  return (name) => {
-    let found = answers.get(name);
-    if (found === undefined) {
-      found = matcher.match(name);
-      answers.set(name, found);
-    }
-    return found;
-  };
-};
+/** The names of the lines that name a card by its name alone, which is what the list of names is matched against: a line with a set and number is found by those. */
+const namesByName = (text: string): string[] => [
+  ...new Set(
+    text.split("\n").flatMap((written) => {
+      const card = parseLine(written.trim());
+      return card === undefined || card.set !== undefined ? [] : [card.name];
+    })
+  )
+];
 
 const NewDeck = ({ names }: Props): React.JSX.Element => {
   // The text as it was sent, and the lines of it that the server refused the import for. The form forgets those as soon as the text changes at all; here each is kept until its own line does.
@@ -114,33 +102,66 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
   const text = useSettled(form.data.arena, 300);
   const linted = useMemo(() => lint(text), [text]);
   const unreadable = linted.some(({ severity }) => severity === "error");
-  // The name of every card, fetched once a line names a card by its name alone, and matched against each such line's name, once a name: a name written as no card's is said as the text is typed, rather than once it is sent. Without the list (the index has none, or it could not be fetched) nothing is said of names here, and the import says what it finds.
-  const [match, setMatch] = useState<(name: string) => NameMatch>();
-  const fetched = useRef(false);
-  const byName = useMemo(() => text.split("\n").some(isByName), [text]);
+  // Each line's name, matched against the name of every card, once a name, in a worker of its own (src/names.worker.ts), which fetches the list once a line names a card by its name alone: a name written as no card's is said as the text is typed, rather than once it is sent, and the typing is not held up for it. The answers are kept here, by name, so that a name is sent once however often the text changes around it, and they are said of the lines of the text as it is now, whatever text they were asked for. Without the list (the index has none, or it could not be fetched) or the worker (it could not start), nothing is said of names here, and the import reads them as they are written.
+  const [answers, setAnswers] = useState<ReadonlyMap<string, NameMatch>>(
+    () => new Map()
+  );
+  // Not started yet, started, or not to be: a worker that failed is not started again.
+  const worker = useRef<Worker | null>(undefined);
+  const asked = useRef(new Set<string>());
   useEffect(() => {
-    if (names === null || !byName || fetched.current) {
+    if (names === null || worker.current === null) {
       return;
     }
-    fetched.current = true;
-    void (async (): Promise<void> => {
+    const wanted = namesByName(text).filter((name) => !asked.current.has(name));
+    if (wanted.length === 0) {
+      return;
+    }
+    if (worker.current === undefined) {
       try {
-        const response = await fetch(names);
-        if (response.ok) {
-          const matcher = remembering(
-            createNameMatcher((await response.text()).split("\n"))
-          );
-          setMatch(() => matcher);
-        }
+        const started = new Worker(
+          new URL("../../src/names.worker.ts", import.meta.url),
+          { type: "module" }
+        );
+        const fail = (): void => {
+          started.terminate();
+          worker.current = null;
+        };
+        started.addEventListener("message", (event: MessageEvent<Answered>) => {
+          const { data } = event;
+          if ("failed" in data) {
+            fail();
+            return;
+          }
+          setAnswers((known) => new Map([...known, ...data.answers]));
+        });
+        started.addEventListener("error", fail);
+        worker.current = started;
       } catch {
-        // Matched by the import instead.
+        worker.current = null;
+        return;
       }
-    })();
-  }, [names, byName]);
-  const doubted = useMemo(
-    () => (match ? doubts(text, match) : []),
-    [text, match]
+    }
+    for (const name of wanted) {
+      asked.current.add(name);
+    }
+    const asking: Asked = { address: names, names: wanted };
+    worker.current.postMessage(asking);
+  }, [names, text]);
+  // The worker goes with the page. One made again, as React does once in development, is asked every name again.
+  useEffect(() => {
+    const named = asked.current;
+    return (): void => {
+      worker.current?.terminate();
+      worker.current = undefined;
+      named.clear();
+    };
+  }, []);
+  const answerOf = useCallback(
+    (name: string): NameMatch | undefined => answers.get(name),
+    [answers]
   );
+  const doubted = useMemo(() => doubts(text, answerOf), [text, answerOf]);
   const problems: Array<Problem | Doubt> = [...linted, ...doubted];
   // A problem stands while its line still says what it said when it was found: typed over, or moved by a line added or taken away above it, it is no longer what was judged. One the server found is not asked about again until the text is sent again; one found here is found again once the typing pauses.
   const typed = form.data.arena.split("\n");
@@ -151,20 +172,19 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
   const read = text.split("\n");
   const refused =
     judged?.problems.filter((found) => standing(judged.lines, found)) ?? [];
-  // A line the import refused, and that is still as it was, is said once: as the import said it. A name in doubt is said only while its line is as it was, since the cards offered for it would be written over whatever it says now.
-  const listed = [
-    ...problems.filter(
-      (found) =>
-        !refused.some(
-          ({ line, code }) => line === found.line && code === found.code
-        ) &&
-        (!("candidates" in found) || standing(read, found))
-    ),
-    ...refused
-  ].toSorted((a, b) => a.line - b.line);
-  const doubtful = doubted.some(
+  // A name in doubt is said only while its line is as it was, since the cards offered for it would be written over whatever it says now. A line the import refused, and that is still as it was, is said once: as the page says it, where it says the line is in error too, since the page can say more (part of a name, with the cards it could be, where the import says only that it names no card), and as the import said it otherwise.
+  const errant = doubted.filter(
     (found) => found.severity === "error" && standing(read, found)
   );
+  const listed = [
+    ...problems.filter(
+      (found) => !("candidates" in found) || standing(read, found)
+    ),
+    ...refused.filter(
+      ({ line }) => !errant.some((found) => found.line === line)
+    )
+  ].toSorted((a, b) => a.line - b.line);
+  const doubtful = errant.length > 0;
   // The lines marked in the field, each by the worst of its problems.
   const marked = new Map<number, Problem["severity"]>();
   for (const found of [
@@ -201,12 +221,12 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
     },
     [form]
   );
-  // What the server says of the text is of the text as it was sent, and of no other. Sent with it is the card each line named by a name the list reads otherwise was read as, of the text as it is now, which the typing may not have paused over: without them, the import reads the names as they are written.
+  // What the server says of the text is of the text as it was sent, and of no other. Sent with it is the card each line named by a name the list reads otherwise was read as, of the text as it is now, which the typing may not have paused over. A name the worker has not answered for yet is sent as nothing rather than waited for: the import then reads it as it is written, and refuses it if it is no card's, as it would without the list, and the page says why once the answer comes.
   const send = useCallback(() => {
     sent.current = form.data.arena;
     setJudged(undefined);
-    form.setData("resolved", match ? resolutions(form.data.arena, match) : []);
-  }, [form, match]);
+    form.setData("resolved", resolutions(form.data.arena, answerOf));
+  }, [form, answerOf]);
   // Puts the person at the problem's line in their text, selected, ready to be typed over.
   const go = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
     const area = field.current;
@@ -340,6 +360,12 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
                           {name}
                         </button>
                       ))}
+                      {found.more > 0 ? (
+                        <span className={styles.more}>
+                          …and {found.more} more{" "}
+                          {found.more === 1 ? "card" : "cards"}
+                        </span>
+                      ) : null}
                     </fieldset>
                   ) : null}
                 </li>

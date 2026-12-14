@@ -151,6 +151,12 @@
     border: 0;
   }
 
+  /* Beside the buttons, on their line. */
+  .more {
+    align-self: center;
+    font-size: 0.9rem;
+  }
+
   .said {
     margin: 0;
     font-size: 0.9rem;
