@@ -38,6 +38,7 @@ import {
   it,
   onTestFinished
 } from "vitest";
+import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
 import { budgets, type BudgetName } from "../src/budgets.ts";
 import { buildIndex, objectsOf } from "../src/__tests__/card-index.ts";
 
@@ -261,6 +262,29 @@ const spendAll = async (name: BudgetName): Promise<void> => {
       // Charged; the same again, until it does not fit.
     }
   }
+};
+
+// What a deck's page gives Discord in its head, as far as this run reads it: a Container of components, the last a row with the button.
+const discordEmbed = v.object({
+  component: v.object({
+    type: v.literal(17),
+    components: v.array(
+      v.object({
+        type: v.number(),
+        content: v.optional(v.string()),
+        components: v.optional(v.array(v.record(v.string(), v.unknown())))
+      })
+    )
+  })
+});
+
+// A mana symbol as the embed writes it: the MTGKit application's emoji, by the id Discord gave it.
+const mana = (symbol: string): string => {
+  const { name, id } = v.parse(
+    v.object({ name: v.string(), id: v.string() }),
+    Reflect.get(emoji, symbol)
+  );
+  return `<:${name}:${id}>`;
 };
 
 const session = async (): Promise<
@@ -585,6 +609,10 @@ describe("keeping decks in your own account", () => {
     // An address with no deck behind it says so, and is not an error.
     const missing = await shared.goto(`${origin}/at/${alice.did}/nothing`);
     expect(missing?.status()).toBe(404);
+    // Nor does it unfurl in Discord as one.
+    await expect(
+      shared.locator('script[id="discord:component-embed"]').count()
+    ).resolves.toBe(0);
     // The owner's old address names no account, so all it can do for a visitor is offer to sign in.
     await shared.goto(`${origin}/decks/${rkey}`);
     expect(new URL(shared.url()).pathname).toBe("/");
@@ -808,6 +836,32 @@ describe("keeping decks in your own account", () => {
     await expect(tag("og:image:alt")).resolves.toMatch(
       /^Izzet Phoenix, a deck by @.+: 60 cards · 15 sideboard, Izzet, legal in Pioneer, Historic and Timeless, with its mana curve and the cards it plays most: Arclight Phoenix, Picklock Prankster, Consider and Opt\. The art is Arclight Phoenix's, by Slawomir Maniak\.$/u
     );
+    // Discord draws its own card from this, and the one above only when it cannot: the deck's name linking to it, whose it is, its list with each card's cost in the MTGKit application's mana emoji, and a button to it.
+    const script = read.locator('head > script[id="discord:component-embed"]');
+    await expect(script.getAttribute("type")).resolves.toBe("application/json");
+    const embed = (await script.textContent()) ?? "";
+    // Discord counts the bytes as the page has them, escapes at their full length, and past 3,000 or 40 components it drops the payload, and can show no card at all.
+    expect(Buffer.byteLength(embed)).toBeLessThanOrEqual(3000);
+    expect((embed.match(/"type":/gu) ?? []).length).toBeLessThanOrEqual(40);
+    // Nothing in it can close the script it is in.
+    expect(embed).not.toContain("<");
+    const {
+      component: { components }
+    } = v.parse(discordEmbed, JSON.parse(embed));
+    expect(components[0]?.content).toBe(
+      [
+        `## [Izzet Phoenix](${canonical})`,
+        String.raw`A deck by \@${alice.handle}`,
+        "60 cards · 15 sideboard"
+      ].join("\n")
+    );
+    expect(components[1]?.content).toContain(
+      `\n4× Arclight Phoenix ${mana("{3}")}${mana("{R}")}\n`
+    );
+    // The button goes to the deck by its one address, whichever address was shared.
+    expect(components.at(-1)?.components).toEqual([
+      { type: 2, style: 5, label: "Open the deck", url: canonical }
+    ]);
     const image = (await tag("og:image")) ?? "";
     await crawler.close();
     // The picture's address is of its version and absolute, as a crawler needs it.

@@ -15,6 +15,7 @@ import {
   type InferProps
 } from "void";
 import { ValidationError } from "void/handler";
+import { discordEmbed } from "../../../src/discord-embed.ts";
 import { deckName } from "../../../src/name.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { readPublicDeck } from "../../../src/public-deck.ts";
@@ -41,6 +42,8 @@ export const loader = defineHandler(async (c) => {
     mine: c.get("account")?.did === did,
     createdAt: deck.createdAt,
     updatedAt: deck.updatedAt,
+    // The format the record says the deck is for, which its Discord embed names.
+    format: deck.format,
     view,
     formats,
     arena: exportArena(deck, { sets: codes }),
@@ -51,14 +54,26 @@ export const loader = defineHandler(async (c) => {
 
 // What a link to the deck unfurls as. Whatever unfurls it (Discord, Bluesky, Slack, Mastodon, Messages) reads these tags from the page as the server sends it, and runs none of its script.
 export const head = defineHead<Props>(
-  (c, { did, rkey, view, preview, version }) => {
+  (c, { did, handle, rkey, format, view, preview, version }) => {
     const description = describe(preview);
     // The deck's address by its account's DID, which stays the same when the handle changes, and without anything a link may have added after it: whichever address a link was shared by, it is the same deck.
     const canonical = `${new URL(c.req.url).origin}/at/${did}/${rkey}`;
     const colour = tint(view.colours[0] ?? "");
+    // Discord draws this in place of the Open Graph card below, which it falls back to when it cannot (src/discord-embed.ts). Void writes a script's `innerHTML` into the head as it is, on the server only.
+    const embed = discordEmbed({ view, format, handle, url: canonical });
     return {
       title: view.name,
       link: [{ rel: "canonical", href: canonical }],
+      script:
+        embed === undefined
+          ? []
+          : [
+              {
+                id: "discord:component-embed",
+                type: "application/json",
+                innerHTML: embed
+              }
+            ],
       meta: [
         { name: "description", content: description },
         { property: "og:type", content: "website" },
