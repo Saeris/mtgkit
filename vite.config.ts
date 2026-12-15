@@ -39,6 +39,12 @@ export default defineConfig({
         command:
           "vpx --conditions=@mtgkit/source scripts/images/social-card.tsx",
         cache: false
+      },
+      // Rewrites the mana-cost emoji for the Discord application, .github/assets/discord-emoji (scripts/images/discord-emoji.tsx).
+      "discord-emoji": {
+        command:
+          "vpx --conditions=@mtgkit/source scripts/images/discord-emoji.tsx",
+        cache: false
       }
     }
   },

@@ -21,7 +21,7 @@ import {
 import { Renderer } from "@takumi-rs/core";
 import { fromJsx } from "@takumi-rs/helpers/jsx";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { icon, parseStylesheet } from "./icon";
+import { icon, parseStylesheet, type Rules } from "./icon";
 
 /** The bytes of a file a package exports. */
 const read = (specifier: string): Buffer =>
@@ -81,23 +81,33 @@ await Promise.all([
   )
 ]);
 
-/** Draws `element` into a `width` × `height` PNG at `path`. With `scale`, the layout is in CSS pixels of `width / scale` × `height / scale`, drawn `scale` times as dense. */
-export const renderPng = async (
+/** Draws `element` into a `width` × `height` image, a PNG unless `format` says otherwise (WebP is lossless). With `scale`, the layout is in CSS pixels of `width / scale` × `height / scale`, drawn `scale` times as dense. */
+export const render = async (
   element: ReactNode,
-  path: string,
   {
     width,
     height,
-    scale = 1
-  }: { width: number; height: number; scale?: number }
-): Promise<void> => {
+    scale = 1,
+    format = "png"
+  }: { width: number; height: number; scale?: number; format?: "png" | "webp" }
+): Promise<Buffer> => {
   const { node, css } = await fromJsx(element);
-  const png = await renderer.render(node, {
+  return renderer.render(node, {
     width,
     height,
     devicePixelRatio: scale,
+    format,
     css
   });
+};
+
+/** Draws `element` into a `width` × `height` PNG at `path`, as {@link render} does. */
+export const renderPng = async (
+  element: ReactNode,
+  path: string,
+  options: { width: number; height: number; scale?: number }
+): Promise<void> => {
+  const png = await render(element, options);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, png);
 };
@@ -141,7 +151,8 @@ export const Page = ({
   </div>
 );
 
-const stylesheets = {
+/** The cores' stylesheets, read for {@link icon}. */
+export const stylesheets: Readonly<Record<"keyrune" | "mana", Rules>> = {
   keyrune: parseStylesheet(read("@mtgkit/keyrune/css").toString()),
   mana: parseStylesheet(read("@mtgkit/mana/css").toString())
 };
