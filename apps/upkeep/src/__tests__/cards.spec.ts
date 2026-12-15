@@ -274,6 +274,29 @@ describe("where a deck's cards come from", () => {
       }
     });
 
+    // The list of every card's name is read for an import's page and for an import that needs it: its reads are R2's too, and charged before they are made, as a lookup's are.
+    it("charges the reads of the list of names before it reads them", async () => {
+      const events: string[] = [];
+      const index = cardsFrom({
+        index: createCardIndex(stored(events)),
+        budget: budgetOf(events),
+        scryfall: async () => []
+      });
+
+      const live = await index.generation();
+      const list = await index.names(live?.generation ?? "");
+
+      expect(live).toEqual({ generation: "20261212T100627Z", names: 6 });
+      expect(list?.split("\n")).toContain("Llanowar Elves");
+      expect(events).toEqual([
+        "charge 2",
+        "read current.json",
+        "read g/20261212T100627Z/manifest.json",
+        "charge 1",
+        "read g/20261212T100627Z/names.tsv"
+      ]);
+    });
+
     // When a publish lands while a lookup reads, the reader looks everything up again in the new generation: the most a lookup can read is twice what one pass reads.
     it("has charged enough for a lookup that a publish made read everything twice", async () => {
       const older = objects;

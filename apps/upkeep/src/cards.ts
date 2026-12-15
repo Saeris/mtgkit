@@ -31,6 +31,10 @@ export interface Cards {
   sets: () => Promise<SetCode[] | undefined>;
   /** The cards the identifiers name: what the index has, and what Scryfall has of the rest. */
   lookUp: LookUp;
+  /** The generation the index reads, and how many names its list of card names has, which a generation built before the list was written has none of; nothing when the index cannot answer. */
+  generation: () => Promise<{ generation: string; names?: number } | undefined>;
+  /** A generation's list of card names, one a line (src/names.ts); null when it has none, and nothing when the index cannot answer. One read. */
+  names: (generation: string) => Promise<string | null | undefined>;
 }
 
 /**
@@ -79,6 +83,11 @@ export const cardsFrom = ({ index, budget, scryfall }: Sources): Cards => {
 
   return {
     sets: async () => ask(SETS_READS, async (cards) => cards.sets()),
+    // The generation is in the pointer and the manifest, as the set codes are.
+    generation: async () =>
+      ask(SETS_READS, async (cards) => cards.generation()),
+    names: async (generation) =>
+      ask(1, async (cards) => cards.names(generation)),
     lookUp: async (identifiers) => {
       if (identifiers.length === 0) {
         return [];

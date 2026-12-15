@@ -91,9 +91,15 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
   const { pathname } = new URL(request.url);
   askedOfScryfall.push(pathname);
   if (pathname === "/sets") {
+    // Every set, as Scryfall lists them: the fixture's, which are the ones Arena writes another code for, and those of its cards.
     return Response.json({
       object: "list",
-      data: catalogue.sets.map(asScryfallSet)
+      data: [
+        ...catalogue.sets,
+        ...[...new Set(catalogue.cards.map(({ set }) => set))]
+          .filter((code) => !catalogue.sets.some((set) => set.code === code))
+          .map((code) => ({ code }))
+      ].map(asScryfallSet)
     });
   }
   const refusal = pathname === "/cards/collection" && refusals.shift();
@@ -102,17 +108,25 @@ const fakeScryfall = async (request: Request): Promise<Response> => {
   }
   if (pathname === "/cards/collection") {
     const asked = v.parse(identifiers, await request.json()).identifiers;
+    const names = (
+      identifier: (typeof asked)[number],
+      card: Catalogue["cards"][number]
+    ): boolean =>
+      "name" in identifier
+        ? // A card of two names under the first of them, and not under both together.
+          identifier.name === card.name.split(" // ")[0]
+        : "oracle_id" in identifier
+          ? identifier.oracle_id === card.oracle_id
+          : identifier.set === card.set &&
+            identifier.collector_number === card.collector_number;
+    // What Scryfall has no card for is not an error: it is left out of the cards, and given back as it was asked for.
     return Response.json({
       object: "list",
       data: catalogue.cards.filter((card) =>
-        asked.some((identifier) =>
-          "name" in identifier
-            ? identifier.name === card.name
-            : "oracle_id" in identifier
-              ? identifier.oracle_id === card.oracle_id
-              : identifier.set === card.set &&
-                identifier.collector_number === card.collector_number
-        )
+        asked.some((identifier) => names(identifier, card))
+      ),
+      not_found: asked.filter(
+        (identifier) => !catalogue.cards.some((card) => names(identifier, card))
       )
     });
   }
@@ -314,7 +328,10 @@ describe("keeping decks in your own account", () => {
         SCRYFALL_IMAGES: images
       }
     });
-    browser = await chromium.launch();
+    // With scroll bars, as a browser on Windows or Linux draws them, in the width they take: Playwright hides them, where a field that scrolls is narrower for its bar.
+    browser = await chromium.launch({
+      ignoreDefaultArgs: ["--hide-scrollbars"]
+    });
     context = await browser.newContext();
     await route(context, terrarium);
     await noScryfall(context);
@@ -1047,6 +1064,386 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
       arena.replace("Name Izzet Phoenix", "Name Phoenix for Friday")
     );
+  });
+
+  it("refuses a list that names cards Scryfall does not have, and marks each line in the field", async () => {
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    const saved = await listDecks(repo, alice.did);
+    const paste = page.getByLabel("A deck exported from MTG Arena");
+    // The layer behind the field that marks its lines, line by line.
+    const marks = paste.locator("xpath=..").locator("[data-line]");
+    const marked = async (): Promise<(string | null)[]> =>
+      marks.evaluateAll((lines: HTMLElement[]) =>
+        lines.map((line) => line.dataset["severity"] ?? null)
+      );
+    await page.getByLabel("Deck name").fill("Mistakes");
+    // A typing slip in the longest name a card has, which wraps in the field, a set code that is no set's, and a number Opt was never printed at: each of them a line Arena reads, and each was saved as a card no app could show.
+    await paste.fill(
+      [
+        "Deck",
+        "4 Arclight Phoenix (GRN) 91",
+        "1 Our Market Research Shows That Players Like Really Long Card Names So We Made This Card to Have the Absolute Longest Card Name Ever Elementals",
+        "4 Opt (XYZ) 65",
+        "4 Opt (XLN) 999",
+        "4 Consider (MID) 44"
+      ].join("\n")
+    );
+    const asked = askedOfScryfall.length;
+    await page.getByRole("button", { name: "Save to my account" }).click();
+
+    await page
+      .getByRole("alert")
+      .filter({
+        hasText:
+          "3 lines name cards that Scryfall does not have as they are written, so nothing was saved."
+      })
+      .waitFor();
+    // Each line is said for what it is, and goes to its line, as the problems found while typing do.
+    await page
+      .getByRole("button", {
+        name: /^Error Line 3 names a card Scryfall does not have: "1 Our Market Research/u
+      })
+      .waitFor();
+    await page
+      .getByRole("button", {
+        name: /^Error Line 4 names a set Scryfall does not have, XYZ/u
+      })
+      .waitFor();
+    await page
+      .getByRole("button", {
+        name: /^Error Line 5 names Opt, which Scryfall has, but not as number 999 of XLN/u
+      })
+      .click();
+    await expect
+      .poll(async () =>
+        paste.evaluate((area: HTMLTextAreaElement) =>
+          area.value.slice(area.selectionStart, area.selectionEnd)
+        )
+      )
+      .toBe("4 Opt (XLN) 999");
+    // Nothing was written: a deck with these in it could not be shown as the deck it is.
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+    // The cards, then, for the printing that is not one, its card by name: which is how the page can say that Opt is a card and 999 is not its number.
+    expect(askedOfScryfall.slice(asked)).toEqual([
+      "/cards/collection",
+      "/cards/collection"
+    ]);
+    // The lines are marked in the field itself, where the person is looking, and the field says it is not right.
+    await expect
+      .poll(marked)
+      .toEqual([null, null, "error", "error", "error", null]);
+    await expect(paste.getAttribute("aria-invalid")).resolves.toBe("true");
+
+    // A mark is behind its own line only while the layer lays the text out as the field does: wrapped at a phone's width, and scrolled with it.
+    await page.setViewportSize({ width: 375, height: 667 });
+    onTestFinished(async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+    // Its height, its width for the text, and how far it is scrolled, of the field and of the layer.
+    const layout = async (): Promise<{
+      field: number[];
+      layer: number[];
+    }> =>
+      paste.evaluate((area: HTMLTextAreaElement) => {
+        const layer = area.previousElementSibling;
+        return {
+          field: [area.scrollHeight, area.clientWidth, area.scrollTop],
+          layer: [
+            layer?.scrollHeight ?? 0,
+            layer?.clientWidth ?? 0,
+            layer?.scrollTop ?? 0
+          ]
+        };
+      });
+    // Made short enough to scroll, and scrolled to its end.
+    await paste.evaluate((area: HTMLTextAreaElement) => {
+      area.style.minHeight = "0";
+      area.style.height = "6rem";
+      area.scrollTop = area.scrollHeight;
+    });
+    await expect.poll(async () => (await layout()).layer[2]).toBeGreaterThan(0);
+    const { field, layer } = await layout();
+    expect(layer).toEqual(field);
+    await paste.evaluate((area: HTMLTextAreaElement) => {
+      area.style.minHeight = "";
+      area.style.height = "";
+    });
+
+    // The line typed over is no longer what was judged, and is not marked as if it were; the others still are, until they too are fixed.
+    await page
+      .getByRole("button", { name: /^Error Line 3 names a card/u })
+      .click();
+    await page.keyboard.insertText(
+      "1 Our Market Research Shows That Players Like Really Long Card Names So We Made This Card to Have the Absolute Longest Card Name Ever Elemental"
+    );
+    await expect
+      .poll(marked)
+      .toEqual([null, null, null, "error", "error", null]);
+    await expect(
+      page.getByRole("button", { name: /^Error Line 3 names/u }).count()
+    ).resolves.toBe(0);
+    await page.getByRole("button", { name: /^Error Line 4 names/u }).waitFor();
+
+    // Scryfall down is not a card it does not have: the import says to try again, as it did, and marks no line.
+    refusals.push(
+      ...Array.from(
+        { length: 3 },
+        () => new Response("Service unavailable", { status: 503 })
+      )
+    );
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page
+      .getByRole("alert")
+      .filter({
+        hasText:
+          "The cards could not be looked up on Scryfall just now, so nothing was saved."
+      })
+      .waitFor();
+    await expect.poll(marked).toEqual([null, null, null, null, null, null]);
+    await expect(
+      page.getByRole("button", { name: /^Error Line \d names/u }).count()
+    ).resolves.toBe(0);
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+
+    // Fixed, the list is saved, every card of it a printing.
+    await paste.fill(
+      [
+        "Deck",
+        "4 Arclight Phoenix (GRN) 91",
+        "4 Lightning Axe (JMP) 341",
+        "4 Opt (XLN) 65",
+        "4 Spell Pierce (XLN) 81",
+        "4 Consider (MID) 44"
+      ].join("\n")
+    );
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Mistakes" }).waitFor();
+    const [mistakes] = await listDecks(repo, alice.did);
+    expect(mistakes?.deck?.slots.map(({ card }) => card.$type)).toEqual(
+      Array.from({ length: 5 }, () => "dev.mtgkit.test.defs#printingRef")
+    );
+
+    // Taken away again, so that the decks the rest of the run counts are the ones it made.
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+  });
+
+  it("reads a name written otherwise than Scryfall writes it as the card it is, offers the cards a slip could be, and saves the nearest", async () => {
+    // A small generation of the card index, with its list of every card's name, in the Worker's own bucket for this test alone: the tests after it begin, as production did, with an empty bucket.
+    const bucket = await app.miniflare.getR2Bucket("CARDS");
+    const index = await objectsOf(await buildIndex());
+    for (const [key, body] of index) {
+      // oxlint-disable-next-line no-await-in-loop -- a few dozen small objects, one after another.
+      await bucket.put(key, body);
+    }
+    onTestFinished(async () => {
+      for (const key of index.keys()) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await bucket.delete(key);
+      }
+    });
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    const saved = await listDecks(repo, alice.did);
+    const paste = page.getByLabel("A deck exported from MTG Arena");
+    const marks = paste.locator("xpath=..").locator("[data-line]");
+    const marked = async (): Promise<(string | null)[]> =>
+      marks.evaluateAll((lines: HTMLElement[]) =>
+        lines.map((line) => line.dataset["severity"] ?? null)
+      );
+    // Nothing is sent while the list is typed but a request for the list of names, once, which the browser keeps for good: its address names its generation. The names are matched off the page's thread, in a worker of their own.
+    const sent: string[] = [];
+    const listen = (request: { url: () => string }): void => {
+      sent.push(new URL(request.url()).pathname);
+    };
+    page.on("request", listen);
+    const names = page.waitForResponse((response) =>
+      response.url().includes("/cards/names/")
+    );
+    const matching = page.waitForEvent("worker");
+    await page.getByLabel("Deck name").fill("Names as written");
+    // In another case, without an apostrophe, by both faces in another case, by the front alone, a slip away from a card, like no card at all, and by part of two cards' names.
+    await paste.fill(
+      [
+        "Deck",
+        "4 llanowar elves",
+        "1 Uro, Titan of Natures Wrath",
+        "2 fire // ice",
+        "1 Delver of Secrets",
+        "1 Phlage, Titan of Fires Fry",
+        "1 Xyzzy Plugh",
+        "1 Titan"
+      ].join("\n")
+    );
+    expect((await matching).url()).toMatch(/names\.worker/u);
+    const list = await names;
+    expect(list.status()).toBe(200);
+    expect(list.headers()["cache-control"]).toBe(
+      "public, max-age=31536000, immutable"
+    );
+
+    // The slip is a warning, with the card it could be: it does not stop the deck being saved, as the card it is nearest. The name like no card's is an error, as the import says it is. Part of a name is an error too, with the cards it could be part of: only the person knows which they meant, so none is taken for them. The rest is not in doubt, and nothing is said of it.
+    const warning = page.getByRole("button", {
+      name: /^Warning Line 6 names no card as it is written: "1 Phlage, Titan of Fires Fry"\. Choose the card it means; left as it is, it is saved as Phlage, Titan of Fire's Fury\.$/u
+    });
+    await warning.waitFor();
+    await page
+      .getByRole("button", {
+        name: /^Error Line 7 names a card Scryfall does not have: "1 Xyzzy Plugh"/u
+      })
+      .waitFor();
+    const partial = page.getByRole("button", {
+      name: "Error Line 8 names only part of a card's name: \"1 Titan\". Write the card's whole name, or choose it."
+    });
+    await partial.waitFor();
+    await expect(
+      page
+        .getByRole("group", { name: "Cards line 8 could name" })
+        .getByRole("button")
+        .allTextContents()
+    ).resolves.toEqual([
+      "Phlage, Titan of Fire's Fury",
+      "Uro, Titan of Nature's Wrath"
+    ]);
+    await expect
+      .poll(marked)
+      .toEqual([null, null, null, null, null, "warning", "error", "error"]);
+    await expect(paste.getAttribute("aria-invalid")).resolves.toBe("true");
+    page.off("request", listen);
+    expect(sent.filter((path) => !path.startsWith("/assets/"))).toEqual([
+      new URL(list.url()).pathname
+    ]);
+
+    // Sent as it is, the import refuses the line like no card's and the part of a name, which the page sent no card for, and each is said once, though the page said it too: the part of a name as the page says it, with the cards it could be.
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page
+      .getByRole("alert")
+      .filter({
+        hasText:
+          "2 lines name cards that Scryfall does not have as they are written, so nothing was saved."
+      })
+      .waitFor();
+    await expect(
+      page.getByRole("button", { name: /^Error Line 7 names/u }).count()
+    ).resolves.toBe(1);
+    await expect(
+      page.getByRole("button", { name: /^Error Line 8 names/u }).count()
+    ).resolves.toBe(1);
+    await partial.waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+
+    // What the page sends of the cards it read the lines as is the person's to say, as the text is, and the import finds only that each card is one Scryfall has. A card sent for a line that does not say what was read is not written into it, though it is a card; a card Scryfall does not have is not found. Either way the line is refused as the person wrote it.
+    let added: { line: number; written: string; name: string }[] = [];
+    await page.route(`${origin}/decks/new**`, async (asked) => {
+      const request = asked.request();
+      if (request.method() !== "POST") {
+        await asked.fallback();
+        return;
+      }
+      const { resolved, ...body } = request.postDataJSON();
+      await asked.fallback({
+        postData: JSON.stringify({ ...body, resolved: [...resolved, ...added] })
+      });
+    });
+    for (const one of [
+      { line: 7, written: "1 Delver of Secrets", name: "Treasure Cruise" },
+      { line: 7, written: "1 Xyzzy Plugh", name: "Xyzzy Plugh the Unfound" }
+    ]) {
+      added = [one];
+      const answered = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/decks/new"
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one import after another, each refused before the next is sent.
+      await page.getByRole("button", { name: "Save to my account" }).click();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await answered;
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await page
+        .getByRole("button", {
+          name: /^Error Line 7 names a card Scryfall does not have: "1 Xyzzy Plugh"/u
+        })
+        .waitFor();
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
+    }
+    await page.unroute(`${origin}/decks/new**`);
+
+    // The card the slip could be is chosen from the keyboard, from the warning: it is written into the line in place of the name alone, the person is left in the field, and the choice is said.
+    await warning.focus();
+    await page.keyboard.press("Tab");
+    const choice = page
+      .getByRole("group", { name: "Cards line 6 could name" })
+      .getByRole("button", { name: "Phlage, Titan of Fire's Fury" });
+    await expect(
+      choice.evaluate((button) => button === document.activeElement)
+    ).resolves.toBe(true);
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(async () => paste.inputValue())
+      .toContain("\n1 Phlage, Titan of Fire's Fury\n");
+    await expect(
+      paste.evaluate((area) => area === document.activeElement)
+    ).resolves.toBe(true);
+    await page
+      .locator("#arena-problems")
+      .getByText("Line 6 now names Phlage, Titan of Fire's Fury.")
+      .waitFor();
+    // Its warning goes with the slip, not once the typing pauses: its cards are not offered for a line that no longer says it.
+    await expect(warning.count()).resolves.toBe(0);
+    await expect
+      .poll(marked)
+      .toEqual([null, null, null, null, null, null, "error", "error"]);
+    // Written as typing writes, so that undoing takes it back.
+    await page.keyboard.press("Control+Z");
+    await expect
+      .poll(async () => paste.inputValue())
+      .toContain("\n1 Phlage, Titan of Fires Fry\n");
+
+    // Left as a slip, with the line like no card's and the part of a name taken out, the deck is saved: each card under the name Scryfall writes, and as the card, not as a card known only by its line.
+    await paste.fill(
+      (await paste.inputValue())
+        .replace("\n1 Xyzzy Plugh", "")
+        .replace("\n1 Titan", "")
+    );
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Names as written" }).waitFor();
+    const [made] = await listDecks(repo, alice.did);
+    expect(
+      made?.deck?.slots.map(({ card, sourceLine }) => ({
+        name: card["name"],
+        known: card["oracleId"] !== undefined,
+        sourceLine
+      }))
+    ).toEqual([
+      { name: "Llanowar Elves", known: true, sourceLine: undefined },
+      {
+        name: "Uro, Titan of Nature's Wrath",
+        known: true,
+        sourceLine: undefined
+      },
+      { name: "Fire // Ice", known: true, sourceLine: undefined },
+      // A front's name alone is kept as the line, which the card's whole name would not write back.
+      {
+        name: "Delver of Secrets // Insectile Aberration",
+        known: true,
+        sourceLine: "1 Delver of Secrets"
+      },
+      {
+        name: "Phlage, Titan of Fire's Fury",
+        known: true,
+        sourceLine: undefined
+      }
+    ]);
+
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
   });
 
   it("waits out a moment's failure of Scryfall's, and saves the deck", async () => {

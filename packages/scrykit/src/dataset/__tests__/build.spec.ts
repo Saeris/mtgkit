@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { build, RefusedError } from "../build.ts";
 import type { Card } from "../card.ts";
-import { manifestKey, type Manifest } from "../layout.ts";
+import { manifestKey, namesKey, type Manifest } from "../layout.ts";
 import { fixtureLines, small, source, temporary } from "./source.ts";
 
 const manifestOf = async (out: string): Promise<Manifest> => {
@@ -66,6 +66,32 @@ describe("building an index", () => {
     // /sets lists the set before any of its cards are in the file; its codes are still wanted.
     expect(sets["mdc"]).toEqual({ printings: 0, chunks: 0 });
     expect(sets["thb"]).toEqual({ printings: 1, chunks: 1 });
+  });
+
+  it("lists every card's name once, for matching a name as a person wrote it, and leaves out tokens and art cards, which no deck names", async () => {
+    const out = await temporary();
+    const { manifest } = await build(await source(), out, small);
+
+    // Llanowar Elves is four printings of the file, the Giant a token and the second Phlage an art card; Plains // Plains is the name of a card of two whole sides, as Scryfall writes it.
+    await expect(
+      readFile(join(out, ...namesKey(manifest.generation).split("/")), "utf8")
+    ).resolves.toBe(
+      `${[
+        "Delver of Secrets // Insectile Aberration",
+        "Fire // Ice",
+        "Llanowar Elves",
+        "Phlage, Titan of Fire's Fury",
+        "Plains // Plains",
+        "Uro, Titan of Nature's Wrath"
+      ].join("\n")}\n`
+    );
+    expect(manifest.names).toBe(6);
+    // It is one of the generation's objects, which its publish uploads and its digest covers.
+    expect(manifest.objects.count).toBe(
+      (
+        await readdir(join(out, "g", manifest.generation), { recursive: true })
+      ).filter((file) => file.endsWith(".tsv")).length
+    );
   });
 
   it("writes the same objects for the same file, so that the digest in the manifest can tell a whole copy of it", async () => {

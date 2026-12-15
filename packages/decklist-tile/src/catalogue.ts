@@ -77,7 +77,8 @@ export const fetchCatalogue = async (
         .flatMap(({ lines }) => lines)
         .flatMap(({ set, collectorNumber, name }): Identifier[] => {
           if (set === undefined || collectorNumber === undefined) {
-            return [{ name }];
+            // Scryfall finds a card of two names (Fire // Ice) under its first, and not under both together, which is how a line may name it, as `fetchCards` asks for one.
+            return [{ name: name.split(" // ")[0] ?? name }];
           }
           const code = scryfallSet(sets, set);
           // Scryfall answers 400 to the whole request, every card in it, when one printing's set code is not 3 to 6 characters or its collector number not 1 to 10. No printing it has is written that way, so such a line is not asked about, and is left out as a printing it does not know would be.
