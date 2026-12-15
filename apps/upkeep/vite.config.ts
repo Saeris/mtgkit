@@ -49,6 +49,12 @@ export default defineConfig({
       dev: { command: "vpx scripts/setup.ts && vp dev", cache: false },
       // Writes .env: the address the app is reached at, and its signing key (scripts/setup.ts).
       setup: { command: "vpx scripts/setup.ts", cache: false },
+      // Pages with a deck's Discord embed, served on port 4319 for a tunnel, to try the embed in Discord itself (scripts/discord-embed-page.ts). Not part of any check.
+      "discord-embed-page": {
+        command:
+          "vpx --conditions=@mtgkit/source scripts/discord-embed-page.ts",
+        cache: false
+      },
       // The app in a browser, on a Terrarium sandbox (e2e/decks.spec.ts): builds the Worker, then signs in, imports, lists, deletes and signs out as a person would. Needs the Chromium that playwright-core drives: `yarn playwright-core install chromium`.
       e2e: {
         command: "vp build && vp test run --config e2e.config.ts",
