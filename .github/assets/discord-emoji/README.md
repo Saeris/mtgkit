@@ -1,6 +1,6 @@
 # Discord emoji
 
-Mana-cost emoji for the mtgkit Discord application, so that a deck's link preview can show a card's cost as symbols in its text. They are uploaded by hand as the application's own emoji; nothing in the repository reads them yet.
+Mana-cost emoji for the MTGKit Discord application, so that a deck's link preview can show a card's cost as symbols in its text. They are uploaded by hand as the application's own emoji; nothing in the repository reads them yet.
 
 | File                | What it is                                                                                                                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
