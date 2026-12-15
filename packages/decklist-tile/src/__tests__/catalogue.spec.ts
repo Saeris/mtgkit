@@ -241,6 +241,32 @@ describe("looking up the cards of an Arena export", () => {
     expect(asked).toEqual([{ set: "xln", collector_number: "65" }]);
   });
 
+  // Scryfall does not find "Fire // Ice" by that name, where the card index does, so a line that named it without a set was a card found or not by whichever of the two was asked; and an import refuses a card it does not find. Asked by its first name, both find it, and the importer matches the line to it by the whole name.
+  it("asks for a card of two names by its first, as Scryfall finds it", async () => {
+    const asked: Identifier[] = [];
+
+    await fetchCatalogue(
+      {
+        blocks: [
+          {
+            header: "Deck",
+            lines: [
+              { quantity: 2, name: "Fire // Ice", raw: "2 Fire // Ice" },
+              { quantity: 4, name: "Opt", raw: "4 Opt" }
+            ]
+          }
+        ]
+      },
+      [],
+      async (identifiers) => {
+        asked.push(...identifiers);
+        return [];
+      }
+    );
+
+    expect(asked).toEqual([{ name: "Fire" }, { name: "Opt" }]);
+  });
+
   // Dominaria is DAR on Arena and dom on Scryfall: asked for as DAR, the card would not be found.
   it("translates Arena's set codes with the set codes it is given", async () => {
     const asked: Identifier[] = [];

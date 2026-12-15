@@ -16,6 +16,7 @@ import {
   indexKey,
   manifestKey,
   nameKey,
+  namesKey,
   POINTER,
   printingKey,
   shardKey,
@@ -220,6 +221,8 @@ export const build = async (
   const ids: string[] = [];
   const oracles = new Map<string, Ranked>();
   const names = new Map<string, Ranked>();
+  // Every card's whole name, for the list of names, which leaves the extras out: a token's name is no card a deck can name.
+  const cardNames = new Set<string>();
   const sample: Sampled[] = [];
   let lines = 0;
   let refused = 0;
@@ -270,6 +273,9 @@ export const build = async (
       prefer(oracles, oracle, ranked);
     }
     prefer(names, nameKey(output.name), ranked);
+    if (!extras.has(String(raw["layout"]))) {
+      cardNames.add(output.name);
+    }
     // About 300 printings, spread through the file, to read back once it is written.
     if (lines % 401 === 1) {
       sample.push({
@@ -413,6 +419,9 @@ export const build = async (
       (n) => shardKey(generation, kind, n)
     );
   }
+  // One object, read whole: a name as a person wrote it is matched against every card's.
+  const listed = [...cardNames].toSorted();
+  await put(namesKey(generation), `${listed.join("\n")}\n`);
 
   written.sort();
   const manifest: Manifest = {
@@ -428,6 +437,7 @@ export const build = async (
     printings,
     shards,
     sets,
+    names: listed.length,
     objects: {
       count: written.length,
       bytes,

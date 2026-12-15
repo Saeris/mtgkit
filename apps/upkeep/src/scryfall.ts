@@ -150,17 +150,29 @@ const kept = async <T>(key: string, ask: () => Promise<T>): Promise<T> => {
 export const sets = async (): Promise<SetCode[]> =>
   kept("scryfall:sets", async () => fetchSets(scryfall()));
 
-/** Every card of an Arena export, for an import, with the set codes the index has (the ones kept from Scryfall where it cannot answer). Scryfall is asked again when it fails for a moment, since nothing can be saved without it. */
-export const catalogueFor = async (deck: ArenaDeck): Promise<Catalogue> => {
-  const lookups = lookupsWith(async (identifiers) =>
+// The lookups of an import, which asks Scryfall again when it fails for a moment, since nothing can be saved without it.
+const importing = (): Cards =>
+  lookupsWith(async (identifiers) =>
     patiently(async () => fromScryfall(scryfall())(identifiers))
   );
+
+/** Every card of an Arena export, for an import, with the set codes the index has (the ones kept from Scryfall where it cannot answer). */
+export const catalogueFor = async (deck: ArenaDeck): Promise<Catalogue> => {
+  const lookups = importing();
   return fetchCatalogue(
     deck,
     (await lookups.sets()) ?? (await sets()),
     lookups.lookUp
   );
 };
+
+/** The cards of these names, asked for as an import's cards are: for an import refused for printings that neither the index nor Scryfall has, to say which of them are of a card that one of them has. A card of two names (Fire // Ice) is asked for by its first, as Scryfall finds it. */
+export const cardsNamed = async (names: readonly string[]): Promise<Card[]> =>
+  importing().lookUp(
+    [...new Set(names.map((name) => name.split(" // ")[0] ?? name))].map(
+      (name) => ({ name })
+    )
+  );
 
 // One entry for each set of cards, whatever deck names them: a deck renamed, or saved twice, asks for nothing new.
 const cardsKey = async (deck: Deck): Promise<string> => {
@@ -180,6 +192,9 @@ const cardsKey = async (deck: Deck): Promise<string> => {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")}`;
 };
+
+/** The card index of one request, for its list of card names (src/names.ts), with its reads charged as a lookup's are. */
+export const cardIndex = (): Cards => lookupsWith();
 
 /** The lookups of one request, for `cardsOf`: a page that shows several decks makes one and shares it, so that an index that cannot answer is tried, and said so in the log, once. */
 export const cardLookups = (): LookUp => lookupsWith().lookUp;

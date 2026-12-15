@@ -38,6 +38,8 @@ export interface Manifest {
   /** How many shards each index by id, Oracle id and name is spread over. */
   shards: Record<Kind, number>;
   sets: Record<string, IndexedSet>;
+  /** How many card names the generation's list of names has (`namesKey`). A generation built before the list was written has none, and no list. */
+  names?: number;
   /** Every object of the generation but the manifest: how many, their size together, and the SHA-256 of their keys and MD5s, one `<key>\t<md5>` line each in key order. A copy of the generation is whole when its objects give the same digest. */
   objects: { count: number; bytes: number; digest: string };
 }
@@ -70,6 +72,10 @@ export const generationPrefix = (generation: string): string =>
 
 export const manifestKey = (generation: string): string =>
   `${generationPrefix(generation)}manifest.json`;
+
+/** The name of every card a player puts in a deck, one a line in code unit order, each once, as Scryfall writes it (`Fire // Ice`): for matching a name as a person wrote it (`createNameMatcher`), which needs every name at once. Not tokens, emblems or art cards. */
+export const namesKey = (generation: string): string =>
+  `${generationPrefix(generation)}names.tsv`;
 
 /** One chunk of a set's printings: `<collector number>\t<card JSON>` lines in collector number order. Every chunk is written, an empty one too, so that a reader that finds one missing knows its generation is gone. */
 export const chunkKey = (
