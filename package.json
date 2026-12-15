@@ -44,8 +44,7 @@
   },
   "resolutions": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
-    "vitest": "5.1.1",
-    "@saeris/terrarium@npm:^0.16.0": "patch:@saeris/terrarium@npm%3A0.16.0#~/.yarn/patches/@saeris-terrarium-npm-0.16.0-ca3016a05f.patch"
+    "vitest": "5.1.1"
   },
   "engines": {
     "node": ">=24.0.0"

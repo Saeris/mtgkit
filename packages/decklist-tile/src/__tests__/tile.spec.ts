@@ -92,6 +92,41 @@ describe("a decklist tile", () => {
   });
 });
 
+describe("a decklist tile that knows the version of the record it shows", () => {
+  const saved = {
+    uri: "at://did:plc:example/dev.mtgkit.test.deck/3n4dsbzrluo2o",
+    cid: "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"
+  };
+  const following = buildTile(deck, catalogue, saved);
+
+  // A host that speaks the atproto tiles protocol checks every read against the manifest. The tile is about this one record, whoever publishes it, so it names the deck's own repository and key: `repos=author` would be the publisher's repository, and a collection without a key every deck there.
+  it("declares a read of that one record and nothing else", () => {
+    expect(following.protocols).toEqual({
+      atproto: {
+        signIn: "optional",
+        scopes: [
+          "repo:dev.mtgkit.test.deck?action=read&repos=did:plc:example&rkey=3n4dsbzrluo2o"
+        ]
+      }
+    });
+  });
+
+  // The tile's script compares the record's CID now with this one, to tell a deck that is the same from one that has changed.
+  it("carries the CID of that version beside the record", () => {
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(following.files.get("/deck.json")?.bytes)
+      )
+    ).toEqual({ ...saved, record: deck });
+  });
+
+  // With nothing to compare the record with, the read would be of no use, and a tile declares only what it uses.
+  it("declares nothing when it knows only where the record is", () => {
+    expect(tile.protocols).toBeUndefined();
+    expect(buildTile(deck, catalogue).protocols).toBeUndefined();
+  });
+});
+
 describe("what a card says, in a decklist tile", () => {
   const page = read("/");
   // The popover a card's name opens, by the name on its button.

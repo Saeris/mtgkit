@@ -277,11 +277,13 @@ export const publishTile = async (
       return [path, { src, "content-type": contentType }] as const;
     })
   );
-  const manifest: StoredMasl = {
+  // `protocols` is not in ing.dasl.masl yet: the proposal that defines its `atproto` entry adds it to the lexicon as an object of unknown values. A lexicon lets a record carry fields it does not name, and the manifest's CID covers it all the same.
+  const manifest: StoredMasl & Pick<Tile, "protocols"> = {
     name: tile.name,
     description: tile.description,
     icons: tile.icons,
     sizing: tile.sizing,
+    ...(tile.protocols ? { protocols: tile.protocols } : {}),
     resources: Object.fromEntries(resources)
   };
   const manifestCid = toString(await create(CODEC_DCBOR, encode(manifest)));

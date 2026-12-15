@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A host that speaks atproto</title>
+  </head>
+  <body>
+    <iframe
+      src="https://tile.example/"
+      sandbox="allow-scripts allow-same-origin"
+      width="560"
+      height="640"
+    ></iframe>
+    <script>
+      // The page around the tile, which hands the tile's atproto messages to the test (`host`, which Playwright gives the page) and the test's answers back down. `down` lets the test send a context of its own accord, as a host does when what the tile may do changes.
+      const frame = document.querySelector("iframe");
+      window.down = (message) => {
+        frame.contentWindow.postMessage(message, "https://tile.example");
+      };
+      addEventListener("message", async ({ source, data }) => {
+        if (
+          source === frame.contentWindow &&
+          typeof data?.action === "string" &&
+          data.action.startsWith("tiles-protocol-up-atproto-")
+        ) {
+          for (const message of await window.host(data)) {
+            window.down(message);
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

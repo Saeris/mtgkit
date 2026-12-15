@@ -85,7 +85,7 @@ A [Web Tile](https://dasl.ing/tiles.html) is a small page with all of its files,
 ```ts
 import { buildTile, publishTile, shareTile } from "@mtgkit/decklist-tile";
 
-const tile = buildTile(deck, catalogue, uri);
+const tile = buildTile(deck, catalogue, saved); // the { uri, cid } that saveDeck(), updateDeck() or listDecks() gave
 const published = await publishTile(account, tile, now); // each file as a blob, then the ing.dasl.masl record
 await shareTile(
   account,
@@ -104,9 +104,32 @@ The tile is the deck written out in full: its cards by type with their mana cost
 
 `shareTile` writes an ordinary Bluesky post with a link card and one field more, a reference to the tile's record. That is a convention a few apps read, not a lexicon: an app that does not know it shows the link card, which goes to `link`.
 
+### The deck as it is now
+
+A tile is a snapshot: it is made when the deck is shared, and a deck renamed, changed or deleted afterwards still shows as it was. Given the record's `uri` and `cid`, the tile also asks for the record as it is now, from a host that speaks `atproto`, a tiles protocol for AT Protocol records that has been [proposed](https://tangled.org/ngerakines.me/tp-atproto) for Web Tiles. It is a proposal, not an adopted DASL specification, and it changes as it is discussed. The tile's manifest declares one read, of that record and nothing else, and nobody has to sign in for it:
+
+```json
+"protocols": {
+  "atproto": {
+    "signIn": "optional",
+    "scopes": [
+      "repo:dev.mtgkit.test.deck?action=read&repos=did:plc:example&rkey=3n4dsbzrluo2o"
+    ]
+  }
+}
+```
+
+The repository is named by the deck's own DID, not by the proposal's `author`, which stands for whoever published the tile: they need not be the deck's owner, and a tile loaded from a file has no author at all. `/deck.json` carries the record's CID beside it.
+
+- **On a host that does not speak the protocol** (such as `@dasl/tile-loader` with `@dasl/tile-server`, whose runtime serves no module of that name), the tile is the snapshot, as it always was. Its script finds no `/.well-known/web-tiles/atproto.js` and does nothing more.
+- **On a host that does**, the tile shows the snapshot first, and asks for the record once the host says that reading it is `ready`. A record with the same CID changes nothing. One that has changed gives the tile its name as it is now, and a quiet line under it: "Changed by its owner since it was shared: the cards below are as they were then." The cards are not drawn again from the record, because a card the deck has gained since would have no cost or text in the tile. A record that is gone gives the line "Deleted by its owner since it was shared." Any other answer, and any context in which the read is not `ready`, leaves the tile as it is.
+- **A deleted record is a guess.** The proposal has no answer for a record that is not there, and its reference runner answers `failed`, as it does when a PDS cannot be reached. The tile takes `ready` with a `null` value to mean that the record is gone, and `failed` to mean that nothing is known, so on a host that answers as the reference runner does, a deleted deck still shows as the snapshot.
+
+With only a `uri`, or none, the tile declares nothing and is a snapshot everywhere. `@dasl/tile-lexicon` 4.1 does not name `protocols` in `ing.dasl.masl` yet (the proposal adds it), and a lexicon lets a record carry fields it does not name: `publishTile` writes the field into the manifest, where its CID covers it, and the tile loader passes it by.
+
 ## Not checked, and not here
 
-- **Tiles in the apps that show them.** The tile is tested in a browser through the reference tile loader, on a sandboxed PDS. How any particular app displays it has not been checked.
+- **Tiles in the apps that show them.** The tile is tested in a browser through the reference tile loader, on a sandboxed PDS. How any particular app displays it has not been checked. Its `atproto` side is tested against a host written for the test, which serves the protocol's module and answers `getRecord`, not against the proposal's reference runner or any app.
 - **Rate limits.** Scryfall asks for no more than ten requests a second. Nothing here waits between requests; a deck needs one or two.
 - **OAuth.** The package makes calls through whatever `handle` it is given, and has no OAuth client of its own.
 - **Private decks.** Records are written to the account's public repository.
