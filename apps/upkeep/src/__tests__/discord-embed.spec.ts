@@ -286,6 +286,26 @@ describe("the order of the list", () => {
     expect(list.indexOf("4× Opt")).toBeLessThan(list.indexOf("5× Island"));
   });
 
+  // A list cut to fit loses its last lines, so within a type the cards that say most about the deck go first: legendary cards, then, where a commander leads, the cards Commander decks play most before a costlier one they play less.
+  it("lists first, within each type, the cards likely to matter most to the deck", () => {
+    const ranked: Catalogue = {
+      ...commanderCards,
+      cards: commanderCards.cards.map((card) =>
+        card.name === "Wood Elves" ? { ...card, edhrec_rank: 1 } : card
+      )
+    };
+    const list = texts(parse(embedOf(commanderDeck, ranked)))[1] ?? "";
+    const order = [
+      "Vorinclex, Monstrous Raider",
+      "Tekuthal, Inquiry Dominus",
+      "Wood Elves",
+      "Deepglow Skate"
+    ].map((name) => list.indexOf(`1× ${name}`));
+
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
   // Cut short, the commander is what the deck is: it is never what is left out.
   it("keeps the commander and the main deck before the sideboard when the deck is cut", () => {
     const cut: Deck = {

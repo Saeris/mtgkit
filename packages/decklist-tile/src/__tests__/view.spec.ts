@@ -8,13 +8,15 @@ import type { Catalogue } from "../catalogue.ts";
 import {
   asMarkdown,
   asText,
+  byImpact,
   byManaValue,
   byType,
   colourName,
   inColumns,
   keyCards,
   sum,
-  viewDeck
+  viewDeck,
+  type Row
 } from "../view.ts";
 
 // The decks and their card data are the Arena package's fixtures.
@@ -249,15 +251,15 @@ describe("a deck in a few words", () => {
     expect(colourName(view.colours)).toBe("Izzet");
   });
 
-  // A few cards say what a deck plays only if they are the ones it is built around: the spells it runs most of, never the lands every deck has.
-  it("names the spells the deck runs the most copies of, in the order of the list", () => {
+  // A few cards say what a deck plays only if they are the ones it is built around, never the lands every deck has. Six spells are four-ofs here: the mythic Phoenix and the uncommon Prankster before the commons, and of the commons the 8-mana Treasure Cruise, the card the deck builds up to, before the 1-mana cantrips every blue deck runs.
+  it("names the spells likely to matter most to the deck", () => {
     expect(
       keyCards(view, 4).map(({ quantity, name }) => `${quantity} ${name}`)
     ).toEqual([
       "4 Arclight Phoenix",
       "4 Picklock Prankster",
-      "4 Consider",
-      "4 Opt"
+      "4 Treasure Cruise",
+      "4 Consider"
     ]);
   });
 
@@ -275,10 +277,7 @@ describe("a deck in a few words", () => {
       catalogue
     );
 
-    expect(keyCards(led, 2).map(({ name }) => name)).toEqual([
-      "Brazen Borrower",
-      "Arclight Phoenix"
-    ]);
+    expect(keyCards(led, 2)[0]?.name).toBe("Brazen Borrower");
   });
 
   // Without the card data nothing tells a spell from a land, and naming "5 Island" as what a deck is about would be worse than naming nothing.
@@ -353,5 +352,136 @@ describe("a list in columns", () => {
     expect(inColumns([1, 2], 3, heading)).toEqual([[1], [2]]);
     expect(inColumns(["A", 1], 3, heading)).toEqual([["A", 1]]);
     expect(inColumns([], 3, heading)).toEqual([]);
+  });
+});
+
+const row = (
+  name: string,
+  { quantity = 1, manaValue = 0, ...rest }: Partial<Row> = {}
+): Row => ({
+  quantity,
+  name,
+  group: "Creatures",
+  manaValue,
+  costs: [],
+  ...rest
+});
+const names = (rows: Row[]): string[] => rows.map(({ name }) => name);
+
+// Where only the first few cards of a list are shown (a link's picture, a Discord embed cut to fit), the room goes to the cards that say most about the deck.
+describe("the cards likely to matter most", () => {
+  const constructed = { commander: false };
+  const commander = { commander: true };
+
+  // A four-of is a card the deck means to draw every game; a one-of mythic is a card it can do without.
+  it("puts a card run in more copies first, however rare the other", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Treasure", { rarity: "mythic" }),
+            row("Staple", { quantity: 4, rarity: "common" })
+          ],
+          constructed
+        )
+      )
+    ).toEqual(["Staple", "Treasure"]);
+  });
+
+  // A Commander deck is one of each card but its basic lands, of which it runs many: run first by copies, its lands would be its basics.
+  it("leaves copies out of it in a deck a commander leads", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Forest", { quantity: 12 }),
+            row("Command Tower", { edhrecRank: 2 })
+          ],
+          commander
+        )
+      )
+    ).toEqual(["Command Tower", "Forest"]);
+  });
+
+  // A legendary card is most often what a deck is built around: a commander's partner, a planeswalker, a lord.
+  it("puts a legendary card first among as many copies", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Mythic", { rarity: "mythic" }),
+            row("Legend", { rarity: "uncommon", legendary: true })
+          ],
+          constructed
+        )
+      )
+    ).toEqual(["Legend", "Mythic"]);
+  });
+
+  // Rarity is how a set marks its strongest and most complex cards, which says something of a 60-card deck.
+  it("puts the rarer printing first in a deck no commander leads", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Common", { rarity: "common" }),
+            row("Rare", { rarity: "rare" }),
+            row("Mythic", { rarity: "mythic" })
+          ],
+          constructed
+        )
+      )
+    ).toEqual(["Mythic", "Rare", "Common"]);
+  });
+
+  // Commander's staples are often common or uncommon (Sol Ring, Swords to Plowshares, Counterspell), so there how many Commander decks play a card says more than its rarity, and the rank is the card's, whichever printing the deck names.
+  it("puts the card Commander decks play most first in a deck a commander leads, whatever its rarity", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Rare", { rarity: "rare", edhrecRank: 5000 }),
+            row("Sol Ring", { rarity: "uncommon", edhrecRank: 1 })
+          ],
+          commander
+        )
+      )
+    ).toEqual(["Sol Ring", "Rare"]);
+  });
+
+  // Knowing nothing of a card is no reason to think it matters more than one known to.
+  it("puts a card without a rank or a rarity after those with one", () => {
+    expect(
+      names(
+        byImpact(
+          [row("Unknown"), row("Ranked", { edhrecRank: 9000 })],
+          commander
+        )
+      )
+    ).toEqual(["Ranked", "Unknown"]);
+    expect(
+      names(
+        byImpact(
+          [row("Unknown"), row("Common", { rarity: "common" })],
+          constructed
+        )
+      )
+    ).toEqual(["Common", "Unknown"]);
+  });
+
+  // Of cards alike in all else the costlier is the one a deck builds up to; past that the owner's own order is the best guess left.
+  it("puts the higher mana value first, and keeps the list's order among cards alike", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Cheap", { manaValue: 1 }),
+            row("First", { manaValue: 3 }),
+            row("Second", { manaValue: 3 })
+          ],
+          constructed
+        )
+      )
+    ).toEqual(["First", "Second", "Cheap"]);
   });
 });

@@ -1,4 +1,4 @@
-// The picture a link to a deck unfurls with: 1200 × 630, the size every platform that shows a link's picture large takes (Open Graph's, X's summary_large_image, Discord's, Bluesky's). The deck's name and whose it is, its colours, size, the formats it is legal in, its mana curve and the cards it plays most, beside the art of the card that stands for it with the artist's name, which Scryfall asks for wherever the art is shown without its card. It is drawn by takumi on the server (durable-objects/account.ts), where a platform's crawler can fetch it, and not in a browser as the whole list's picture is (src/picture.tsx).
+// The picture a link to a deck unfurls with: 1200 × 630, the size every platform that shows a link's picture large takes (Open Graph's, X's summary_large_image, Discord's, Bluesky's). The deck's name and whose it is, its colours, size, the formats it is legal in, its mana curve and its key cards (keyCards), beside the art of the card that stands for it with the artist's name, which Scryfall asks for wherever the art is shown without its card. It is drawn by takumi on the server (durable-objects/account.ts), where a platform's crawler can fetch it, and not in a browser as the whole list's picture is (src/picture.tsx).
 // The elements here are not rendered by React: takumi reads them as a description of the picture, which is why their styles are objects of the few properties takumi lays out.
 import inter400 from "@fontsource/inter/files/inter-latin-400-normal.woff2?inline";
 import inter600 from "@fontsource/inter/files/inter-latin-600-normal.woff2?inline";
@@ -91,7 +91,7 @@ const Curve = ({ curve }: { curve: readonly number[] }): ReactElement => {
   );
 };
 
-/** One of the cards the deck plays most, with its count and cost. */
+/** One of the deck's key cards, with its count and cost. */
 const Card = ({
   card: { quantity, name, costs },
   rules

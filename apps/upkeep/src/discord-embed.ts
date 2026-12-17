@@ -1,5 +1,11 @@
 // What a link to a deck unfurls as in Discord: a component embed, which Discord reads from a script in the page's head (`discord:component-embed`) and draws in place of the Open Graph card, as a heading that links to the deck, whose deck it is, and its list, each card's cost drawn as the MTGKit Discord application's mana emoji. Discord shows the Open Graph card when the embed cannot be shown, so those tags stay as they are (pages/at/). Built from the view the deck's page already has, so it reads nothing and asks nothing of anyone, and is string work alone: a quarter of a millisecond for a 100-card Commander deck (1.3 ms the first time), measured with Node on a Windows desktop, well inside the 10 ms of CPU a request may spend.
-import { byType, tint, type DeckView } from "@mtgkit/decklist-tile/view";
+import {
+  byImpact,
+  byType,
+  ledByCommander,
+  tint,
+  type DeckView
+} from "@mtgkit/decklist-tile/view";
 import { formats } from "@mtgkit/formats";
 // The emoji's ids, as the owner recorded them on uploading them (`vp run discord-emoji` writes the file and keeps the ids). Read where they are kept, so that there is one copy to keep up to date.
 import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
@@ -47,13 +53,15 @@ interface Line {
   quantity: number;
 }
 
-/** The deck's lines, in the order they are shown and are kept when the payload is cut: its commander, its companion, its main deck and its sideboard, each by card type as its page lists them, so that its lands, which cost nothing to read, come last and are the first left out. Within a type the record's order is kept. */
-const linesOf = ({ boards }: DeckView): Line[] =>
-  boards
+/** The deck's lines, in the order they are shown and are kept when the payload is cut: its commander, its companion, its main deck and its sideboard, each by card type as its page lists them, so that its lands, which cost nothing to read, come last and are the first left out. Within a type the cards likely to matter most to the deck come first ({@link byImpact}), so that what a cut leaves out is what says least about it. */
+const linesOf = (view: DeckView): Line[] =>
+  view.boards
     .filter(({ key }) => sections.has(key))
     .flatMap(({ title, rows }) =>
       byType(rows)
-        .flatMap(({ rows: grouped }) => grouped)
+        .flatMap(({ rows: grouped }) =>
+          byImpact(grouped, { commander: ledByCommander(view) })
+        )
         .map(({ quantity, name, costs }, at) => {
           // A land has no cost, nor a card the catalogue does not have.
           const cost = costText(costs);

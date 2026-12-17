@@ -111,7 +111,7 @@ export const pictureAlt = (preview: Preview): string =>
       : "",
     preview.curve ? ", with its mana curve" : "",
     preview.cards.length > 0
-      ? `${preview.curve ? " and" : ", with"} the cards it plays most: ${listed(preview.cards.map(({ name }) => name))}`
+      ? `${preview.curve ? " and" : ", with"} its key cards: ${listed(preview.cards.map(({ name }) => name))}`
       : "",
     preview.cover
       ? `. The art is ${preview.cover.name}'s, by ${preview.cover.artist}.`
