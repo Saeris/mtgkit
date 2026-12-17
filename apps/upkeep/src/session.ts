@@ -71,3 +71,25 @@ export const signedIn = (c: CloudContext): Session => {
     }
   };
 };
+
+/**
+ * The signed-in account and the deck's record key, when the address is that account's own. A change is written to the signed-in account's repository whatever the address says, so one posted to another account's address is refused: it would change the poster's own deck of the same key, which is not the deck they were looking at.
+ */
+export const ownDeck = (
+  c: CloudContext
+): { account: Session; rkey: string } => {
+  const account = signedIn(c);
+  const repo = c.req.param("repo");
+  const rkey = c.req.param("rkey");
+  // By its DID, exactly, or by its handle, as the page itself is reached; a handle is the same in any case.
+  if (
+    rkey === undefined ||
+    (repo !== account.did &&
+      repo?.toLowerCase() !== c.get("account")?.handle.toLowerCase())
+  ) {
+    throw new HTTPException(403, {
+      message: "Only the account a deck is in can change it."
+    });
+  }
+  return { account, rkey };
+};

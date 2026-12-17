@@ -1,5 +1,5 @@
-import { action, useForm, useParams } from "@void/react";
-import { Pencil, Trash2 } from "lucide-react";
+import { action, Link, useForm, useParams } from "@void/react";
+import { FilePenLine, Pencil, Trash2 } from "lucide-react";
 import { useActionState, useCallback } from "react";
 import styles from "../../decks/deck.module.css";
 import { Share } from "../../decks/_share";
@@ -12,7 +12,7 @@ const day = new Intl.DateTimeFormat("en", {
   timeZone: "UTC"
 });
 
-/** What only the deck's owner is offered: renaming it and deleting it, each behind a popover of its own. */
+/** What only the deck's owner is offered: editing its list, on a page of its own, and renaming it and deleting it, each behind a popover of its own. */
 const Manage = ({ name }: { name: string }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // The new name is written to the record, and the page comes back with it. A refusal stays beside the field.
@@ -44,6 +44,13 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
 
   return (
     <>
+      <Link
+        href={`/at/${repo}/${rkey}/edit`}
+        className="button quiet icon"
+        aria-label="Edit the list"
+      >
+        <FilePenLine aria-hidden />
+      </Link>
       <button
         type="button"
         className="button quiet icon"

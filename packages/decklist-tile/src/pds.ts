@@ -151,28 +151,36 @@ export const saveDeck = async (
   deck: Deck
 ): Promise<StrongRef> => createRecord(account, DECK, v.parse(deckSchema, deck));
 
-/** Reads a deck record back, from the PDS that holds it. Reading needs no session: records are public, so reader() will do. */
-export const readDeck = async (handle: Handler, uri: string): Promise<Deck> => {
+/** Reads a deck record back, from the PDS that holds it, with the version read: its CID, which a change made from what was read names (`updateDeck`'s `from`). Reading needs no session: records are public, so reader() will do. */
+export const readDeckVersion = async (
+  handle: Handler,
+  uri: string
+): Promise<{ deck: Deck; cid: string }> => {
   const [repo = "", collection = "", rkey = ""] = uri
     .replace("at://", "")
     .split("/");
-  const { value } = v.parse(
-    v.object({ value: deckSchema }),
+  const { value, cid } = v.parse(
+    v.object({ value: deckSchema, cid: v.string() }),
     await query(handle, "com.atproto.repo.getRecord", {
       repo,
       collection,
       rkey
     })
   );
-  return value;
+  return { deck: value, cid };
 };
 
-/** Changes a deck where it is: reads the record, and writes what `change` makes of it over the version it read, with `now` as when it was last updated. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over. */
+/** Reads a deck record back, from the PDS that holds it. Reading needs no session: records are public, so reader() will do. */
+export const readDeck = async (handle: Handler, uri: string): Promise<Deck> =>
+  (await readDeckVersion(handle, uri)).deck;
+
+/** Changes a deck where it is: reads the record, and writes what `change` makes of it over the version it read, with `now` as when it was last updated. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over. `from` is the version the change was made from, when that was read earlier than now (`readDeckVersion`): a deck edited on a page for a while is refused in the same way when it was changed somewhere else since the page read it. */
 export const updateDeck = async (
   account: Session,
   rkey: string,
   change: (deck: Deck) => Deck,
-  now: string
+  now: string,
+  { from }: { from?: string } = {}
 ): Promise<StrongRef> => {
   const { value, cid } = v.parse(
     v.object({ value: deckSchema, cid: v.string() }),
@@ -182,12 +190,24 @@ export const updateDeck = async (
       rkey
     })
   );
+  // Refused here as a PDS would refuse it, when the deck is no longer the version the change was made from: not every PDS checks `swapRecord` (Cirrus, which Terrarium runs, writes whatever it is sent).
+  if (from !== undefined && from !== cid) {
+    throw new PdsError(
+      "com.atproto.repo.putRecord",
+      400,
+      JSON.stringify({
+        error: "InvalidSwap",
+        message: `Record was at ${cid}`
+      })
+    );
+  }
   return v.parse(
     strongRef,
     await procedure(account.handle, "com.atproto.repo.putRecord", {
       repo: account.did,
       collection: DECK,
       rkey,
+      // Only the version read is written over: a change made somewhere else between the read and this write is refused by a PDS that checks.
       swapRecord: cid,
       record: v.parse(deckSchema, { ...change(value), updatedAt: now })
     })

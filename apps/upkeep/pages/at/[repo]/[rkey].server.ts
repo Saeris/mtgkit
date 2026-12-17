@@ -1,25 +1,14 @@
 import { exportArena } from "@mtgkit/arena/deck";
-import {
-  deleteDeck,
-  PdsError,
-  updateDeck,
-  type Session
-} from "@mtgkit/decklist-tile/decks";
+import { deleteDeck, PdsError, updateDeck } from "@mtgkit/decklist-tile/decks";
 import { tint } from "@mtgkit/decklist-tile/view";
-import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
-import {
-  defineHandler,
-  defineHead,
-  type CloudContext,
-  type InferProps
-} from "void";
+import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
 import { discordEmbed } from "../../../src/discord-embed.ts";
 import { deckName } from "../../../src/name.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { readPublicDeck } from "../../../src/public-deck.ts";
-import { signedIn } from "../../../src/session.ts";
+import { ownDeck } from "../../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
 
@@ -102,26 +91,6 @@ export const head = defineHead<Props>(
     };
   }
 );
-
-/**
- * The signed-in account and the deck's record key, when the address is that account's own. A change is written to the signed-in account's repository whatever the address says, so one posted to another account's address is refused: it would change the poster's own deck of the same key, which is not the deck they were looking at.
- */
-const ownDeck = (c: CloudContext): { account: Session; rkey: string } => {
-  const account = signedIn(c);
-  const repo = c.req.param("repo");
-  const rkey = c.req.param("rkey");
-  // By its DID, exactly, or by its handle, as the page itself is reached; a handle is the same in any case.
-  if (
-    rkey === undefined ||
-    (repo !== account.did &&
-      repo?.toLowerCase() !== c.get("account")?.handle.toLowerCase())
-  ) {
-    throw new HTTPException(403, {
-      message: "Only the account a deck is in can change it."
-    });
-  }
-  return { account, rkey };
-};
 
 export const actions = {
   rename: defineHandler.withValidator({

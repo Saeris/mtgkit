@@ -1036,6 +1036,117 @@ describe("keeping decks in your own account", () => {
     ]);
   });
 
+  it("edits a deck's list as text, and writes it over the same record", async () => {
+    const [before] = await listDecks(repo, alice.did);
+    const rkey = before?.uri.split("/").at(-1) ?? "";
+    const exported = arena.replace(
+      "Name Izzet Phoenix",
+      "Name Phoenix, renamed"
+    );
+    await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+    await page.getByRole("link", { name: "Edit the list" }).click();
+    const list = page.getByLabel(/^The deck.s list$/u);
+    // The list as Arena would export it, which is the text the person knows how to read and write.
+    await expect.poll(async () => list.inputValue()).toBe(exported);
+    // One Opt fewer in the deck, and one in the sideboard.
+    const changed = exported
+      .replace("4 Opt (XLN) 65", "3 Opt (XLN) 65")
+      .replace("\nSideboard\n", "\nSideboard\n1 Opt (XLN) 65\n");
+    await list.fill(changed);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+
+    // Back on the deck's own page, at the address it is shared by.
+    expect(new URL(page.url()).pathname).toBe(`/at/${alice.did}/${rkey}`);
+    const [saved, ...others] = await listDecks(repo, alice.did);
+    // The same record, changed: a copy would leave the old list behind, and break every link to the deck.
+    expect(others).toEqual([]);
+    expect(saved?.uri).toBe(before?.uri);
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(changed);
+    // Still the deck that was made then, changed now.
+    expect(saved?.deck).toMatchObject({
+      createdAt: before?.deck?.createdAt,
+      updatedAt: expect.any(String)
+    });
+    expect(saved?.deck?.updatedAt).not.toBe(before?.deck?.updatedAt);
+  });
+
+  it("saves no list over a deck that was changed somewhere else after the page opened it", async () => {
+    const [before] = await listDecks(repo, alice.did);
+    const rkey = before?.uri.split("/").at(-1) ?? "";
+    await page.getByRole("link", { name: "Edit the list" }).click();
+    const list = page.getByLabel(/^The deck.s list$/u);
+    await expect
+      .poll(async () => list.inputValue())
+      .toContain("3 Opt (XLN) 65");
+    // Another tab renames the deck while this one has its list open.
+    const status = await page.evaluate(
+      async (address) =>
+        (
+          await fetch(address, {
+            method: "POST",
+            body: new URLSearchParams({ name: "Phoenix, renamed again" })
+          })
+        ).status,
+      `/at/${alice.did}/${rkey}?rename`
+    );
+    expect(status).toBeLessThan(400);
+    await list.fill(
+      (await list.inputValue()).replace("3 Opt (XLN) 65", "2 Opt (XLN) 65")
+    );
+    await page.getByRole("button", { name: "Save changes" }).click();
+
+    // Saved, the list and the name it was opened with would undo the rename unseen. The person is told, and keeps their text.
+    await page
+      .getByText(/changed somewhere else after this page opened it/u)
+      .waitFor();
+    await expect(list.inputValue()).resolves.toContain("2 Opt (XLN) 65");
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck?.name).toBe("Phoenix, renamed again");
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
+      "3 Opt (XLN) 65"
+    );
+    // The name the other tests know it by.
+    await page.evaluate(
+      async (address) =>
+        fetch(address, {
+          method: "POST",
+          body: new URLSearchParams({ name: "Phoenix, renamed" })
+        }),
+      `/at/${alice.did}/${rkey}?rename`
+    );
+  });
+
+  it("edits a list only at its own account's address", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1) ?? "";
+    // Someone else's deck has no list to edit here: its page has everything they may do with it.
+    await page.goto(`${origin}/at/${bob.did}/${rkey}/edit`);
+    await expect
+      .poll(() => new URL(page.url()).pathname)
+      .toBe(`/at/${bob.did}/${rkey}`);
+    // As a rename: posted at another account's address, a list would be written over the poster's own deck of the same key.
+    const status = await page.evaluate(
+      async (address) =>
+        (
+          await fetch(address, {
+            method: "POST",
+            body: new URLSearchParams({
+              arena: "Deck\n4 Opt (XLN) 65",
+              name: "Not this one",
+              cid: "bafyreinotthisone"
+            })
+          })
+        ).status,
+      `/at/${bob.did}/${rkey}/edit`
+    );
+    expect(status).toBe(403);
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      { deck: { name: "Phoenix, renamed" } }
+    ]);
+    await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+  });
+
   it("deletes a deck from the repository, once the person confirms", async () => {
     await page.getByRole("link", { name: "Your decks" }).click();
     await page.getByRole("link", { name: /Phoenix, renamed/u }).click();

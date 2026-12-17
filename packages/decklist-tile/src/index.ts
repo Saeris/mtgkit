@@ -22,6 +22,7 @@ export {
   PdsError,
   publishTile,
   readDeck,
+  readDeckVersion,
   reader,
   saveDeck,
   shareTile,
