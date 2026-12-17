@@ -12,6 +12,7 @@ import {
 } from "@mtgkit/decklist-tile/view";
 import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
+import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
@@ -195,12 +196,14 @@ const Oracle = ({
   );
 };
 
-/** The head of a deck's page: the deck's name, and under it what the page has to say and do about the deck (`children`), over the art of the card that stands for the deck, with a brush in its corner that says whose art it is. The art is a background that fades into the page, so it takes no room of its own. A deck with no art, or whose art does not arrive, has the same head without it, and with no brush. */
+/** The head of a deck's page: the deck's name, or what stands in its place (`heading`, the field its owner renames it in), and under it what the page has to say and do about the deck (`children`), over the art of the card that stands for the deck, with a brush in its corner that says whose art it is. The art is a background that fades into the page, so it takes no room of its own. A deck with no art, or whose art does not arrive, has the same head without it, and with no brush. */
 export const Banner = ({
   view: { name, cover },
+  heading,
   children
 }: {
   view: DeckView;
+  heading?: React.ReactNode;
   children: React.ReactNode;
 }): React.JSX.Element => {
   const { broken, ref, onError } = useBroken(cover?.url);
@@ -224,7 +227,7 @@ export const Banner = ({
           />
         </>
       ) : null}
-      <h1>{name}</h1>
+      {heading ?? <h1>{name}</h1>}
       {children}
     </header>
   );
@@ -298,6 +301,8 @@ const useResting = (
   enter: React.PointerEventHandler;
   leave: React.PointerEventHandler;
   press: React.MouseEventHandler;
+  /** For a press on one of the row's controls on the editing page, which is not a wish to see the card: a card about to open for the resting mouse does not, and one it opened closes. */
+  hush: () => void;
 } => {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const over = useRef(false);
@@ -352,12 +357,64 @@ const useResting = (
     },
     [id]
   );
-  return { near, want, enter, leave, press };
+  const hush = useCallback(() => {
+    clearTimeout(timer.current);
+    if (over.current) {
+      over.current = false;
+      document.getElementById(id)?.togglePopover(false);
+    }
+  }, [id]);
+  return { near, want, enter, leave, press, hush };
 };
 
-/** One row of a board. The name of a card Scryfall knows is a button that opens the card, which also opens while a mouse rests on the row. */
-const Entry = ({ row, id }: { row: Row; id: string }): React.JSX.Element => {
-  const { near, want, enter, leave, press } = useResting(id);
+/** What a deck's owner can do to its cards on its editing page. A card is named by its board and where it is among that board's rows, which are the board's slots in order. */
+export interface Editor {
+  /** The card at `quantity`; at none, out of the deck. */
+  quantity: (board: string, nth: number, quantity: number) => void;
+  move: (board: string, nth: number, to: string) => void;
+  /** The boards a card can be moved to, in the order a deck is read. */
+  boards: ReadonlyArray<{ key: string; title: string }>;
+}
+
+/** A row's controls on the editing page: its count between a button that takes a copy away and one that adds one, and at the row's end a button that opens the boards it can be moved to. */
+const useRowEdit = (
+  row: Row,
+  edit: { editor: Editor; board: string; nth: number } | undefined
+): {
+  less: () => void;
+  more: () => void;
+  move: React.MouseEventHandler<HTMLButtonElement>;
+} => {
+  const less = useCallback(() => {
+    edit?.editor.quantity(edit.board, edit.nth, row.quantity - 1);
+  }, [edit, row.quantity]);
+  const more = useCallback(() => {
+    edit?.editor.quantity(edit.board, edit.nth, row.quantity + 1);
+  }, [edit, row.quantity]);
+  const move = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      const to = event.currentTarget.dataset["to"];
+      if (edit && to !== undefined) {
+        edit.editor.move(edit.board, edit.nth, to);
+      }
+    },
+    [edit]
+  );
+  return { less, more, move };
+};
+
+/** One row of a board. The name of a card Scryfall knows is a button that opens the card, which also opens while a mouse rests on the row. On the editing page the row also has its controls (`useRowEdit`), whose buttons name their card: read out one after another, they would otherwise be a list of "one more". */
+const Entry = ({
+  row,
+  id,
+  edit
+}: {
+  row: Row;
+  id: string;
+  edit?: { editor: Editor; board: string; nth: number };
+}): React.JSX.Element => {
+  const { near, want, enter, leave, press, hush } = useResting(id);
+  const { less, more, move } = useRowEdit(row, edit);
   // The card is placed by its row, by name: a card opened for a resting mouse has no button that opened it to be placed by.
   const anchor = useMemo(
     () => ({
@@ -368,7 +425,33 @@ const Entry = ({ row, id }: { row: Row; id: string }): React.JSX.Element => {
   );
   return (
     <li style={anchor.row} onPointerEnter={enter} onPointerLeave={leave}>
-      <span className={styles.quantity}>{row.quantity}</span>
+      {edit ? (
+        <span className={styles.stepper} onPointerDown={hush}>
+          <button
+            type="button"
+            className={styles.tool}
+            aria-label={
+              row.quantity === 1
+                ? `Take ${row.name} out`
+                : `One ${row.name} fewer`
+            }
+            onClick={less}
+          >
+            <Minus aria-hidden />
+          </button>
+          <span className={styles.quantity}>{row.quantity}</span>
+          <button
+            type="button"
+            className={styles.tool}
+            aria-label={`One more ${row.name}`}
+            onClick={more}
+          >
+            <Plus aria-hidden />
+          </button>
+        </span>
+      ) : (
+        <span className={styles.quantity}>{row.quantity}</span>
+      )}
       {row.card ? (
         <button
           type="button"
@@ -398,6 +481,36 @@ const Entry = ({ row, id }: { row: Row; id: string }): React.JSX.Element => {
           <Keyrune set={row.set} title={`Set ${row.set.toUpperCase()}`} />
         )}
       </span>
+      {edit ? (
+        <>
+          <button
+            type="button"
+            className={styles.tool}
+            aria-label={`Move ${row.name}`}
+            popoverTarget={`${id}-move`}
+            onPointerDown={hush}
+          >
+            <ArrowRightLeft aria-hidden />
+          </button>
+          <div id={`${id}-move`} popover="auto" className={styles.moves}>
+            <p>Move to</p>
+            {edit.editor.boards
+              .filter(({ key }) => key !== edit.board)
+              .map(({ key, title }) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-to={key}
+                  popoverTarget={`${id}-move`}
+                  popoverTargetAction="hide"
+                  onClick={move}
+                >
+                  {title}
+                </button>
+              ))}
+          </div>
+        </>
+      ) : null}
       {row.card ? (
         <Oracle id={id} card={row.card} style={anchor.card} wanted={near} />
       ) : null}
@@ -407,10 +520,13 @@ const Entry = ({ row, id }: { row: Row; id: string }): React.JSX.Element => {
 
 export const Deck = ({
   view: { summary, colours, curve, curveByType, symbols, boards },
-  formats
+  formats,
+  editor
 }: {
   view: DeckView;
   formats: readonly Legality[];
+  /** On the deck's editing page, what its rows can do to it. */
+  editor?: Editor;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -458,7 +574,10 @@ export const Deck = ({
         }));
   }, [symbols]);
   return (
-    <div className={styles.deck} style={stripe}>
+    <div
+      className={editor ? `${styles.deck} ${styles.editing}` : styles.deck}
+      style={stripe}
+    >
       <div className={styles.summary}>
         <div className={styles.facts}>
           <p className={styles.meta}>
@@ -591,8 +710,18 @@ export const Deck = ({
                 <ul className={styles.cards}>
                   {group.rows.map((row) => {
                     // A card's place in its board is its own however the board is grouped, so its popover stays its own.
-                    const id = `card-${key}-${rows.indexOf(row)}`;
-                    return <Entry key={id} row={row} id={id} />;
+                    const nth = rows.indexOf(row);
+                    const id = `card-${key}-${nth}`;
+                    return (
+                      <Entry
+                        key={id}
+                        row={row}
+                        id={id}
+                        {...(editor
+                          ? { edit: { editor, board: key, nth } }
+                          : {})}
+                      />
+                    );
                   })}
                 </ul>
               </section>

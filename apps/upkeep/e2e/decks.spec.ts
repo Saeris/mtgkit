@@ -306,6 +306,15 @@ const session = async (): Promise<
 > =>
   (await context.cookies(origin)).find(({ name }) => name === "__Host-session");
 
+/** Saves the draft on a deck's editing page, and waits for the deck's page that a save goes back to. The editing page has the deck's name in its heading too, in the field that changes it, so a heading with the name says nothing of whether the save is done. */
+const save = async (on: Page = page): Promise<void> => {
+  // A page read again after a refused save is at its address with the DID's colons escaped, which is the same address.
+  const where = (): string => decodeURIComponent(new URL(on.url()).pathname);
+  const deck = where().replace(/\/edit$/u, "");
+  await on.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(where).toBe(deck);
+};
+
 describe("keeping decks in your own account", () => {
   beforeAll(async () => {
     terrarium = await createTerrarium();
@@ -991,7 +1000,7 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("link", { name: /Izzet Phoenix/u }).click();
     await page.getByRole("link", { name: "Edit the deck" }).click();
     await page.getByLabel("Deck name").fill("  Phoenix, renamed ");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await save();
     await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
 
     const [saved, ...others] = await listDecks(repo, alice.did);
@@ -1016,110 +1025,176 @@ describe("keeping decks in your own account", () => {
     expect(image).not.toBe(unfurled);
   });
 
-  it("edits a deck's list as text, and writes it over the same record", async () => {
+  it("changes a deck card by card, showing it as it would be, and writes nothing until it is saved", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
-    const exported = arena.replace(
-      "Name Izzet Phoenix",
-      "Name Phoenix, renamed"
-    );
-    await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+    const key = `upkeep:draft:${alice.did}/${rkey}`;
     await page.getByRole("link", { name: "Edit the deck" }).click();
-    const list = page.getByLabel(/^The deck.s list$/u);
-    // The list as Arena would export it, which is the text the person knows how to read and write.
-    await expect.poll(async () => list.inputValue()).toBe(exported);
-    // One Opt fewer in the deck, and one in the sideboard.
-    const changed = exported
-      .replace("4 Opt (XLN) 65", "3 Opt (XLN) 65")
-      .replace("\nSideboard\n", "\nSideboard\n1 Opt (XLN) 65\n");
-    await list.fill(changed);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByText("60 cards · 15 sideboard").waitFor();
+    await page.getByRole("button", { name: "One Opt fewer" }).click();
+    // The page is the deck as it would be once saved: its counts, its curve and the formats it is legal in are worked out again at once.
+    await page.getByText("59 cards · 15 sideboard").waitFor();
+    await page.getByRole("button", { name: "Move Opt" }).click();
+    await page.getByRole("button", { name: "Sideboard", exact: true }).click();
+    await page.getByText("56 cards · 18 sideboard").waitFor();
+    // A change undone is gone, and back when redone.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("59 cards · 15 sideboard").waitFor();
+    await page.getByRole("button", { name: "Redo" }).click();
+    await page.getByText("56 cards · 18 sideboard").waitFor();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("59 cards · 15 sideboard").waitFor();
+    // Nothing is written until the person saves: the record is as it was.
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      { deck: { updatedAt: before?.deck?.updatedAt } }
+    ]);
+
+    // A page reloaded, or closed and opened again, has the draft back, since the browser kept it, and says so.
+    await page.reload();
+    await page
+      .getByText(/^Your changes from .+ are back, unsaved\.$/u)
+      .waitFor();
+    await page.getByText("59 cards · 15 sideboard").waitFor();
+    await save();
     await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
 
     // Back on the deck's own page, at the address it is shared by.
     expect(new URL(page.url()).pathname).toBe(`/at/${alice.did}/${rkey}`);
     const [saved, ...others] = await listDecks(repo, alice.did);
-    // The same record, changed: a copy would leave the old list behind, and break every link to the deck.
+    // The same record, changed: a copy would leave the old deck behind, and break every link to it.
+    expect(others).toEqual([]);
+    expect(saved?.uri).toBe(before?.uri);
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(
+      arena
+        .replace("Name Izzet Phoenix", "Name Phoenix, renamed")
+        .replace("4 Opt (XLN) 65", "3 Opt (XLN) 65")
+    );
+    // Still the deck that was made then, changed now.
+    expect(saved?.deck).toMatchObject({ createdAt: before?.deck?.createdAt });
+    expect(saved?.deck?.updatedAt).not.toBe(before?.deck?.updatedAt);
+    // Saved, the draft is the deck, and the browser keeps nothing of it to bring back.
+    await expect(
+      page.evaluate((draft) => localStorage.getItem(draft), key)
+    ).resolves.toBeNull();
+  });
+
+  it("edits a deck's list as text, as one change to the draft", async () => {
+    const [before] = await listDecks(repo, alice.did);
+    const exported = arena
+      .replace("Name Izzet Phoenix", "Name Phoenix, renamed")
+      .replace("4 Opt (XLN) 65", "3 Opt (XLN) 65");
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await page.getByRole("button", { name: "Edit as text" }).click();
+    const list = page.getByLabel(/^The deck.s list$/u);
+    // The draft as Arena would export it, which is the text the person knows how to read and write.
+    await expect.poll(async () => list.inputValue()).toBe(exported);
+    // One Opt fewer in the deck, and one in the sideboard.
+    const changed = exported
+      .replace("3 Opt (XLN) 65", "2 Opt (XLN) 65")
+      .replace("\nSideboard\n", "\nSideboard\n1 Opt (XLN) 65\n");
+    await list.fill(changed);
+    await page.getByRole("button", { name: "Apply" }).click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    // The text is one change, undone and redone whole.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("59 cards · 15 sideboard").waitFor();
+    await page.getByRole("button", { name: "Redo" }).click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      { deck: { updatedAt: before?.deck?.updatedAt } }
+    ]);
+    await save();
+    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+
+    const [saved, ...others] = await listDecks(repo, alice.did);
     expect(others).toEqual([]);
     expect(saved?.uri).toBe(before?.uri);
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(changed);
-    // Still the deck that was made then, changed now.
-    expect(saved?.deck).toMatchObject({
-      createdAt: before?.deck?.createdAt,
-      updatedAt: expect.any(String)
-    });
-    expect(saved?.deck?.updatedAt).not.toBe(before?.deck?.updatedAt);
   });
 
-  it("saves no list over a deck that was changed somewhere else after the page opened it", async () => {
+  it("saves no draft over a deck that was changed somewhere else after the page opened it, and keeps the draft to save over it knowingly", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
     await page.getByRole("link", { name: "Edit the deck" }).click();
-    const list = page.getByLabel(/^The deck.s list$/u);
-    await expect
-      .poll(async () => list.inputValue())
-      .toContain("3 Opt (XLN) 65");
-    // Another tab renames the deck while this one has its list open.
-    const other = await context.newPage();
+    await page.getByRole("button", { name: "One Opt fewer" }).click();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    // Meanwhile the deck is renamed on another device, signed in as the same account.
+    const elsewhere = await browser.newContext();
+    await route(elsewhere, terrarium);
+    await noScryfall(elsewhere);
+    const held = await session();
+    if (held) {
+      await elsewhere.addCookies([held]);
+    }
+    const other = await elsewhere.newPage();
     await other.goto(`${origin}/at/${alice.did}/${rkey}/edit`);
     await other.getByLabel("Deck name").fill("Phoenix, renamed again");
-    await other.getByRole("button", { name: "Save changes" }).click();
+    await save(other);
     await other
       .getByRole("heading", { name: "Phoenix, renamed again" })
       .waitFor();
-    await other.close();
-    await list.fill(
-      (await list.inputValue()).replace("3 Opt (XLN) 65", "2 Opt (XLN) 65")
-    );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await elsewhere.close();
 
-    // Saved, the list and the name it was opened with would undo the rename unseen. The person is told, and keeps their text.
+    await page.getByRole("button", { name: "Save changes" }).click();
+    // Saved, the draft and the name it was made with would undo the rename unseen. The person is told, and keeps the draft.
     await page
       .getByText(/changed somewhere else after this page opened it/u)
       .waitFor();
-    await expect(list.inputValue()).resolves.toContain("2 Opt (XLN) 65");
-    const [saved] = await listDecks(repo, alice.did);
-    expect(saved?.deck?.name).toBe("Phoenix, renamed again");
-    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
-      "3 Opt (XLN) 65"
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    const [kept] = await listDecks(repo, alice.did);
+    expect(kept?.deck?.name).toBe("Phoenix, renamed again");
+    expect(kept?.deck && exportArena(kept.deck, catalogue)).toContain(
+      "\n2 Opt (XLN) 65\n"
     );
-    // Read again, the page starts from the deck as it is now, and saves over it. The name is the one the other tests know it by.
+
+    // Read again, the page has the deck as it now is, and the draft over it, said to replace the change made elsewhere if it is saved.
     await page.reload();
+    await page
+      .getByText(/made before the deck was changed somewhere else/u)
+      .waitFor();
     await expect
       .poll(async () => page.getByLabel("Deck name").inputValue())
-      .toBe("Phoenix, renamed again");
-    await page.getByLabel("Deck name").fill("Phoenix, renamed");
-    await page.getByRole("button", { name: "Save changes" }).click();
+      .toBe("Phoenix, renamed");
+    await save();
     await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
-    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
-      { deck: { name: "Phoenix, renamed" } }
-    ]);
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck?.name).toBe("Phoenix, renamed");
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
+      "\n1 Opt (XLN) 65\n"
+    );
   });
 
-  it("edits a list only at its own account's address", async () => {
+  it("edits a deck only at its own account's address", async () => {
     const [saved] = await listDecks(repo, alice.did);
     const rkey = saved?.uri.split("/").at(-1) ?? "";
-    // Someone else's deck has no list to edit here: its page has everything they may do with it.
+    // Someone else's deck has nothing to edit here: its page has everything they may do with it.
     await page.goto(`${origin}/at/${bob.did}/${rkey}/edit`);
     await expect
       .poll(() => new URL(page.url()).pathname)
       .toBe(`/at/${bob.did}/${rkey}`);
-    // A change is written to the signed-in account's own repository, whatever the address says. Posted at another account's address, a list would be written over the poster's own deck of the same key, which is not the deck that address shows. Sent from the page, as the browser sends any form.
-    const status = await page.evaluate(
+    // A change is written to the signed-in account's own repository, whatever the address says. Posted at another account's address, a draft would be written over the poster's own deck of the same key, which is not the deck that address shows; and a list read there is read for nobody who may save it.
+    const statuses = await page.evaluate(
       async (address) =>
-        (
-          await fetch(address, {
-            method: "POST",
-            body: new URLSearchParams({
-              arena: "Deck\n4 Opt (XLN) 65",
-              name: "Not this one",
-              cid: "bafyreinotthisone"
-            })
-          })
-        ).status,
+        Promise.all(
+          (
+            [
+              [address, { name: "Not this one", slots: [], cid: "bafyreinot" }],
+              [`${address}?read`, { arena: "Deck\n4 Opt (XLN) 65" }]
+            ] as const
+          ).map(
+            async ([to, body]) =>
+              (
+                await fetch(to, {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify(body)
+                })
+              ).status
+          )
+        ),
       `/at/${bob.did}/${rkey}/edit`
     );
-    expect(status).toBe(403);
+    expect(statuses).toEqual([403, 403]);
     await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
       { deck: { name: "Phoenix, renamed" } }
     ]);
