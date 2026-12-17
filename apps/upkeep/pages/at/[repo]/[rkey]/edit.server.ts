@@ -8,7 +8,7 @@ import { DECK } from "@mtgkit/lexicons";
 import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
-import { edited } from "../../../../src/edit.ts";
+import { edited, unlisted } from "../../../../src/edit.ts";
 import { readList, resolvedField } from "../../../../src/import.ts";
 import { deckName } from "../../../../src/name.ts";
 import { namesAddress } from "../../../../src/names.ts";
@@ -50,6 +50,8 @@ export const loader = defineHandler(async (c) => {
     name: deck.name ?? "",
     arena: exportArena(deck, { sets: await sets() }),
     cid,
+    // What another app wrote that the list cannot show, which the page says is kept.
+    unlisted: unlisted(deck),
     names: (await namesAddress(cardIndex())) ?? null
   };
 });

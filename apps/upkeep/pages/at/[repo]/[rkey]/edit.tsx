@@ -22,6 +22,7 @@ const EditDeck = ({
   name,
   arena,
   cid,
+  unlisted,
   names
 }: Props): React.JSX.Element => {
   const { repo } = useParams<"/at/[repo]/[rkey]/edit">();
@@ -113,6 +114,18 @@ const EditDeck = ({
           A card to a line, as MTG Arena exports it. Change a count, add or take
           away a line, or paste a new export over it all.
         </p>
+        {unlisted.length > 0 ? (
+          <p className="muted">
+            {`An Arena list has no place for the deck’s ${new Intl.ListFormat(
+              "en"
+            ).format(
+              unlisted.map(
+                ({ section, count }) =>
+                  `${section} (${count} ${count === 1 ? "card" : "cards"})`
+              )
+            )}, which another app added. ${unlisted.length === 1 ? "It is" : "They are"} kept as ${unlisted.length === 1 ? "it is" : "they are"}.`}
+          </p>
+        ) : null}
         <ArenaField
           ref={field}
           value={form.data.arena}

@@ -1,6 +1,6 @@
 import type { Deck, Slot } from "@mtgkit/lexicons";
 import { describe, expect, it } from "vitest";
-import { edited } from "../edit.ts";
+import { edited, unlisted } from "../edit.ts";
 
 const opt = (
   quantity: number,
@@ -56,6 +56,18 @@ describe("a deck whose list was edited as text", () => {
     expect(
       edited(before, [opt(4, "sideboard")], "Izzet Phoenix").slots
     ).toEqual([opt(4, "sideboard")]);
+  });
+
+  it("keeps the boards an Arena list has no block for, which the person never saw to take away", () => {
+    // Another app wrote a maybeboard. The list as text shows only Arena's four blocks, so a save that kept only the list would delete cards the person was never shown.
+    const considering = { ...island(2), section: "maybeboard" };
+    const wider = { ...before, slots: [...before.slots, considering] };
+
+    expect(unlisted(wider)).toEqual([{ section: "maybeboard", count: 2 }]);
+    expect(edited(wider, [island(6)], "Izzet Phoenix").slots).toEqual([
+      { ...island(6), tags: ["Lands"] },
+      considering
+    ]);
   });
 
   it("is the same deck, called what the form says, with the cards of the list", () => {
