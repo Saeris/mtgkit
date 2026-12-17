@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/formats",
   "description": "Which Magic: The Gathering formats a decklist is legal in, and why not, from the legalities Scryfall gives each card and each format's deck-building rules.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "formats",
     "legality",
