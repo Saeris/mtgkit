@@ -452,8 +452,8 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/decks/${rkey}`);
     await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
     expect(new URL(page.url()).pathname).toBe(`/at/${alice.did}/${rkey}`);
-    // Its owner renames and deletes it on the page everyone else sees, so there is no other page of it to share by mistake.
-    await page.getByRole("button", { name: "Rename" }).waitFor();
+    // Its owner edits and deletes it from the page everyone else sees, so there is no other page of it to share by mistake.
+    await page.getByRole("link", { name: "Edit the deck" }).waitFor();
     await page.getByRole("button", { name: "Delete", exact: true }).waitFor();
   });
 
@@ -614,9 +614,9 @@ describe("keeping decks in your own account", () => {
     };
     await seen(alice.did);
     await seen(alice.handle);
-    // Nothing of the owner's is offered to a visitor: renaming and deleting the deck is for whoever is signed in as its account.
+    // Nothing of the owner's is offered to a visitor: editing and deleting the deck is for whoever is signed in as its account.
     await expect(
-      shared.getByRole("button", { name: "Rename" }).count()
+      shared.getByRole("link", { name: "Edit the deck" }).count()
     ).resolves.toBe(0);
     await expect(
       shared.getByRole("button", { name: "Delete", exact: true }).count()
@@ -989,9 +989,9 @@ describe("keeping decks in your own account", () => {
 
   it("renames a deck in the record itself, and nowhere else", async () => {
     await page.getByRole("link", { name: /Izzet Phoenix/u }).click();
-    await page.getByRole("button", { name: "Rename" }).click();
+    await page.getByRole("link", { name: "Edit the deck" }).click();
     await page.getByLabel("Deck name").fill("  Phoenix, renamed ");
-    await page.getByRole("button", { name: "Save name" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
 
     const [saved, ...others] = await listDecks(repo, alice.did);
@@ -1016,26 +1016,6 @@ describe("keeping decks in your own account", () => {
     expect(image).not.toBe(unfurled);
   });
 
-  it("changes a deck only at its own account's address", async () => {
-    const [saved] = await listDecks(repo, alice.did);
-    const rkey = saved?.uri.split("/").at(-1) ?? "";
-    // A change is written to the signed-in account's own repository, whatever the address says. Posted at another account's address, a rename would change the poster's own deck of the same key, which is not the deck that address shows. Sent from the page, as the browser sends any form.
-    const status = await page.evaluate(
-      async (address) =>
-        (
-          await fetch(address, {
-            method: "POST",
-            body: new URLSearchParams({ name: "Not this one" })
-          })
-        ).status,
-      `/at/${bob.did}/${rkey}?rename`
-    );
-    expect(status).toBe(403);
-    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
-      { deck: { name: "Phoenix, renamed" } }
-    ]);
-  });
-
   it("edits a deck's list as text, and writes it over the same record", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
@@ -1044,7 +1024,7 @@ describe("keeping decks in your own account", () => {
       "Name Phoenix, renamed"
     );
     await page.goto(`${origin}/at/${alice.did}/${rkey}`);
-    await page.getByRole("link", { name: "Edit the list" }).click();
+    await page.getByRole("link", { name: "Edit the deck" }).click();
     const list = page.getByLabel(/^The deck.s list$/u);
     // The list as Arena would export it, which is the text the person knows how to read and write.
     await expect.poll(async () => list.inputValue()).toBe(exported);
@@ -1074,23 +1054,20 @@ describe("keeping decks in your own account", () => {
   it("saves no list over a deck that was changed somewhere else after the page opened it", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
-    await page.getByRole("link", { name: "Edit the list" }).click();
+    await page.getByRole("link", { name: "Edit the deck" }).click();
     const list = page.getByLabel(/^The deck.s list$/u);
     await expect
       .poll(async () => list.inputValue())
       .toContain("3 Opt (XLN) 65");
     // Another tab renames the deck while this one has its list open.
-    const status = await page.evaluate(
-      async (address) =>
-        (
-          await fetch(address, {
-            method: "POST",
-            body: new URLSearchParams({ name: "Phoenix, renamed again" })
-          })
-        ).status,
-      `/at/${alice.did}/${rkey}?rename`
-    );
-    expect(status).toBeLessThan(400);
+    const other = await context.newPage();
+    await other.goto(`${origin}/at/${alice.did}/${rkey}/edit`);
+    await other.getByLabel("Deck name").fill("Phoenix, renamed again");
+    await other.getByRole("button", { name: "Save changes" }).click();
+    await other
+      .getByRole("heading", { name: "Phoenix, renamed again" })
+      .waitFor();
+    await other.close();
     await list.fill(
       (await list.inputValue()).replace("3 Opt (XLN) 65", "2 Opt (XLN) 65")
     );
@@ -1106,15 +1083,17 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
       "3 Opt (XLN) 65"
     );
-    // The name the other tests know it by.
-    await page.evaluate(
-      async (address) =>
-        fetch(address, {
-          method: "POST",
-          body: new URLSearchParams({ name: "Phoenix, renamed" })
-        }),
-      `/at/${alice.did}/${rkey}?rename`
-    );
+    // Read again, the page starts from the deck as it is now, and saves over it. The name is the one the other tests know it by.
+    await page.reload();
+    await expect
+      .poll(async () => page.getByLabel("Deck name").inputValue())
+      .toBe("Phoenix, renamed again");
+    await page.getByLabel("Deck name").fill("Phoenix, renamed");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      { deck: { name: "Phoenix, renamed" } }
+    ]);
   });
 
   it("edits a list only at its own account's address", async () => {
@@ -1125,7 +1104,7 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(() => new URL(page.url()).pathname)
       .toBe(`/at/${bob.did}/${rkey}`);
-    // As a rename: posted at another account's address, a list would be written over the poster's own deck of the same key.
+    // A change is written to the signed-in account's own repository, whatever the address says. Posted at another account's address, a list would be written over the poster's own deck of the same key, which is not the deck that address shows. Sent from the page, as the browser sends any form.
     const status = await page.evaluate(
       async (address) =>
         (
@@ -1697,19 +1676,20 @@ describe("keeping decks in your own account", () => {
     await spendAll("r2-reads");
     const kept = `${origin}${ours(phoenixId, phoenixVersion)}`;
 
-    // The instance took its reads from the count a block at a time: it reads what is left of the block it holds, and then no more.
+    // The instance took its reads from the count a block at a time: it reads what is left of what it holds, and then no more. That is less than a block and a lookup's charge: a lookup of cards is charged the most it could read, from a block taken for it when what the instance held was short, and gives back what it did not read, which can leave the instance holding more than a block. This suite's largest deck, of 25 lines, is charged at most 54 (`mostReads`), so three blocks are more than an instance can hold here, and far fewer than a reader that was never stopped would read.
+    const most = budgets["r2-reads"].block * 3;
     let reads = 0;
     let answer = await terrarium.fetch(
       new Request(kept, { redirect: "manual" })
     );
-    while (answer.status === 200 && reads <= budgets["r2-reads"].block) {
+    while (answer.status === 200 && reads <= most) {
       reads += 1;
       // oxlint-disable-next-line no-await-in-loop -- one read after another, until the block is spent.
       await answer.arrayBuffer();
       // oxlint-disable-next-line no-await-in-loop -- as above.
       answer = await terrarium.fetch(new Request(kept, { redirect: "manual" }));
     }
-    expect(reads).toBeLessThan(budgets["r2-reads"].block);
+    expect(reads).toBeLessThan(most);
     expect(answer.status).toBe(302);
     expect(answer.headers.get("location")).toBe(
       `${images}/grid/front/${phoenixId[0]}/${phoenixId[1]}/${phoenixId}.webp?${phoenixVersion}`

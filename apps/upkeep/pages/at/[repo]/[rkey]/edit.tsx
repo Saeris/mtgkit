@@ -46,6 +46,7 @@ const EditDeck = ({
   );
   const problem = form.errors.arena ?? form.error?.message;
   const field = useRef<HTMLTextAreaElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   // The name the text gives the deck, which its export starts with. While the name's field still holds it the person has written no name of their own, so a name changed in the text, or a new export pasted over it, names the deck.
   const offered = useRef(name);
   const take = useCallback(
@@ -59,11 +60,15 @@ const EditDeck = ({
     },
     [form]
   );
-  // What was typed before the page's script took over is in the field and not in the form, which would send the list as it was. The form is told what the field has.
+  // What was typed before the page's script took over is in the fields and not in the form, which would send the deck as it was. The form is told what the fields have, the name after the list, since a list names the deck only while its field holds the name it was given.
   useEffect(() => {
     const typed = field.current?.value;
     if (typed !== undefined && typed !== form.data.arena) {
       take(typed);
+    }
+    const named = nameField.current?.value;
+    if (named !== undefined && named !== form.data.name) {
+      form.setData("name", named);
     }
   }, [form, take]);
   const text = useSettled(form.data.arena, 300);
@@ -82,11 +87,12 @@ const EditDeck = ({
   }, [form, answerOf]);
   return (
     <>
-      <h1>Edit the list</h1>
+      <h1>Edit the deck</h1>
       <form action={form.post} className={styles.form} onSubmit={send}>
         <div className={styles.name}>
           <label htmlFor="name">Deck name</label>
           <input
+            ref={nameField}
             id="name"
             name="name"
             required

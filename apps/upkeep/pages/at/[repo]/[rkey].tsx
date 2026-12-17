@@ -1,6 +1,6 @@
-import { action, Link, useForm, useParams } from "@void/react";
-import { FilePenLine, Pencil, Trash2 } from "lucide-react";
-import { useActionState, useCallback } from "react";
+import { action, Link, useParams } from "@void/react";
+import { FilePenLine, Trash2 } from "lucide-react";
+import { useActionState } from "react";
 import styles from "../../decks/deck.module.css";
 import { Share } from "../../decks/_share";
 import { Banner, Deck } from "../../decks/_view";
@@ -12,28 +12,9 @@ const day = new Intl.DateTimeFormat("en", {
   timeZone: "UTC"
 });
 
-/** What only the deck's owner is offered: editing its list, on a page of its own, and renaming it and deleting it, each behind a popover of its own. */
+/** What only the deck's owner is offered: editing it, its name and its list, on a page of its own, and deleting it, behind a popover that asks first. */
 const Manage = ({ name }: { name: string }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
-  // The new name is written to the record, and the page comes back with it. A refusal stays beside the field.
-  const rename = useForm(
-    "/at/[repo]/[rkey]?rename",
-    { name },
-    {
-      params: { repo, rkey },
-      throwOnError: false,
-      onSuccess: () => {
-        document.querySelector<HTMLElement>("#rename")?.hidePopover();
-      }
-    }
-  );
-  const renameProblem = rename.errors.name ?? rename.error?.message;
-  const changeName = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      rename.setData("name", event.target.value);
-    },
-    [rename]
-  );
   // What went wrong, when the deck could not be deleted. When it could, the action answers with the way back to the list, and the router follows it.
   const [problem, remove, deleting] = useActionState(async () => {
     const result = await action("/at/[repo]/[rkey]?delete", {
@@ -47,18 +28,10 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
       <Link
         href={`/at/${repo}/${rkey}/edit`}
         className="button quiet icon"
-        aria-label="Edit the list"
+        aria-label="Edit the deck"
       >
         <FilePenLine aria-hidden />
       </Link>
-      <button
-        type="button"
-        className="button quiet icon"
-        aria-label="Rename"
-        popoverTarget="rename"
-      >
-        <Pencil aria-hidden />
-      </button>
       <button
         type="button"
         className="button quiet danger icon"
@@ -67,39 +40,6 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
       >
         <Trash2 aria-hidden />
       </button>
-      <div id="rename" popover="auto" className={styles.confirm}>
-        <form action={rename.post} className={styles.rename}>
-          <label htmlFor="deck-name">Deck name</label>
-          <input
-            id="deck-name"
-            name="name"
-            required
-            maxLength={128}
-            autoComplete="off"
-            aria-invalid={renameProblem ? true : undefined}
-            value={rename.data.name}
-            onChange={changeName}
-          />
-          {renameProblem ? (
-            <p className="problem" role="alert">
-              {renameProblem}
-            </p>
-          ) : null}
-          <div className={styles.buttons}>
-            <button type="submit" className="button" disabled={rename.pending}>
-              {rename.pending ? "Saving…" : "Save name"}
-            </button>
-            <button
-              type="button"
-              className="button quiet"
-              popoverTarget="rename"
-              popoverTargetAction="hide"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
       <div id="confirm-delete" popover="auto" className={styles.confirm}>
         <p>
           Delete <strong>{name}</strong> from your account? This cannot be

@@ -1,11 +1,8 @@
 import { exportArena } from "@mtgkit/arena/deck";
-import { deleteDeck, PdsError, updateDeck } from "@mtgkit/decklist-tile/decks";
+import { deleteDeck } from "@mtgkit/decklist-tile/decks";
 import { tint } from "@mtgkit/decklist-tile/view";
-import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { ValidationError } from "void/handler";
 import { discordEmbed } from "../../../src/discord-embed.ts";
-import { deckName } from "../../../src/name.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { readPublicDeck } from "../../../src/public-deck.ts";
 import { ownDeck } from "../../../src/session.ts";
@@ -27,7 +24,7 @@ export const loader = defineHandler(async (c) => {
     did,
     handle,
     rkey,
-    // Whether the deck is the viewer's own, which is all that being signed in changes here: its owner can rename and delete it.
+    // Whether the deck is the viewer's own, which is all that being signed in changes here: its owner can edit and delete it.
     mine: c.get("account")?.did === did,
     createdAt: deck.createdAt,
     updatedAt: deck.updatedAt,
@@ -93,32 +90,6 @@ export const head = defineHead<Props>(
 );
 
 export const actions = {
-  rename: defineHandler.withValidator({
-    body: v.object({
-      name: v.pipe(deckName, v.nonEmpty("Give the deck a name."))
-    })
-  })(async (c, { body: { name } }) => {
-    const { account, rkey } = ownDeck(c);
-    try {
-      await updateDeck(
-        account,
-        rkey,
-        (deck) => ({ ...deck, name }),
-        new Date().toISOString()
-      );
-    } catch (error) {
-      // The record is the account's, and another app, or another tab of this one, may have changed it since this page read it.
-      if (error instanceof PdsError && error.code === "InvalidSwap") {
-        throw new ValidationError({
-          name: "This deck was changed somewhere else just now. Reload the page and try again."
-        });
-      }
-      throw error;
-    }
-    // Nothing to answer: the page is read again, with the new name.
-    return undefined;
-  }),
-
   delete: defineHandler(async (c) => {
     const { account, rkey } = ownDeck(c);
     await deleteDeck(account, rkey);
