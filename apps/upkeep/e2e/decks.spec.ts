@@ -838,7 +838,7 @@ describe("keeping decks in your own account", () => {
     // "60 cards" said nothing of the deck. What a player looks for before opening one: its colours, where it can be played, what it plays and whose it is.
     const description = await tag("og:description");
     expect(description).toBe(
-      `Izzet · 60 cards · 15 sideboard. Legal in Pioneer, Historic and Timeless. Plays 4 Arclight Phoenix, 4 Picklock Prankster, 4 Consider and 4 Opt. A Magic: The Gathering deck by @${alice.handle}.`
+      `Izzet · 60 cards · 15 sideboard. Legal in Pioneer, Historic and Timeless. Plays 4 Arclight Phoenix, 4 Picklock Prankster, 4 Treasure Cruise and 4 Consider. A Magic: The Gathering deck by @${alice.handle}.`
     );
     await expect(tag("description")).resolves.toBe(description);
     // Discord cuts a description at 350 bytes, and says less for it.
@@ -851,7 +851,7 @@ describe("keeping decks in your own account", () => {
     await expect(tag("og:image:width")).resolves.toBe("1200");
     await expect(tag("og:image:height")).resolves.toBe("630");
     await expect(tag("og:image:alt")).resolves.toMatch(
-      /^Izzet Phoenix, a deck by @.+: 60 cards · 15 sideboard, Izzet, legal in Pioneer, Historic and Timeless, with its mana curve and the cards it plays most: Arclight Phoenix, Picklock Prankster, Consider and Opt\. The art is Arclight Phoenix's, by Slawomir Maniak\.$/u
+      /^Izzet Phoenix, a deck by @.+: 60 cards · 15 sideboard, Izzet, legal in Pioneer, Historic and Timeless, with its mana curve and its key cards: Arclight Phoenix, Picklock Prankster, Treasure Cruise and Consider\. The art is Arclight Phoenix's, by Slawomir Maniak\.$/u
     );
     // Discord draws its own card from this, and the one above only when it cannot: the deck's name linking to it, whose it is, its list with each card's cost in the MTGKit application's mana emoji, and a button to it.
     const script = read.locator('head > script[id="discord:component-embed"]');

@@ -61,6 +61,12 @@ export interface Row {
   costs: string[][];
   /** Scryfall's code for the printing's set, where the record names a printing: it is the record's own, so it is known without the catalogue. */
   set?: string;
+  /** Whether the card is legendary, as its front's type line says, when the catalogue knows it. */
+  legendary?: boolean;
+  /** How rare the printing is, as Scryfall says: `common`, `uncommon`, `rare`, `mythic`, `special` or `bonus`. */
+  rarity?: string;
+  /** Where the card stands among those Commander decks on EDHREC play most, 1 the most played. */
+  edhrecRank?: number;
   /** What the card says, when the catalogue knows it, its printing's page on Scryfall, and its art where Scryfall has it. */
   card?: { faces: Face[]; url: string; art?: Art };
 }
@@ -90,7 +96,7 @@ export interface DeckView {
   symbols: Array<{ colour: string; count: number }>;
   /** The boards that have cards, in the order a deck is read. */
   boards: Board[];
-  /** The card that stands for the deck, and its art: its commander, or else the spell it has most copies of, the first of them in the list. */
+  /** The card that stands for the deck, and its art: its commander, or else the spell likely to matter most to it ({@link byImpact}). */
   cover?: Art & { name: string };
 }
 
@@ -141,6 +147,9 @@ const rowOf = (
     manaValue: card.cmc,
     costs: costs.filter((cost) => cost.length > 0),
     ...printing,
+    legendary: front.includes("Legendary"),
+    ...(card.rarity === undefined ? {} : { rarity: card.rarity }),
+    ...(card.edhrec_rank === undefined ? {} : { edhrecRank: card.edhrec_rank }),
     card: {
       faces: (card.card_faces ?? [card]).map((face, at) => {
         const image =
@@ -275,15 +284,48 @@ export const colourName = (colours: readonly string[]): string => {
   );
 };
 
-/** The cards a deck is about, for where there is room to name only a few: its commanders, then the spells of its main deck it runs the most copies of, in the order of the list among as many. A card the catalogue does not have is not one of them, as nothing says whether it is a land. */
-export const keyCards = ({ boards }: DeckView, count: number): Row[] => {
+// Rarities, the rarer the higher. `special` (a card reprinted out of its time) and `bonus` (a sheet of reprints in a booster) are as rare as `rare` is.
+const rarities: Record<string, number> = {
+  common: 1,
+  uncommon: 2,
+  rare: 3,
+  special: 3,
+  bonus: 3,
+  mythic: 4
+};
+
+/** The rows with those likely to matter most to the deck first, for where only the first few of a list are shown: the most copies, then a legendary card, then, in a deck led by a commander, the card Commander decks play most (EDHREC's rank), and in any other the rarer printing, then the higher mana value. Among rows alike in all of these the order of the list is kept. A row without a rank or a rarity comes after those with one. */
+export const byImpact = (
+  rows: readonly Row[],
+  { commander }: { commander: boolean }
+): Row[] =>
+  rows.toSorted(
+    (a, b) =>
+      b.quantity - a.quantity ||
+      Number(b.legendary === true) - Number(a.legendary === true) ||
+      (commander
+        ? (a.edhrecRank ?? Number.MAX_SAFE_INTEGER) -
+          (b.edhrecRank ?? Number.MAX_SAFE_INTEGER)
+        : (rarities[b.rarity ?? ""] ?? 0) - (rarities[a.rarity ?? ""] ?? 0)) ||
+      b.manaValue - a.manaValue
+  );
+
+/** Whether a commander leads the deck: what decides how {@link byImpact} weighs its cards. */
+export const ledByCommander = ({ boards }: DeckView): boolean =>
+  boards.some(({ key }) => key === "commander");
+
+/** The cards a deck is about, for where there is room to name only a few: its commanders, then the spells of its main deck likely to matter most to it ({@link byImpact}). A card the catalogue does not have is not one of them, as nothing says whether it is a land. */
+export const keyCards = (view: DeckView, count: number): Row[] => {
   const board = (key: string): Row[] =>
-    boards.find((found) => found.key === key)?.rows ?? [];
+    view.boards.find((found) => found.key === key)?.rows ?? [];
   return [
     ...board("commander"),
-    ...board("mainboard")
-      .filter(({ card, group }) => card !== undefined && group !== "Lands")
-      .toSorted((a, b) => b.quantity - a.quantity)
+    ...byImpact(
+      board("mainboard").filter(
+        ({ card, group }) => card !== undefined && group !== "Lands"
+      ),
+      { commander: ledByCommander(view) }
+    )
   ].slice(0, count);
 };
 
@@ -329,10 +371,10 @@ export const viewDeck = (
       .flatMap(({ rows }) => rows)
   );
   const spells = main.filter(({ group }) => group !== "Lands");
+  const commanders = boards.find(({ key }) => key === "commander")?.rows ?? [];
   const cover = [
-    ...(boards.find(({ key }) => key === "commander")?.rows ?? []),
-    // The most copies first, and among as many, the order of the list: a sort keeps it.
-    ...spells.toSorted((a, b) => b.quantity - a.quantity),
+    ...commanders,
+    ...byImpact(spells, { commander: commanders.length > 0 }),
     ...main
   ].find(({ card }) => card?.art !== undefined);
   return {

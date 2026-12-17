@@ -10,11 +10,13 @@ export {
   asMarkdown,
   asText,
   band,
+  byImpact,
   byManaValue,
   byType,
   cardOf,
   colourName,
   keyCards,
+  ledByCommander,
   sum,
   viewDeck
 } from "./view.ts";

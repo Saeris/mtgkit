@@ -135,6 +135,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "common",
+      "edhrec_rank": 144,
       "oracle_text": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/a/0/a0e47d11-cb21-402b-a39e-588a94cc57b4.webp?1783924845",
@@ -179,6 +181,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "uncommon",
+      "edhrec_rank": 20813,
       "oracle_text": "Choose target spell or permanent that's red or green. Its owner puts it on their choice of the top or bottom of their library.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/7/8/783da808-6698-4e55-9fac-430a6effe2b1.webp?1783933018",
@@ -223,6 +227,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 7112,
       "oracle_text": "Anger of the Gods deals 3 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/8/8/88f2ca85-de02-4471-b90f-d13ccb93c8bb.webp?1783929974",
@@ -267,6 +273,8 @@
         "predh": "not_legal",
         "tlr": "not_legal"
       },
+      "rarity": "mythic",
+      "edhrec_rank": 19573,
       "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, if you've cast three or more instant and sorcery spells this turn, return this card from your graveyard to the battlefield.",
       "power": "3",
       "toughness": "2",
@@ -313,6 +321,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "mythic",
+      "edhrec_rank": 2671,
       "power": "3",
       "toughness": "1",
       "image_uris": {
@@ -376,6 +386,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "uncommon",
+      "edhrec_rank": 7565,
       "oracle_text": "Destroy target nonlegendary creature.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/1/1/116ce944-6871-4f51-a889-d9c4a5d7cff2.webp?1783935014",
@@ -420,6 +432,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "common",
+      "edhrec_rank": 358,
       "oracle_text": "Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nDraw a card.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/a/2/a211d505-4d40-4914-a9da-220770d6ddbc.webp?1783925647",
@@ -464,6 +478,8 @@
         "predh": "not_legal",
         "tlr": "not_legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 3991,
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/e/0/e0644c92-4d67-475e-8c8e-0e2c493682fb.webp?1783934112",
         "art": "https://cards.scryfall.io/art/front/e/0/e0644c92-4d67-475e-8c8e-0e2c493682fb.webp?1783934112"
@@ -523,6 +539,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "common",
+      "edhrec_rank": 18774,
       "oracle_text": "Fiery Impulse deals 2 damage to target creature.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, Fiery Impulse deals 3 damage instead.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/9/b/9b64f118-0346-42c2-b7e8-c8c339ee0c1f.webp?1783918560",
@@ -567,6 +585,8 @@
         "predh": "not_legal",
         "tlr": "not_legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 4508,
       "oracle_text": "Companion — Your starting deck contains only cards with even mana values. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Gyruda enters, each player mills four cards. Put a creature card with an even mana value from among the milled cards onto the battlefield under your control.",
       "power": "6",
       "toughness": "6",
@@ -613,6 +633,7 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
       "oracle_text": "({T}: Add {U}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/0/c/0ce67a27-aa80-46ac-955a-8fea336995d9.webp?1783934944",
@@ -657,6 +678,7 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
       "oracle_text": "({T}: Add {U}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/a/4/a45827e8-d4b9-4a42-8516-22560568e678.webp?1783939041",
@@ -701,6 +723,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 846,
       "oracle_text": "Flying\nWhenever a player casts their second spell each turn, this creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
       "power": "1",
       "toughness": "3",
@@ -747,6 +771,8 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "uncommon",
+      "edhrec_rank": 7010,
       "oracle_text": "As an additional cost to cast this spell, discard a card or pay {5}.\nLightning Axe deals 5 damage to target creature.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/f/6/f65ea432-9ece-40bf-9cdc-95e01a85b78f.webp?1783930384",
@@ -791,6 +817,7 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
       "oracle_text": "({T}: Add {R}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/9/d/9dd6bb74-b58b-4019-bfa4-7325d70a2fc2.webp?1783934940",
@@ -835,6 +862,7 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
       "oracle_text": "({T}: Add {R}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/4/f/4f45c7ed-cf98-455b-b665-81103fdc9331.webp?1783939039",
@@ -879,6 +907,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "uncommon",
+      "edhrec_rank": 10761,
       "oracle_text": "This spell costs {2} less to cast if it targets a blue spell.\nCounter target spell unless its controller pays {3}.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/f/b/fbe04cb8-a8b9-4241-baae-b398a2509a3a.webp?1783932655",
@@ -923,6 +953,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "uncommon",
+      "edhrec_rank": 1000,
       "oracle_text": "Each opponent can't draw more than one card each turn.\n−2: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
       "loyalty": "5",
       "image_uris": {
@@ -968,6 +1000,8 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
+      "edhrec_rank": 224,
       "oracle_text": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/6/6/66c3aa9f-5cb0-4c8d-a050-42938398071b.webp?1783935778",
@@ -1012,6 +1046,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 90,
       "oracle_text": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/4/8/486d7edc-d983-41f0-8b78-c99aecd72996.webp?1783923816",
@@ -1056,6 +1092,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "uncommon",
+      "edhrec_rank": 8642,
       "power": "1",
       "toughness": "3",
       "image_uris": {
@@ -1119,6 +1157,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 1729,
       "oracle_text": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/a/f/af5b29b3-974c-4200-8df8-b072c11e1600.webp?1783912906",
@@ -1162,6 +1202,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 881,
       "artist": "Kieran Yanner",
       "card_faces": [
         {
@@ -1225,6 +1267,8 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
+      "edhrec_rank": 886,
       "oracle_text": "Counter target noncreature spell unless its controller pays {2}.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/6/b/6bf4dfc0-c58b-4535-b660-54ceaa6e0217.webp?1783935771",
@@ -1269,6 +1313,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 1550,
       "oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/5/9/59a04e16-a767-4112-ab01-6ca1b09c286c.webp?1783911772",
@@ -1313,6 +1359,8 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 62,
       "oracle_text": "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/b/8/b8ebe3cf-7143-453a-b0ef-2f5bdaac3185.webp?1783934098",
@@ -1357,6 +1405,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 181,
       "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/2/9/299f1dee-b3d7-472b-aa0b-2f9b46a96da5.webp?1783924780",
@@ -1401,6 +1451,7 @@
         "predh": "legal",
         "tlr": "legal"
       },
+      "rarity": "common",
       "oracle_text": "({T}: Add {B}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/0/2/02dc1392-7701-4f3e-b5af-d8756bef6d07.webp?1783934941",
@@ -1444,6 +1495,8 @@
         "predh": "not_legal",
         "tlr": "legal"
       },
+      "rarity": "rare",
+      "edhrec_rank": 6721,
       "artist": "Svetlin Velinov",
       "card_faces": [
         {
@@ -1511,6 +1564,8 @@
         "predh": "not_legal",
         "tlr": "not_legal"
       },
+      "rarity": "common",
+      "edhrec_rank": 662,
       "oracle_text": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nDraw three cards.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/7/a/7a59d4b1-6cf4-44ec-8a96-1bb7094fea21.webp?1783939083",

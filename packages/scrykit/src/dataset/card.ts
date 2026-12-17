@@ -1,4 +1,4 @@
-// What is kept of a Scryfall card: what a deck needs of it, which printing it is, and what a view of a deck shows (mana cost, type, the card's picture, where it is legal). The index stores each printing in this shape, and the decklist tile reads Scryfall's API answers with it, so the two cannot drift apart.
+// What is kept of a Scryfall card: what a deck needs of it, which printing it is, what a view of a deck shows (mana cost, type, the card's picture, where it is legal), and what tells the cards a deck is about from the rest where only a few can be named (rarity, how much Commander decks play it). The index stores each printing in this shape, and the decklist tile reads Scryfall's API answers with it, so the two cannot drift apart.
 import * as v from "valibot";
 
 // What a card says under its name and type, or what one face of it says: Scryfall has these on the card where it has one face, and on each face where it has more.
@@ -32,6 +32,10 @@ export const card = v.pipe(
     color_identity: v.array(v.string()),
     // Each format by Scryfall's key for it, and whether the card is `legal`, `not_legal`, `restricted` or `banned` there.
     legalities: v.optional(v.record(v.string(), v.string())),
+    // How rare the printing is: `common`, `uncommon`, `rare`, `mythic`, `special` or `bonus`. The printing's own, so one card can have several.
+    rarity: v.optional(v.string()),
+    // Where the card stands among those Commander decks on EDHREC play most, 1 the most played. The card's own, the same on every printing of it; none for a card EDHREC has no count of.
+    edhrec_rank: v.optional(v.number()),
     ...rules,
     ...pictures,
     card_faces: v.optional(
