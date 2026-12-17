@@ -388,6 +388,21 @@ describe("the cards likely to matter most", () => {
     ).toEqual(["Staple", "Treasure"]);
   });
 
+  // A Commander deck is one of each card but its basic lands, of which it runs many: run first by copies, its lands would be its basics.
+  it("leaves copies out of it in a deck a commander leads", () => {
+    expect(
+      names(
+        byImpact(
+          [
+            row("Forest", { quantity: 12 }),
+            row("Command Tower", { edhrecRank: 2 })
+          ],
+          commander
+        )
+      )
+    ).toEqual(["Command Tower", "Forest"]);
+  });
+
   // A legendary card is most often what a deck is built around: a commander's partner, a planeswalker, a lord.
   it("puts a legendary card first among as many copies", () => {
     expect(

@@ -294,14 +294,14 @@ const rarities: Record<string, number> = {
   mythic: 4
 };
 
-/** The rows with those likely to matter most to the deck first, for where only the first few of a list are shown: the most copies, then a legendary card, then, in a deck led by a commander, the card Commander decks play most (EDHREC's rank), and in any other the rarer printing, then the higher mana value. Among rows alike in all of these the order of the list is kept. A row without a rank or a rarity comes after those with one. */
+/** The rows with those likely to matter most to the deck first, for where only the first few of a list are shown: in a deck no commander leads, the most copies, then a legendary card, then the rarer printing; in a deck a commander leads, where every card but a basic land is one copy and copies would only put the basic lands first, a legendary card, then the card Commander decks play most (EDHREC's rank); then the higher mana value. Among rows alike in all of these the order of the list is kept. A row without a rank or a rarity comes after those with one. */
 export const byImpact = (
   rows: readonly Row[],
   { commander }: { commander: boolean }
 ): Row[] =>
   rows.toSorted(
     (a, b) =>
-      b.quantity - a.quantity ||
+      (commander ? 0 : b.quantity - a.quantity) ||
       Number(b.legendary === true) - Number(a.legendary === true) ||
       (commander
         ? (a.edhrecRank ?? Number.MAX_SAFE_INTEGER) -
