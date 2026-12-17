@@ -19,9 +19,14 @@ export const unlisted = (
     count: slots.reduce((total, { quantity }) => total + quantity, 0)
   }));
 
-/** Which card a slot is, and where, as far as a line of Arena's says it: its printing, or its name, in its section. */
-const placeOf = ({ card, section }: Slot): string =>
-  `${section} ${isPrinting(card) ? card.scryfallId : `name:${String(card["name"]).toLowerCase()}`}`;
+/** Which card a slot is, wherever it is: its printing, or its name. */
+export const cardKey = ({ card }: Slot): string =>
+  isPrinting(card)
+    ? card.scryfallId
+    : `name:${String(card["name"]).toLowerCase()}`;
+
+/** Which card a slot is, and where, as far as a line of Arena's says it: its card, in its section. */
+const placeOf = (slot: Slot): string => `${slot.section} ${cardKey(slot)}`;
 
 /** `before` with the cards of `slots`, read from the list as edited, called `name`. A card still in the list, in the same section, keeps its finish and its tags. The sections the list does not show are kept as they were, after it. Everything else of the deck is as it was: its format, description, tags, where it came from and when it was made. */
 export const edited = (

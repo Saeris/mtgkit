@@ -1,23 +1,34 @@
-import { exportArena, importArena } from "@mtgkit/arena/deck";
+import { importArena } from "@mtgkit/arena/deck";
 import {
   PdsError,
   readDeckVersion,
-  updateDeck
+  updateDeck,
+  type Card
 } from "@mtgkit/decklist-tile/decks";
-import { DECK } from "@mtgkit/lexicons";
+import { DECK, slot } from "@mtgkit/lexicons";
 import * as v from "valibot";
-import { defineHandler, defineHead, type InferProps } from "void";
+import {
+  defineHandler,
+  defineHead,
+  definePageAction,
+  type InferProps
+} from "void";
 import { ValidationError } from "void/handler";
-import { edited, unlisted } from "../../../../src/edit.ts";
 import { readList, resolvedField } from "../../../../src/import.ts";
 import { deckName } from "../../../../src/name.ts";
 import { namesAddress } from "../../../../src/names.ts";
-import { cardIndex, keepCardsOf, sets } from "../../../../src/scryfall.ts";
+import { withOurPictures } from "../../../../src/pictures.ts";
+import {
+  cardIndex,
+  cardsOf,
+  sets,
+  unanswered
+} from "../../../../src/scryfall.ts";
 import { ownDeck, signedIn } from "../../../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
 
-// A deck's list as text, to be edited by its owner: the text Arena would export, in the field the import has, with the same help as it is typed. The deck is read from its owner's own server, as it is now, with the version read, which the save names so that a deck changed somewhere else since is not written over.
+// A deck, to be changed by its owner: its page as anyone sees it, with a way to change each card on it, worked out in the browser as it changes and saved as one change. The deck is read from its owner's own server, as it is now, with the version read, which the save names so that a deck changed somewhere else since is not written over. With it come its cards as Scryfall has them, with the addresses of their pictures already made this app's, since the browser has no key to make them with.
 export const loader = defineHandler(async (c) => {
   const { did } = signedIn(c);
   const repo = c.req.param("repo") ?? "";
@@ -44,14 +55,22 @@ export const loader = defineHandler(async (c) => {
     throw error;
   }
   const { deck, cid } = found;
+  // Without Scryfall the deck is still there to change, by its cards' names alone, as its page shows it.
+  let cards: Card[] = [];
+  try {
+    cards = await cardsOf(deck);
+  } catch (error) {
+    unanswered(error);
+  }
   return {
     did,
     rkey,
-    name: deck.name ?? "",
-    arena: exportArena(deck, { sets: await sets() }),
     cid,
-    // What another app wrote that the list cannot show, which the page says is kept.
-    unlisted: unlisted(deck),
+    name: deck.name ?? "",
+    slots: deck.slots,
+    createdAt: deck.createdAt,
+    codes: await sets(),
+    cards: cards.map(withOurPictures),
     names: (await namesAddress(cardIndex())) ?? null
   };
 });
@@ -60,39 +79,58 @@ export const head = defineHead<Props>((_c, { name }) => ({
   title: name === "" ? "Edit a deck" : `Edit ${name}`
 }));
 
-export const action = defineHandler.withValidator({
-  body: v.object({
-    arena: v.string(),
-    name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
-    resolved: resolvedField,
-    // The version of the deck the page was given, which is the one its list was edited from.
-    cid: v.pipe(v.string(), v.nonEmpty())
-  })
-})(async (c, { body: { arena, name, resolved: sent, cid } }) => {
-  const { account, rkey } = ownDeck(c);
-  const { text, catalogue } = await readList(arena, sent);
-  const now = new Date().toISOString();
-  const listed = importArena(text, catalogue, now);
-  try {
-    await updateDeck(
-      account,
-      rkey,
-      (before) => edited(before, listed.slots, name),
-      now,
-      { from: cid }
-    );
-  } catch (error) {
-    // Another app, or another tab of this one, changed the deck after this page read it. Saved, the list would undo that change unseen.
-    if (error instanceof PdsError && error.code === "InvalidSwap") {
-      throw new ValidationError({
-        arena:
-          "This deck was changed somewhere else after this page opened it, so nothing was saved. Copy your list, then reload the page to start from the deck as it is now."
-      });
+export const actions = {
+  // The draft, saved over the deck as one change. The slots are the record's own, as the page changed them, so what another app wrote of a card stays with it; and whatever the page does not show of the deck (its format, what was written of it, where it came from) is kept.
+  default: defineHandler.withValidator({
+    body: v.object({
+      name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
+      slots: v.array(slot),
+      // The version of the deck the page was given, which is the one the draft was made from.
+      cid: v.pipe(v.string(), v.nonEmpty())
+    })
+  })(async (c, { body: { name, slots, cid } }) => {
+    const { account, rkey } = ownDeck(c);
+    try {
+      await updateDeck(
+        account,
+        rkey,
+        (before) => ({ ...before, name, slots }),
+        new Date().toISOString(),
+        { from: cid }
+      );
+    } catch (error) {
+      // Another app, or another tab of this one, changed the deck after this page read it. Saved, the draft would undo that change unseen.
+      if (error instanceof PdsError && error.code === "InvalidSwap") {
+        throw new ValidationError({
+          slots:
+            "This deck was changed somewhere else after this page opened it, so nothing was saved. Your changes are kept in this browser: reload the page to see the deck as it is now, with your changes over it to save or discard."
+        });
+      }
+      throw error;
     }
-    throw error;
-  }
-  // The deck's cards are the list's, whatever else of it was kept, so the deck's page, shown next, asks for nothing.
-  await keepCardsOf(listed, catalogue);
-  // Back to the deck's page, which shows it as it now is.
-  return c.redirect(`/at/${account.did}/${rkey}`);
-});
+    // Back to the deck's page, which shows it as it now is.
+    return c.redirect(`/at/${account.did}/${rkey}`);
+  }),
+
+  // A list as text, read as the cards of a deck and not saved: the page puts them in the draft, as it does any change. Its errors are an import's, line by line.
+  read: definePageAction(
+    defineHandler.withValidator({
+      body: v.object({ arena: v.string(), resolved: resolvedField })
+    })(async (c, { body: { arena, resolved } }) => {
+      // The loader does not run for this: only the deck's owner reads lists here, as only they save them.
+      ownDeck(c);
+      const { text, catalogue } = await readList(arena, resolved);
+      const { name, slots } = importArena(
+        text,
+        catalogue,
+        new Date().toISOString()
+      );
+      return {
+        ...(name === undefined ? {} : { name }),
+        slots,
+        cards: catalogue.cards.map(withOurPictures)
+      };
+    }),
+    { reload: false }
+  )
+};

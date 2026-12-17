@@ -2,6 +2,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "void/env";
 import { storage } from "void/storage";
+import type { Card } from "@mtgkit/decklist-tile/decks";
 import type { Spender } from "./budgets.ts";
 
 const day = 60 * 60 * 24;
@@ -47,6 +48,28 @@ export const ourCopy = (url: string): string => {
   };
   return `/pictures/${named.size}/${named.face}/${named.id}.webp?v=${named.version}&k=${markOf(named)}`;
 };
+
+/** A card's pictures, or one face's, at the addresses this app gives them. */
+const ourPictures = (
+  uris: { grid: string; art: string } | undefined
+): { image_uris?: { grid: string; art: string } } =>
+  uris === undefined
+    ? {}
+    : { image_uris: { grid: ourCopy(uris.grid), art: ourCopy(uris.art) } };
+
+/** A card with the addresses of its pictures made this app's (`ourCopy`), for a page that works out its deck's view itself, in the browser, where there is no key to make them with. */
+export const withOurPictures = (card: Card): Card => ({
+  ...card,
+  ...ourPictures(card.image_uris),
+  ...(card.card_faces === undefined
+    ? {}
+    : {
+        card_faces: card.card_faces.map((face) => ({
+          ...face,
+          ...ourPictures(face.image_uris)
+        }))
+      })
+});
 
 /** The picture an address of this app's names (its path and query), or nothing when it names none, or this app did not name it (`markOf`). Only Scryfall's own sizes, sides and ids, written as Scryfall writes them, and a version no later than tomorrow: nothing else is ever asked of Scryfall's host, and a made-up version from the future cannot stand in our copy for the picture's next real one. */
 export const pictureAt = (address: string): Picture | undefined => {
