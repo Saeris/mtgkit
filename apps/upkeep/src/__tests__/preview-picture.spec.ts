@@ -15,12 +15,16 @@ const wasm = readFileSync(
 
 let painter: Painter;
 
-/** Half of a picture, of one colour. */
-const half = (background: string) =>
-  createElement("div", { style: { flexGrow: 1, background } });
+/** A part of a picture, of one colour, `share` of its height. */
+const part = (background: string, share: number) =>
+  createElement("div", { style: { flexGrow: share, background } });
 
-/** Art of Scryfall's crop's proportions, `top` over its upper half and `bottom` under it. */
-const art = async (top: string, bottom = top): Promise<Uint8Array> => {
+/** Art of Scryfall's crop's proportions, `top` over the upper `split` of it and `bottom` under it. */
+const art = async (
+  top: string,
+  bottom = top,
+  split = 0.5
+): Promise<Uint8Array> => {
   const { node } = await fromJsx(
     createElement(
       "div",
@@ -32,8 +36,8 @@ const art = async (top: string, bottom = top): Promise<Uint8Array> => {
           height: "100%"
         }
       },
-      half(top),
-      half(bottom)
+      part(top, split),
+      part(bottom, 1 - split)
     )
   );
   return painter.renderer.render(node, {
@@ -66,5 +70,12 @@ describe("whether the picture is drawn dark", () => {
     await expect(
       isDark(painter.renderer, await art("#f4f6f8", "#1b2430"))
     ).resolves.toBe(false);
+  });
+
+  // The art is wider than Scryfall's crop is, so some of its height is cut: from its foot, since what a card's art is of is more often at its top, and a head cut off at the top looks wrong. Dark art only along its top 30% is most of the top half of what is kept from the top, and under half of what a crop from the middle would keep.
+  it("keeps the top of the art", async () => {
+    await expect(
+      isDark(painter.renderer, await art("#1b2430", "#f4f6f8", 0.3))
+    ).resolves.toBe(true);
   });
 });

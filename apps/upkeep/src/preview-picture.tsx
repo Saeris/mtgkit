@@ -109,6 +109,9 @@ const BAND = 16;
 // The tallest bar of the curve.
 const BAR = 64;
 
+// How the art fills the picture: all of its width, cropped at the foot and not the top, where what a card's art is of is more often than not, so that the top of a head or a creature is not cut off.
+const crop: CSSProperties = { objectFit: "cover", objectPosition: "top" };
+
 const typeColour = (theme: Theme, group: string): string =>
   theme.types[group] ?? theme.neutral;
 
@@ -523,7 +526,7 @@ const Picture = ({
                 inset: 0,
                 width: "100%",
                 height: "100%",
-                objectFit: "cover"
+                ...crop
               }}
             />
             {/* Washed out where the words are, less where the art has the picture to itself. */}
@@ -819,10 +822,7 @@ export const isDark = async (
 ): Promise<boolean> => {
   const [width, height] = [48, 25];
   const { node } = await fromJsx(
-    <img
-      src="cover"
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-    />
+    <img src="cover" style={{ width: "100%", height: "100%", ...crop }} />
   );
   const pixels = await renderer.render(node, {
     width,
