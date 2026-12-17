@@ -32,8 +32,8 @@
     block-size: 100%;
     border-start-end-radius: var(--radius);
     object-fit: cover;
-    /* Art keeps what it is of in its upper half more often than not. */
-    object-position: 50% 25%;
+    /* Art keeps what it is of in its upper half more often than not, and what is cut from its top, the top of a head, is missed more than what is cut from its foot. */
+    object-position: top;
     mask-image:
       linear-gradient(to right, transparent, oklch(0 0 none) 75%),
       linear-gradient(to bottom, oklch(0 0 none) 20%, transparent 92%);
