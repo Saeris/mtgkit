@@ -767,8 +767,11 @@ const Picture = ({
   );
 };
 
+/** `atob` rather than `Uint8Array.fromBase64`, which Node 24, where the tests also run, does not have. */
 const font = (inline: string): Uint8Array =>
-  Uint8Array.fromBase64(inline.slice(inline.indexOf(",") + 1));
+  Uint8Array.from(atob(inline.slice(inline.indexOf(",") + 1)), (c) =>
+    c.charCodeAt(0)
+  );
 
 /** What drawing a preview needs: takumi started, its fonts (Beleren Bold for the name, Inter for the rest), and the icons' colours, which are in the cores' stylesheets that takumi does not read. */
 export interface Painter {
