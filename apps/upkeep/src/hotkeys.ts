@@ -79,8 +79,20 @@ export const appHotkeys = defineAppHotkeys({
   "deck.save": {
     hotkey: "Mod+S",
     meta: { name: "Save the deck", group: "The deck" }
+  },
+  "help.shortcuts": {
+    // Figma's keys for its own list. On a Mac the Command key with these opens the menu bar's Help, before a page hears of it, so there it is Control, as Figma has it.
+    hotkey: { default: "Mod+?", mac: "Control+?" },
+    meta: {
+      name: "Keyboard shortcuts",
+      description: "This list, and the way to give a shortcut other keys.",
+      group: "Help"
+    }
   }
 });
+
+/** The id, on every page, of the list of all of these (src/keys/drawer.tsx). */
+export const SHORTCUTS = "shortcuts";
 
 declare module "@tanstack/react-hotkeys" {
   interface Register {

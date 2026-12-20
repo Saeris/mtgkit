@@ -157,11 +157,18 @@ const fakeImageHost = async (request: Request): Promise<Response> => {
     : new Response("Not found", { status: 404 });
 };
 
-// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. The one exception is the editor's gallery of the cards a search found, whose pictures are Scryfall's for now, and whose test takes its own out of this. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network.
+// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. The one exception is noted apart: the editor's gallery of the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as.
 const askedOfScryfallByBrowsers: string[] = [];
+const askedForTheGallery: string[] = [];
 const noScryfall = async (browsing: BrowserContext): Promise<void> => {
   await browsing.route("https://cards.scryfall.io/**", async (asked) => {
-    askedOfScryfallByBrowsers.push(asked.request().url());
+    const address = asked.request().url();
+    const gallery =
+      new URL(asked.request().frame().url()).pathname.endsWith("/edit") &&
+      /^https:\/\/cards\.scryfall\.io\/(?:small|normal)\/front\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.jpg$/u.test(
+        address
+      );
+    (gallery ? askedForTheGallery : askedOfScryfallByBrowsers).push(address);
     await asked.abort("connectionrefused");
   });
 };
@@ -1734,7 +1741,7 @@ describe("keeping decks in your own account", () => {
 
     // Every step by the keyboard, as someone who cannot use a pointer takes it, and as someone who can goes faster: to the search, to what it found, and the card into the deck, onto the sideboard and out again.
     const asked = askedOfScryfall.length;
-    await page.getByLabel("Search the cards").waitFor();
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
     await page.keyboard.press("/");
     await page.keyboard.type("llanowar");
     // Four printings of the card are in the index, and a search finds cards, not printings.
@@ -1769,22 +1776,127 @@ describe("keeping decks in your own account", () => {
       .map(({ id }) => id);
     expect(printings).toContain(elves[0]?.card["scryfallId"]);
 
-    // The pictures of the cards found are Scryfall's own, for now: the one place a page asks its host for anything. They are taken out of what the run's last test looks at, which is everything else.
-    const pictures = askedOfScryfallByBrowsers.splice(0);
-    expect(pictures).not.toEqual([]);
+    // The card found was shown by its picture, which is Scryfall's own for now: the one thing a page asks that host for.
     expect(
-      pictures.filter(
-        (address) =>
-          !/^https:\/\/cards\.scryfall\.io\/(?:small|normal)\/front\//u.test(
-            address
-          )
+      askedForTheGallery.filter((address) =>
+        printings.some((id) => address.includes(String(id)))
       )
-    ).toEqual([]);
+    ).not.toEqual([]);
 
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
+  it("lists every shortcut, gives one other keys that the browser keeps, and turns single keys off", async () => {
+    const [deck] = await listDecks(repo, alice.did);
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    /** Which part of the editor has the focus: the cards found, the deck, or neither. */
+    const region = async (): Promise<string | null> =>
+      page.evaluate(
+        () =>
+          document.activeElement?.closest<HTMLElement>("[data-region]")
+            ?.dataset["region"] ?? null
+      );
+    /** Presses a key with the focus nowhere, as a shortcut of the whole page is pressed. */
+    const press = async (key: string): Promise<void> => {
+      await page.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      });
+      await page.keyboard.press(key);
+    };
+    const drawer = page.getByRole("complementary", {
+      name: "Keyboard shortcuts"
+    });
+
+    /** Opens the list by its keys, pressed again until the page's script, which may still be starting, has heard them. */
+    const open = async (): Promise<void> => {
+      await expect
+        .poll(async () => {
+          if (!(await drawer.isVisible())) {
+            await press("Control+Shift+?");
+          }
+          return drawer.isVisible();
+        })
+        .toBe(true);
+    };
+
+    // The list is drawn from the shortcuts the app declares, so it has them all, whatever page is open.
+    await open();
+    await drawer.getByText("Search the cards").waitFor();
+    await drawer.getByText("Save the deck").waitFor();
+
+    // Keys another shortcut has are refused, and said whose they are: two shortcuts on one key would leave one of them dead, with nothing to say so.
+    await drawer
+      .getByRole("button", { name: /^Change the keys of “The deck's list”/u })
+      .click();
+    await page.keyboard.press("g");
+    await drawer
+      .getByText("Those are the keys of “The cards found”.")
+      .waitFor();
+    await page.keyboard.press("l");
+    await drawer
+      .getByRole("button", {
+        name: "Change the keys of “The deck's list”: L"
+      })
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => drawer.isVisible()).toBe(false);
+    await press("l");
+    await expect.poll(region).toBe("deck");
+    // The key it had is its no longer.
+    await press("d");
+    await expect(region()).resolves.toBeNull();
+
+    // A person's keys are their browser's to keep: the page opened again has them.
+    await page.reload();
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    await expect
+      .poll(async () => {
+        await press("l");
+        return region();
+      })
+      .toBe("deck");
+
+    // Single keys can be turned off, for someone who speaks to their computer or presses keys they did not mean to (WCAG 2.1.4), and stay off.
+    await open();
+    await drawer
+      .getByRole("checkbox", { name: "Single keys are shortcuts" })
+      .uncheck();
+    await page.keyboard.press("Escape");
+    await press("l");
+    await expect(region()).resolves.toBeNull();
+    await page.reload();
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    // The keys with a modifier still work, so the list can be opened to turn them on again.
+    await open();
+    await expect(
+      drawer
+        .getByRole("checkbox", { name: "Single keys are shortcuts" })
+        .isChecked()
+    ).resolves.toBe(false);
+    await press("l");
+    await expect(region()).resolves.toBeNull();
+
+    // Everything given back: each shortcut its own keys, and single keys their work.
+    await drawer
+      .getByRole("checkbox", { name: "Single keys are shortcuts" })
+      .check();
+    await drawer.getByRole("button", { name: "Restore all" }).click();
+    await drawer.getByRole("button", { name: /^Close/u }).click();
+    await press("d");
+    await expect.poll(region).toBe("deck");
+    await press("l");
+    await expect(region()).resolves.toBeNull();
+
+    await page.goto(origin);
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
   });
 
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
@@ -1875,7 +1987,7 @@ describe("keeping decks in your own account", () => {
   });
 
   it("has a browser load no picture from Scryfall's own host", () => {
-    // Every page of this run named its pictures at the app's copy, but for the editor's gallery, whose test took its own out. One named at Scryfall's host would be one that breaks when the host is down.
+    // Every page of this run named its pictures at the app's copy, but for the editor's gallery, which is noted apart. One named at Scryfall's host would be one that breaks when the host is down.
     expect(askedOfScryfallByBrowsers).toEqual([]);
   });
 });

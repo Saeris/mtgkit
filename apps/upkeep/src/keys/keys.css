@@ -1,0 +1,177 @@
+/* How keys and the list of shortcuts look. Everything is reached by what it is (`data-keys`, `data-shortcuts`) and not by a class, and takes its colours from six properties an app sets to its own, so that none of this is one app's. In no cascade layer of its own: the app that imports it says which of its layers it is in (`@import "keys.css" layer(…)`), so that the app's own styles can be written over it. */
+[data-keys],
+[data-shortcuts] {
+  --keys-fg: var(--fg, CanvasText);
+  --keys-muted: var(--fg-muted, GrayText);
+  --keys-surface: var(--surface, Canvas);
+  --keys-raised: var(--surface-2, Canvas);
+  --keys-border: var(--border-strong, GrayText);
+  --keys-accent: var(--accent, Highlight);
+}
+
+/* A shortcut's keys, each on a cap of its own. */
+[data-keys] {
+  display: inline-flex;
+  gap: 0.2rem;
+  font: inherit;
+}
+
+[data-keys] > kbd {
+  min-inline-size: 1.5rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--keys-border);
+  border-block-end-width: 2px;
+  border-radius: 5px;
+  background: var(--keys-surface);
+  color: var(--keys-fg);
+  font-family: inherit;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* The list of every shortcut: along the foot of the window, over the page and not in place of it, so that what is being worked on stays in sight and in reach while the list is read. No taller than about half the window, and scrolling inside itself. */
+[data-shortcuts] {
+  position: fixed;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: min(26rem, 55dvh);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-block-start: 1px solid var(--keys-border);
+  background: var(--keys-surface);
+  color: var(--keys-fg);
+  box-shadow: 0 -10px 32px oklch(0 0 none / 0.22);
+  font-size: 0.875rem;
+  overflow: clip;
+
+  &:popover-open {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--keys-accent);
+    outline-offset: -2px;
+  }
+
+  > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1.25rem;
+    padding: 0.5rem 1rem;
+    border-block-end: 1px solid
+      color-mix(in oklch, var(--keys-border) 55%, transparent);
+  }
+
+  h2 {
+    margin: 0;
+    margin-inline-end: auto;
+    font-size: 1rem;
+  }
+
+  h3 {
+    margin: 0 0 0.25rem;
+    color: var(--keys-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+  }
+
+  button {
+    min-block-size: 2rem;
+    padding: 0.1rem 0.6rem;
+    border: 1px solid var(--keys-border);
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--keys-raised);
+      }
+    }
+
+    &:active {
+      background: color-mix(in oklch, var(--keys-fg) 12%, transparent);
+    }
+
+    @media (pointer: coarse) {
+      min-block-size: 2.75rem;
+    }
+  }
+}
+
+/* The groups, as many side by side as there is room for, and scrolling down where there is not room for all. A grid, and not columns of text: columns in a box of a set height go on sideways, off the window. */
+[data-shortcuts-groups] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
+  align-items: start;
+  gap: 1rem 2.5rem;
+  padding: 0.75rem 1rem 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.15rem 0.4rem;
+    min-block-size: 2.1rem;
+  }
+
+  /* A shortcut that nothing on this page listens for. */
+  li[data-status="inactive"] > span:first-child {
+    color: var(--keys-muted);
+  }
+
+  /* The keys are the button that changes them: plain until a pointer or the focus is on it. */
+  [data-change] {
+    border-color: transparent;
+
+    &[aria-pressed="true"] {
+      border-color: var(--keys-accent);
+      background: var(--keys-raised);
+    }
+  }
+
+  [data-restore] {
+    min-block-size: 1.6rem;
+    padding-inline: 0.4rem;
+    color: var(--keys-muted);
+    font-size: 0.75rem;
+  }
+
+  [role="alert"] {
+    grid-column: 1 / -1;
+    color: var(--keys-muted);
+    font-size: 0.8rem;
+  }
+
+  em {
+    color: var(--keys-muted);
+  }
+}
+
+[data-shortcuts] small {
+  flex: 1 1 100%;
+  color: var(--keys-muted);
+}
