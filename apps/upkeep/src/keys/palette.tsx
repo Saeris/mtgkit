@@ -135,6 +135,8 @@ export const Palette = ({
   // The answer the arrows or a pointer chose, by its id on the page; until one is, the first.
   const [chosen, setChosen] = useState<string>();
   const [answers, setAnswers] = useState(NO_ANSWERS);
+  // Enter pressed before every answer to what is typed had come: kept, and done when they have.
+  const [held, setHeld] = useState<{ other: boolean }>();
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
 
   const toggle = useCallback(() => {
@@ -149,6 +151,7 @@ export const Palette = ({
     setQuery("");
     setChosen(undefined);
     setAnswers(NO_ANSWERS);
+    setHeld(undefined);
     setOpen(true);
     box.showModal();
   }, []);
@@ -274,11 +277,13 @@ export const Palette = ({
   const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(event.target.value);
     setChosen(undefined);
+    setHeld(undefined);
   }, []);
   const run = useCallback(
     (answer: (typeof shown)[number] | undefined, other: boolean): void => {
-      // Not while the first answer may still change: Enter pressed the moment the typing stops would choose what the typing before it found.
+      // Not while the first answer may still change: Enter pressed the moment the typing stops would do what the typing before it found. It is kept instead, and done when the answers to what is typed now have come.
       if (answer?.ready !== true) {
+        setHeld({ other });
         return;
       }
       // Shut first, so that the focus is back where it was for whatever is done there.
@@ -287,6 +292,16 @@ export const Palette = ({
     },
     []
   );
+  // The Enter that was kept, done once the answer chosen is an answer to what is typed. A palette that has shut has done it.
+  useEffect(() => {
+    if (
+      held !== undefined &&
+      current?.ready === true &&
+      dialog.current?.open === true
+    ) {
+      run(current, held.other);
+    }
+  }, [held, current, run]);
   const keyed = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       // Keys that are choosing a letter are the keyboard's own.
@@ -316,10 +331,11 @@ export const Palette = ({
   const pressed = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const at = optionAt(event.target);
-      run(
-        shown.find((answer) => answer.at === at),
-        event.shiftKey
-      );
+      // A press on an answer to what was typed before does nothing: it is not what is being pointed at for long.
+      const answer = shown.find((one) => one.at === at);
+      if (answer?.ready === true) {
+        run(answer, event.shiftKey);
+      }
     },
     [shown, run]
   );

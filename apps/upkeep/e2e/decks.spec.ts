@@ -1943,9 +1943,9 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
 
     // In the editor the field finds cards too, in the search file the gallery searches, and Enter adds the one found: a card whose name is known is in the deck without the gallery being gone to.
+    // Enter at once, as someone who knows the name presses it, before the search has answered the last letter: it does the first answer to the whole name, and not what the letters before it found.
     await open();
     await page.keyboard.type("llanowar elves");
-    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
     await page.keyboard.press("Enter");
     await palette.waitFor({ state: "hidden" });
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();

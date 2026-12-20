@@ -192,7 +192,7 @@ Ctrl+K (⌘K on a Mac), or the button in the bar at the top of every page, opens
 - **Your decks, and the app's pages.** A deck by its name: Enter opens it, and Enter with Shift edits it. The names are asked for when the field is opened (`routes/decks.json.ts`, for whoever is signed in, and again by a field opened more than half a minute later), and not sent with every page, because listing them is a request to the person's own server.
 - **Cards, while a deck is edited.** In the search file the gallery searches, by the same worker, with the same syntax: Enter adds the card to the board cards are being added to, and Enter with Shift to the other. Each says how many of it the deck already has.
 
-Enter does nothing while an answer above the one chosen is still on its way, so that typing a name and pressing Enter at once never does what the typing before it found. The groups are in a set order (commands, cards, decks, pages), so the first answer does not depend on which arrives first.
+Enter pressed while an answer above the one chosen is still on its way is kept until it has come, so that typing a name and pressing Enter at once does the first answer to that name, and never what the typing before it found. The groups are in a set order (commands, cards, decks, pages), so the first answer does not depend on which arrives first.
 
 ### What it may spend
 
