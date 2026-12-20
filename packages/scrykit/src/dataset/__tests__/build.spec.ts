@@ -1,9 +1,18 @@
+import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { build, RefusedError } from "../build.ts";
 import type { Card } from "../card.ts";
-import { manifestKey, namesKey, type Manifest } from "../layout.ts";
+import {
+  manifestKey,
+  namesKey,
+  SEARCH_PARTS,
+  searchKey,
+  type Manifest,
+  type SearchPart
+} from "../layout.ts";
+import { createCardSearch, type Found } from "../search.ts";
 import { fixtureLines, small, source, temporary } from "./source.ts";
 
 const manifestOf = async (out: string): Promise<Manifest> => {
@@ -90,8 +99,59 @@ describe("building an index", () => {
     expect(manifest.objects.count).toBe(
       (
         await readdir(join(out, "g", manifest.generation), { recursive: true })
-      ).filter((file) => file.endsWith(".tsv")).length
+      ).filter((file) => /\.(?:tsv|bin)$/u.test(file)).length
     );
+  });
+
+  it("writes a search file with a row for each card a deck can name, by the printing a bare name resolves to, and says in the manifest what each part's bytes are", async () => {
+    const out = await temporary();
+    const { manifest } = await build(await source(), out, small);
+    const part = async (name: SearchPart): Promise<Buffer> =>
+      readFile(join(out, ...searchKey(manifest.generation, name).split("/")));
+    const search = createCardSearch({
+      cards: (await part("cards")).toString(),
+      ids: new Uint8Array(await part("ids")),
+      text: (await part("text")).toString(),
+      rank: (await part("rank")).toString()
+    });
+    const named = (name: string): Found =>
+      search.card(search.search(`!"${name}"`).rows[0] ?? -1);
+
+    // The six cards of the list of names: not the token, and not the art card that shares Phlage's name.
+    expect(manifest.search?.cards).toBe(6);
+    expect(search.search("").rows.map((row) => search.card(row).name)).toEqual([
+      "Llanowar Elves",
+      "Uro, Titan of Nature's Wrath",
+      "Phlage, Titan of Fire's Fury",
+      "Fire // Ice",
+      "Delver of Secrets // Insectile Aberration",
+      "Plains // Plains"
+    ]);
+    // Of the four printings of Llanowar Elves, the newest that is on paper and no promo, whose picture a result shows.
+    expect(named("Llanowar Elves")).toMatchObject({
+      id: "5368ce20-0970-4630-8c46-439db2231a39",
+      cost: "{G}",
+      colors: "G",
+      twoSided: false
+    });
+    // A card with a back has its colours and its pictures on its faces.
+    expect(named("Delver of Secrets // Insectile Aberration")).toMatchObject({
+      colors: "U",
+      twoSided: true
+    });
+    expect(named("Fire // Ice")).toMatchObject({
+      cost: "{1}{R} // {1}{U}",
+      colors: "UR"
+    });
+    // What the manifest says of a part is what a page asks for it by: it has to be the part's bytes.
+    for (const name of SEARCH_PARTS) {
+      // oxlint-disable-next-line no-await-in-loop -- four small files.
+      const body = await part(name);
+      expect(manifest.search?.parts[name]).toEqual({
+        bytes: body.length,
+        sha256: createHash("sha256").update(body).digest("hex")
+      });
+    }
   });
 
   it("writes the same objects for the same file, so that the digest in the manifest can tell a whole copy of it", async () => {

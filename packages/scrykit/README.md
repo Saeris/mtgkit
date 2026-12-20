@@ -249,6 +249,7 @@ Everything but one object lives under a generation, named after the time Scryfal
 | `g/<generation>/o/<n>.tsv`       | `<Oracle id>\t<set>\t<collector number>` of the printing an Oracle id resolves to.                                                                                                                                                      |
 | `g/<generation>/n/<n>.tsv`       | `<name of the card's front, lower case>\t<set>\t<collector number>` of the printing a name resolves to.                                                                                                                                 |
 | `g/<generation>/names.tsv`       | Every card's whole name as Scryfall writes it (`Fire // Ice`), each once, one a line, in code unit order: not tokens, emblems or art cards. One object, read whole, for matching a name as a person wrote it.                           |
+| `g/<generation>/s/*`             | The search file, in four parts (`cards.tsv`, `ids.bin`, `rank.tsv`, `text.tsv`): a row a card, in the same order in each. See "Searching the cards".                                                                                    |
 
 Chunks and shards are made close to 32 KB. A generation built before the list of names was written has none, and its manifest no count of names. A bare name or Oracle id resolves to one printing: a card before a token, emblem or art card, paper before digital only, not a promo, a high-resolution scan, English, and the newest. Scryfall does not say how it chooses, so it may choose another printing than Scryfall would.
 
@@ -264,6 +265,63 @@ A lookup by name finds a name written as Scryfall writes it, in any case. For an
 `normalizeName` is what is compared: lower case, without accents or apostrophes, and one space between words. The matcher is pure and needs only the names, so that a page and a Worker match alike, and the service planned could too.
 
 It notes, for each name and each front, how many letters and digits it has and which, and measures a name only against those a slip or three could make it (`match` first looks for one written alike, which has the same letters). Measured on a desktop (Node 26, standing in for a browser's engine) over Scryfall's `/catalog/card-names` of 14 December 2026, which is close to the list a generation keeps: 35,667 names, 634,846 bytes written as the list is, 239,251 gzipped and 197,955 with Brotli. Making a matcher takes about 16 ms the first time in a process and 10 ms once the engine has compiled it; matching a name written as a card's takes a median 0.04 ms, one in another case 0.1 ms, and one with a letter left out 0.9 ms (95th percentile 2.1 ms), most of it in looking for the longer names it could be part of. Of 5,000 names with one letter changed, none was taken as a card's (`clear`), every one was offered the card it was made from, and 6 were offered it second, after another card as near (`Exise` is as near to `Excise` as to `Exile`). Of 4,914 one-word names with one letter left out or changed, 34 (0.7%) became a word of a longer name and so `partial`, an error where a slip is a warning (`Tracer`, for `Tracker`, is a word of Echo Tracer); 23 of them offered the card they were made from among their five candidates. `Jace`, `Bolt`, `Liliana`, `Elspeth` and `Thalia` are `partial`; `Llanowar` and `Sheoldred` are `clear`, as Scryfall has a card of each name (a Vanguard card, and the front of Sheoldred // The True Scriptures). A Worker on the free plan has 10 ms of CPU time a request, which making a matcher goes past: match in the browser, or where a request may spend more.
+
+## Searching the cards
+
+A lookup answers for a card that is already named. To find cards by what they are, each generation keeps a search file: a row a card (not a printing, and not tokens, emblems or art cards), in four parts, so that a page reads only what its search needs.
+
+| Part    | Object        | What a row holds                                                                                                                                                                         |
+| ------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cards` | `s/cards.tsv` | Name, mana cost, mana value, colours, colour identity, type line, the rarities of all its printings, a letter a format for where it is legal, and whether it has a picture on each side. |
+| `ids`   | `s/ids.bin`   | The Scryfall id of the printing a bare name resolves to, 16 bytes a row: the picture a result shows, and what to look the whole card up by.                                              |
+| `rank`  | `s/rank.tsv`  | Its EDHREC rank, for the order of results.                                                                                                                                               |
+| `text`  | `s/text.tsv`  | Its rules text in lower case, without reminder text, with its own name written `~`. Read only by a search of the text (`o:`).                                                            |
+
+The manifest's `search` gives the number of rows and each part's size and SHA-256. `index.search()` reads that, and `index.searchPart(part, sha256)` gives a part's bytes by its SHA-256, from the live generation or the one before it, so a page that was handed the addresses before a publish still gets what it asked for. A part is named by its bytes: when a day's file leaves one unchanged, its address is the same, and a browser that keeps it does not fetch it again. `createCardSearch({ cards, ids, rank, text })` reads the parts (`text` may be left out) and searches them:
+
+```ts
+import { createCardIndex, createCardSearch } from "@mtgkit/scrykit/dataset";
+
+const found = await index.search();
+const part = async (name: "cards" | "ids" | "rank") =>
+  (await index.searchPart(name, found.parts[name].sha256)) ?? new Uint8Array();
+const text = new TextDecoder();
+const search = createCardSearch({
+  cards: text.decode(await part("cards")),
+  ids: await part("ids"),
+  rank: text.decode(await part("rank"))
+});
+
+const { rows, problems, needs } = search.search("t:instant c:r mv<=2 f:modern");
+search.card(rows[0]); // { name: "Lightning Bolt", cost: "{R}", mv: 1, colors: "R", type: "Instant", id: "…", … }
+```
+
+`search(text, { sort })` answers with the rows found, best first, what it could not read of the query (`problems`, sentences for a person; the rest of the query is still searched), and `needs: "text"` with no rows when the query reads the rules text and that part was not given. `sort` is `rank` (the default: a card of exactly the name written first, then by EDHREC rank), `name` or `mv`. `card(row)` gives a row's card, and `standing(row, format)` its standing in a format, by its first letter (`l` legal, `r` restricted, `b` banned, `n` not legal).
+
+What a query may say, in Scryfall's syntax as far as it goes:
+
+- **Words** are parts of a card's name, compared as `normalizeName` compares; `"two words"` keeps them together, and `!"lightning bolt"` or `!opt` is the whole name.
+- **`t:`** a word of the type line, **`o:`** words of the rules text (`o:"~ deals 3 damage"`).
+- **`c:`** colours (`c:ur`, `c:c` for colourless): a card of at least those colours, which is what a search for a colour wants. **`id:`** colour identity: at most those, which is what a commander allows. Either takes `=`, `<=`, `>=`, `<` and `>` in place of `:`.
+- **`mv:`**, with the same comparisons (`mv>=6`).
+- **`r:`** a rarity (`r:c`, `r:mythic`): of any printing, so a card once printed at common is a common.
+- **`f:`** a format it may be played in, **`banned:`** and **`restricted:`** one it is that in.
+- **`-`** before a term turns it round, **`or`** between terms takes either, and parentheses group.
+
+A keyword it does not know, or a value it cannot read, is a problem and is left out of the search rather than failing it, so that a page can search as a person types.
+
+Measured on the 19 December 2026 `default_cards` file (120,309 printings, 35,605 cards), Node 26 on a desktop standing in for a browser's engine:
+
+| Part    | Bytes     | gzip    | Brotli  |
+| ------- | --------- | ------- | ------- |
+| `cards` | 2,876,353 | 587,615 | 423,001 |
+| `ids`   | 569,680   | 569,680 | 569,680 |
+| `rank`  | 188,119   | 83,949  | 75,659  |
+| `text`  | 4,818,902 | 942,478 | 522,893 |
+
+The parts are stored as they are, so what a page downloads is what the server compresses them to: about 1.24 MB with gzip for the three a search by name, type, colour, cost, rarity or format needs (1.07 MB with Brotli), and 0.94 MB more (0.52 MB) the first time a query reads the rules text. Ids are random bytes and do not compress. Reading the parts takes about 90 ms, the first search by name about 37 ms (it normalizes every name once), and a search after that 0.5 to 13 ms, all 35,605 rows read each time: do it in a worker, off the page's thread, and not in a Worker on the free plan, whose 10 ms of CPU time a request the reading alone goes past.
+
+A search file is four more objects a generation, 8.5 MB, and four more Class A operations a publish. A generation built before it was written has none, and its manifest no `search`.
 
 ## Building and publishing an index
 

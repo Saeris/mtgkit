@@ -428,6 +428,16 @@ const pages = (count: number): number => Math.max(1, Math.ceil(count / 1000));
 /** The Class A requests a publish may make beyond what its work needs, for requests the bucket fails and that are made again. */
 export const RETRIES = 100;
 
+/** What an object is uploaded as: the manifest is JSON, the search file's ids are bytes, and everything else is lines of tab-separated text. */
+const contentTypeOf = (key: string, generation: string): string => {
+  if (key === manifestKey(generation)) {
+    return "application/json";
+  }
+  return key.endsWith(".bin")
+    ? "application/octet-stream"
+    : "text/tab-separated-values; charset=utf-8";
+};
+
 /** What publishing a generation of `objects` objects (the manifest among them) reserves at most: before it lists the bucket, the ledger's write, the listing and `retries`; after, an upload of every object, the listing that checks them, the pointer, the listing of generations and of the one removed (taken to be no larger), and the ledger's two more writes. */
 export const reservation = (objects: number, retries = RETRIES): number =>
   1 +
@@ -619,9 +629,7 @@ export const publish = async (
     store.put(
       key,
       bodies.get(key) ?? Buffer.alloc(0),
-      key === manifestKey(generation)
-        ? "application/json"
-        : "text/tab-separated-values; charset=utf-8"
+      contentTypeOf(key, generation)
     );
   await inParallel(
     missing.filter((key) => key !== manifestKey(generation)),
