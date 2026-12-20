@@ -1,0 +1,515 @@
+/* The deck's editor: everything on one screen, each part scrolling by itself, so that the deck is in sight while cards are looked for and nothing is ever scrolled away to reach something else. On a wide window the cards found and the deck are side by side; on a narrow one they take turns, by the tabs along its foot. */
+@layer components {
+  .workspace {
+    display: grid;
+    grid-template:
+      "bar bar" auto
+      "note note" auto
+      "find deck" minmax(0, 1fr)
+      "foot foot" auto
+      / minmax(0, 1fr) clamp(21rem, 32vw, 32rem);
+    block-size: 100%;
+    min-block-size: 0;
+  }
+
+  /* The deck's name and what is done with the whole of it. */
+  .bar {
+    grid-area: bar;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding-block: 0.5rem;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .bar h1 {
+    flex: 1 1 12rem;
+    font-size: 1.35rem;
+  }
+
+  .rename {
+    inline-size: 100%;
+    padding: 0.15rem 0.4rem;
+    border: 1px solid color-mix(in oklch, var(--border-strong) 55%, transparent);
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--border-strong);
+      }
+    }
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .bar :global(.button) {
+    min-height: 2.25rem;
+    padding-inline: 0.8rem;
+  }
+
+  .state {
+    color: var(--fg-muted);
+    font-size: 0.85rem;
+  }
+
+  /* What the page has to say about the draft: one brought back, or a save refused. */
+  .note {
+    grid-area: note;
+    display: grid;
+    gap: 0.5rem;
+
+    &:not(:empty) {
+      padding-block: 0.5rem;
+    }
+  }
+
+  /* The search, and under it the cards found. */
+  .find {
+    grid-area: find;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-block-size: 0;
+    padding-block-start: 0.75rem;
+    padding-inline-end: 0.75rem;
+  }
+
+  .search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding-block-end: 0.5rem;
+    padding-inline: 0.25rem;
+  }
+
+  .field {
+    min-block-size: 2.5rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+  }
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .colours {
+    display: flex;
+    gap: 0.15rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* A colour of the deck being built: plain until it is chosen. */
+  .colour {
+    display: grid;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: none;
+    font-size: 1.15rem;
+    opacity: 0.45;
+    cursor: pointer;
+
+    &[aria-pressed="true"] {
+      border-color: var(--border-strong);
+      background: var(--surface-2);
+      opacity: 1;
+    }
+
+    &:active {
+      scale: 0.94;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        opacity: 1;
+      }
+    }
+  }
+
+  .type {
+    min-block-size: 2.25rem;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.9rem;
+  }
+
+  .said {
+    grid-column: 1 / -1;
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+  }
+
+  /* As many cards across as there is room for, each no narrower than can be read, and the list scrolling under the search. */
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 30%), 1fr));
+    align-content: start;
+    gap: 0.6rem;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0.25rem 0.25rem 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 0.5rem;
+    list-style: none;
+  }
+
+  .card {
+    position: relative;
+    /* Offscreen cards are not drawn until they are near: a search shows hundreds. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 9.5rem auto 13.2rem;
+  }
+
+  /* A card: its picture, over its name, cost and type, which show until the picture arrives and when it does not. */
+  .tile {
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 488 / 680;
+    padding: 0;
+    border: 0;
+    border-radius: 4.75% / 3.4%;
+    background: var(--surface-2);
+    color: var(--fg);
+    overflow: clip;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    &:active {
+      scale: 0.98;
+    }
+
+    > img {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+    }
+  }
+
+  .words {
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    padding: 0.6rem;
+    font-size: 0.75rem;
+    text-align: start;
+
+    > span {
+      color: var(--fg-muted);
+    }
+  }
+
+  /* How many of the card the board has, and after it how many the other boards have. */
+  .held {
+    position: absolute;
+    inset-block-start: -0.3rem;
+    inset-inline-end: -0.3rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.2rem;
+    min-inline-size: 1.6rem;
+    padding: 0.1rem 0.45rem;
+    border: 2px solid var(--bg);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    justify-content: center;
+    pointer-events: none;
+
+    > small {
+      font-weight: 600;
+      opacity: 0.8;
+    }
+  }
+
+  /* A card's two small buttons, for a pointer: the keyboard has keys for them. They show while the card is pointed at or has the focus, and always where there is no pointer to show them for. */
+  .tools {
+    position: absolute;
+    inset-block-end: 0.35rem;
+    inset-inline-end: 0.35rem;
+    display: flex;
+    gap: 0.3rem;
+    opacity: 0;
+
+    .card:focus-within > &,
+    .card:hover > & {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      opacity: 1;
+    }
+
+    > button {
+      display: grid;
+      place-items: center;
+      inline-size: 2rem;
+      block-size: 2rem;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--fg);
+      cursor: pointer;
+
+      &:active {
+        scale: 0.94;
+      }
+
+      > svg {
+        inline-size: 1rem;
+        block-size: 1rem;
+      }
+    }
+  }
+
+  .end {
+    grid-column: 1 / -1;
+    padding: 1rem;
+    color: var(--fg-muted);
+    text-align: center;
+  }
+
+  /* The deck, beside the cards. */
+  .deck {
+    grid-area: deck;
+    min-block-size: 0;
+    /* On both sides: a row's highlight reaches a little past the list, and a column that scrolls down would otherwise scroll sideways for it. */
+    padding-inline: 0.75rem;
+    border-inline-start: 1px solid var(--border);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 2rem;
+  }
+
+  /* Which board a card found is added to. */
+  .adding {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-block: 0.6rem;
+    background: var(--bg);
+    font-size: 0.9rem;
+
+    > select {
+      min-block-size: 2.25rem;
+      padding-inline: 0.5rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--fg);
+      font: inherit;
+    }
+  }
+
+  /* Along the foot: what was just done, and what the keys do where the focus is. */
+  .foot {
+    grid-area: foot;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    min-block-size: 2.25rem;
+    padding-block: 0.35rem;
+    border-block-start: 1px solid var(--border);
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+
+    /* One line, always: a foot that grew by a line would move everything over it. What was just done is said whole, and the keys give way to it, the least needed of them first: they are in the order they matter in, and the list is cut at its end. */
+    > output {
+      flex: none;
+      max-inline-size: 70%;
+      overflow: hidden;
+      color: var(--fg);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    :global([data-legend]) {
+      display: flex;
+      flex: 0 1 auto;
+      gap: 1.1rem;
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0;
+      overflow: clip;
+      list-style: none;
+    }
+
+    :global([data-legend] > li) {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 0.4rem;
+      white-space: nowrap;
+    }
+
+    :global([data-keys]) {
+      display: inline-flex;
+      gap: 0.2rem;
+      font: inherit;
+    }
+
+    :global([data-keys] > kbd) {
+      min-inline-size: 1.5rem;
+      padding: 0.05rem 0.35rem;
+      border: 1px solid var(--border-strong);
+      border-block-end-width: 2px;
+      border-radius: 5px;
+      background: var(--surface);
+      color: var(--fg);
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      text-align: center;
+    }
+
+    /* Where there is no keyboard to press them on, the keys are not said. */
+    @media (hover: none) and (pointer: coarse) {
+      :global([data-legend]) {
+        display: none;
+      }
+    }
+  }
+
+  /* The two halves of a narrow window, one at a time. */
+  .tabs {
+    display: none;
+  }
+
+  @media (width < 56rem) {
+    .workspace {
+      grid-template:
+        "bar" auto
+        "note" auto
+        "main" minmax(0, 1fr)
+        "foot" auto
+        "tabs" auto
+        / minmax(0, 1fr);
+    }
+
+    /* The deck's name with undo and redo beside it, and under them what is done with the whole deck: two lines, where three groups each on a line of its own left the deck a few rows. Whether there are changes is said by the buttons that are there for them. */
+    .bar {
+      gap: 0.4rem 0.5rem;
+    }
+
+    .buttons {
+      display: contents;
+    }
+
+    .bar h1 {
+      flex: 1 1 calc(100% - 6.5rem);
+    }
+
+    .state {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .state + * {
+      margin-inline-start: auto;
+    }
+
+    .find,
+    .deck {
+      grid-area: main;
+      padding-inline: 0;
+      border: 0;
+    }
+
+    /* A row's highlight reaches a little past the list. */
+    .deck {
+      padding-inline: 0.5rem;
+    }
+
+    .workspace[data-show="cards"] > .deck,
+    .workspace[data-show="deck"] > .find {
+      display: none;
+    }
+
+    .tabs {
+      grid-area: tabs;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+      padding-block: 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+
+      > button {
+        min-block-size: 2.75rem;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+        font-weight: 600;
+
+        &[aria-pressed="true"] {
+          background: var(--accent);
+          border-color: var(--accent);
+          color: var(--accent-fg);
+        }
+      }
+    }
+
+    .search {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* The colours and the type on one line under the field, the type taking what the colours leave. */
+    .filters {
+      flex-wrap: nowrap;
+    }
+
+    .type {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+
+    /* What the page says of the draft beside its button, on two lines and not three. */
+    .workspace .note output {
+      flex-basis: 10rem;
+    }
+  }
+}

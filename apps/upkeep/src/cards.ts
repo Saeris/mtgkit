@@ -1,7 +1,11 @@
 // Where a deck's cards come from: the card index first (@mtgkit/scrykit/dataset, Scryfall's bulk data kept in the app's own R2 bucket, CARDS), and Scryfall's API only for what the index does not have. Scryfall shuts out a client that asks /cards/collection faster than twice a second, for 30 seconds at a time, and says heavy lookups "must use the bulk data files". The index never makes a page fail: when it cannot answer, the app asks Scryfall, as it did before the index.
 import type { SetCode } from "@mtgkit/arena/deck";
 import type { Identifier, LookUp } from "@mtgkit/decklist-tile/decks";
-import type { CardIndex } from "@mtgkit/scrykit/dataset";
+import type {
+  CardIndex,
+  SearchObject,
+  SearchPart
+} from "@mtgkit/scrykit/dataset";
 import type { Spender } from "./budgets.ts";
 
 /**
@@ -17,6 +21,8 @@ export const mostReads = (identifiers: readonly Identifier[]): number =>
 
 // The set codes are in the manifest: reading them reads the pointer and the manifest at most, and the reader does not say how many it read, so both are charged and kept.
 const SETS_READS = 2;
+// A part of the search file is asked for by its SHA-256, which the manifest of the live generation or of the one before it names: the pointer and a manifest, the other manifest, and the part, and the first two once more when a publish removes the generation under the read. The reader does not say how many it read, so all are charged and kept; a part is kept by each data centre once read (src/search.ts), so that is once a generation in each.
+const PART_READS = 5;
 
 /** What the cards are asked of: the index, which is nothing where no bucket is bound for it (a machine with no copy of it); the budgets its reads are charged to; and Scryfall's API, for what the index cannot give. */
 export interface Sources {
@@ -35,6 +41,15 @@ export interface Cards {
   generation: () => Promise<{ generation: string; names?: number } | undefined>;
   /** A generation's list of card names, one a line (src/names.ts); null when it has none, and nothing when the index cannot answer. One read. */
   names: (generation: string) => Promise<string | null | undefined>;
+  /** The live generation's search file (src/search.ts): how many cards it has, and each part's size and SHA-256. Nothing when its generation has none, or the index cannot answer. */
+  search: () => Promise<
+    { cards: number; parts: Record<SearchPart, SearchObject> } | undefined
+  >;
+  /** A part of a search file by its SHA-256; null when no generation kept has it, and nothing when the index cannot answer. */
+  searchPart: (
+    part: SearchPart,
+    sha256: string
+  ) => Promise<Uint8Array | null | undefined>;
 }
 
 /**
@@ -88,6 +103,10 @@ export const cardsFrom = ({ index, budget, scryfall }: Sources): Cards => {
       ask(SETS_READS, async (cards) => cards.generation()),
     names: async (generation) =>
       ask(1, async (cards) => cards.names(generation)),
+    // In the pointer and the manifest too.
+    search: async () => ask(SETS_READS, async (cards) => cards.search()),
+    searchPart: async (part, sha256) =>
+      ask(PART_READS, async (cards) => cards.searchPart(part, sha256)),
     lookUp: async (identifiers) => {
       if (identifiers.length === 0) {
         return [];

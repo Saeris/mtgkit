@@ -1,3 +1,4 @@
+import { detectPlatform } from "@tanstack/react-hotkeys";
 import { defineMiddleware } from "void";
 import { Account } from "../durable-objects/account.ts";
 import { cookie } from "../src/session.ts";
@@ -12,6 +13,10 @@ export default defineMiddleware(async (c, next) => {
   const held = cookie(c);
   const who = held && (await Account.get(held.did).who(held.key));
   c.set("account", held && who ? { ...who, key: held.key } : undefined);
-  c.set("shared", { account: who ?? null });
+  c.set("shared", {
+    account: who ?? null,
+    // Whose keyboard it is, so that a shortcut is drawn with its keys (⌘ on a Mac, Ctrl elsewhere) in the page as it is first sent, and not corrected once its script has run.
+    platform: detectPlatform(c.req.header("user-agent") ?? "")
+  });
   await next();
 });

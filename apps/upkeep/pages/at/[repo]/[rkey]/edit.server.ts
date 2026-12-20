@@ -20,10 +20,12 @@ import { namesAddress } from "../../../../src/names.ts";
 import { withOurPictures } from "../../../../src/pictures.ts";
 import {
   cardIndex,
+  cardLookups,
   cardsOf,
   sets,
   unanswered
 } from "../../../../src/scryfall.ts";
+import { searchAddresses } from "../../../../src/search.ts";
 import { ownDeck, signedIn } from "../../../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
@@ -55,6 +57,7 @@ export const loader = defineHandler(async (c) => {
     throw error;
   }
   const { deck, cid } = found;
+  const index = cardIndex();
   // Without Scryfall the deck is still there to change, by its cards' names alone, as its page shows it.
   let cards: Card[] = [];
   try {
@@ -71,7 +74,8 @@ export const loader = defineHandler(async (c) => {
     createdAt: deck.createdAt,
     codes: await sets(),
     cards: cards.map(withOurPictures),
-    names: (await namesAddress(cardIndex())) ?? null
+    names: (await namesAddress(index)) ?? null,
+    search: (await searchAddresses(index)) ?? null
   };
 });
 
@@ -130,6 +134,20 @@ export const actions = {
         slots,
         cards: catalogue.cards.map(withOurPictures)
       };
+    }),
+    { reload: false }
+  ),
+
+  // The cards a search found, as Scryfall has them: a search's row names a card and the printing that stands for it, and a deck's slot says more of that printing (its set, its number, its language), as its row on the page shows more (what it says, its pictures). Looked up as a deck's cards are, in the index first.
+  cards: definePageAction(
+    defineHandler.withValidator({
+      body: v.object({
+        ids: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(75))
+      })
+    })(async (c, { body: { ids } }) => {
+      ownDeck(c);
+      const cards = await cardLookups()(ids.map((id) => ({ id })));
+      return { cards: cards.map(withOurPictures) };
     }),
     { reload: false }
   )

@@ -1,0 +1,89 @@
+// Every keyboard shortcut of the app, said once: what it does, in words a person reads, and the keys it has until they choose others. Nothing here does anything: each is registered where what it does is (`useHotkey(appHotkeys[id], …)`), and the legend along the foot of the editor, and the list of shortcuts, are drawn from these. An id is what a person's own choice of keys is kept under, so it stays the same when its name or its keys change.
+import { defineAppHotkeys } from "@tanstack/react-hotkeys";
+
+export const appHotkeys = defineAppHotkeys({
+  "go.search": {
+    hotkey: "/",
+    meta: { name: "Search the cards", group: "Go to" }
+  },
+  "go.cards": {
+    hotkey: "G",
+    meta: { name: "The cards found", group: "Go to" }
+  },
+  "go.deck": {
+    hotkey: "D",
+    meta: { name: "The deck's list", group: "Go to" }
+  },
+  "card.add": {
+    // Not Enter, which presses whatever has the focus: a card found, which adds it, and a card of the deck, which opens it to be read.
+    hotkey: { default: "+", alternates: ["="] },
+    meta: {
+      name: "Add a copy",
+      description: "One more of the card, on the board cards are added to.",
+      group: "A card"
+    }
+  },
+  "card.add.other": {
+    hotkey: "Shift+Enter",
+    meta: {
+      name: "Add a copy to the sideboard",
+      description:
+        "One more of the card on the sideboard, or in the deck while cards are added to the sideboard.",
+      group: "A card"
+    }
+  },
+  "card.remove": {
+    hotkey: { default: "-", alternates: ["Backspace", "Delete"] },
+    meta: { name: "Take a copy away", group: "A card" }
+  },
+  "card.inspect": {
+    hotkey: "I",
+    meta: {
+      name: "Read the card",
+      description: "The card's picture and everything it says.",
+      group: "A card"
+    }
+  },
+  "card.move": {
+    hotkey: "M",
+    meta: { name: "Move to another board", group: "A card" }
+  },
+  "board.switch": {
+    hotkey: "B",
+    meta: {
+      name: "Add to the next board",
+      description: "Which board a card is added to: the deck, the sideboard.",
+      group: "The deck"
+    }
+  },
+  "deck.stats": {
+    hotkey: "S",
+    meta: {
+      name: "Statistics",
+      description:
+        "What the deck is legal in, its colours and its mana curve, shown or put away.",
+      group: "The deck"
+    }
+  },
+  "deck.undo": {
+    hotkey: "Mod+Z",
+    meta: { name: "Undo", group: "The deck" },
+    // A field undoes its own typing.
+    options: { ignoreInputs: true }
+  },
+  "deck.redo": {
+    hotkey: { default: "Mod+Shift+Z", alternates: ["Mod+Y"] },
+    meta: { name: "Redo", group: "The deck" },
+    options: { ignoreInputs: true }
+  },
+  "deck.save": {
+    hotkey: "Mod+S",
+    meta: { name: "Save the deck", group: "The deck" }
+  }
+});
+
+declare module "@tanstack/react-hotkeys" {
+  interface Register {
+    appHotkeys: typeof appHotkeys;
+  }
+}

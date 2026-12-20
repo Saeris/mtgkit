@@ -68,6 +68,88 @@ export const moved = (
   };
 };
 
+/** What a slot's card is called, which both ways of naming a card say. */
+const nameOf = ({ card: named }: Slot): string => String(named["name"]);
+
+/** The name of the `nth` card of a board, for what is said of a change to it. */
+export const nameAt = (
+  draft: Draft,
+  section: string,
+  nth: number
+): string | undefined => {
+  const one = draft.slots[indexOf(draft, section, nth)];
+  return one && nameOf(one);
+};
+
+/** How many copies the draft has of each card on each board, by the card's name: a search finds cards, and a deck may have any printing of one. */
+export const copies = ({ slots }: Draft): Map<string, Map<string, number>> => {
+  const counted = new Map<string, Map<string, number>>();
+  for (const one of slots) {
+    const boards = counted.get(nameOf(one)) ?? new Map<string, number>();
+    boards.set(one.section, (boards.get(one.section) ?? 0) + one.quantity);
+    counted.set(nameOf(one), boards);
+  }
+  return counted;
+};
+
+/** A card as a slot names one printing of it. */
+export const printingOf = (found: Card): Slot["card"] => ({
+  $type: "dev.mtgkit.test.defs#printingRef",
+  scryfallId: found.id,
+  set: found.set,
+  collectorNumber: found.collector_number,
+  lang: found.lang,
+  name: found.name,
+  ...(found.oracle_id === undefined ? {} : { oracleId: found.oracle_id })
+});
+
+/**
+ * The draft with one more copy of the card called `name` on a board. A board that has the card gets the copy on its own slot, whichever printing that is, so that a deck is not given a second printing of a card by a search that shows another. A board that has not gets a slot of the printing another board has, or failing that of `printing`. Nothing when the deck has the card nowhere and no printing was given: the card has to be looked up first.
+ */
+export const added = (
+  draft: Draft,
+  section: string,
+  name: string,
+  printing?: Slot["card"]
+): Draft | undefined => {
+  const at = draft.slots.findIndex(
+    (one) => one.section === section && nameOf(one) === name
+  );
+  if (at !== -1) {
+    const there = draft.slots[at]!;
+    return {
+      ...draft,
+      slots: draft.slots.with(at, { ...there, quantity: there.quantity + 1 })
+    };
+  }
+  const named =
+    draft.slots.find((one) => nameOf(one) === name)?.card ?? printing;
+  return named === undefined
+    ? undefined
+    : {
+        ...draft,
+        slots: [...draft.slots, { card: named, quantity: 1, section }]
+      };
+};
+
+/** The draft with one copy fewer of the card called `name` on a board, and without it there at none. */
+export const taken = (draft: Draft, section: string, name: string): Draft => {
+  const at = draft.slots.findIndex(
+    (one) => one.section === section && nameOf(one) === name
+  );
+  const there = draft.slots[at];
+  if (there === undefined) {
+    return draft;
+  }
+  return {
+    ...draft,
+    slots:
+      there.quantity > 1
+        ? draft.slots.with(at, { ...there, quantity: there.quantity - 1 })
+        : draft.slots.toSpliced(at, 1)
+  };
+};
+
 /** A value as text that is the same for the same value, whatever order its fields were written in: a draft read back from the browser has its fields in the order its schema lists them, and one from the record in the order the record has them. */
 const canonical = (value: unknown): string =>
   JSON.stringify(value, (_key, part: unknown) =>

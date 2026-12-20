@@ -2,6 +2,8 @@ import { exportArena, type SetCode } from "@mtgkit/arena/deck";
 import type { Card } from "@mtgkit/decklist-tile/decks";
 import { viewDeck } from "@mtgkit/decklist-tile/view";
 import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
+import type { Found } from "@mtgkit/scrykit/dataset";
+import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
 import { Redo2, Undo2 } from "lucide-react";
 import {
@@ -13,13 +15,18 @@ import {
   useState
 } from "react";
 import {
+  added,
   begin,
   changed,
+  copies,
   keyOf,
   moved,
+  nameAt,
+  printingOf,
   readKept,
   redone,
   same,
+  taken,
   toKeep,
   undone,
   withQuantity,
@@ -28,6 +35,9 @@ import {
   type Kept
 } from "../../../../src/draft.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
+import { appHotkeys } from "../../../../src/hotkeys.ts";
+import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
+import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
 import { legalityOf } from "../../../../src/legality.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
 import {
@@ -36,10 +46,18 @@ import {
   useSettled,
   type Judged
 } from "../../../decks/_arena";
-import { Banner, Deck, type Editor } from "../../../decks/_view";
+import { Finder, useFinderKeys } from "../../../decks/_gallery";
+import { Deck, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
 import form from "../../../decks/new.module.css";
+import space from "../../../decks/workspace.module.css";
 import type { Props } from "./edit.server";
+
+/** Whether something is open over the page, as the list as text is: the page's own shortcuts are not for what is under it. */
+const over = (): boolean => document.querySelector("dialog[open]") !== null;
+
+/** Where a card opened from the gallery is placed: by its picture there. */
+const PLACED = { positionAnchor: "--reading" };
 
 /** The boards a card can be moved to, in the order a deck is read. */
 const BOARDS = [
@@ -49,6 +67,53 @@ const BOARDS = [
   { key: "sideboard", title: "Sideboard" },
   { key: "maybeboard", title: "Maybeboard" }
 ] as const;
+
+/** What a board is called, by its key. */
+const titleOf = (key: string): string =>
+  BOARDS.find((board) => board.key === key)?.title ?? key;
+
+/** What the keys do where the focus is, said along the foot of the editor (src/keys/legend.tsx): in the cards found, in the deck's list, in the search's field, and anywhere else. */
+const hintsFor = (
+  where: string | undefined,
+  board: string,
+  other: string
+): Hint[] => {
+  if (where === "cards") {
+    return [
+      { keys: "↵", does: `Add to the ${titleOf(board).toLowerCase()}` },
+      { id: "card.add.other", does: titleOf(other) },
+      { id: "card.remove", does: "Take away" },
+      { id: "card.inspect", does: "Read" },
+      { id: "board.switch", does: "Other board" },
+      { id: "go.deck", does: "Deck" },
+      { id: "go.search", does: "Search" }
+    ];
+  }
+  if (where === "deck") {
+    return [
+      { keys: "↵", does: "Read" },
+      { id: "card.add", does: "One more" },
+      { id: "card.remove", does: "One fewer" },
+      { id: "card.move", does: "Move" },
+      { id: "deck.stats", does: "Statistics" },
+      { id: "go.cards", does: "Cards" },
+      { id: "go.search", does: "Search" }
+    ];
+  }
+  if (where === "search") {
+    return [
+      { keys: "↵", does: "To the cards found" },
+      { id: "deck.save", does: "Save" }
+    ];
+  }
+  return [
+    { id: "go.search", does: "Search" },
+    { id: "go.cards", does: "Cards" },
+    { id: "go.deck", does: "Deck" },
+    { id: "deck.undo", does: "Undo" },
+    { id: "deck.save", does: "Save" }
+  ];
+};
 
 const since = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
@@ -280,7 +345,8 @@ const EditDeck = ({
   createdAt,
   codes,
   cards: loaded,
-  names
+  names,
+  search
 }: Props): React.JSX.Element => {
   const { repo } = useParams<"/at/[repo]/[rkey]/edit">();
   const base = useMemo<Draft>(() => ({ name, slots }), [name, slots]);
@@ -334,18 +400,261 @@ const EditDeck = ({
     }
   }, [asked, key, dirty, draft, cards, from]);
 
+  // Which board a card found is added to, and the one it goes to with Shift held: the sideboard, or the deck while the sideboard is the one added to.
+  const [board, setBoard] = useState<string>("mainboard");
+  const other = board === "sideboard" ? "mainboard" : "sideboard";
+  // What was just done, said where it is seen and read out: a card added shows in the deck beside it, and a card that could not be added shows nowhere.
+  const [said, setSaid] = useState("");
+  const held = useMemo(() => copies(draft), [draft]);
+  // The draft and the cards as they are now, for what is worked out after something was waited for.
+  const latest = useRef(draft);
+  const known = useRef(cards);
+  useEffect(() => {
+    latest.current = draft;
+    known.current = cards;
+  });
+  const deckList = useRef<HTMLElement>(null);
+  // What goes from the list (a row whose last copy was taken, a card moved to another board) leaves the focus on the row that took its place. Left nowhere, the next arrow would start again from the top of the page.
+  const stay = useCallback((): void => {
+    const group = deckList.current;
+    const row = document.activeElement?.closest("[data-row]");
+    if (!group || !row) {
+      return;
+    }
+    const at = [...group.querySelectorAll("[data-nav]")].findIndex((stop) =>
+      row.contains(stop)
+    );
+    requestAnimationFrame(() => {
+      if (!group.contains(document.activeElement)) {
+        const left = [...group.querySelectorAll<HTMLElement>("[data-nav]")];
+        left[Math.min(at, left.length - 1)]?.focus();
+      }
+    });
+  }, []);
   const editor = useMemo<Editor>(
     () => ({
-      quantity: (board, nth, quantity): void => {
-        change((now) => withQuantity(now, board, nth, quantity));
+      quantity: (off, nth, quantity): void => {
+        const called = nameAt(latest.current, off, nth) ?? "the card";
+        stay();
+        change((now) => withQuantity(now, off, nth, quantity));
+        setSaid(
+          quantity > 0
+            ? `${quantity} ${called} in the ${titleOf(off).toLowerCase()}.`
+            : `Took ${called} out of the ${titleOf(off).toLowerCase()}.`
+        );
       },
-      move: (board, nth, to): void => {
-        change((now) => moved(now, board, nth, to));
+      move: (off, nth, to): void => {
+        const called = nameAt(latest.current, off, nth) ?? "the card";
+        stay();
+        change((now) => moved(now, off, nth, to));
+        setSaid(`Moved ${called} to the ${titleOf(to).toLowerCase()}.`);
       },
-      boards: BOARDS
+      boards: BOARDS,
+      roving: true
     }),
+    [change, stay]
+  );
+  // A card a search found, as Scryfall has it: asked of the server once, and kept with the deck's own.
+  const lookups = useRef(new Map<string, Promise<Card | undefined>>());
+  const lookUp = useCallback(
+    async (id: string): Promise<Card | undefined> => {
+      const reply = await action("/at/[repo]/[rkey]/edit?cards", {
+        params: { repo, rkey },
+        data: { ids: [id] }
+      });
+      const [card] = reply.ok ? (reply.result?.cards ?? []) : [];
+      if (card === undefined) {
+        // Asked again the next time: the server may have it then.
+        lookups.current.delete(id);
+        return undefined;
+      }
+      dispatch({ type: "cards", more: [card] });
+      return card;
+    },
+    [repo, rkey]
+  );
+  const cardOf = useCallback(
+    async ({ id, name: called }: Found): Promise<Card | undefined> => {
+      const have = known.current.find(
+        (card) => card.id === id || card.name === called
+      );
+      if (have !== undefined || id === undefined) {
+        return have;
+      }
+      const asking = lookups.current.get(id) ?? lookUp(id);
+      lookups.current.set(id, asking);
+      const card = await asking;
+      return card;
+    },
+    [lookUp]
+  );
+  const add = useCallback(
+    (found: Found, to: string): void => {
+      void (async (): Promise<void> => {
+        // A card the deck has is one more of its own printing; one it has not is looked up first, for all a slot says of a printing.
+        if (added(latest.current, to, found.name) === undefined) {
+          const card = await cardOf(found);
+          if (card === undefined) {
+            setSaid(
+              `${found.name} could not be looked up just now, so it was not added.`
+            );
+            return;
+          }
+          change(
+            (before) =>
+              added(before, to, found.name, printingOf(card)) ?? before
+          );
+        } else {
+          change((before) => added(before, to, found.name) ?? before);
+        }
+        setSaid(`Added ${found.name} to the ${titleOf(to).toLowerCase()}.`);
+      })();
+    },
+    [cardOf, change]
+  );
+  const remove = useCallback(
+    (found: Found, off: string): void => {
+      if (copies(latest.current).get(found.name)?.get(off) === undefined) {
+        setSaid(`The ${titleOf(off).toLowerCase()} has no ${found.name}.`);
+        return;
+      }
+      change((before) => taken(before, off, found.name));
+      setSaid(`Took one ${found.name} from the ${titleOf(off).toLowerCase()}.`);
+    },
     [change]
   );
+
+  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
+  const [reading, setReading] = useState<{ row: number; card: Card }>();
+  const read = useCallback(
+    (found: Found): void => {
+      void (async (): Promise<void> => {
+        const card = await cardOf(found);
+        if (card === undefined) {
+          setSaid(`${found.name} could not be looked up just now.`);
+          return;
+        }
+        setReading({ row: found.row, card });
+      })();
+    },
+    [cardOf]
+  );
+  // Shown once it is drawn, with the card it now is.
+  useEffect(() => {
+    const shown = document.getElementById("reading");
+    if (reading === undefined || !shown) {
+      return undefined;
+    }
+    if (!shown.matches(":popover-open")) {
+      shown.showPopover();
+    }
+    // Forgotten once it is shut, by Escape or a press anywhere else: the gallery reads whether a card is open from this.
+    const toggled = (event: Event): void => {
+      if (event instanceof ToggleEvent && event.newState === "closed") {
+        setReading(undefined);
+      }
+    };
+    shown.addEventListener("toggle", toggled);
+    return (): void => {
+      shown.removeEventListener("toggle", toggled);
+    };
+  }, [reading]);
+  const readingAs = useMemo(() => {
+    if (reading === undefined) {
+      return undefined;
+    }
+    // As a row of a deck of this one card, which is what knows how to show a card.
+    const [first] = viewDeck(
+      {
+        $type: DECK,
+        name: "",
+        slots: [
+          {
+            card: printingOf(reading.card),
+            quantity: 1,
+            section: "mainboard"
+          }
+        ],
+        createdAt
+      },
+      { sets: codes, cards: [reading.card] }
+    ).boards;
+    return first?.rows[0]?.card;
+  }, [reading, codes, createdAt]);
+
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useFinderKeys(field, list);
+  useRoving(deckList);
+  // On a narrow window, which of the two halves is shown.
+  const [show, setShow] = useState<"cards" | "deck">("cards");
+  const showCards = useCallback(() => {
+    setShow("cards");
+  }, []);
+  const showDeck = useCallback(() => {
+    setShow("deck");
+  }, []);
+  useHotkey(appHotkeys["go.deck"], () => {
+    setShow("deck");
+    // After the list is shown, where it was hidden.
+    requestAnimationFrame(() => {
+      stopOf(deckList.current)?.focus();
+    });
+  });
+  useHotkey(appHotkeys["deck.stats"], () => {
+    const stats = deckList.current?.querySelector("details");
+    if (stats) {
+      setShow("deck");
+      stats.open = !stats.open;
+    }
+  });
+  useHotkey(appHotkeys["board.switch"], () => {
+    setBoard(other);
+    setSaid(`Cards are added to the ${titleOf(other).toLowerCase()}.`);
+  });
+  // A row's controls, by the keys: each presses the button a pointer would. The boards a card can be moved to take the focus when they open, so that the arrows and Enter choose one, and Escape gives it back to the row.
+  const press = useCallback((act: string): void => {
+    const row = document.activeElement?.closest("[data-row]");
+    row?.querySelector<HTMLElement>(`[data-act="${act}"]`)?.click();
+    row?.querySelector<HTMLElement>("[popover]:popover-open button")?.focus();
+  }, []);
+  useHotkeys(
+    [
+      {
+        hotkey: appHotkeys["card.add"],
+        callback: (): void => {
+          press("more");
+        }
+      },
+      {
+        hotkey: appHotkeys["card.remove"],
+        callback: (): void => {
+          press("less");
+        }
+      },
+      {
+        hotkey: appHotkeys["card.move"],
+        callback: (): void => {
+          press("move");
+        }
+      }
+    ],
+    { target: deckList }
+  );
+  // Where the focus is, for what the legend says of the keys.
+  const [where, setWhere] = useState<string>();
+  const focused = useCallback((event: React.FocusEvent) => {
+    setWhere(
+      event.target.closest<HTMLElement>("[data-region]")?.dataset["region"]
+    );
+  }, []);
+  const hints = useMemo(
+    () => hintsFor(where, board, other),
+    [where, board, other]
+  );
+  const chosen = useCallback((event: React.ChangeEvent<HTMLSelectElement>) => {
+    setBoard(event.target.value);
+  }, []);
   const rename = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const { value } = event.target;
@@ -355,9 +664,11 @@ const EditDeck = ({
   );
   const undo = useCallback(() => {
     dispatch({ type: "undo" });
+    setSaid("Undone.");
   }, []);
   const redo = useCallback(() => {
     dispatch({ type: "redo" });
+    setSaid("Redone.");
   }, []);
   // Thrown away as any change is: it can be undone.
   const discard = useCallback(() => {
@@ -369,32 +680,25 @@ const EditDeck = ({
     dispatch({ type: "dismiss" });
   }, []);
 
-  // The keys every editor undoes and redoes with, wherever on the page the person is, except in a field, which undoes its own typing.
-  useEffect(() => {
-    const press = (event: KeyboardEvent): void => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
-        return;
+  // The keys every editor undoes and redoes with, wherever on the page the person is, except in a field, which undoes its own typing, and under the list as text, which is over the page.
+  useHotkeys([
+    {
+      hotkey: appHotkeys["deck.undo"],
+      callback: (): void => {
+        if (!over()) {
+          undo();
+        }
       }
-      if (
-        event.target instanceof Element &&
-        event.target.closest("input, textarea, dialog[open]")
-      ) {
-        return;
+    },
+    {
+      hotkey: appHotkeys["deck.redo"],
+      callback: (): void => {
+        if (!over()) {
+          redo();
+        }
       }
-      const letter = event.key.toLowerCase();
-      if (letter === "z" && !event.shiftKey) {
-        event.preventDefault();
-        undo();
-      } else if ((letter === "z" && event.shiftKey) || letter === "y") {
-        event.preventDefault();
-        redo();
-      }
-    };
-    document.addEventListener("keydown", press);
-    return (): void => {
-      document.removeEventListener("keydown", press);
-    };
-  }, [undo, redo]);
+    }
+  ]);
 
   // The deck as the draft has it, shown as its page shows it, and checked against every format as it changes.
   const record = useMemo<Record>(
@@ -408,7 +712,7 @@ const EditDeck = ({
   const formats = useMemo(() => legalityOf(record, cards), [record, cards]);
 
   // A list read from text: its cards are the draft's, each kept where it was keeping what another app wrote of it, and its name, when it has one, the deck's.
-  const read = useCallback(
+  const read_ = useCallback(
     ({
       name: written,
       slots: listed,
@@ -456,6 +760,11 @@ const EditDeck = ({
   const send = useCallback(() => {
     void save();
   }, [save]);
+  useHotkey(appHotkeys["deck.save"], () => {
+    if (dirty && !saving && !over()) {
+      send();
+    }
+  });
 
   // The deck's name, where the deck's page has it, as a field.
   const heading = useMemo(
@@ -463,7 +772,7 @@ const EditDeck = ({
       <h1>
         <input
           ref={nameField}
-          className={styles.rename}
+          className={space.rename}
           aria-label="Deck name"
           required
           maxLength={128}
@@ -476,30 +785,27 @@ const EditDeck = ({
     [draft.name, rename]
   );
 
+  const total = useMemo(
+    () =>
+      new Map(
+        view.boards.map(({ key: board_, rows }) => [
+          board_,
+          rows.reduce((count, row) => count + row.quantity, 0)
+        ])
+      ),
+    [view]
+  );
+
   return (
-    <>
-      <Banner view={view} heading={heading}>
-        <p className="muted">
-          Changes are shown as you make them, and kept in this browser until you
-          save them.
-        </p>
-      </Banner>
-      <Deck view={view} formats={formats} editor={editor} />
-      <div className={styles.toolbar}>
-        {/* Where it is seen wherever the page is scrolled to, as a page read again is scrolled to where it was. */}
-        {brought ? (
-          <div className={`${styles.notice} ${styles.whole}`}>
-            <output>
-              {brought.cid === from
-                ? `Your changes from ${ago(brought.at)} are back, unsaved.`
-                : `Your changes from ${ago(brought.at)} are back, unsaved. They were made before the deck was changed somewhere else, and saving them replaces that change.`}
-            </output>
-            <button type="button" className="button quiet" onClick={dismiss}>
-              Dismiss
-            </button>
-          </div>
-        ) : null}
-        <div className={styles.buttons}>
+    <div
+      className={space.workspace}
+      data-workspace=""
+      data-show={show}
+      onFocus={focused}
+    >
+      <header className={space.bar}>
+        {heading}
+        <div className={space.buttons}>
           <button
             type="button"
             className="button quiet icon"
@@ -518,10 +824,10 @@ const EditDeck = ({
           >
             <Redo2 aria-hidden />
           </button>
-          <AsText record={record} codes={codes} names={names} onRead={read} />
+          <AsText record={record} codes={codes} names={names} onRead={read_} />
         </div>
-        <div className={`${styles.buttons} ${styles.end}`}>
-          <output className={styles.state}>
+        <div className={space.buttons}>
+          <output className={space.state}>
             {dirty ? "Unsaved changes" : "No changes"}
           </output>
           {dirty ? (
@@ -544,13 +850,83 @@ const EditDeck = ({
             </Link>
           )}
         </div>
+      </header>
+      <div className={space.note}>
+        {brought ? (
+          <div className={styles.notice}>
+            <output>
+              {brought.cid === from
+                ? `Your changes from ${ago(brought.at)} are back, unsaved.`
+                : `Your changes from ${ago(brought.at)} are back, unsaved. They were made before the deck was changed somewhere else, and saving them replaces that change.`}
+            </output>
+            <button type="button" className="button quiet" onClick={dismiss}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
         {problem ? (
-          <p className={`problem ${styles.whole}`} role="alert">
+          <p className="problem" role="alert">
             {problem}
           </p>
         ) : null}
       </div>
-    </>
+      <section
+        className={space.find}
+        data-region="cards"
+        aria-label="Find cards"
+      >
+        <Finder
+          search={search}
+          copies={held}
+          board={board}
+          other={other}
+          boards={BOARDS}
+          onAdd={add}
+          onRemove={remove}
+          onRead={read}
+          reading={reading?.row}
+          field={field}
+          list={list}
+        />
+        {readingAs ? (
+          <Oracle id="reading" card={readingAs} style={PLACED} wanted />
+        ) : null}
+      </section>
+      <section
+        ref={deckList}
+        className={space.deck}
+        data-region="deck"
+        aria-label="The deck"
+      >
+        <label className={space.adding}>
+          Cards are added to
+          <select value={board} onChange={chosen}>
+            {BOARDS.map(({ key: board_, title }) => (
+              <option key={board_} value={board_}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Deck view={view} formats={formats} editor={editor} />
+      </section>
+      <footer className={space.foot}>
+        <output>{said}</output>
+        <Legend hints={hints} label="What the keys do here" />
+      </footer>
+      <div className={space.tabs}>
+        <button
+          type="button"
+          aria-pressed={show === "cards"}
+          onClick={showCards}
+        >
+          Cards
+        </button>
+        <button type="button" aria-pressed={show === "deck"} onClick={showDeck}>
+          {`Deck ${total.get("mainboard") ?? 0}${total.has("sideboard") ? ` + ${total.get("sideboard")}` : ""}`}
+        </button>
+      </div>
+    </div>
   );
 };
 

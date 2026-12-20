@@ -2,12 +2,17 @@ import type { Slot } from "@mtgkit/lexicons";
 import type { Card } from "@mtgkit/scrykit/dataset";
 import { describe, expect, it } from "vitest";
 import {
+  added,
   begin,
   changed,
+  copies,
   moved,
+  nameAt,
+  printingOf,
   readKept,
   redone,
   same,
+  taken,
   toKeep,
   undone,
   withQuantity,
@@ -190,5 +195,103 @@ describe("a draft the browser keeps", () => {
     expect(readKept("not json")).toBeUndefined();
     // As an older page might have kept it.
     expect(readKept(JSON.stringify({ name: "Izzet Phoenix" }))).toBeUndefined();
+  });
+});
+
+describe("adding and taking away the cards a search found", () => {
+  // A search finds cards, and shows each by the printing a bare name resolves to. A deck imported from Arena has the printings Arena named, which are rarely those: the same card must not become a second row of another printing.
+  it("adds a copy to the slot the board has of the card, whichever printing that is", () => {
+    const other = printingOf({
+      id: "2a7e3e5c-0000-4000-8000-0000000000ff",
+      name: "Opt",
+      set: "fdn",
+      collector_number: "512",
+      lang: "en",
+      layout: "normal",
+      color_identity: ["U"]
+    } as Card);
+
+    expect(added(draft, "mainboard", "Opt", other)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(5, "mainboard", { finish: "foil", tags: ["Cantrips"] }),
+      opt(1, "sideboard")
+    ]);
+  });
+
+  // A card moved partly to the sideboard is the same printing there: what another app said of the deck's own copies (their finish, their tags) is not said of the new ones.
+  it("gives a board that has not got the card the printing another board has of it, as one plain copy", () => {
+    expect(added(draft, "sideboard", "Lightning Bolt")?.slots.at(-1)).toEqual(
+      bolt(1, "sideboard")
+    );
+    const side = added(draft, "maybeboard", "Opt")?.slots.at(-1);
+    expect(side).toEqual(opt(1, "maybeboard"));
+  });
+
+  // A row of a search names a card and one id. A slot says more of a printing (its set, its number, its language), so a card new to the deck has to be looked up before it can be added, and the page is told so by getting nothing back.
+  it("adds nothing of a card the deck has nowhere until its printing is known", () => {
+    expect(added(draft, "mainboard", "Counterspell")).toBeUndefined();
+
+    const counterspell = {
+      id: "2a7e3e5c-0000-4000-8000-000000000003",
+      oracle_id: "2a7e3e5c-0000-4000-8000-0000000000aa",
+      name: "Counterspell",
+      set: "dmr",
+      collector_number: "45",
+      lang: "en",
+      layout: "normal",
+      color_identity: ["U"]
+    } as Card;
+    expect(
+      added(
+        draft,
+        "mainboard",
+        "Counterspell",
+        printingOf(counterspell)
+      )?.slots.at(-1)
+    ).toEqual({
+      card: {
+        $type: "dev.mtgkit.test.defs#printingRef",
+        scryfallId: counterspell.id,
+        set: "dmr",
+        collectorNumber: "45",
+        lang: "en",
+        name: "Counterspell",
+        oracleId: "2a7e3e5c-0000-4000-8000-0000000000aa"
+      },
+      quantity: 1,
+      section: "mainboard"
+    });
+  });
+
+  it("takes one copy from the board named and no other, and the card out of it at none", () => {
+    expect(taken(draft, "mainboard", "Opt").slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(3, "mainboard", { finish: "foil", tags: ["Cantrips"] }),
+      opt(1, "sideboard")
+    ]);
+    expect(taken(draft, "sideboard", "Opt").slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(4, "mainboard", { finish: "foil", tags: ["Cantrips"] })
+    ]);
+    // A card the board has not is nothing to take.
+    expect(taken(draft, "sideboard", "Lightning Bolt")).toBe(draft);
+  });
+
+  // What a card's picture in the search says of the deck: how many it has, and where.
+  it("counts the copies of each card on each board by the card's name", () => {
+    const counted = copies(draft);
+    expect([...(counted.get("Opt") ?? [])]).toEqual([
+      ["mainboard", 4],
+      ["sideboard", 1]
+    ]);
+    expect(counted.get("Lightning Bolt")?.get("sideboard")).toBeUndefined();
+    expect(counted.has("Counterspell")).toBe(false);
+  });
+
+  // What is said of a change to a row names the row's card: a row is counted in its own board, as the page counts it, and not among every slot of the deck.
+  it("names the card of a board's row, counted in that board", () => {
+    expect(nameAt(draft, "mainboard", 0)).toBe("Lightning Bolt");
+    expect(nameAt(draft, "sideboard", 0)).toBe("Opt");
+    expect(nameAt(draft, "sideboard", 1)).toBeUndefined();
   });
 });

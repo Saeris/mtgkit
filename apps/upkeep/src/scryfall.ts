@@ -87,7 +87,9 @@ const patiently = async <T>(ask: () => Promise<T>): Promise<T> => {
 const isBucket = (
   value: unknown
 ): value is {
-  get: (key: string) => Promise<{ text: () => Promise<string> } | null>;
+  get: (
+    key: string
+  ) => Promise<{ arrayBuffer: () => Promise<ArrayBuffer> } | null>;
 } =>
   typeof value === "object" &&
   value !== null &&
@@ -98,7 +100,10 @@ const bucket = (): unknown => Reflect.get(bindings, "CARDS");
 const index = createCardIndex({
   get: async (key) => {
     const found = bucket();
-    return isBucket(found) ? ((await found.get(key))?.text() ?? null) : null;
+    // As bytes: the index decodes what is text, and one of its objects, the ids of the search file, is not.
+    return isBucket(found)
+      ? ((await found.get(key))?.arrayBuffer() ?? null)
+      : null;
   }
 });
 
