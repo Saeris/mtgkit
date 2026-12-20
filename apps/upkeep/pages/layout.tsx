@@ -4,16 +4,45 @@ import keyrune from "@mtgkit/keyrune/sprite.svg?url";
 import "@mtgkit/mana/css";
 import mana from "@mtgkit/mana/sprite.svg?url";
 import { SpriteProvider } from "@mtgkit/react";
-import { HotkeysProvider } from "@tanstack/react-hotkeys";
+import { HotkeysProvider, useAppHotkeys } from "@tanstack/react-hotkeys";
 import { Link, useShared } from "@void/react";
+import { Search } from "lucide-react";
 import { useMemo } from "react";
-import { appHotkeys, SHORTCUTS } from "../src/hotkeys.ts";
+import { appHotkeys, PALETTE, SHORTCUTS } from "../src/hotkeys.ts";
 import { Shortcuts } from "../src/keys/drawer.tsx";
 import { useKeptHotkeys } from "../src/keys/kept.ts";
+import { Keys, useKeysOf } from "../src/keys/legend.tsx";
+import { Palette, togglePalette } from "../src/keys/palette.tsx";
+import { usePlaces } from "./_finds.ts";
 import "./style.css";
 import styles from "./layout.module.css";
 
 const sprites = { keyrune, mana };
+
+const find = (): void => {
+  togglePalette(PALETTE);
+};
+
+/** Opens the field that finds anything, for a pointer or a finger, and says the keys that open it. Inside the provider of the shortcuts, which is where a person's own keys for it are. */
+const Find = (): React.JSX.Element => {
+  const { account } = useShared();
+  usePlaces(account !== null);
+  const keysOf = useKeysOf();
+  const declared = useAppHotkeys();
+  return (
+    <button
+      type="button"
+      className={styles.find}
+      // Its name where there is room for the glass alone, and without the keys read after it.
+      aria-label="Find anything"
+      onClick={find}
+    >
+      <Search aria-hidden />
+      <span>Find anything</span>
+      <Keys parts={keysOf(declared["go.anything"].hotkey)} />
+    </button>
+  );
+};
 
 const Layout = ({
   children
@@ -40,6 +69,7 @@ const Layout = ({
                 </nav>
               ) : null}
             </div>
+            <Find />
             {account ? (
               // An ordinary form, so signing out works without the page's script.
               <form method="post" action="/oauth/logout" className={styles.who}>
@@ -66,6 +96,13 @@ const Layout = ({
             </p>
           </footer>
         </div>
+        {/* The field that finds anything: on every page, shut until it is asked for. */}
+        <Palette
+          id={PALETTE}
+          opens="go.anything"
+          label="Find anything"
+          placeholder="A command, a deck, a card to add…"
+        />
         {/* Every shortcut, and the way to change its keys: on every page, shut until it is asked for. */}
         <Shortcuts
           id={SHORTCUTS}

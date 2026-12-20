@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appHotkeys } from "../../src/hotkeys.ts";
 import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
 import type { SearchAddresses } from "../../src/search.ts";
-import type { Answered, Asked } from "../../src/search.worker.ts";
+import { askCards, stopCards } from "../../src/searching.ts";
 import { useSettled } from "./_arena";
 import styles from "./workspace.module.css";
 
@@ -28,7 +28,7 @@ export interface Results {
 }
 
 /**
- * The cards `query` finds in the search file at `parts`, the first of them at once and more as they are asked for. A worker of the page's own does the fetching and the searching; one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
+ * The cards `query` finds in the search file at `parts`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
  */
 export const useCardSearch = (
   parts: Record<SearchPart, string> | null,
@@ -40,82 +40,49 @@ export const useCardSearch = (
     problems: string[];
   }>();
   const [failed, setFailed] = useState(false);
-  // Not started yet, started, or not to be.
-  const worker = useRef<Worker | null>(undefined);
   // The answers still wanted: the one to the query as it is now, and the one to the last call for more of it. Any other is to a query since replaced.
   const wanted = useRef({ last: 0, first: 0, more: 0, from: -1 });
 
   const ask = useCallback(
     (from: number): void => {
-      if (parts === null || worker.current === null) {
+      if (parts === null) {
         return;
       }
-      if (worker.current === undefined) {
-        try {
-          const started = new Worker(
-            new URL("../../src/search.worker.ts", import.meta.url),
-            { type: "module" }
-          );
-          started.addEventListener(
-            "message",
-            ({ data }: MessageEvent<Answered>) => {
-              const { first, more } = wanted.current;
-              if ("failed" in data) {
-                setFailed((before) => before || data.id === first);
-                return;
-              }
-              if (data.id === first) {
-                setFailed(false);
-                setFound({
-                  total: data.total,
-                  cards: data.cards,
-                  problems: data.problems
-                });
-              } else if (data.id === more) {
-                setFound((before) =>
-                  before?.cards.length === data.from
-                    ? { ...before, cards: [...before.cards, ...data.cards] }
-                    : before
-                );
-              }
-            }
-          );
-          started.addEventListener("error", () => {
-            started.terminate();
-            worker.current = null;
-            setFailed(true);
-          });
-          worker.current = started;
-        } catch {
-          worker.current = null;
-          setFailed(true);
-          return;
-        }
-      }
       wanted.current.last += 1;
-      const id = wanted.current.last;
+      const mine = wanted.current.last;
       if (from === 0) {
-        wanted.current = { ...wanted.current, first: id, more: 0, from: -1 };
+        wanted.current = { ...wanted.current, first: mine, more: 0, from: -1 };
       } else {
-        wanted.current = { ...wanted.current, more: id, from };
+        wanted.current = { ...wanted.current, more: mine, from };
       }
-      const asking: Asked = { id, parts, query, from, count: PAGE };
-      worker.current.postMessage(asking);
+      void (async (): Promise<void> => {
+        const data = await askCards({ parts, query, from, count: PAGE });
+        const { first, more: next } = wanted.current;
+        if ("failed" in data) {
+          setFailed((before) => before || mine === first);
+        } else if (mine === first) {
+          setFailed(false);
+          setFound({
+            total: data.total,
+            cards: data.cards,
+            problems: data.problems
+          });
+        } else if (mine === next) {
+          setFound((before) =>
+            before?.cards.length === data.from
+              ? { ...before, cards: [...before.cards, ...data.cards] }
+              : before
+          );
+        }
+      })();
     },
     [parts, query]
   );
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- it sets state only when the worker cannot start, which happens once.
     ask(0);
   }, [ask]);
   // The worker goes with the page.
-  useEffect(
-    () => (): void => {
-      worker.current?.terminate();
-      worker.current = undefined;
-    },
-    []
-  );
+  useEffect(() => stopCards, []);
   const more = useCallback(() => {
     // Once for each place the results end at, however often the end comes into view.
     if (

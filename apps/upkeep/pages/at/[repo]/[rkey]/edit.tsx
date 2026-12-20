@@ -38,8 +38,14 @@ import { edited, unlisted } from "../../../../src/edit.ts";
 import { appHotkeys, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
 import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
+import {
+  useFinds,
+  type Find,
+  type Finds
+} from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
 import { legalityOf } from "../../../../src/legality.ts";
+import { askCards } from "../../../../src/searching.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
 import {
   ArenaField,
@@ -529,6 +535,44 @@ const EditDeck = ({
     },
     [change]
   );
+
+  // The palette finds cards while a deck is edited, in the search file the gallery searches, and adds the one chosen: a card whose name is known is in the deck without the gallery being gone to.
+  const parts = search?.parts;
+  const cardFinds = useMemo<Finds | null>(
+    () =>
+      parts === undefined
+        ? null
+        : {
+            title: "Cards",
+            find: async (query): Promise<Find[]> => {
+              if (query.trim() === "") {
+                return [];
+              }
+              const found = await askCards({ parts, query, from: 0, count: 6 });
+              return "failed" in found
+                ? []
+                : found.cards.map((card) => ({
+                    id: String(card.row),
+                    name: card.name,
+                    // What it is, and how many of it the deck already has, which is what says whether another is wanted.
+                    detail: [
+                      card.type,
+                      ...[...(copies(latest.current).get(card.name) ?? [])].map(
+                        ([on, count]) =>
+                          `${count} in the ${titleOf(on).toLowerCase()}`
+                      )
+                    ].join(" · "),
+                    does: `Add to the ${titleOf(board).toLowerCase()}`,
+                    otherwise: `Add to the ${titleOf(other).toLowerCase()}`,
+                    run: ({ other: instead }): void => {
+                      add(card, instead ? other : board);
+                    }
+                  }));
+            }
+          },
+    [parts, board, other, add]
+  );
+  useFinds(cardFinds);
 
   // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
   const [reading, setReading] = useState<{ row: number; card: Card }>();

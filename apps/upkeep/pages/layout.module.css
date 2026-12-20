@@ -56,6 +56,58 @@
     }
   }
 
+  /* What opens the field that finds anything, where a search is looked for: between the app's name and whose account it is. It says the keys that open it, which is how they are learnt. */
+  .find {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 2.25rem;
+    margin-inline-start: auto;
+    padding: 0 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    > svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--border-strong);
+        color: var(--fg);
+      }
+    }
+
+    &:active {
+      background: color-mix(in oklch, var(--fg) 10%, var(--surface-2));
+    }
+
+    /* Where there is no keyboard, no keys; where there is no room, the glass alone, which is as wide as a finger. */
+    @media (hover: none) and (pointer: coarse) {
+      > kbd {
+        display: none;
+      }
+    }
+
+    @media (width < 40rem) {
+      inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+      justify-content: center;
+      padding: 0;
+
+      > span,
+      > kbd {
+        display: none;
+      }
+    }
+  }
+
   .who {
     display: flex;
     flex-wrap: wrap;

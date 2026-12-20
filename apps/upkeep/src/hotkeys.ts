@@ -2,6 +2,15 @@
 import { defineAppHotkeys } from "@tanstack/react-hotkeys";
 
 export const appHotkeys = defineAppHotkeys({
+  "go.anything": {
+    hotkey: "Mod+K",
+    meta: {
+      name: "Find anything",
+      description:
+        "A command, one of your decks or, while a deck is edited, a card to add to it.",
+      group: "Go to"
+    }
+  },
   "go.search": {
     hotkey: "/",
     meta: { name: "Search the cards", group: "Go to" }
@@ -93,6 +102,9 @@ export const appHotkeys = defineAppHotkeys({
 
 /** The id, on every page, of the list of all of these (src/keys/drawer.tsx). */
 export const SHORTCUTS = "shortcuts";
+
+/** The id, on every page, of the field that finds anything (src/keys/palette.tsx). */
+export const PALETTE = "palette";
 
 declare module "@tanstack/react-hotkeys" {
   interface Register {
