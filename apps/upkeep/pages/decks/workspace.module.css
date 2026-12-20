@@ -330,7 +330,19 @@
     background: var(--bg);
     font-size: 0.9rem;
 
-    > select {
+    > label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    > button {
+      flex: none;
+      min-block-size: 2.25rem;
+      padding: 0 0.75rem;
+    }
+
+    select {
       min-block-size: 2.25rem;
       padding-inline: 0.5rem;
       border: 1px solid var(--border-strong);
@@ -421,6 +433,222 @@
       .all {
         display: none;
       }
+    }
+  }
+
+  /* A hand dealt from the deck, and the odds of it: over the editor, as wide as seven cards side by side where the window is, and no taller than the window. The hand and what is done with it stay in sight, and the odds, which are as long as the deck has cards, scroll under them. */
+  .hands {
+    inline-size: min(64rem, calc(100vw - 1.5rem));
+    max-block-size: calc(100dvh - 1.5rem);
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--fg);
+    overflow: clip;
+
+    &[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    &::backdrop {
+      background: oklch(0 0 none / 0.4);
+    }
+
+    > header {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 1rem 0;
+
+      > h2 {
+        margin: 0;
+        font-size: 1.25rem;
+      }
+
+      > button {
+        min-block-size: 2.25rem;
+        padding: 0 0.75rem;
+      }
+    }
+  }
+
+  /* The cards of the hand, side by side while there is room for seven, and in rows of fewer where there is not. Each is a button: while a card is owed to the bottom of the deck, the one pressed is the one put there. */
+  .hand {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 22%), 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    list-style: none;
+
+    @media (width >= 60rem) {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    button {
+      display: grid;
+      inline-size: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 4.75% / 3.5%;
+      background: var(--surface-2);
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+      overflow: clip;
+
+      &[aria-disabled="true"] {
+        cursor: default;
+      }
+
+      &:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      &:not([aria-disabled="true"]):active {
+        opacity: 0.8;
+      }
+    }
+
+    /* The picture, in the place of the name, which is what is read when no picture comes. */
+    img,
+    span {
+      grid-area: 1 / 1;
+    }
+
+    img {
+      z-index: 1;
+      display: block;
+      inline-size: 100%;
+      aspect-ratio: 488 / 680;
+      object-fit: cover;
+    }
+
+    span {
+      aspect-ratio: 488 / 680;
+      padding: 0.5rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+  }
+
+  .dealt {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 1rem 0.75rem;
+
+    > output {
+      flex: 1 1 14rem;
+      color: var(--fg-muted);
+      font-size: 0.9rem;
+    }
+
+    > button {
+      min-block-size: 2.5rem;
+      padding: 0 0.9rem;
+    }
+  }
+
+  .odds {
+    display: grid;
+    flex: 0 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem 2.5rem;
+    min-block-size: 6rem;
+    padding: 0.75rem 1rem 1rem;
+    border-block-start: 1px solid var(--border);
+    font-size: 0.875rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+
+    /* The lands beside the cards where there is room for both, the cards having the more of it: their names are what is long. */
+    @media (width >= 48rem) {
+      grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+    }
+
+    > h3 {
+      grid-column: 1 / -1;
+      margin: 0;
+      font-size: 1rem;
+    }
+
+    h4,
+    caption {
+      margin: 0 0 0.4rem;
+      color: var(--fg-muted);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-align: start;
+      text-transform: uppercase;
+    }
+
+    ol {
+      display: grid;
+      gap: 0.2rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    /* How many lands, a bar as long as that many is likely, and the chance in figures: the bar is the shape, and the figure is what is read. */
+    li {
+      display: grid;
+      grid-template-columns: 1.25rem minmax(0, 1fr) 3rem;
+      align-items: center;
+      gap: 0.5rem;
+      font-variant-numeric: tabular-nums;
+
+      > span:last-child {
+        text-align: end;
+      }
+    }
+
+    meter {
+      inline-size: 100%;
+      block-size: 0.6rem;
+    }
+
+    p {
+      margin: 0.5rem 0 0;
+    }
+
+    table {
+      inline-size: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th,
+    td {
+      padding: 0.25rem 0.4rem;
+      border-block-end: 1px solid var(--border);
+      font-weight: 400;
+      text-align: end;
+      white-space: nowrap;
+    }
+
+    thead th {
+      color: var(--fg-muted);
+      font-size: 0.75rem;
+      white-space: normal;
+    }
+
+    th:first-child {
+      padding-inline-start: 0;
+      text-align: start;
+      white-space: normal;
     }
   }
 

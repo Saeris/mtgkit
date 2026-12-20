@@ -40,6 +40,7 @@ import {
 } from "vitest";
 import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
 import { budgets, type BudgetName } from "../src/budgets.ts";
+import { atLeastOne } from "../src/hands.ts";
 import {
   buildIndex,
   objectsOf,
@@ -1957,6 +1958,90 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await page.getByText("Undone.").waitFor();
 
+    await page.goto(origin);
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
+  });
+
+  it("deals a sample hand of the main deck, takes it again as the rule has it, and says the odds of each card", async () => {
+    const listed = (await listDecks(repo, alice.did)).find(
+      ({ deck }) => deck !== undefined
+    );
+    const main = (listed?.deck?.slots ?? []).filter(
+      ({ section }) => section === "mainboard"
+    );
+    const size = main.reduce((count, { quantity }) => count + quantity, 0);
+    // A hand of seven, with cards over to draw, is what the steps below are of.
+    expect(size).toBeGreaterThan(8);
+    await page.goto(
+      `${origin}/at/${alice.did}/${listed?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    const hands = page.getByRole("dialog", { name: "A sample hand" });
+    const hand = hands.getByRole("list", { name: "The hand" });
+    const draw = hands.getByRole("button", { name: "Draw a card" });
+    /** How many cards are in hand, once the page has shown that many. */
+    const holds = async (count: number): Promise<void> => {
+      await expect
+        .poll(async () => hand.getByRole("button").count())
+        .toBe(count);
+    };
+
+    // Its key, pressed again until the page's script, which may still be starting, has heard it.
+    await expect
+      .poll(async () => {
+        if (!(await hands.isVisible())) {
+          await page.keyboard.press("h");
+        }
+        return hands.isVisible();
+      })
+      .toBe(true);
+
+    // Seven cards, each one of the main deck's: the sideboard is not drawn from.
+    await holds(7);
+    // A card of two faces is in the record by both names, and on the page by its front's.
+    const shown = ({ card }: (typeof main)[number]): string =>
+      String(card["name"]).split(" // ")[0] ?? "";
+    const names = new Set(main.map(shown));
+    for (const name of await hand.getByRole("button").allInnerTexts()) {
+      expect(names).toContain(name);
+    }
+
+    // The London mulligan: seven again, one owed to the bottom of the deck, and nothing drawn until it is there. The card pressed is the one put there, by the keys as by a pointer.
+    await hands.getByRole("button", { name: "Mulligan" }).click();
+    await hands.getByText("choose a card to put on the bottom").waitFor();
+    await holds(7);
+    await expect(draw.isDisabled()).resolves.toBe(true);
+    await hand.getByRole("button").first().focus();
+    await page.keyboard.press("Enter");
+    await holds(6);
+    await hands.getByText("6 cards, after a mulligan.").waitFor();
+    // What comes next has the focus, so the draw is one more press.
+    await page.keyboard.press("Enter");
+    await holds(7);
+    await hands.getByText(/^Drew .+: 7 cards on turn 2\.$/u).waitFor();
+
+    // The odds are of this deck as it is: a row a card of the main deck, and for each the chance that an opening hand has it, which is a count of hands and not a guess.
+    const rows = hands.getByRole("row");
+    await expect(rows.count()).resolves.toBe(names.size + 1);
+    const [most] = main.toSorted((one, other) => other.quantity - one.quantity);
+    const chance = atLeastOne(size, most?.quantity ?? 0, 7);
+    await expect(
+      rows
+        .filter({
+          has: page.getByRole("rowheader", {
+            name: most ? shown(most) : "",
+            exact: true
+          })
+        })
+        .getByRole("cell")
+        .nth(1)
+        .innerText()
+    ).resolves.toBe(
+      chance > 0.995 && chance < 1 ? ">99%" : `${Math.round(chance * 100)}%`
+    );
+
+    await page.keyboard.press("Escape");
+    await hands.waitFor({ state: "hidden" });
     await page.goto(origin);
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
   });
