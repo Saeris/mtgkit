@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { normalizeName } from "../names.ts";
-import { parseQuery, type Query } from "../query.ts";
+import { describeQuery, parseQuery, type Parsed } from "../query.ts";
 
 const formats = ["commander", "standard", "vintage"];
 
-const read = (text: string): { query: Query; problems: string[] } =>
-  parseQuery(text, formats, normalizeName);
+const read = (text: string): Parsed => parseQuery(text, formats, normalizeName);
+
+const said = (text: string): string => describeQuery(read(text).query);
 
 describe("reading a search", () => {
   it("asks for every word of a name, each as a name is compared, so that the words can be typed in any order and without the name's accents", () => {
@@ -117,18 +118,22 @@ describe("reading a search", () => {
       text: "or",
       exact: false
     });
+    expect(read("-(t:elf or t:goblin)").query).toEqual({
+      kind: "not",
+      of: read("t:elf or t:goblin").query
+    });
   });
 
   it("says what it cannot search by and searches for the rest, so that a search is never silently narrower or wider than it was written", () => {
-    const { query, problems } = read("pow>3 t:dragon");
+    const { query, problems } = read("usd>3 t:dragon");
 
     expect(query).toEqual({ kind: "type", text: "dragon" });
-    expect(problems).toEqual(["`pow>` is not something this search reads."]);
+    expect(problems).toEqual(["`usd>` is not something this search reads."]);
   });
 
   it("drops an alternative that could not be read, rather than let it find every card", () => {
     // Read as "every card, or elves", this would be every card.
-    expect(read("pow>3 or t:elf").query).toEqual({ kind: "type", text: "elf" });
+    expect(read("usd>3 or t:elf").query).toEqual({ kind: "type", text: "elf" });
   });
 
   it("says how to write what it could not read: a colour, a number, a rarity, and a format, by the formats the file has", () => {
@@ -153,5 +158,116 @@ describe("reading a search", () => {
       read("(t:elf or t:goblin)").query
     );
     expect(read("t:elf )").query).toEqual({ kind: "type", text: "elf" });
+  });
+
+  it("compares a face's power, toughness or loyalty with a number, or with another of the three, which is how a card that hits harder than it blocks is asked for", () => {
+    expect(read("pow>=4").query).toEqual({
+      kind: "stat",
+      of: "power",
+      operator: ">=",
+      value: 4
+    });
+    expect(read("power>tou").query).toEqual({
+      kind: "stat",
+      of: "power",
+      operator: ">",
+      value: "toughness"
+    });
+    expect(read("loy:big").problems[0]).toContain("`pow>tou`");
+  });
+
+  it("reads a mana cost as its symbols, written with their braces or run together, with the generic mana as one number", () => {
+    expect(read("m:2WW").query).toEqual({
+      kind: "cost",
+      operator: ":",
+      cost: { generic: 2, symbols: ["W", "W"] }
+    });
+    // A symbol that is two takes its braces, which is what tells `{g/u}` from a green and a blue.
+    expect(read("mana={1}{g/u}{G/U}").query).toEqual({
+      kind: "cost",
+      operator: "=",
+      cost: { generic: 1, symbols: ["G/U", "G/U"] }
+    });
+    expect(read("m:!!").problems[0]).toContain("not a mana cost");
+  });
+
+  it("asks where a card has been printed: a game, a set by its code, and with `in:` whichever of those or a rarity the word is", () => {
+    expect(read("game:arena").query).toEqual({ kind: "game", game: 1 });
+    expect(read("in:arena").query).toEqual(read("game:arena").query);
+    expect(read("e:DMU").query).toEqual({ kind: "set", code: "dmu" });
+    expect(read("in:dmu").query).toEqual(read("set:dmu").query);
+    expect(read("in:rare").query).toEqual({
+      kind: "rarity",
+      operator: "=",
+      value: 2
+    });
+    expect(read("game:xbox").problems).toEqual([
+      "`xbox` is not a game: paper, arena, mtgo."
+    ]);
+  });
+
+  it("reads `not:` as `is:` turned round, and says which of Scryfall's many `is:` it can answer", () => {
+    expect(read("is:Commander").query).toEqual({
+      kind: "is",
+      what: "commander"
+    });
+    expect(read("not:spell").query).toEqual(read("-is:spell").query);
+    expect(read("is:fetchland").problems[0]).toContain("permanent, spell");
+  });
+
+  it("takes `order:` and `direction:` as how the search is shown, and asks nothing of a card with them", () => {
+    expect(read("t:elf order:cmc direction:desc")).toEqual({
+      query: { kind: "type", text: "elf" },
+      problems: [],
+      sort: "mv",
+      descending: true
+    });
+    expect(read("order:edhrec").sort).toBe("rank");
+    expect(read("order:usd").problems[0]).toContain(
+      "edhrec, name, cmc, mv, color, colour"
+    );
+    // An order alone is still a search of every card.
+    expect(read("order:name").query).toEqual({ kind: "all" });
+  });
+});
+
+describe("saying a search back", () => {
+  it("says each term as what a card it finds is, so that a person sees how the search was read before they read its results", () => {
+    expect(said("bolt t:instant mv<=2")).toBe(
+      "the name includes “bolt” and the type includes “instant” and the mana value is at most 2"
+    );
+    expect(said("f:vintage r>=rare kw:flying game:arena")).toBe(
+      "it is legal in Vintage and it was once printed at rare or above and it has flying and it is on Arena"
+    );
+    expect(said("")).toBe("");
+  });
+
+  it("says a bare `:` as it is searched: a colour as at least those, and a colour identity as no more than them", () => {
+    expect(said("c:rg")).toBe("the colours include red and green");
+    expect(said("id:rg")).toBe("the colour identity is within red and green");
+    expect(said("c=wub")).toBe("the colours are exactly white, blue and black");
+    expect(said("c:c")).toBe("it is colourless");
+    expect(said("produces:c")).toBe("the mana it makes includes colourless");
+  });
+
+  it("says a term turned round in words of its own where it has them, and not as the term with a `not` before it", () => {
+    expect(said("-t:land")).toBe("the type does not include “land”");
+    // Not "at most 3" is "more than 3".
+    expect(said("-mv<=3")).toBe("the mana value is more than 3");
+    expect(said("-f:standard")).toBe("it is not legal in Standard");
+    expect(said("not:permanent")).toBe("it is not a permanent");
+    expect(said("-set:lea")).toBe("it was never printed in LEA");
+    expect(said("-c<rg")).toBe(
+      "it is not so that the colours are within, and fewer than, red and green"
+    );
+  });
+
+  it("keeps alternatives apart from what stands beside them, so that `and` and `or` are never one run of words", () => {
+    expect(said("(t:elf or t:goblin) pow>tou")).toBe(
+      "(the type includes “elf” or the type includes “goblin”) and the power is more than the toughness"
+    );
+    expect(said("-(t:elf or t:goblin)")).toBe(
+      "not (the type includes “elf” or the type includes “goblin”)"
+    );
   });
 });

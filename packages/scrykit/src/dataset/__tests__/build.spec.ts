@@ -112,8 +112,11 @@ describe("building an index", () => {
       cards: (await part("cards")).toString(),
       ids: new Uint8Array(await part("ids")),
       text: (await part("text")).toString(),
-      rank: (await part("rank")).toString()
+      rank: (await part("rank")).toString(),
+      more: (await part("more")).toString()
     });
+    const finds = (query: string): string[] =>
+      search.search(query).rows.map((row) => search.card(row).name);
     const named = (name: string): Found =>
       search.card(search.search(`!"${name}"`).rows[0] ?? -1);
 
@@ -143,9 +146,25 @@ describe("building an index", () => {
       cost: "{1}{R} // {1}{U}",
       colors: "UR"
     });
+    // What is of every printing is gathered from them all: the first printing of Llanowar Elves the file has is on Arena only, the one that stands for it on paper and Magic Online only, and its first was in 2018.
+    expect(finds("game:arena game:mtgo game:paper llanowar")).toEqual([
+      "Llanowar Elves"
+    ]);
+    expect(finds("set:pana")).toEqual(["Llanowar Elves"]);
+    expect(finds("year=2018")).toEqual(["Llanowar Elves"]);
+    // What is the card's own is read from Scryfall's line, from its faces where only they have it.
+    expect(finds("pow=6 kw:escape order:name")).toEqual([
+      "Phlage, Titan of Fire's Fury",
+      "Uro, Titan of Nature's Wrath"
+    ]);
+    expect(finds("pow=3 kw:flying")).toEqual([
+      "Delver of Secrets // Insectile Aberration"
+    ]);
+    expect(finds("produces:g")).toEqual(["Llanowar Elves"]);
+    expect(finds("is:split")).toEqual(["Fire // Ice"]);
     // What the manifest says of a part is what a page asks for it by: it has to be the part's bytes.
     for (const name of SEARCH_PARTS) {
-      // oxlint-disable-next-line no-await-in-loop -- four small files.
+      // oxlint-disable-next-line no-await-in-loop -- five small files.
       const body = await part(name);
       expect(manifest.search?.parts[name]).toEqual({
         bytes: body.length,

@@ -27,6 +27,17 @@ const source = (
   twoSided: false,
   text: "",
   rank: undefined,
+  power: [],
+  toughness: [],
+  loyalty: [],
+  keywords: [],
+  produces: [],
+  layout: "normal",
+  reserved: false,
+  gameChanger: false,
+  games: ["paper"],
+  sets: ["tst"],
+  year: 2020,
   ...card
 });
 
@@ -40,7 +51,10 @@ const cards: SearchSource[] = [
     type: "Instant",
     rarities: ["common", "uncommon", "rare"],
     text: "Lightning Bolt deals 3 damage to any target.",
-    rank: 12
+    rank: 12,
+    games: ["paper", "mtgo"],
+    sets: ["lea", "m10"],
+    year: 1993
   }),
   source({
     name: "Bolt Bend",
@@ -62,7 +76,11 @@ const cards: SearchSource[] = [
     type: "Instant",
     legalities: { ...legal, standard: "legal" },
     text: "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.",
-    rank: 300
+    rank: 300,
+    keywords: ["Scry"],
+    games: ["paper", "arena", "mtgo"],
+    sets: ["inv", "dom"],
+    year: 2000
   }),
   source({
     name: "Adaptive Automaton",
@@ -70,7 +88,11 @@ const cards: SearchSource[] = [
     mv: 3,
     type: "Artifact Creature — Construct",
     rarities: ["rare"],
-    rank: 250
+    rank: 250,
+    power: ["2"],
+    toughness: ["2"],
+    sets: ["m12"],
+    year: 2011
   }),
   source({
     name: "Optimistic Scavenger",
@@ -80,7 +102,13 @@ const cards: SearchSource[] = [
     identity: ["W"],
     type: "Enchantment Creature — Human Scout",
     rarities: ["uncommon"],
-    rank: 100
+    rank: 100,
+    power: ["1"],
+    toughness: ["1"],
+    keywords: ["Eerie"],
+    games: ["paper", "arena", "mtgo"],
+    sets: ["dsk"],
+    year: 2024
   }),
   source({
     name: "Sol Ring",
@@ -90,7 +118,10 @@ const cards: SearchSource[] = [
     rarities: ["uncommon", "mythic"],
     legalities: { ...legal, vintage: "restricted" },
     text: "{T}: Add {C}{C}.",
-    rank: 1
+    rank: 1,
+    produces: ["C"],
+    sets: ["lea", "c21"],
+    year: 1993
   }),
   source({
     name: "Lim-Dûl's Vault",
@@ -100,7 +131,9 @@ const cards: SearchSource[] = [
     identity: ["U", "B"],
     type: "Instant",
     rarities: ["uncommon"],
-    rank: 4000
+    rank: 4000,
+    sets: ["all"],
+    year: 1996
   }),
   source({
     name: "Kenrith, the Returned King",
@@ -110,7 +143,12 @@ const cards: SearchSource[] = [
     identity: ["W", "U", "B", "R", "G"],
     type: "Legendary Creature — Human Noble",
     rarities: ["mythic"],
-    rank: 700
+    rank: 700,
+    power: ["5"],
+    toughness: ["5"],
+    games: ["paper", "arena", "mtgo"],
+    sets: ["eld"],
+    year: 2019
   }),
   source({
     name: "Delver of Secrets // Insectile Aberration",
@@ -121,7 +159,13 @@ const cards: SearchSource[] = [
     identity: ["U"],
     type: "Creature — Human Wizard // Creature — Human Insect",
     twoSided: true,
-    text: "At the beginning of your upkeep, look at the top card of your library. If an instant or sorcery card is revealed this way, transform Delver of Secrets.\nFlying"
+    text: "At the beginning of your upkeep, look at the top card of your library. If an instant or sorcery card is revealed this way, transform Delver of Secrets.\nFlying",
+    power: ["1", "3"],
+    toughness: ["1", "2"],
+    keywords: ["Flying", "Transform"],
+    layout: "transform",
+    sets: ["isd"],
+    year: 2011
   }),
   source({
     name: "Lutri, the Spellchaser",
@@ -132,7 +176,13 @@ const cards: SearchSource[] = [
     type: "Legendary Creature — Elemental Otter",
     rarities: ["rare"],
     legalities: { ...legal, commander: "banned" },
-    rank: 5000
+    rank: 5000,
+    power: ["3"],
+    toughness: ["2"],
+    keywords: ["Companion", "Flash"],
+    games: ["paper", "arena", "mtgo"],
+    sets: ["iko"],
+    year: 2020
   })
 ];
 
@@ -142,20 +192,24 @@ const text = (part: string | Uint8Array): string =>
 const bytes = (part: string | Uint8Array): Uint8Array =>
   typeof part === "string" ? new TextEncoder().encode(part) : part;
 
-const reader = (leave: { text?: true; rank?: true } = {}): CardSearch => {
-  const parts = writeSearch(cards);
+const reader = (
+  leave: { text?: true; rank?: true; more?: true } = {},
+  of: SearchSource[] = cards
+): CardSearch => {
+  const parts = writeSearch(of);
   return createCardSearch({
     cards: text(parts.cards),
     ids: bytes(parts.ids),
     ...(leave.rank ? {} : { rank: text(parts.rank) }),
-    ...(leave.text ? {} : { text: text(parts.text) })
+    ...(leave.text ? {} : { text: text(parts.text) }),
+    ...(leave.more ? {} : { more: text(parts.more) })
   });
 };
 
 const found = (
   search: CardSearch,
   query: string,
-  sort?: "name" | "mv"
+  sort?: "name" | "mv" | "color"
 ): string[] =>
   search
     .search(query, sort === undefined ? {} : { sort })
@@ -198,6 +252,27 @@ describe("the search file", () => {
     expect(() =>
       createCardSearch({ cards: text(parts.cards), text: text(fewer.text) })
     ).toThrow("not of one generation");
+    expect(() =>
+      createCardSearch({ cards: text(parts.cards), more: text(fewer.more) })
+    ).toThrow("not of one generation");
+  });
+
+  it("finds each column of the part fewer searches read by the name its first line gives it, so that a column added later, or moved, is no other layout to a reader that has gone out", () => {
+    const parts = writeSearch(cards);
+    const [head = "", ...rows] = text(parts.more).trimEnd().split("\n");
+    const { columns }: { columns: string[] } = JSON.parse(head);
+    const moved = [
+      JSON.stringify({ columns: ["later", ...columns.toReversed()] }),
+      ...rows.map((row) => ["?", ...row.split("\t").toReversed()].join("\t"))
+    ].join("\n");
+    const search = createCardSearch({
+      cards: text(parts.cards),
+      more: `${moved}\n`
+    });
+
+    expect(found(search, "pow>tou kw:flying set:isd year=2011")).toEqual([
+      "Delver of Secrets // Insectile Aberration"
+    ]);
   });
 
   it("refuses a file laid out another way than it reads", () => {
@@ -354,10 +429,187 @@ describe("searching", () => {
     expect(found(search, "(t:artifact or t:legendary) -t:creature")).toEqual([
       "Sol Ring"
     ]);
-    expect(search.search("pow>3 sol")).toEqual({
+    expect(search.search("usd>3 sol")).toEqual({
       rows: search.search("sol").rows,
-      problems: ["`pow>` is not something this search reads."]
+      problems: ["`usd>` is not something this search reads."]
     });
+  });
+
+  it("compares the power and toughness of any face, and finds no card by a number it does not have: an instant's power is not less than 3", () => {
+    const search = reader();
+
+    // Delver's back is a 3/2.
+    expect(found(search, "pow>=3", "name")).toEqual([
+      "Delver of Secrets // Insectile Aberration",
+      "Kenrith, the Returned King",
+      "Lutri, the Spellchaser"
+    ]);
+    expect(found(search, "pow<3", "name")).toEqual([
+      "Adaptive Automaton",
+      "Delver of Secrets // Insectile Aberration",
+      "Optimistic Scavenger"
+    ]);
+    // Face by face: Delver's front is a 1/1, which hits no harder than it blocks.
+    expect(found(search, "pow>tou", "name")).toEqual([
+      "Delver of Secrets // Insectile Aberration",
+      "Lutri, the Spellchaser"
+    ]);
+    // Its front's power is less than its back's toughness, which no face of it is.
+    expect(found(search, "pow<tou")).toEqual([]);
+    expect(found(search, "tou=pow t:legendary")).toEqual([
+      "Kenrith, the Returned King"
+    ]);
+  });
+
+  it("finds a keyword ability by its whole name, and says so of a word that is no card's keyword, since part of one would find nothing and look like an answer", () => {
+    const search = reader();
+
+    expect(found(search, "kw:flying")).toEqual([
+      "Delver of Secrets // Insectile Aberration"
+    ]);
+    expect(found(search, "keyword:FLASH")).toEqual(["Lutri, the Spellchaser"]);
+    expect(search.search("kw:fly").problems[0]).toContain(
+      "`fly` is not a keyword ability"
+    );
+  });
+
+  it("finds where a card has been printed, in any of its printings: a game, a set, and the year of the first", () => {
+    const search = reader();
+
+    expect(found(search, "game:arena", "name")).toEqual([
+      "Kenrith, the Returned King",
+      "Lutri, the Spellchaser",
+      "Opt",
+      "Optimistic Scavenger"
+    ]);
+    // Opt was first printed in Invasion, and again in Dominaria.
+    expect(found(search, "set:dom")).toEqual(["Opt"]);
+    expect(found(search, "in:lea", "name")).toEqual([
+      "Lightning Bolt",
+      "Sol Ring"
+    ]);
+    expect(found(search, "year<2000", "name")).toEqual([
+      "Lightning Bolt",
+      "Lim-Dûl's Vault",
+      "Sol Ring"
+    ]);
+    expect(search.search("set:zzz")).toEqual({
+      rows: [],
+      problems: ["No card here was printed in a set whose code is `zzz`."]
+    });
+  });
+
+  it("compares a mana cost as the symbols it has: at least those asked for, unless asked for exactly", () => {
+    const search = reader();
+
+    expect(found(search, "m:{u/r}{u/r}")).toEqual(["Lutri, the Spellchaser"]);
+    expect(found(search, "m:ub")).toEqual(["Lim-Dûl's Vault"]);
+    // Generic mana is one number: a card that costs four of it has three.
+    expect(found(search, "m:3", "name")).toEqual([
+      "Adaptive Automaton",
+      "Bolt Bend",
+      "Kenrith, the Returned King"
+    ]);
+    expect(found(search, "m=r")).toEqual(["Lightning Bolt"]);
+    expect(found(search, "m<=1r", "name")).toEqual([
+      "Lightning Bolt",
+      "Sol Ring"
+    ]);
+    expect(found(search, "produces:c")).toEqual(["Sol Ring"]);
+  });
+
+  it("answers what `is:` asks from what a card is: its front's type, its cost, how it is laid out, and what it says", () => {
+    const search = reader();
+
+    expect(found(search, "is:hybrid")).toEqual(["Lutri, the Spellchaser"]);
+    expect(found(search, "is:transform")).toEqual([
+      "Delver of Secrets // Insectile Aberration"
+    ]);
+    expect(found(search, "is:dfc")).toEqual(found(search, "is:transform"));
+    expect(found(search, "is:commander", "name")).toEqual([
+      "Kenrith, the Returned King",
+      "Lutri, the Spellchaser"
+    ]);
+    expect(found(search, "is:historic", "name")).toEqual([
+      "Adaptive Automaton",
+      "Kenrith, the Returned King",
+      "Lutri, the Spellchaser",
+      "Sol Ring"
+    ]);
+    expect(found(search, "not:permanent", "name")).toEqual(
+      found(search, "t:instant", "name")
+    );
+
+    const few = reader({}, [
+      source({
+        name: "Gaea's Cradle",
+        type: "Legendary Land",
+        text: "{T}: Add {G} for each creature you control.",
+        reserved: true,
+        gameChanger: true
+      }),
+      source({ name: "Grizzly Bears", type: "Creature — Bear" }),
+      source({
+        name: "Grist, the Hunger Tide",
+        type: "Legendary Planeswalker — Grist",
+        text: "As long as Grist, the Hunger Tide isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\nGrist can be your commander."
+      })
+    ]);
+    expect(found(few, "is:reserved")).toEqual(["Gaea's Cradle"]);
+    expect(found(few, "is:gamechanger")).toEqual(["Gaea's Cradle"]);
+    expect(found(few, "is:vanilla")).toEqual(["Grizzly Bears"]);
+    expect(found(few, "-is:spell")).toEqual(["Gaea's Cradle"]);
+    // No creature, and it says it may be one's commander.
+    expect(found(few, "is:commander")).toEqual(["Grist, the Hunger Tide"]);
+  });
+
+  it("says it needs the part fewer searches read, and finds nothing, when asked of it before it is read, and the rules text first when it needs both", () => {
+    expect(reader({ more: true }).search("pow>3 t:creature")).toEqual({
+      rows: [],
+      problems: [],
+      needs: "more"
+    });
+    expect(
+      reader({ more: true, text: true }).search("is:commander kw:flash")
+    ).toEqual({ rows: [], problems: [], needs: "text" });
+    // What only the cost answers is answered without it.
+    expect(found(reader({ more: true }), "is:hybrid")).toEqual([
+      "Lutri, the Spellchaser"
+    ]);
+  });
+
+  it("answers in the order the search itself asks for, over the one it was called with, since that is what the person typed last", () => {
+    const search = reader();
+
+    expect(found(search, "t:instant order:name")).toEqual(
+      found(search, "t:instant", "name")
+    );
+    expect(found(search, "t:instant order:name", "mv")).toEqual(
+      found(search, "t:instant", "name")
+    );
+    expect(found(search, "t:instant order:cmc direction:desc")).toEqual(
+      found(search, "t:instant", "mv").toReversed()
+    );
+    expect(
+      search
+        .search("t:instant", { sort: "name", descending: true })
+        .rows.map((row) => search.card(row).name)
+    ).toEqual(found(search, "t:instant", "name").toReversed());
+  });
+
+  it("sorts by colour as Magic orders them: the five, then cards of several, then of none", () => {
+    expect(found(reader(), "", "color")).toEqual([
+      "Kenrith, the Returned King",
+      "Optimistic Scavenger",
+      "Delver of Secrets // Insectile Aberration",
+      "Opt",
+      "Bolt Bend",
+      "Lightning Bolt",
+      "Lim-Dûl's Vault",
+      "Lutri, the Spellchaser",
+      "Adaptive Automaton",
+      "Sol Ring"
+    ]);
   });
 
   it("has no card for a row the file does not have", () => {

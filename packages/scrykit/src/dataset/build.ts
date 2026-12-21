@@ -107,15 +107,22 @@ const strings = (value: unknown): string[] =>
     ? value.filter((one): one is string => typeof one === "string")
     : [];
 
-/** A printing as the search file has its card (search.ts). Its colours are not among what the index keeps of a card, so they are read from Scryfall's line: the card's own, or its faces' together where only they have any, as a card with a back has. */
-const searched = (
-  output: Card,
-  raw: Record<string, unknown>
-): Omit<SearchSource, "rarities"> => {
+/** What the search file has of a card from one printing of it, the one that stands for it; the rest is of all its printings together. */
+type Searched = Omit<SearchSource, "rarities" | "games" | "sets" | "year">;
+
+/** A printing as the search file has its card (search.ts). Its colours, and what else only a search asks, are not among what the index keeps of a card, so they are read from Scryfall's line: the card's own, or its faces' together where only they have any, as a card with a back has. */
+const searched = (output: Card, raw: Record<string, unknown>): Searched => {
   const faces = output.card_faces ?? [];
   const sides: unknown[] = Array.isArray(raw["card_faces"])
     ? raw["card_faces"]
     : [];
+  /** A number the card has, or each of its faces that has one. */
+  const stat = (name: string): string[] =>
+    typeof raw[name] === "string"
+      ? [raw[name]]
+      : sides.flatMap((side) =>
+          isRecord(side) && typeof side[name] === "string" ? [side[name]] : []
+        );
   return {
     name: output.name,
     faces: faces.map(({ name }) => name),
@@ -141,7 +148,15 @@ const searched = (
     text:
       output.oracle_text ??
       faces.map((face) => face.oracle_text ?? "").join("\n"),
-    rank: output.edhrec_rank
+    rank: output.edhrec_rank,
+    power: stat("power"),
+    toughness: stat("toughness"),
+    loyalty: stat("loyalty"),
+    keywords: strings(raw["keywords"]),
+    produces: strings(raw["produced_mana"]),
+    layout: output.layout,
+    reserved: raw["reserved"] === true,
+    gameChanger: raw["game_changer"] === true
   };
 };
 
@@ -275,8 +290,11 @@ export const build = async (
     string,
     {
       ranked: Ranked;
-      card: Omit<SearchSource, "rarities">;
+      card: Searched;
       rarities: Set<string>;
+      games: Set<string>;
+      sets: Set<string>;
+      year: number | undefined;
     }
   >();
   const sample: Sampled[] = [];
@@ -333,14 +351,27 @@ export const build = async (
       cardNames.add(output.name);
       if (oracle !== undefined) {
         const held = searchable.get(oracle);
+        // The year a date starts with, where the printing has one.
+        const year =
+          Number.parseInt(String(raw["released_at"]), 10) || undefined;
         if (held === undefined) {
           searchable.set(oracle, {
             ranked,
             card: searched(output, raw),
-            rarities: new Set([output.rarity ?? ""])
+            rarities: new Set([output.rarity ?? ""]),
+            games: new Set(strings(raw["games"])),
+            sets: new Set([set]),
+            year
           });
         } else {
           held.rarities.add(output.rarity ?? "");
+          for (const game of strings(raw["games"])) {
+            held.games.add(game);
+          }
+          held.sets.add(set);
+          if (year !== undefined && year < (held.year ?? Infinity)) {
+            held.year = year;
+          }
           if (isBetter(ranked, held.ranked)) {
             held.ranked = ranked;
             held.card = searched(output, raw);
@@ -496,10 +527,15 @@ export const build = async (
   await put(namesKey(generation), `${listed.join("\n")}\n`);
   // The search file, whose parts are read whole as the list of names is. It is read back before it is written: parts that did not have a row for every card would answer a search with other cards than it found.
   const parts = writeSearch(
-    [...searchable.values()].map(({ card: found, rarities }) => ({
-      ...found,
-      rarities
-    }))
+    [...searchable.values()].map(
+      ({ card: found, rarities, games, sets: printedIn, year }) => ({
+        ...found,
+        rarities,
+        games,
+        sets: printedIn,
+        year
+      })
+    )
   );
   if (
     createCardSearch({ ...parts, cards: String(parts.cards) }).cards !==
@@ -521,7 +557,8 @@ export const build = async (
     cards: await stored("cards"),
     ids: await stored("ids"),
     text: await stored("text"),
-    rank: await stored("rank")
+    rank: await stored("rank"),
+    more: await stored("more")
   };
 
   written.sort();

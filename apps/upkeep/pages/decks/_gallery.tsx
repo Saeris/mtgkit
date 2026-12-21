@@ -1,13 +1,13 @@
 // The cards a search finds, as their pictures, beside the deck they are added to: the search's field and its filters, and under them a gallery that fills what room there is and scrolls by itself, so that the deck beside it stays where it is. The search is the card index's own (@mtgkit/scrykit/dataset), run in a worker of the page (src/search.worker.ts) over a file the page fetches once, so every letter typed is answered here, with nothing asked of the server.
 // The pictures are Scryfall's, loaded from Scryfall's own image host by the id of the printing that stands for each card: a search shows hundreds that nobody adds, and the app's own copy of a picture (src/pictures.ts) is a write to R2 and bytes kept for good, which only a card on a deck's page is worth.
-import type { Found, SearchPart } from "@mtgkit/scrykit/dataset";
+import type { Found } from "@mtgkit/scrykit/dataset";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { Info, Minus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appHotkeys } from "../../src/hotkeys.ts";
 import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
-import type { SearchAddresses } from "../../src/search.ts";
+import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
 import { askCards, stopCards } from "../../src/searching.ts";
 import { useSettled } from "./_arena";
 import styles from "./workspace.module.css";
@@ -31,7 +31,7 @@ export interface Results {
  * The cards `query` finds in the search file at `parts`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
  */
 export const useCardSearch = (
-  parts: Record<SearchPart, string> | null,
+  parts: SearchPaths | null,
   query: string
 ): Results => {
   const [found, setFound] = useState<{

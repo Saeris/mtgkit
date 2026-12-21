@@ -1,16 +1,16 @@
-// The editor's page searches the cards here, off its own thread: fetching the parts of the search file (src/search.ts, about 1.2 MB compressed the first time), reading them (about 90 ms on a desktop, more on a phone) and searching every card for each query as it is typed (up to 13 ms) would each hold up the page's typing. The page sends a query and which of its results it wants, and is sent those cards; the rules text, the larger half of the file, is fetched the first time a query reads it. The searching is `createCardSearch`'s, from @mtgkit/scrykit/dataset, which has its own tests.
+// The editor's page searches the cards here, off its own thread: fetching the parts of the search file (src/search.ts, about 1.2 MB compressed the first time), reading them (about 90 ms on a desktop, more on a phone) and searching every card for each query as it is typed (up to 13 ms) would each hold up the page's typing. The page sends a query and which of its results it wants, and is sent those cards; the rules text, the larger half of the file, and the part with what fewer searches ask, are each fetched the first time a query reads them. The searching is `createCardSearch`'s, from @mtgkit/scrykit/dataset, which has its own tests.
 import {
   createCardSearch,
   type CardSearch,
   type Found,
-  type SearchPart,
   type Sort
 } from "@mtgkit/scrykit/dataset";
+import type { SearchPaths } from "./search.ts";
 
 /** What the page asks: `count` of the cards a query finds, from the `from`th, of the search file at these addresses. */
 export interface Asked {
   id: number;
-  parts: Record<SearchPart, string>;
+  parts: SearchPaths;
   query: string;
   sort?: Sort;
   from: number;
@@ -36,7 +36,7 @@ const fetched = async (address: string): Promise<Response> => {
   return response;
 };
 
-// The parts every search reads, fetched once, and the reader made of them: again with the rules text, once a query has asked for it. A part that could not be had is asked for again by the next query.
+// The parts every search reads, fetched once, and the reader made of them: again with the rules text or with what fewer searches ask, once a query has asked for either. A part that could not be had is asked for again by the next query.
 interface Basis {
   cards: string;
   ids: Uint8Array;
@@ -44,11 +44,10 @@ interface Basis {
 }
 let basis: Promise<Basis> | undefined;
 let reader: Promise<CardSearch> | undefined;
-let withText = false;
+/** The parts a query has asked for so far, as text once each is fetched. */
+const extra: { text?: Promise<string>; more?: Promise<string> } = {};
 
-const fetchBasis = async (
-  parts: Record<SearchPart, string>
-): Promise<Basis> => {
+const fetchBasis = async (parts: SearchPaths): Promise<Basis> => {
   const [cards, ids, rank] = await Promise.all([
     fetched(parts.cards),
     fetched(parts.ids),
@@ -61,17 +60,18 @@ const fetchBasis = async (
   };
 };
 
-const read = async (
-  parts: Record<SearchPart, string>,
-  text: boolean
-): Promise<CardSearch> => {
+const read = async (parts: SearchPaths): Promise<CardSearch> => {
   basis ??= fetchBasis(parts);
-  const rules = text ? await fetched(parts.text) : undefined;
+  const [text, more] = await Promise.all([extra.text, extra.more]);
   return createCardSearch({
     ...(await basis),
-    ...(rules === undefined ? {} : { text: await rules.text() })
+    ...(text === undefined ? {} : { text }),
+    ...(more === undefined ? {} : { more })
   });
 };
+
+const textOf = async (address: string): Promise<string> =>
+  (await fetched(address)).text();
 
 // The rows the last query found, so that more of the same results are not searched for again.
 let last:
@@ -89,14 +89,32 @@ const answer = async ({
   try {
     const key = `${sort}\n${query}`;
     if (last?.key !== key) {
-      reader ??= read(parts, withText);
+      reader ??= read(parts);
       let search = await reader;
       let found = search.search(query, { sort });
-      if (found.needs === "text") {
-        withText = true;
-        reader = read(parts, true);
-        search = await reader;
-        found = search.search(query, { sort });
+      // A query may read both of the parts fetched when asked for, one after the other; a part already fetched and still needed could not be read, and the search has nothing to find.
+      while (
+        (found.needs === "text" || found.needs === "more") &&
+        extra[found.needs] === undefined
+      ) {
+        const { needs } = found;
+        const address = parts[needs];
+        if (address === undefined) {
+          // The cards here were laid out before that part was: say so, and find nothing, as a search half answered would find the wrong cards.
+          found = {
+            rows: [],
+            problems: [
+              ...found.problems,
+              "The cards kept here cannot yet be searched by that: they will be once they are next brought up to date."
+            ]
+          };
+        } else {
+          extra[needs] = textOf(address);
+          reader = read(parts);
+          // oxlint-disable-next-line no-await-in-loop -- one part after another, twice at most.
+          search = await reader;
+          found = search.search(query, { sort });
+        }
       }
       last = { key, search, rows: found.rows, problems: found.problems };
     }
@@ -112,6 +130,8 @@ const answer = async ({
     // Whatever was being fetched is fetched again for the next query.
     basis = undefined;
     reader = undefined;
+    delete extra.text;
+    delete extra.more;
     return { id, failed: true };
   }
 };
