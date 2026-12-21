@@ -54,7 +54,7 @@ const Symbols = ({
 );
 
 /** Text with the symbols in it drawn: `{T}: Add {G}.` */
-const Drawn = ({ text }: { text: string }): React.JSX.Element => (
+export const Drawn = ({ text }: { text: string }): React.JSX.Element => (
   <>
     {keyed(text.split(/(?<symbol>\{[^}]+\})/u)).map(([key, part]) =>
       part.startsWith("{") ? <Glyph key={key} code={part} /> : part

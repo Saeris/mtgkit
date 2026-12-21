@@ -185,13 +185,12 @@
   max-block-size: min(32rem, 100dvh - 2 * min(6rem, 12dvh));
   margin: min(6rem, 12dvh) auto auto;
   padding: 0;
-  border: 1px solid var(--keys-border);
-  border-radius: 12px;
-  background: var(--keys-surface);
+  border: 0;
+  background: none;
   color: var(--keys-fg);
-  box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
   font-size: 0.9375rem;
-  overflow: clip;
+  /* What the answer chosen looks like is drawn beside the palette, past its edge: the box inside is what has the edge. */
+  overflow: visible;
 
   &::backdrop {
     background: oklch(0 0 none / 0.35);
@@ -215,6 +214,11 @@
   flex: 0 1 auto;
   flex-direction: column;
   min-block-size: 0;
+  border: 1px solid var(--keys-border);
+  border-radius: 12px;
+  background: var(--keys-surface);
+  box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
+  overflow: clip;
 
   /* Sixteen pixels at the least, under which a phone zooms the page to a field. */
   > input {
@@ -275,12 +279,22 @@
     border-radius: 7px;
     cursor: pointer;
 
-    > span {
+    > span:first-child {
       flex: none;
       max-inline-size: 100%;
       overflow: clip;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    > [data-aside] {
+      flex: none;
+      margin-inline-start: auto;
+      white-space: nowrap;
+    }
+
+    > [data-aside] + [data-keys] {
+      margin-inline-start: 0;
     }
 
     > small {
@@ -343,5 +357,18 @@
     @media (hover: none) and (pointer: coarse) {
       display: none;
     }
+  }
+}
+
+/* What the answer chosen looks like, to the side of the palette where the window is wide enough to have that room beside it; nowhere else, where the answers need all there is. */
+[data-palette-preview] {
+  display: none;
+
+  @media (width >= 72rem) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(100% + 0.75rem);
+    display: block;
+    inline-size: 15rem;
   }
 }
