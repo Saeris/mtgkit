@@ -244,6 +244,8 @@ export interface CardSearch {
   readonly cards: number;
   /** Scryfall's keys for the formats it has legalities for. */
   readonly formats: readonly string[];
+  /** The words of its cards' type lines, in lower case, the one most cards have first: what a search by type may ask for. */
+  readonly types: readonly string[];
   /** A search answered in the order asked for, or the one the search asks for itself (`order:name`, `direction:desc`), which a person typed last. `within` is another search that every card found must answer too, such as what a page's filters ask: read apart from the text, so that an `or` or a quotation mark left open in one does not reach the other. */
   search(
     text: string,
@@ -725,9 +727,32 @@ export const createCardSearch = (
     };
   };
 
+  // Counted the first time they are asked for: a search does not need them, and what completes one does.
+  let words: string[] | undefined;
+  const typeWords = (): string[] => {
+    const counts = new Map<string, number>();
+    for (const line of typed) {
+      for (const word of new Set(line.split(/[\s—/]+/u))) {
+        if (word !== "") {
+          counts.set(word, (counts.get(word) ?? 0) + 1);
+        }
+      }
+    }
+    return [...counts]
+      .toSorted(
+        ([one, some], [other, others]) =>
+          others - some || one.localeCompare(other)
+      )
+      .map(([word]) => word);
+  };
+
   return {
     cards: count,
     formats,
+    get types() {
+      words ??= typeWords();
+      return words;
+    },
     search: (written, options = {}) => {
       const parsed = parseQuery(written, formats, normalizeName);
       const also = parseQuery(options.within ?? "", formats, normalizeName);

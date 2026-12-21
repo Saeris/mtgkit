@@ -301,6 +301,8 @@ search.card(rows[0]); // { name: "Lightning Bolt", cost: "{R}", mv: 1, colors: "
 
 `describeQuery(search.search(text).query)` says a search back in words, as what a card it finds is, the way Scryfall does over its results: `t:dragon -mv<=4 game:arena` is "the type includes “dragon” and the mana value is more than 4 and it is on Arena". A page that shows it lets a person see how their search was read. `formatName(key)` is a format's name by Scryfall's key for it (`paupercommander` is Pauper Commander), for a page that lists formats to search by.
 
+`completeQuery(text, search)` is how the last term of a search being typed could be finished, the likeliest first: each is the whole search with the term finished (`text`), the term (`term`), and what it asks in words (`says`). A keyword whose value is one of a list is offered the values that begin as its value does (`t:cre` is `t:creature`, from `search.types`, the words of the cards' type lines with the one most cards have first; `f:` is the formats the file has, those most decks are built for first; and so for `r:`, `c:`, `id:`, `produces:`, `game:`, `in:`, `is:` and `not:`), and a word of three letters or more that is, or begins, such a value is offered as that term (`modern` is `f:modern`). Nothing is offered for a value already whole, for a search that ends in a space, or inside quotation marks. A third argument is how many to offer at most, five unless said.
+
 What a query may say, in Scryfall's syntax as far as it goes:
 
 - **Words** are parts of a card's name, compared as `normalizeName` compares; `"two words"` keeps them together, and `!"lightning bolt"` or `!opt` is the whole name.

@@ -276,6 +276,18 @@ describe("the search file", () => {
     ]);
   });
 
+  it("lists the words of its cards' type lines, the one most cards have first and a card of two faces counted once, which is the order a search by type is finished in", () => {
+    expect(reader().types.slice(0, 5)).toEqual([
+      "creature",
+      "instant",
+      "human",
+      "artifact",
+      "legendary"
+    ]);
+    expect(reader().types).not.toContain("—");
+    expect(reader().types).not.toContain("//");
+  });
+
   it("refuses a file laid out another way than it reads", () => {
     expect(() =>
       createCardSearch({ cards: `${JSON.stringify({ format: 2 })}\n` })

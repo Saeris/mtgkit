@@ -818,3 +818,121 @@ export const describeQuery = (query: Query, not = false): string => {
   }
   return said(query, not) ?? `it is not so that ${said(query, false) ?? ""}`;
 };
+
+/** A way a search being typed could go on: the whole search with its last term finished (`text`), that term (`term`), and what the term asks, in words (`says`). */
+export interface Completion {
+  text: string;
+  term: string;
+  says: string;
+}
+
+/** The words a term may be finished with that the cards themselves give: the formats the file has legalities for, and the words of its cards' type lines, the most used first. */
+export interface Vocabulary {
+  formats: readonly string[];
+  types: readonly string[];
+}
+
+/** The colours as a search writes them, with none of them last. */
+const colourValues = [...Object.keys(colourNames), "colorless"];
+
+/** The formats most decks are built for, which are offered before the rest: the file lists its formats by their letters, and few people are after Alchemy first. */
+const played = [
+  "commander",
+  "standard",
+  "modern",
+  "pioneer",
+  "legacy",
+  "pauper",
+  "vintage"
+];
+
+/** What a keyword's value may be, where that is one of a list: in the order to offer them, each as it is written. */
+const valuesOf = (
+  keyword: Keyword,
+  vocabulary: Vocabulary
+): readonly string[] => {
+  const { types } = vocabulary;
+  const formats = [
+    ...played.filter((one) => vocabulary.formats.includes(one)),
+    ...vocabulary.formats.filter((one) => !played.includes(one))
+  ];
+  const lists: Partial<Record<Keyword, readonly string[]>> = {
+    type: types,
+    legal: formats,
+    banned: formats,
+    restricted: formats,
+    rarity: Object.keys(rarityNames),
+    game: GAMES,
+    in: GAMES,
+    is: IS,
+    not: IS,
+    colors: colourValues,
+    identity: colourValues,
+    produces: colourValues
+  };
+  return lists[keyword] ?? [];
+};
+
+/** The keywords a word typed by itself may have been meant as a value of, in the order they are offered, each by the spelling of it most often written. */
+const meant: ReadonlyArray<readonly [string, Keyword]> = [
+  ["f", "legal"],
+  ["t", "type"],
+  ["c", "colors"],
+  ["r", "rarity"],
+  ["game", "game"],
+  ["is", "is"]
+];
+
+const KEYED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])(?<value>.*)$/iu;
+
+const WORD = /^[a-z]{3,}$/iu;
+
+/**
+ * How the last term of a search being typed could be finished, the likeliest first and `most` at the most. A keyword whose value is one of a list is offered the values that begin as its value does (`t:cre` is `t:creature`, and `f:` every format), and a word of three letters or more that is, or begins, such a value is offered as that term (`modern` is `f:modern`): a person who does not know the syntax types the word, and is shown how the search would ask for it. Nothing is offered for a term already whole, for a search that ends in a space, or inside quotation marks, where the words are a name's or a rule's.
+ */
+export const completeQuery = (
+  written: string,
+  vocabulary: Vocabulary,
+  most = 5
+): Completion[] => {
+  // An odd number of quotation marks is one still open.
+  if (written.split('"').length % 2 === 0) {
+    return [];
+  }
+  const last = /[^\s()]*$/u.exec(written)?.[0] ?? "";
+  const sign = last.startsWith("-") ? "-" : "";
+  const rest = last.slice(sign.length);
+  const before = written.slice(0, written.length - last.length);
+  const offered = (finished: string): Completion => ({
+    text: `${before}${sign}${finished}`,
+    term: `${sign}${finished}`,
+    says: describeQuery(
+      parseQuery(`${sign}${finished}`, vocabulary.formats, (name) => name).query
+    )
+  });
+  const { key = "", operator = "", value } = KEYED.exec(rest)?.groups ?? {};
+  const keyword = keywords[key.toLowerCase()];
+  if (keyword !== undefined && value !== undefined) {
+    const begun = value.toLowerCase();
+    return valuesOf(keyword, vocabulary)
+      .filter((one) => one.startsWith(begun) && one !== begun)
+      .slice(0, most)
+      .map((one) => offered(`${key}${operator}${one}`));
+  }
+  if (!WORD.test(rest)) {
+    return [];
+  }
+  const begun = rest.toLowerCase();
+  const terms = meant.flatMap(([short, of]) =>
+    valuesOf(of, vocabulary)
+      .filter((one) => one.startsWith(begun))
+      .map((one) => ({ as: `${short}:${one}`, whole: one === begun }))
+  );
+  // The word itself before the words it begins: `red` is the colour before it is a redcap.
+  return [
+    ...terms.filter(({ whole }) => whole),
+    ...terms.filter(({ whole }) => !whole)
+  ]
+    .slice(0, most)
+    .map(({ as }) => offered(as));
+};

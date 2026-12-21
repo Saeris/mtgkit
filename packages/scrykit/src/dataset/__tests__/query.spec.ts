@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { normalizeName } from "../names.ts";
-import { describeQuery, parseQuery, type Parsed } from "../query.ts";
+import {
+  completeQuery,
+  describeQuery,
+  parseQuery,
+  type Parsed
+} from "../query.ts";
 
 const formats = ["commander", "standard", "vintage"];
 
@@ -277,5 +282,68 @@ describe("saying a search back", () => {
     expect(said("-(t:elf or t:goblin)")).toBe(
       "not (the type includes “elf” or the type includes “goblin”)"
     );
+  });
+});
+
+describe("finishing a search being typed", () => {
+  // The words of the cards' type lines, as the search file gives them: the most used first.
+  const types = ["creature", "instant", "artifact", "elf", "elk", "redcap"];
+  const terms = (written: string, most?: number): string[] =>
+    completeQuery(written, { formats, types }, most).map(({ term }) => term);
+
+  it("finishes a keyword's value from the list it is one of, the most used first, and leaves what was typed before it, its sign and its spelling as they were", () => {
+    expect(completeQuery("bolt t:cre", { formats, types })).toEqual([
+      {
+        text: "bolt t:creature",
+        term: "t:creature",
+        says: "the type includes “creature”"
+      }
+    ]);
+    expect(terms("t:el")).toEqual(["t:elf", "t:elk"]);
+    expect(terms("f:")).toEqual(["f:commander", "f:standard", "f:vintage"]);
+    // The formats most decks are built for come before the rest, whatever order the file has them in.
+    expect(
+      completeQuery("f:", {
+        formats: ["alchemy", "brawl", "modern", "standard"],
+        types
+      }).map(({ term }) => term)
+    ).toEqual(["f:standard", "f:modern", "f:alchemy", "f:brawl"]);
+    expect(terms("r:m")).toEqual(["r:mythic"]);
+    expect(terms("id:b")).toEqual(["id:blue", "id:black"]);
+    expect(terms("not:perm")).toEqual(["not:permanent"]);
+    // A term turned round, written the long way, inside a group that is still open.
+    expect(completeQuery("(t:elf or -type=in", { formats, types })).toEqual([
+      {
+        text: "(t:elf or -type=instant",
+        term: "-type=instant",
+        says: "the type does not include “instant”"
+      }
+    ]);
+  });
+
+  it("offers a word typed by itself as the term it may have been meant as, so that a person who does not know the syntax is shown it, with the word itself before the words it only begins", () => {
+    expect(completeQuery("vintage", { formats, types })).toEqual([
+      { text: "f:vintage", term: "f:vintage", says: "it is legal in Vintage" }
+    ]);
+    // The colour red before the creature type that begins with it.
+    expect(terms("red")).toEqual(["c:red", "t:redcap"]);
+    expect(terms("stan")).toEqual(["f:standard"]);
+    expect(terms("bolt rare")).toEqual(["r:rare"]);
+    expect(terms("-arena")).toEqual(["-game:arena"]);
+  });
+
+  it("offers nothing where nothing is being finished: a value already whole, a search that ends in a space, a word too short to mean anything, and words inside quotation marks, which are a name's or a rule's", () => {
+    expect(terms("t:creature")).toEqual([]);
+    expect(terms("t:cre ")).toEqual([]);
+    expect(terms("el")).toEqual([]);
+    expect(terms('o:"destroy target cre')).toEqual([]);
+    expect(terms("")).toEqual([]);
+    // A value that is not one of a list has nothing to be finished with.
+    expect(terms("o:fly")).toEqual([]);
+    expect(terms("mv>=")).toEqual([]);
+  });
+
+  it("offers no more than it is asked for, since they are shown in the one line under the search", () => {
+    expect(terms("t:", 2)).toEqual(["t:creature", "t:instant"]);
   });
 });
