@@ -128,17 +128,19 @@ const sidesOf = (
       )
     }));
 
-/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
+/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. What can be done with the card from where it is read (`children`) comes after what it says. */
 export const Oracle = ({
   id,
   card: { faces, url },
   style,
-  wanted
+  wanted,
+  children
 }: {
   id: string;
   card: NonNullable<Row["card"]>;
   style: React.CSSProperties;
   wanted: boolean;
+  children?: React.ReactNode;
 }): React.JSX.Element => {
   const { broken, ref, onError } = useBroken(url);
   const sides = useMemo(
@@ -191,6 +193,7 @@ export const Oracle = ({
         <a href={url} rel="noreferrer">
           View on Scryfall
         </a>
+        {children}
       </div>
     </div>
   );

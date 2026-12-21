@@ -5,7 +5,7 @@ import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
-import { Keyboard, Redo2, Undo2 } from "lucide-react";
+import { Keyboard, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -679,7 +679,11 @@ const EditDeck = ({
   useFinds(cardFinds);
 
   // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
-  const [reading, setReading] = useState<{ row: number; card: Card }>();
+  const [reading, setReading] = useState<{
+    row: number;
+    card: Card;
+    found: Found;
+  }>();
   const read = useCallback(
     (found: Found): void => {
       void (async (): Promise<void> => {
@@ -688,7 +692,7 @@ const EditDeck = ({
           setSaid(`${found.name} could not be looked up just now.`);
           return;
         }
-        setReading({ row: found.row, card });
+        setReading({ row: found.row, card, found });
       })();
     },
     [cardOf]
@@ -735,6 +739,21 @@ const EditDeck = ({
     ).boards;
     return first?.rows[0]?.card;
   }, [reading, codes, createdAt]);
+
+  // The card being read is added and taken away from where it is read: a finger has no key for it, and the picture it would press is under what it is reading.
+  const readFound = reading?.found;
+  const readMore = useCallback(() => {
+    if (readFound) {
+      add(readFound, board);
+    }
+  }, [readFound, add, board]);
+  const readLess = useCallback(() => {
+    if (readFound) {
+      remove(readFound, board);
+    }
+  }, [readFound, remove, board]);
+  const readHeld =
+    readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
 
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -1061,8 +1080,39 @@ const EditDeck = ({
           field={field}
           list={list}
         />
-        {readingAs ? (
-          <Oracle id="reading" card={readingAs} style={PLACED} wanted />
+        {readingAs && readFound ? (
+          <Oracle id="reading" card={readingAs} style={PLACED} wanted>
+            <div className={space.counted}>
+              <button
+                type="button"
+                className="button quiet"
+                aria-label={`Take one ${readFound.name} away`}
+                disabled={readHeld === 0}
+                onClick={readLess}
+              >
+                <Minus aria-hidden />
+              </button>
+              <output>
+                <b>{readHeld}</b> in the {titleOf(board).toLowerCase()}
+              </output>
+              <button
+                type="button"
+                className="button quiet"
+                aria-label={`One more ${readFound.name}`}
+                onClick={readMore}
+              >
+                <Plus aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="button quiet"
+                popoverTarget="reading"
+                popoverTargetAction="hide"
+              >
+                Close
+              </button>
+            </div>
+          </Oracle>
         ) : null}
       </section>
       <section

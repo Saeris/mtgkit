@@ -1785,6 +1785,22 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
     await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A card opened to be read is added and taken away from where it is read, which is all a finger has: it has no keys, and the picture it would press is under what it is reading. The way out is there too, a finger having no Escape.
+    await page.keyboard.press("i");
+    const opened = page.locator("#reading");
+    await opened.getByText("1 in the deck").waitFor();
+    await opened
+      .getByRole("button", { name: "One more Llanowar Elves" })
+      .click();
+    await opened.getByText("2 in the deck").waitFor();
+    await page.getByText("3 cards · 1 sideboard").waitFor();
+    await opened
+      .getByRole("button", { name: "Take one Llanowar Elves away" })
+      .click();
+    await opened.getByText("1 in the deck").waitFor();
+    await opened.getByRole("button", { name: "Close" }).click();
+    await opened.waitFor({ state: "hidden" });
+    await page.getByText("2 cards · 1 sideboard").waitFor();
     // The same key on a row of the deck's list.
     await page.keyboard.press("d");
     await page.keyboard.press("3");
