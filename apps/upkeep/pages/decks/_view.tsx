@@ -698,6 +698,14 @@ export const Deck = ({
         <details className={styles.stats}>
           <summary className={styles.meta}>
             {facts}
+            {/* The curve's shape, in the line that is always in sight while cards are added. It says nothing the chart under it does not, so it is not read out. */}
+            {curve.some((count) => count > 0) ? (
+              <span className={styles.spark} aria-hidden="true">
+                {columns.map(({ value, style }) => (
+                  <i key={value} style={style} />
+                ))}
+              </span>
+            ) : null}
             <span>Statistics</span>
           </summary>
           <div className={styles.summary}>

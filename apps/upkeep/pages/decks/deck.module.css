@@ -613,6 +613,27 @@
     }
   }
 
+  /* The curve, small, in that line: a bar for each mana value on a line of their own, as tall as its share of the tallest. Its numbers are in the chart the line opens, which takes its place. */
+  .spark {
+    display: inline-grid;
+    grid-auto-columns: 0.3rem;
+    grid-auto-flow: column;
+    align-items: end;
+    gap: 2px;
+    block-size: 1.1rem;
+    border-block-end: 1px solid var(--border-strong);
+
+    i {
+      min-block-size: 1px;
+      background: currentcolor;
+      border-radius: 1px 1px 0 0;
+    }
+  }
+
+  .stats[open] .spark {
+    display: none;
+  }
+
   .stats[open] > summary > span:last-child::after {
     rotate: 225deg;
     translate: 0 0.1rem;
