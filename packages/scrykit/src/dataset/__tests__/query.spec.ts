@@ -240,6 +240,14 @@ describe("saying a search back", () => {
       "it is legal in Vintage and it was once printed at rare or above and it has flying and it is on Arena"
     );
     expect(said("")).toBe("");
+    // A format by its name, which is not always its key with a capital.
+    expect(
+      describeQuery({
+        kind: "legal",
+        format: "paupercommander",
+        standings: "b"
+      })
+    ).toBe("it is banned in Pauper Commander");
   });
 
   it("says a bare `:` as it is searched: a colour as at least those, and a colour identity as no more than them", () => {

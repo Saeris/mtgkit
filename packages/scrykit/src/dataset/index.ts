@@ -14,7 +14,7 @@ export type { IndexedSet, Manifest, Pointer } from "./layout.ts";
 export { SEARCH_PARTS } from "./layout.ts";
 export type { SearchObject, SearchObjects, SearchPart } from "./layout.ts";
 export { createNameMatcher, normalizeName } from "./names.ts";
-export { describeQuery, GAMES, IS, parseQuery } from "./query.ts";
+export { describeQuery, formatName, GAMES, IS, parseQuery } from "./query.ts";
 export type { Operator, Parsed, Query, Sort } from "./query.ts";
 export { createCardSearch } from "./search.ts";
 export type { CardSearch, Found, Searched } from "./search.ts";

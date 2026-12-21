@@ -667,8 +667,21 @@ const costWords = ({ generic, symbols }: Cost): string =>
     .map((symbol) => `{${symbol}}`)
     .join("");
 
-const titled = (word: string): string =>
-  word.charAt(0).toUpperCase() + word.slice(1);
+// Scryfall's keys for the formats whose names are more than the key with a capital.
+const formatNames: Record<string, string> = {
+  standardbrawl: "Standard Brawl",
+  competitivebrawl: "Competitive Brawl",
+  paupercommander: "Pauper Commander",
+  duel: "Duel Commander",
+  oldschool: "Old School",
+  predh: "PreDH",
+  penny: "Penny Dreadful",
+  future: "Future Standard"
+};
+
+/** A format's name, by Scryfall's key for it: `paupercommander` is Pauper Commander. A key not known here is itself with a capital, which is the name of most. */
+export const formatName = (key: string): string =>
+  formatNames[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
 
 /** One term said in words, or nothing where it has none. */
 const said = (query: Query, not: boolean): string | undefined => {
@@ -745,7 +758,7 @@ const said = (query: Query, not: boolean): string | undefined => {
         : query.standings === "r"
           ? "restricted"
           : "legal";
-    return `it is${no} ${standing} in ${titled(query.format)}`;
+    return `it is${no} ${standing} in ${formatName(query.format)}`;
   }
   if (query.kind === "keyword") {
     return `it ${not ? "does not have" : "has"} ${query.text}`;
