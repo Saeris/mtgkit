@@ -173,6 +173,73 @@ describe("building an index", () => {
     }
   });
 
+  it("has a card stand by the printing that looks most as the card is known, and not by its newest, which for thousands of cards is a borderless variant or a Secret Lair drop", async () => {
+    const lines = await fixtureLines();
+    const plain = "5368ce20-0970-4630-8c46-439db2231a39";
+    const elves = JSON.parse(
+      lines.find((line) => line.includes(plain)) ?? "{}"
+    ) as Record<string, unknown>;
+    /** A printing of Llanowar Elves newer than every other, which the newest alone would choose. */
+    const newer = (number: number, how: Record<string, unknown>): string =>
+      JSON.stringify({
+        ...elves,
+        id: `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`,
+        collector_number: String(900 + number),
+        released_at: `2027-01-${String(number).padStart(2, "0")}`,
+        ...how
+      });
+    /** The printing a search shows for the card, of an index built from the fixture and `more`. */
+    const chosen = async (
+      more: string[],
+      but: (line: string) => boolean = () => true
+    ): Promise<string | undefined> => {
+      const out = await temporary();
+      const { manifest } = await build(
+        await source({ lines: [...lines.filter(but), ...more] }),
+        out,
+        small
+      );
+      const part = async (name: SearchPart): Promise<Buffer> =>
+        readFile(join(out, ...searchKey(manifest.generation, name).split("/")));
+      const search = createCardSearch({
+        cards: (await part("cards")).toString(),
+        ids: new Uint8Array(await part("ids"))
+      });
+      return search.card(search.search('!"llanowar elves"').rows[0] ?? -1).id;
+    };
+
+    // Each way a printing is made to look unlike the card, one a printing, and each newer than the plain one.
+    const variants = [
+      newer(1, { border_color: "borderless" }),
+      newer(2, { frame_effects: ["showcase"] }),
+      newer(3, { set_type: "box" }),
+      newer(4, { promo_types: ["boosterfun"] }),
+      newer(5, { finishes: ["foil"] }),
+      newer(6, { frame: "1997" }),
+      newer(7, { full_art: true }),
+      newer(8, { textless: true }),
+      newer(9, { set: "plst" }),
+      newer(10, { variation: true }),
+      newer(11, { oversized: true })
+    ];
+    await expect(chosen(variants)).resolves.toBe(plain);
+    // A printing that only says which product it came in looks as the card does, and being the newest is chosen.
+    await expect(
+      chosen([...variants, newer(12, { promo_types: ["startercollection"] })])
+    ).resolves.toBe("00000000-0000-4000-8000-000000000012");
+    // Of a card printed only in such ways, the plainest, and of those the newest.
+    await expect(
+      chosen(
+        [
+          newer(1, { border_color: "borderless" }),
+          newer(2, { border_color: "borderless" }),
+          newer(3, { border_color: "borderless", frame_effects: ["inverted"] })
+        ],
+        (line) => !line.includes('"name":"Llanowar Elves"')
+      )
+    ).resolves.toBe("00000000-0000-4000-8000-000000000002");
+  });
+
   it("writes the same objects for the same file, so that the digest in the manifest can tell a whole copy of it", async () => {
     const folder = await source();
     const [first, second] = [await temporary(), await temporary()];

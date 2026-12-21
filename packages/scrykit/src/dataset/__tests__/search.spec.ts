@@ -641,6 +641,52 @@ describe("searching", () => {
     expect(search.search("", { within: "" }).query).toEqual({ kind: "all" });
   });
 
+  it("leaves the cards no deck holds out of a search that does not ask for them, and says how many, so that a search by colour or mana value is not led by planes and schemes", () => {
+    const search = reader({}, [
+      source({ name: "Academy at Tolaria West", type: "Plane — Dominaria" }),
+      source({ name: "All in Good Time", type: "Scheme" }),
+      source({ name: "Jace Beleren", type: "Legendary Planeswalker — Jace" }),
+      source({ name: "Tolaria West", type: "Land" }),
+      // A hero is a creature type too, and a creature of it is a card like any other.
+      source({ name: "Akroan Crusader", type: "Creature — Human Hero" })
+    ]);
+    const answered = (
+      query: string,
+      within?: string
+    ): { names: string[]; apart: number } => {
+      const { rows, apart } = search.search(query, {
+        sort: "name",
+        ...(within === undefined ? {} : { within })
+      });
+      return { names: rows.map((row) => search.card(row).name), apart };
+    };
+
+    expect(answered("")).toEqual({
+      names: ["Akroan Crusader", "Jace Beleren", "Tolaria West"],
+      apart: 2
+    });
+    // The land is what `tolaria` means to someone building a deck; the plane is said to be there.
+    expect(answered("tolaria")).toEqual({ names: ["Tolaria West"], apart: 1 });
+    // Asked for outright, by the word or by its type, they are found.
+    expect(answered("tolaria include:extras")).toEqual({
+      names: ["Academy at Tolaria West", "Tolaria West"],
+      apart: 0
+    });
+    expect(answered("tolaria", "include:extras").names).toEqual([
+      "Academy at Tolaria West",
+      "Tolaria West"
+    ]);
+    expect(answered("t:scheme")).toEqual({
+      names: ["All in Good Time"],
+      apart: 0
+    });
+    // A type turned round asks for nothing.
+    expect(answered("tolaria -t:land")).toEqual({ names: [], apart: 1 });
+    expect(search.search("include:tokens").problems).toEqual([
+      "`include:tokens` is not something this search reads: extras."
+    ]);
+  });
+
   it("sorts by colour as Magic orders them: the five, then cards of several, then of none", () => {
     expect(found(reader(), "", "color")).toEqual([
       "Kenrith, the Returned King",
