@@ -8,6 +8,7 @@ import {
   copies,
   moved,
   nameAt,
+  numbered,
   printingOf,
   readKept,
   redone,
@@ -261,6 +262,26 @@ describe("adding and taking away the cards a search found", () => {
       quantity: 1,
       section: "mainboard"
     });
+  });
+
+  // A number pressed on a card is how many of it the board is to have: four presses of "one more" in one, and one step to undo.
+  it("leaves a board with the number of copies asked for, of the slot it has or of a new one, and without the card at none", () => {
+    expect(numbered(draft, "mainboard", "Opt", 2)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(2, "mainboard", { finish: "foil", tags: ["Cantrips"] }),
+      opt(1, "sideboard")
+    ]);
+    // A board that has not got the card gets it as `added` gives it: the printing another board has.
+    expect(
+      numbered(draft, "sideboard", "Lightning Bolt", 3)?.slots.at(-1)
+    ).toEqual(bolt(3, "sideboard"));
+    expect(numbered(draft, "sideboard", "Opt", 0)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(4, "mainboard", { finish: "foil", tags: ["Cantrips"] })
+    ]);
+    // None of a card the board has not is the deck as it was, and some of a card the deck has nowhere waits for its printing.
+    expect(numbered(draft, "sideboard", "Lightning Bolt", 0)).toBe(draft);
+    expect(numbered(draft, "mainboard", "Counterspell", 4)).toBeUndefined();
   });
 
   it("takes one copy from the board named and no other, and the card out of it at none", () => {

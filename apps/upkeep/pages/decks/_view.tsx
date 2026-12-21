@@ -431,6 +431,9 @@ const Entry = ({
     <li
       style={anchor.row}
       data-row=""
+      // Where the row is in the deck, for what a key pressed on it changes.
+      data-board={edit?.board}
+      data-nth={edit?.nth}
       onPointerEnter={enter}
       onPointerLeave={leave}
     >

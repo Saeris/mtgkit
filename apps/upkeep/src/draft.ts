@@ -132,6 +132,36 @@ export const added = (
       };
 };
 
+/**
+ * The draft with `count` copies of the card called `name` on a board, however many it had, and without it there at none: what a number pressed on a card asks, which is a playset in one press. Nothing when the deck has the card nowhere and no printing was given, as `added`.
+ */
+export const numbered = (
+  draft: Draft,
+  section: string,
+  name: string,
+  count: number,
+  printing?: Slot["card"]
+): Draft | undefined => {
+  const at = draft.slots.findIndex(
+    (one) => one.section === section && nameOf(one) === name
+  );
+  const there = draft.slots[at];
+  if (there !== undefined) {
+    return {
+      ...draft,
+      slots:
+        count > 0
+          ? draft.slots.with(at, { ...there, quantity: count })
+          : draft.slots.toSpliced(at, 1)
+    };
+  }
+  if (count <= 0) {
+    return draft;
+  }
+  const one = added(draft, section, name, printing);
+  return one && numbered(one, section, name, count);
+};
+
 /** The draft with one copy fewer of the card called `name` on a board, and without it there at none. */
 export const taken = (draft: Draft, section: string, name: string): Draft => {
   const at = draft.slots.findIndex(

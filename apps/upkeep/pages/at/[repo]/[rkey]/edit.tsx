@@ -26,6 +26,7 @@ import {
   readKept,
   redone,
   same,
+  numbered,
   taken,
   toKeep,
   undone,
@@ -35,7 +36,7 @@ import {
   type Kept
 } from "../../../../src/draft.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
-import { appHotkeys, SHORTCUTS } from "../../../../src/hotkeys.ts";
+import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
 import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
 import {
@@ -98,6 +99,7 @@ const hintsFor = (
     return [
       { keys: "↵", does: `Add to the ${titleOf(board).toLowerCase()}` },
       { id: "card.add.other", does: titleOf(other) },
+      { keys: "1–9", does: "That many" },
       { id: "card.remove", does: "Take away" },
       { id: "card.inspect", does: "Read" },
       { id: "board.switch", does: "Other board" },
@@ -110,6 +112,7 @@ const hintsFor = (
       { keys: "↵", does: "Read" },
       { id: "card.add", does: "One more" },
       { id: "card.remove", does: "One fewer" },
+      { keys: "1–9", does: "That many" },
       { id: "card.move", does: "Move" },
       { id: "deck.stats", does: "Statistics" },
       { id: "deck.hand", does: "Sample hand" },
@@ -538,6 +541,38 @@ const EditDeck = ({
     },
     [cardOf, change]
   );
+  // A number pressed on a card found: that many of it on the board, in one change, which is one step to undo.
+  const setCopies = useCallback(
+    (found: Found, to: string, many: number): void => {
+      void (async (): Promise<void> => {
+        const card =
+          added(latest.current, to, found.name) === undefined
+            ? await cardOf(found)
+            : undefined;
+        if (
+          card === undefined &&
+          added(latest.current, to, found.name) === undefined
+        ) {
+          setSaid(
+            `${found.name} could not be looked up just now, so it was not added.`
+          );
+          return;
+        }
+        change(
+          (before) =>
+            numbered(
+              before,
+              to,
+              found.name,
+              many,
+              card === undefined ? undefined : printingOf(card)
+            ) ?? before
+        );
+        setSaid(`${many} ${found.name} in the ${titleOf(to).toLowerCase()}.`);
+      })();
+    },
+    [cardOf, change]
+  );
   const remove = useCallback(
     (found: Found, off: string): void => {
       if (copies(latest.current).get(found.name)?.get(off) === undefined) {
@@ -753,6 +788,17 @@ const EditDeck = ({
         hotkey: appHotkeys["card.move"],
         callback: (): void => {
           press("move");
+        }
+      },
+      {
+        hotkey: appHotkeys["card.count"],
+        callback: (event): void => {
+          const { board: on, nth } =
+            document.activeElement?.closest<HTMLElement>("[data-row]")
+              ?.dataset ?? {};
+          if (on !== undefined && nth !== undefined) {
+            editor.quantity(on, Number(nth), copiesAsked(event));
+          }
         }
       }
     ],
@@ -1009,6 +1055,7 @@ const EditDeck = ({
           boards={BOARDS}
           onAdd={add}
           onRemove={remove}
+          onCount={setCopies}
           onRead={read}
           reading={reading?.row}
           field={field}
