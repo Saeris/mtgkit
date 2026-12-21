@@ -1810,6 +1810,121 @@ describe("keeping decks in your own account", () => {
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 
+  it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
+    const [deck, another] = await listDecks(repo, alice.did);
+    const editorOf = (uri: string | undefined): string =>
+      `${origin}/at/${alice.did}/${uri?.split("/").at(-1) ?? ""}/edit`;
+    await page.goto(editorOf(deck?.uri));
+    const field = page.getByLabel("Search the cards", { exact: true });
+    const said = page.locator("#search-said");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
+    // Each filter is a press, and is searched as the term a person could have typed: the three cards a blue and green deck may play, the two of them legal in Modern, the one of those on Arena.
+    await page.getByRole("button", { name: "Blue", exact: true }).click();
+    await page.getByRole("button", { name: "Green", exact: true }).click();
+    await page.getByText("3 cards", { exact: true }).waitFor();
+    await page
+      .getByLabel("Card type", { exact: true })
+      .selectOption("Creature");
+    await page.getByLabel("Format", { exact: true }).selectOption("modern");
+    await page.getByText("2 cards", { exact: true }).waitFor();
+    await page.getByLabel("Game", { exact: true }).selectOption("arena");
+    // What was searched is said, filters and all, so that a filter set and forgotten is not a search that silently finds less.
+    const filtered =
+      "1 card where the colour identity is within blue and green and the type includes “creature” and it is legal in Modern and it is on Arena";
+    await expect.poll(async () => said.textContent()).toBe(filtered);
+
+    // A deck is built in one format and its colours from one sitting to the next: the filters are the deck's, kept by the browser, and no other deck's.
+    await page.reload();
+    await expect.poll(async () => said.textContent()).toBe(filtered);
+    await expect(
+      page
+        .getByRole("button", { name: "Blue", exact: true })
+        .getAttribute("aria-pressed")
+    ).resolves.toBe("true");
+    await page.goto(editorOf(another?.uri));
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    await page.goto(editorOf(deck?.uri));
+    await expect.poll(async () => said.textContent()).toBe(filtered);
+
+    // A search the filters leave nothing of says so, with the way out beside it. What was typed comes first in what is said: it is what the person is thinking of.
+    await field.fill("uro");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "No cards where the name includes “uro” and the colour identity is within blue and green and the type includes “creature” and it is legal in Modern and it is on Arena"
+      );
+    await page
+      .getByRole("button", { name: "Search without the filters" })
+      .click();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “uro”");
+    await expect(
+      page
+        .getByRole("button", { name: "Blue", exact: true })
+        .getAttribute("aria-pressed")
+    ).resolves.toBe("false");
+
+    // A term that cannot be read is said, and the rest of the search still answers.
+    await field.fill("uro frob:1");
+    await page
+      .getByText("`frob:` is not something this search reads.")
+      .waitFor();
+    await page.getByText("1 card", { exact: true }).waitFor();
+
+    // A search that found a card worth adding is one to make again: it is offered while nothing is typed, and a search that added nothing is not.
+    await field.fill("delver");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await field.fill("uro");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “uro”");
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page
+      .getByText("Added Uro, Titan of Nature's Wrath to the deck.")
+      .waitFor();
+    await field.fill("");
+    const before = page.getByRole("list", { name: "Searched before" });
+    // They are the browser's and not one deck's, so a search another deck's card was found by is here too; the last made is first.
+    const offered = await before.getByRole("button").allTextContents();
+    expect(offered[0]).toBe("uro");
+    expect(offered).not.toContain("delver");
+    await before.getByRole("button", { name: "uro" }).click();
+    await expect(field.inputValue()).resolves.toBe("uro");
+
+    // How a search is written is a press away, and a term pressed there is added to what is typed.
+    await page.getByRole("button", { name: "How to search" }).click();
+    await page.getByRole("button", { name: "kw:flying", exact: true }).click();
+    await expect(field.inputValue()).resolves.toBe("uro kw:flying");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("No cards where the name includes “uro” and it has flying");
+
+    // On a phone the filters take their room only while they are wanted, and how many are set is said on what opens them.
+    await page.getByRole("button", { name: "Green", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    onTestFinished(async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+    const filters = page.getByRole("button", { name: "Filters 1" });
+    await filters.waitFor();
+    await expect(
+      page.getByRole("button", { name: "Green", exact: true }).isVisible()
+    ).resolves.toBe(false);
+    await filters.click();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByRole("button", { name: "Filters", exact: true }).waitFor();
+
+    // Left as it was found: the deck unchanged, and nothing kept that the rest of the run would meet.
+    await field.fill("");
+    await page.getByRole("button", { name: "Forget" }).click();
+    await expect(before.count()).resolves.toBe(0);
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.getByText("No changes").waitFor();
+  });
+
   it("lists every shortcut, gives one other keys that the browser keeps, and turns single keys off", async () => {
     const [deck] = await listDecks(repo, alice.did);
     await page.goto(

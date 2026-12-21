@@ -711,8 +711,9 @@ export const createCardSearch = (
     search: (written, options = {}) => {
       const parsed = parseQuery(written, formats, normalizeName);
       const also = parseQuery(options.within ?? "", formats, normalizeName);
-      const both = [also.query, parsed.query].filter(
-        ({ kind }) => kind !== "all"
+      // One run of terms, what was typed before what it is searched within: each is already "all of these" unless it is an `or`, and said back in words the search then reads as one sentence, in the order a person thinks of it.
+      const both = [parsed.query, also.query].flatMap((one) =>
+        one.kind === "all" ? [] : one.kind === "and" ? one.of : [one]
       );
       const [only = parsed.query] = both;
       const query: Query = both.length > 1 ? { kind: "and", of: both } : only;

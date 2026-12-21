@@ -45,6 +45,7 @@ import {
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
 import { legalityOf } from "../../../../src/legality.ts";
+import { filtersKey } from "../../../../src/finding.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
 import {
@@ -938,6 +939,7 @@ const EditDeck = ({
       >
         <Finder
           search={search}
+          filtersAt={filtersKey(did, rkey)}
           copies={held}
           board={board}
           other={other}
