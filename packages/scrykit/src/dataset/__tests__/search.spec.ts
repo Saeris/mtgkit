@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { describeQuery } from "../query.ts";
 import {
   createCardSearch,
   writeSearch,
@@ -406,7 +407,7 @@ describe("searching", () => {
   });
 
   it("says which part it needs, and finds nothing, when asked what cards say before that part is read, rather than answer as if no card said it", () => {
-    expect(reader({ text: true }).search("o:flying t:creature")).toEqual({
+    expect(reader({ text: true }).search("o:flying t:creature")).toMatchObject({
       rows: [],
       problems: [],
       needs: "text"
@@ -429,7 +430,7 @@ describe("searching", () => {
     expect(found(search, "(t:artifact or t:legendary) -t:creature")).toEqual([
       "Sol Ring"
     ]);
-    expect(search.search("usd>3 sol")).toEqual({
+    expect(search.search("usd>3 sol")).toMatchObject({
       rows: search.search("sol").rows,
       problems: ["`usd>` is not something this search reads."]
     });
@@ -493,7 +494,7 @@ describe("searching", () => {
       "Lim-Dûl's Vault",
       "Sol Ring"
     ]);
-    expect(search.search("set:zzz")).toEqual({
+    expect(search.search("set:zzz")).toMatchObject({
       rows: [],
       problems: ["No card here was printed in a set whose code is `zzz`."]
     });
@@ -564,14 +565,14 @@ describe("searching", () => {
   });
 
   it("says it needs the part fewer searches read, and finds nothing, when asked of it before it is read, and the rules text first when it needs both", () => {
-    expect(reader({ more: true }).search("pow>3 t:creature")).toEqual({
+    expect(reader({ more: true }).search("pow>3 t:creature")).toMatchObject({
       rows: [],
       problems: [],
       needs: "more"
     });
     expect(
       reader({ more: true, text: true }).search("is:commander kw:flash")
-    ).toEqual({ rows: [], problems: [], needs: "text" });
+    ).toMatchObject({ rows: [], problems: [], needs: "text" });
     // What only the cost answers is answered without it.
     expect(found(reader({ more: true }), "is:hybrid")).toEqual([
       "Lutri, the Spellchaser"
@@ -595,6 +596,41 @@ describe("searching", () => {
         .search("t:instant", { sort: "name", descending: true })
         .rows.map((row) => search.card(row).name)
     ).toEqual(found(search, "t:instant", "name").toReversed());
+  });
+
+  it("narrows a search by a second one read apart, as a page's filters are, so that an `or` or a quotation mark left open in what was typed does not reach them", () => {
+    const search = reader();
+    const within = (
+      query: string,
+      also: string,
+      sort: "name" | "rank" = "name"
+    ): string[] =>
+      search
+        .search(query, { within: also, sort })
+        .rows.map((row) => search.card(row).name);
+
+    // Written after one another, this would be every instant, and the artifacts of no colour.
+    expect(within("t:instant or t:artifact", "c:c")).toEqual([
+      "Adaptive Automaton",
+      "Sol Ring"
+    ]);
+    // And this a card called `bolt mv:1`.
+    expect(within('"bolt', "mv:1")).toEqual(["Lightning Bolt"]);
+    // The card the typed words spell is still first, whatever the filters name.
+    expect(within("opt", "id<=wu", "rank")).toEqual([
+      "Opt",
+      "Optimistic Scavenger"
+    ]);
+    expect(search.search("sol", { within: "f:tiny" }).problems).toEqual([
+      "`tiny` is not a format: commander, standard, vintage."
+    ]);
+    // What is given back is the search as it was read, both together, to say back.
+    expect(
+      describeQuery(search.search("bolt", { within: "c:r mv<=2" }).query)
+    ).toBe(
+      "(the colours include red and the mana value is at most 2) and the name includes “bolt”"
+    );
+    expect(search.search("", { within: "" }).query).toEqual({ kind: "all" });
   });
 
   it("sorts by colour as Magic orders them: the five, then cards of several, then of none", () => {

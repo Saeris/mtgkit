@@ -227,6 +227,8 @@ export interface Found {
 }
 
 export interface Searched {
+  /** The search as it was read, `within` and all, for `describeQuery` to say back. */
+  query: Query;
   /** The rows found, in the order asked for. */
   rows: number[];
   /** What of the search could not be read, and was left out of it. */
@@ -240,10 +242,10 @@ export interface CardSearch {
   readonly cards: number;
   /** Scryfall's keys for the formats it has legalities for. */
   readonly formats: readonly string[];
-  /** A search answered in the order asked for, or the one the search asks for itself (`order:name`, `direction:desc`), which a person typed last. */
+  /** A search answered in the order asked for, or the one the search asks for itself (`order:name`, `direction:desc`), which a person typed last. `within` is another search that every card found must answer too, such as what a page's filters ask: read apart from the text, so that an `or` or a quotation mark left open in one does not reach the other. */
   search(
     text: string,
-    options?: { sort?: Sort; descending?: boolean }
+    options?: { sort?: Sort; descending?: boolean; within?: string }
   ): Searched;
   card(row: number): Found;
   /** How the card stands in a format: `l` legal, `r` restricted, `b` banned, `n` not legal. */
@@ -708,17 +710,23 @@ export const createCardSearch = (
     formats,
     search: (written, options = {}) => {
       const parsed = parseQuery(written, formats, normalizeName);
-      const { query } = parsed;
+      const also = parseQuery(options.within ?? "", formats, normalizeName);
+      const both = [also.query, parsed.query].filter(
+        ({ kind }) => kind !== "all"
+      );
+      const [only = parsed.query] = both;
+      const query: Query = both.length > 1 ? { kind: "and", of: both } : only;
       const sort = parsed.sort ?? options.sort ?? "rank";
       const descending = parsed.descending ?? options.descending ?? false;
       const asked = asks(query);
-      const { named } = asked;
-      const problems = [...parsed.problems, ...asked.unknown];
+      // The name the card is meant by is the one typed, whatever the filters name.
+      const { named } = asks(parsed.query);
+      const problems = [...parsed.problems, ...also.problems, ...asked.unknown];
       if (asked.text && text === undefined) {
-        return { rows: [], problems, needs: "text" };
+        return { query, rows: [], problems, needs: "text" };
       }
       if (asked.more && more === undefined) {
-        return { rows: [], problems, needs: "more" };
+        return { query, rows: [], problems, needs: "more" };
       }
       const found = test(query);
       const order = sort === "rank" ? ranked : undefined;
@@ -748,7 +756,7 @@ export const createCardSearch = (
       if (descending) {
         hits.reverse();
       }
-      return { rows: hits, problems };
+      return { query, rows: hits, problems };
     },
     card: (row) => {
       if (!Number.isInteger(row) || row < 0 || row >= count) {

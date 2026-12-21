@@ -102,6 +102,7 @@ const answer = async ({
         if (address === undefined) {
           // The cards here were laid out before that part was: say so, and find nothing, as a search half answered would find the wrong cards.
           found = {
+            query: found.query,
             rows: [],
             problems: [
               ...found.problems,
