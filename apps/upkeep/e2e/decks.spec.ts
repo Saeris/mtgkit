@@ -1998,10 +1998,11 @@ describe("keeping decks in your own account", () => {
 
     // Seven cards, each one of the main deck's: the sideboard is not drawn from.
     await holds(7);
-    // A card of two faces is in the record by both names, and on the page by its front's.
-    const shown = ({ card }: (typeof main)[number]): string =>
-      String(card["name"]).split(" // ")[0] ?? "";
-    const names = new Set(main.map(shown));
+    // A card of two faces is in the record by both names, and on the page by its front's where it turns over and by both where it is two halves: either is the card.
+    const cards = new Set(main.map(({ card }) => String(card["name"])));
+    const names = new Set(
+      [...cards].flatMap((name) => [name, name.split(" // ")[0] ?? ""])
+    );
     for (const name of await hand.getByRole("button").allInnerTexts()) {
       expect(names).toContain(name);
     }
@@ -2022,14 +2023,17 @@ describe("keeping decks in your own account", () => {
 
     // The odds are of this deck as it is: a row a card of the main deck, and for each the chance that an opening hand has it, which is a count of hands and not a guess.
     const rows = hands.getByRole("row");
-    await expect(rows.count()).resolves.toBe(names.size + 1);
-    const [most] = main.toSorted((one, other) => other.quantity - one.quantity);
+    await expect(rows.count()).resolves.toBe(cards.size + 1);
+    // The card the deck has most of, among those of one name, which the page writes as the record does.
+    const [most] = main
+      .filter(({ card }) => !String(card["name"]).includes(" // "))
+      .toSorted((one, other) => other.quantity - one.quantity);
     const chance = atLeastOne(size, most?.quantity ?? 0, 7);
     await expect(
       rows
         .filter({
           has: page.getByRole("rowheader", {
-            name: most ? shown(most) : "",
+            name: String(most?.card["name"]),
             exact: true
           })
         })
