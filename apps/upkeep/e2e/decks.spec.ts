@@ -1388,6 +1388,14 @@ describe("keeping decks in your own account", () => {
     });
     await refusing.goto(`${origin}/at/${alice.did}/${rkey}/edit`);
     await refusing.getByLabel("Search the cards", { exact: true }).waitFor();
+    // Once the page's script has taken the page over: the server draws the deck's buttons before then, and a press of one is of nothing.
+    await refusing.waitForLoadState("networkidle");
+    await refusing.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
     // And it is the editor: a change is taken, said, and dropped again.
     const main = refusing.getByRole("region", { name: /^Deck \d+$/u });
     await main.getByLabel("One more Opt").click();
