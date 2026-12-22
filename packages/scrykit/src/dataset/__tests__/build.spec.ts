@@ -64,6 +64,11 @@ describe("building an index", () => {
     const elves = cards.find(({ set }) => set === "dom");
     expect(Object.keys(elves?.image_uris ?? {})).toEqual(["grid", "art"]);
     expect(elves).not.toHaveProperty("prices");
+    // The mana a card makes is kept, where it makes any: a deck's costs are weighed against what pays for them.
+    expect(elves?.produced_mana).toEqual(["G"]);
+    expect(cards.find(({ set }) => set === "isd")).not.toHaveProperty(
+      "produced_mana"
+    );
   });
 
   it("records each set's Arena code where it is not Scryfall's, and a set with no printings in the file", async () => {

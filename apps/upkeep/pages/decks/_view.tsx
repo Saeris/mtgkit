@@ -601,7 +601,7 @@ const Entry = ({
 };
 
 export const Deck = ({
-  view: { summary, colours, curve, curveByType, symbols, boards },
+  view: { summary, colours, curve, curveByType, symbols, sources, boards },
   formats,
   check,
   editor
@@ -658,6 +658,31 @@ export const Deck = ({
           }
         }));
   }, [symbols]);
+  // A bar for each of those colours again, for the cards that make its mana: the lands from the line up and the other permanents over them, as tall together as their share of the colour most cards make. Beside the costs, so that what the deck asks for is seen against what pays for it.
+  const supply = useMemo(() => {
+    const most = Math.max(
+      1,
+      ...sources.map(({ lands, others }) => lands + others)
+    );
+    return balance.length === 0
+      ? []
+      : sources.map(({ colour, lands, others }) => ({
+          colour,
+          code: `{${colour}}`,
+          count: lands + others,
+          anchor: { anchorName: `--makes-${colour}`, "--paint": tint(colour) },
+          under: { positionAnchor: `--makes-${colour}` },
+          style: {
+            height: `${Math.round(((lands + others) / most) * 100)}%`
+          },
+          parts: [
+            { made: "lands", title: "Lands", count: lands },
+            { made: "others", title: "Others", count: others }
+          ]
+            .filter((part) => part.count > 0)
+            .map((part) => ({ ...part, style: { flexGrow: part.count } }))
+        }));
+  }, [sources, balance]);
   const facts = (
     <>
       <span className={styles.pips}>
@@ -689,6 +714,54 @@ export const Deck = ({
               </li>
             ))}
           </ol>
+        </figure>
+      ) : null}
+      {supply.length > 0 ? (
+        <figure className={styles.chart}>
+          <figcaption>Sources</figcaption>
+          <ol
+            className={`${styles.balance} ${styles.sources}`}
+            aria-label="Cards of the deck that make mana, by colour"
+          >
+            {supply.map(
+              ({ colour, code, count, anchor, under, style, parts }) => (
+                <li key={colour} style={anchor}>
+                  <span className={styles.plot}>
+                    <span className={styles.stack} style={style}>
+                      {parts.map((part) => (
+                        <i
+                          key={part.made}
+                          data-made={part.made}
+                          style={part.style}
+                        />
+                      ))}
+                    </span>
+                  </span>
+                  <span className={styles.tick}>
+                    <span className={styles.mark}>
+                      <Glyph code={code} />
+                    </span>
+                    {count}
+                  </span>
+                  {/* What the bar is made of, as a column of the curve says what it is made of. */}
+                  <span className={styles.tip} style={under}>
+                    {parts.map((part) => (
+                      <span key={part.made} data-made={part.made}>
+                        {part.title} <b>{part.count}</b>
+                      </span>
+                    ))}
+                  </span>
+                </li>
+              )
+            )}
+          </ol>
+          {/* Which part is which, where a bar has two. */}
+          {supply.some(({ parts }) => parts.length > 1) ? (
+            <ul className={styles.key} aria-label="What makes the mana">
+              <li data-made="lands">Lands</li>
+              <li data-made="others">Others</li>
+            </ul>
+          ) : null}
         </figure>
       ) : null}
       <figure className={styles.chart}>
