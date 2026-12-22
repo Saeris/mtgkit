@@ -109,6 +109,19 @@
     gap: 0.75rem 1.75rem;
   }
 
+  /* What a tap on a column does, over the charts, for whoever has no pointer to show it. */
+  .taps {
+    display: none;
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+
+    @media (hover: none) {
+      display: block;
+    }
+  }
+
   /* A chart under what it is of, as wide as its columns: what is written over and under it is laid out in that. */
   .chart {
     inline-size: min-content;
