@@ -284,6 +284,32 @@
     text-transform: uppercase;
   }
 
+  /* Beside the heading that says an answer was chosen before: what forgets it. */
+  [role="presentation"] > [data-forget] {
+    margin-inline-start: 0.75rem;
+    padding: 0.1rem 0.4rem;
+    border: 1px solid color-mix(in oklch, var(--keys-border) 55%, transparent);
+    border-radius: 0.3rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    /* A finger's worth of it, where a finger is what presses it. */
+    @media (pointer: coarse) {
+      min-block-size: 2rem;
+      padding-inline: 0.75rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--keys-fg);
+      }
+    }
+  }
+
   [role="option"] {
     display: flex;
     align-items: baseline;

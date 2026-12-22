@@ -2442,6 +2442,33 @@ describe("keeping decks in your own account", () => {
     await expect(
       palette.getByRole("option", { name: later }).count()
     ).resolves.toBe(1);
+    // A choice made by a slip is not first for those letters for good: it is forgotten by the key a browser's address field forgets by, the answers are in their own order again, and the browser keeps it no longer.
+    const before = palette.getByRole("group", { name: "Chosen before" });
+    const keptFor = async (): Promise<number> =>
+      page.evaluate(
+        () =>
+          (localStorage.getItem("upkeep:chosen") ?? "").split('"query":"cards"')
+            .length - 1
+      );
+    await expect(keptFor()).resolves.toBe(1);
+    await page.keyboard.press("Shift+Delete");
+    await before.waitFor({ state: "detached" });
+    await expect
+      .poll(async () => done.textContent())
+      .toMatch(/^“Cards” no longer finds .+ first\.$/u);
+    await expect(keptFor()).resolves.toBe(0);
+    await expect(
+      palette.getByRole("option", { name: later }).count()
+    ).resolves.toBe(1);
+    // Chosen again, it is first again, and a press on what says so forgets it as the key does.
+    await palette.getByRole("option", { name: later }).click();
+    await palette.waitFor({ state: "hidden" });
+    await open();
+    await page.keyboard.type("cards");
+    await before.getByRole("button", { name: "Forget" }).click();
+    await before.waitFor({ state: "detached" });
+    await expect(keptFor()).resolves.toBe(0);
+    await expect(typing.inputValue()).resolves.toBe("cards");
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
 

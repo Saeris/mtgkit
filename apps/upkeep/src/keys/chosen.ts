@@ -50,6 +50,17 @@ export const chose = (
       ].slice(-most);
 };
 
+/** The choices without the one for `query`: the same choices, where nothing was chosen for it. */
+export const forgot = (
+  before: readonly Chosen[],
+  query: string
+): readonly Chosen[] => {
+  const typed = asked(query);
+  return before.some((one) => one.query === typed)
+    ? before.filter((one) => one.query !== typed)
+    : before;
+};
+
 /** What was chosen for `query` before, if anything was. */
 export const chosenFor = (
   choices: readonly Chosen[],

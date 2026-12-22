@@ -14,7 +14,7 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
-import { chose, chosenFor, readChosen, type Chosen } from "./chosen.ts";
+import { chose, chosenFor, forgot, readChosen, type Chosen } from "./chosen.ts";
 import { read, write } from "./kept.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
 import { ranked } from "./match.ts";
@@ -352,6 +352,22 @@ export const Palette = ({
     [groups, id]
   );
   const current = shown.find(({ at }) => at === chosen) ?? shown[0];
+  // What was chosen for this typing before, where it is an answer now: what there is to forget.
+  const again = shown.find(({ at }) => at.startsWith(`${id}-before-`));
+  // A choice made by a slip would otherwise be first for those letters for good. Forgotten, the answers are in their own order again, and that is said, since the answer that moves is the one that was being looked at.
+  const forget = useCallback(() => {
+    if (again === undefined) {
+      return;
+    }
+    const kept = forgot(choices, query);
+    if (remembers !== undefined) {
+      write(remembers, JSON.stringify(kept));
+    }
+    setChoices(kept);
+    setChosen(undefined);
+    setDone(`“${query.trim()}” no longer finds ${again.find.name} first.`);
+    typing.current?.focus();
+  }, [again, choices, query, remembers]);
   // Whatever the typing or the answers left chosen is in sight.
   useEffect(() => {
     if (current !== undefined) {
@@ -437,9 +453,18 @@ export const Palette = ({
       } else if (event.key === "Enter") {
         event.preventDefault();
         run(current, event.shiftKey, event.ctrlKey || event.metaKey);
+      } else if (
+        event.key === "Delete" &&
+        event.shiftKey &&
+        current !== undefined &&
+        current === again
+      ) {
+        // As a browser's address field forgets what it offers: while the answer chosen before is the one chosen now, and otherwise the key is the field's own.
+        event.preventDefault();
+        forget();
       }
     },
-    [shown, current, run]
+    [shown, current, run, again, forget]
   );
   const pointed = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const at = optionAt(event.target);
@@ -509,8 +534,20 @@ export const Palette = ({
                 aria-labelledby={`${id}-${key}`}
                 aria-busy={!ready}
               >
-                <div id={`${id}-${key}`} role="presentation">
-                  {title}
+                <div role="presentation">
+                  {/* The group is called by its title alone, and not by what is beside it. */}
+                  <span id={`${id}-${key}`}>{title}</span>
+                  {key === "before" ? (
+                    // For a pointer and a finger, which have no keys: not a stop of its own, since the key that does it is said under the answers.
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-forget=""
+                      onClick={forget}
+                    >
+                      Forget
+                    </button>
+                  ) : null}
                 </div>
                 {finds.map((find) => {
                   const at = `${id}-${key}-${find.id}`;
@@ -565,6 +602,12 @@ export const Palette = ({
                     {current.find.next.does}
                   </li>
                 )}
+                {current === again ? (
+                  <li>
+                    <Keys parts={keysOf("Shift+Delete")} />
+                    Forget this choice
+                  </li>
+                ) : null}
                 <li>
                   <Keys parts={ARROWS} />
                   Choose
