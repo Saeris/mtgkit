@@ -284,6 +284,40 @@ describe("adding and taking away the cards a search found", () => {
     expect(numbered(draft, "mainboard", "Counterspell", 4)).toBeUndefined();
   });
 
+  // The number on a card found counts every printing of it a board has, so the number asked for has to as well: with a foil pair and a plain one, "4" that set only the first printing would leave five and say four.
+  it("counts every printing of the card a board has toward the number asked for, adding to the first and taking from the last", () => {
+    const PLAIN = "2a7e3e5c-0000-4000-8000-000000000003";
+    const two: Draft = {
+      ...draft,
+      slots: [
+        opt(2, "mainboard", { finish: "foil" }),
+        bolt(4, "mainboard"),
+        printing("Opt", PLAIN, 1, "mainboard"),
+        opt(1, "sideboard")
+      ]
+    };
+    expect(numbered(two, "mainboard", "Opt", 4)?.slots).toEqual([
+      opt(3, "mainboard", { finish: "foil" }),
+      bolt(4, "mainboard"),
+      printing("Opt", PLAIN, 1, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+    expect(numbered(two, "mainboard", "Opt", 2)?.slots).toEqual([
+      opt(2, "mainboard", { finish: "foil" }),
+      bolt(4, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+    expect(numbered(two, "mainboard", "Opt", 1)?.slots).toEqual([
+      opt(1, "mainboard", { finish: "foil" }),
+      bolt(4, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+    expect(numbered(two, "mainboard", "Opt", 0)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+  });
+
   it("takes one copy from the board named and no other, and the card out of it at none", () => {
     expect(taken(draft, "mainboard", "Opt").slots).toEqual([
       bolt(4, "mainboard"),

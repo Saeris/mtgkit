@@ -12,6 +12,7 @@ import { appHotkeys, PALETTE, SHORTCUTS } from "../src/hotkeys.ts";
 import { Shortcuts } from "../src/keys/drawer.tsx";
 import { useKeptHotkeys } from "../src/keys/kept.ts";
 import { Keys, useKeysOf } from "../src/keys/legend.tsx";
+import { useModalOpen } from "../src/keys/modal.ts";
 import { Palette, togglePalette } from "../src/keys/palette.tsx";
 import { usePlaces } from "./_finds.ts";
 import "./style.css";
@@ -53,9 +54,16 @@ const Layout = ({
   const keys = useMemo(() => ({ platform }), [platform]);
   // The keys a person chose in place of a shortcut's own, kept by their browser (src/keys/kept.ts).
   const kept = useKeptHotkeys("upkeep:hotkeys");
+  // The shortcuts that are a letter are the page's, and are not heard while a dialog is over it. Those with Control or Command still are: the palette's own shuts it.
+  const behind = useModalOpen();
   return (
     <SpriteProvider sprites={sprites}>
-      <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={keys} {...kept}>
+      <HotkeysProvider
+        appHotkeys={appHotkeys}
+        defaultOptions={keys}
+        suspendCharacterKeys={behind}
+        {...kept}
+      >
         <div className={styles.page}>
           <header className={styles.bar}>
             <div className={styles.lead}>

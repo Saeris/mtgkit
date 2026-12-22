@@ -401,6 +401,8 @@ export const Finder = ({
       const { selectionStart, selectionEnd, value } = event.currentTarget;
       if (
         first !== undefined &&
+        // An arrow that is choosing a letter is the keyboard's own.
+        !event.nativeEvent.isComposing &&
         event.key === "ArrowRight" &&
         !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) &&
         selectionStart === value.length &&
