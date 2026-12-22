@@ -3480,6 +3480,34 @@ describe("keeping decks in your own account", () => {
     const focused = async (): Promise<string | null | undefined> =>
       page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
     await expect.poll(focused).toBe("Search the cards");
+    // Not from someone already in another field: the page can be read and pressed before its script has taken over, and whoever is in the name's field by then is writing the deck's name, the rest of which would go into the search. Here the name's field has the focus as soon as it is in the page.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("early-name") !== null) {
+        sessionStorage.removeItem("early-name");
+        new MutationObserver((_, watching) => {
+          const named = document.querySelector<HTMLElement>(
+            '[aria-label="Deck name"]'
+          );
+          if (named !== null) {
+            named.focus();
+            watching.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      }
+    });
+    await page.evaluate(() => {
+      sessionStorage.setItem("early-name", "1");
+    });
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await field.waitFor();
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(focused()).resolves.toBe("Deck name");
     await name.fill("From nothing");
     await field.fill("llanowar");
     await page.getByText("1 card", { exact: true }).waitFor();
