@@ -381,6 +381,26 @@ describe("a search that finds nothing as it is spelt", () => {
     expect(named(["_____"])).toEqual(["_____"]);
   });
 
+  it("is written again with the values of its terms put right too, which are a slip as often as a name is and find nothing just the same", () => {
+    const search = reader();
+    expect(search.respell("t:instnat bolt")).toBe("t:instant bolt");
+    expect(search.respell("mv=1 (t:instnat or t:sorcery)")).toBe(
+      "mv=1 (t:instant or t:sorcery)"
+    );
+    // With the names, where both have slips.
+    expect(search.respell("lightnig t:instnat")).toBe("lightning t:instant");
+    // Only where it then finds something: put right, this one asks for an instant that costs nine.
+    expect(search.respell("t:instnat mv>=9")).toBeUndefined();
+    // And only what is a slip from a value: the start of one finds what it begins.
+    expect(search.search("t:inst bolt").rows).not.toEqual([]);
+    expect(search.respell("t:inst bolt")).toBeUndefined();
+    const flyers = reader({}, [
+      ...cards,
+      source({ name: "Wind Drake", keywords: ["Flying"] })
+    ]);
+    expect(flyers.respell("kw:flyng")).toBe("kw:flying");
+  });
+
   it("offers nothing where there is nothing to put right: a search that finds cards, one with no name in it, a word near no card's, and a word too short to be near only a few", () => {
     const search = reader();
     expect(search.respell("bolt")).toBeUndefined();

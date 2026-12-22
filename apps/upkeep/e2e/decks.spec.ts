@@ -2353,6 +2353,22 @@ describe("keeping decks in your own account", () => {
       );
     // A term that is whole has nothing to be finished with.
     await ways.waitFor({ state: "hidden" });
+    // A value with a slip in it is offered put right, the same way: it finds nothing as it is, which reads as there being no such cards.
+    await field.fill("uro t:creatrue");
+    await ways
+      .getByRole("button", { name: "t:creature the type includes “creature”" })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("uro t:creature ");
+    await field.fill("is:fetchlnad");
+    await page
+      .getByText(
+        "`is:fetchlnad` is not something this search reads, but is near to: fetchland."
+      )
+      .waitFor();
+    await ways
+      .getByRole("button", { name: "is:fetchland it is a fetch land" })
+      .waitFor();
     // A keyword ability is finished from the ones the cards have, the one most of them have first: they are in a part of the file fetched when a search first asks for it, and are offered once it is here.
     await field.fill("kw:e");
     await ways
@@ -2403,6 +2419,13 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => said.textContent())
       .toBe("1 card where the name includes “delver”");
+    // So is a slip in what a term asks for, anywhere in the search: only the last term is finished as it is typed, and this one is not the last.
+    await field.fill("t:creatrue mv=3");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(
+        /^2 cards where the type includes “creature” and .+Nothing is spelt that way: these are for t:creature mv=3\.$/u
+      );
 
     // A search that found a card worth adding is one to make again: it is offered while nothing is typed, and a search that added nothing is not.
     await field.fill("delver");

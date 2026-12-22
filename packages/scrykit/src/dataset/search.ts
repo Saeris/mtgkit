@@ -7,6 +7,7 @@ import {
   costOf,
   GAMES,
   MANA,
+  mendQuery,
   parseQuery,
   RARITIES,
   setOperator,
@@ -1244,21 +1245,25 @@ export const createCardSearch = (
       }
       return { query, rows: hits, problems, apart: left };
     },
-    respell: (written, given = {}) => {
+    respell: (sent, given = {}) => {
       // The list's names are read once here, for however many spellings are tried: one given as something read once would be empty for the second.
       const options =
         given.among === undefined
           ? given
           : { ...given, among: [...given.among] };
-      const asked = reads.search(written, options);
+      const asked = reads.search(sent, options);
+      if (asked.rows.length > 0 || asked.needs !== undefined) {
+        return undefined;
+      }
+      // What its terms ask for first, where one is a slip from a type, a keyword ability or another value of a list (`t:gobiln`): those are few and sure, and with them put right the search may find its cards as it is. Where it does not, its names are spelt again with them put right.
+      const written = mendQuery(sent, reads);
+      if (written !== sent && reads.search(written, options).rows.length > 0) {
+        return written;
+      }
       const named = [
         ...new Set(nameWords(parseQuery(written, formats, normalizeName).query))
       ];
-      if (
-        asked.rows.length > 0 ||
-        asked.needs !== undefined ||
-        named.length === 0
-      ) {
+      if (named.length === 0) {
         return undefined;
       }
       const compared = plainNames();

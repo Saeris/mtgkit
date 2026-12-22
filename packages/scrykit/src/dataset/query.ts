@@ -1,5 +1,7 @@
 // Reads a search as a person writes it, in the part of Scryfall's syntax (https://scryfall.com/docs/syntax) that the search file can answer: words of a card's name, and `key:value` terms for its type, text, colours, colour identity, mana cost and value, power, toughness and loyalty, keyword abilities, the mana it makes, rarity, legality, the games and sets it is printed in, the year of its first printing, and a few of the things `is:` asks, joined by `or`, grouped in parentheses and turned round with `-`; and `order:` and `direction:`, which say how what is found is sorted. What it cannot read it says, term by term, and leaves out, so that the rest of the search still answers and the person is told what was not searched for. `describeQuery` says a search back in words, as Scryfall does over its results, so that a person sees how it was read. Pure, and needing nothing of the search file but its formats.
 
+import { slips, tolerance } from "./names.ts";
+
 /** How a term compares: `:` is the keyword's own way (`c:rg` is at least red and green, `id:rg` at most), and the rest are as written. */
 export type Operator = ":" | "=" | "!=" | "<" | "<=" | ">" | ">=";
 
@@ -148,6 +150,26 @@ const IS_ALSO: Readonly<Record<string, Is>> = {
   battleland: "tangoland",
   triome: "tricycleland",
   trikeland: "tricycleland"
+};
+
+/** The words of `known` that `word` is a slip or two from, as a name is from a card's, the nearest first. */
+const nearTo = (word: string, known: readonly string[]): string[] => {
+  const most = tolerance(word.length);
+  // Three rows longer than the longest of them, which is what the measure writes in.
+  const longest = known.reduce(
+    (length, one) => Math.max(length, one.length),
+    0
+  );
+  const rows = [0, 1, 2].map(() => new Int32Array(longest + 2));
+  return (
+    known
+      // A word longer or shorter by more than that is further than that, and is not measured: only that much either side is.
+      .filter((one) => Math.abs(one.length - word.length) <= most)
+      .map((one) => ({ one, far: slips(word, one, most, rows) }))
+      .filter(({ far }) => far <= most)
+      .toSorted((a, b) => a.far - b.far)
+      .map(({ one }) => one)
+  );
 };
 
 /** The colours, each a bit, in the order Magic writes them. */
@@ -587,13 +609,15 @@ const read = (
   if (keyword === "is" || keyword === "not") {
     const what = IS_ALSO[value] ?? value;
     if (!isIs(what)) {
-      // Half typed, it is named by what it could be and not by everything there is: the list is forty long, and whoever is on the way to one of them does not need the other thirty-nine.
-      const begun = [...IS, ...Object.keys(IS_ALSO)].filter((one) =>
-        one.startsWith(value)
-      );
-      return begun.length > 0 && begun.length <= 6
+      // Half typed, it is named by what it could be, and misspelt, by what it is near; and never by everything there is: the list is over forty long, which is a wall of words to whoever is on the way to one of them, and no help to whoever asked for something Scryfall reads and this does not (`is:foil`).
+      const known = [...IS, ...Object.keys(IS_ALSO)];
+      const begun = known.filter((one) => one.startsWith(value));
+      const near = begun.length > 0 ? [] : nearTo(value, known);
+      return begun.length > 0
         ? `\`${key}:${written}\` is not something this search reads, but is how these begin: ${begun.join(", ")}.`
-        : `\`${key}:${written}\` is not something this search reads: ${IS.join(", ")}.`;
+        : near.length > 0
+          ? `\`${key}:${written}\` is not something this search reads, but is near to: ${near.join(", ")}.`
+          : `\`${key}:${written}\` is not something this search reads.`;
     }
     const is: Query = { kind: "is", what };
     return keyword === "is" ? is : { kind: "not", of: is };
@@ -1193,6 +1217,52 @@ const shownValues: Record<
 
 const KEYED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])(?<value>.*)$/iu;
 
+/** The values of a keyword's list that what was written for one is a slip from, the nearest first, where it is none of them and begins none: `t:creatrue` finds nothing, which reads as there being no such cards, and is one slip from `creature`. Not of a colour's letters, which together are each a value, nor of two letters, which are near too much to say. */
+const mended = (
+  keyword: Keyword,
+  begun: string,
+  vocabulary: Vocabulary
+): string[] => {
+  const values = valuesOf(keyword, vocabulary);
+  return begun.length < 3 ||
+    isWhole(keyword, begun) ||
+    values.some((one) => one.startsWith(begun))
+    ? []
+    : nearTo(begun, values);
+};
+
+/** The terms that have a keyword and one word after it, each with its sign, in a piece of a search that is outside quotation marks. */
+const TERMS = /-?[a-z]+(?:!=|<=|>=|[:=<>])[^\s()"]+/giu;
+
+/**
+ * A search with the values of its terms that have a slip in them written as the values they are nearest, by the measure `completeQuery` offers them by: `t:gobiln c:r` is `t:goblin c:r`. The search as it was written where none has. A term anywhere in it, and not only the last; what is in quotation marks is left as it is.
+ */
+export const mendQuery = (written: string, vocabulary: Vocabulary): string =>
+  written
+    .split('"')
+    // Every other piece is inside quotation marks, the last too where one is still open.
+    .map((piece, at) =>
+      at % 2 === 1
+        ? piece
+        : piece.replaceAll(TERMS, (whole) => {
+            const sign = whole.startsWith("-") ? "-" : "";
+            const {
+              key = "",
+              operator = "",
+              value = ""
+            } = KEYED.exec(whole.slice(sign.length))?.groups ?? {};
+            const keyword = keywords[key.toLowerCase()];
+            const [nearest] =
+              keyword === undefined
+                ? []
+                : mended(keyword, value.toLowerCase(), vocabulary);
+            return nearest === undefined
+              ? whole
+              : `${sign}${key}${operator}${nearest.includes(" ") ? `"${nearest}"` : nearest}`;
+          })
+    )
+    .join('"');
+
 const WORD = /^[a-z]{3,}$/iu;
 
 /**
@@ -1247,12 +1317,14 @@ export const completeQuery = (
   }
   if (keyword !== undefined && value !== undefined) {
     const begun = value.toLowerCase();
+    const begins = isWhole(keyword, begun)
+      ? []
+      : valuesOf(keyword, vocabulary).filter((one) => one.startsWith(begun));
     return (
-      valuesOf(keyword, vocabulary)
-        .filter(
-          (one) =>
-            one.startsWith(begun) && one !== begun && !isWhole(keyword, begun)
-        )
+      [
+        ...begins.filter((one) => one !== begun),
+        ...mended(keyword, begun, vocabulary)
+      ]
         .slice(0, most)
         // A value of two words is one value only in quotation marks.
         .map((one) =>

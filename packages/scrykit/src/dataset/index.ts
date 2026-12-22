@@ -16,6 +16,7 @@ export type { SearchObject, SearchObjects, SearchPart } from "./layout.ts";
 export { createNameMatcher, normalizeName } from "./names.ts";
 export {
   completeQuery,
+  mendQuery,
   describeQuery,
   FALLING,
   formatName,

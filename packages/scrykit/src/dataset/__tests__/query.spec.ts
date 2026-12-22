@@ -3,6 +3,7 @@ import { normalizeName } from "../names.ts";
 import {
   completeQuery,
   describeQuery,
+  mendQuery,
   parseQuery,
   type Parsed
 } from "../query.ts";
@@ -247,11 +248,32 @@ describe("reading a search", () => {
       what: "commander"
     });
     expect(read("not:spell").query).toEqual(read("-is:spell").query);
-    // A printing's finish is not in the search file, which is of cards.
-    expect(read("is:foil").problems[0]).toContain("permanent, spell");
-    // Half typed, it is told what it could be, and not all forty.
+    // A printing's finish is not in the search file, which is of cards: said, and not answered with the forty and more it does read, which nobody reads through in the line under a search.
+    expect(read("is:foil").problems).toEqual([
+      "`is:foil` is not something this search reads."
+    ]);
+    // Half typed, it is told what it could be, however many those are.
     expect(read("is:fetc").problems).toEqual([
       "`is:fetc` is not something this search reads, but is how these begin: fetchland."
+    ]);
+    expect(read("is:sh").problems).toEqual([
+      "`is:sh` is not something this search reads, but is how these begin: shockland, shadowland."
+    ]);
+    expect(read("is:b").problems[0]).toContain(
+      "how these begin: bear, bounceland, bikeland, bondland, bicycleland, battleland."
+    );
+    // Misspelt, it is told what it is near, as a card's name is: a letter swapped, left out or added, and one slip more in a long word.
+    expect(read("is:fetchlnad").problems).toEqual([
+      "`is:fetchlnad` is not something this search reads, but is near to: fetchland."
+    ]);
+    expect(read("not:Vanila").problems).toEqual([
+      "`not:Vanila` is not something this search reads, but is near to: vanilla."
+    ]);
+    expect(read("is:comander").problems[0]).toContain("near to: commander.");
+    expect(read("is:tdfc").problems[0]).toContain("near to: dfc, mdfc.");
+    // And a short word is near nothing longer than itself by more than a slip, which two letters would otherwise be to half the lands.
+    expect(read("is:ub").problems).toEqual([
+      "`is:ub` is not something this search reads."
     ]);
     expect(read("not:tri").problems[0]).toContain(
       "how these begin: tricycleland, triland, triome, trikeland."
@@ -436,6 +458,56 @@ describe("finishing a search being typed", () => {
   const types = ["creature", "instant", "artifact", "elf", "elk", "redcap"];
   const terms = (written: string, most?: number): string[] =>
     completeQuery(written, { formats, types }, most).map(({ term }) => term);
+  const mend = (written: string): string =>
+    mendQuery(written, { formats, types });
+
+  it("offers the value a misspelt one is a slip from, since a search that finds nothing for it reads as there being no such cards", () => {
+    expect(terms("bolt t:creatrue")).toEqual(["t:creature"]);
+    expect(terms("-is:fetchlnad")).toEqual(["-is:fetchland"]);
+    expect(terms("f:vintgae")).toEqual(["f:vintage"]);
+    expect(completeQuery("bolt r:comon", { formats, types })[0]).toEqual({
+      text: "bolt r:common",
+      term: "r:common",
+      says: "it was once printed at common"
+    });
+    // The nearest first, where it is near several: a long word may be two slips from one and one from another.
+    expect(terms("t:elv")).toEqual(["t:elf", "t:elk"]);
+    expect(
+      completeQuery("t:enchantmenn", {
+        formats,
+        types: ["enchantments", "enchantment"]
+      }).map(({ term }) => term)
+    ).toEqual(["t:enchantment", "t:enchantments"]);
+    // What begins a value is finished and not put right; a value is left alone, however near another; and two letters are near too much to say.
+    expect(terms("t:el")).toEqual(["t:elf", "t:elk"]);
+    expect(terms("is:dual")).toEqual([]);
+    expect(terms("is:meld")).toEqual([]);
+    expect(terms("t:ef")).toEqual([]);
+    // A colour's name is put right as any value is, and its letters together are left alone: each is a colour, and no slip from the name of one.
+    expect(terms("c:rde")).toEqual(["c:red"]);
+    expect(terms("id:azorious")).toEqual(["id:azorius"]);
+    expect(terms("id:wubr")).toEqual([]);
+    expect(terms("c:gruu")).toEqual([]);
+  });
+
+  it("puts right the slips in the values of a search's terms wherever they are in it, since only the last is finished as it is typed", () => {
+    expect(mend("t:creatrue c:r")).toBe("t:creature c:r");
+    expect(mend("(T:Creatrue or -is:fetchlnad) bolt f:vintgae")).toBe(
+      "(T:creature or -is:fetchland) bolt f:vintage"
+    );
+    // What is in quotation marks is taken as it is written, closed or still open, and a value in them is not one word.
+    expect(mend('o:"t:creatrue" t:instnat')).toBe('o:"t:creatrue" t:instant');
+    expect(mend('t:instnat "t:creatrue')).toBe('t:instant "t:creatrue');
+    expect(mend('t:"creatrue"')).toBe('t:"creatrue"');
+    // Nothing to put right: a value, the start of one, a number, a word of a name, and a keyword the search does not have.
+    for (const whole of [
+      "t:creature t:cre mv>=3 creatrue frob:creatrue",
+      "c:gruu is:foil",
+      ""
+    ]) {
+      expect(mend(whole)).toBe(whole);
+    }
+  });
 
   it("finishes a keyword's value from the list it is one of, the most used first, and leaves what was typed before it, its sign and its spelling as they were", () => {
     expect(completeQuery("bolt t:cre", { formats, types })).toEqual([
