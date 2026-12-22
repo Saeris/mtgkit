@@ -2106,6 +2106,13 @@ describe("keeping decks in your own account", () => {
     // Typing on takes the Enter back: it asked for the cards of a search that is no longer the one in the field, and going to them would take the field away from someone still writing in it.
     await field.fill("pow>=6");
     await expect.poll(async () => said.textContent()).toBe("Searching…");
+    // A search that asks nothing of the part awaited is answered meanwhile, by the parts that are here: whoever gives up on a slow search and types a card's name is not kept waiting for what they no longer asked. One that asks for the same part waits for it as the first did.
+    await field.fill("elves");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “elves”");
+    await field.fill("pow>=6");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
     await field.press("Enter");
     await field.fill("pow>=5");
     held.more.resolve(undefined);
