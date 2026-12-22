@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  counted,
   filtersKey,
   narrowing,
   NO_FILTERS,
@@ -105,5 +106,25 @@ describe("the searches made before", () => {
     expect(readShown(JSON.stringify("pictures"))).toBe("pictures");
     expect(readShown(null)).toBe("pictures");
     expect(readShown(JSON.stringify("table"))).toBe("pictures");
+  });
+});
+
+describe("a search with a number before it", () => {
+  it("reads the number as how many copies are meant, as a line of a decklist is written, and searches for the rest", () => {
+    expect(counted("4 lightning bolt")).toEqual({
+      count: 4,
+      rest: "lightning bolt"
+    });
+    expect(counted("  20x   forest ")).toEqual({ count: 20, rest: "forest" });
+    expect(counted("3 t:elf mv<=2")).toEqual({ count: 3, rest: "t:elf mv<=2" });
+  });
+
+  it("searches for a number that is not a count: one by itself, none of anything, and a year, which is a card's name", () => {
+    expect(counted("4")).toEqual({ rest: "4" });
+    expect(counted("0 bolt")).toEqual({ rest: "0 bolt" });
+    expect(counted("1996 world champion")).toEqual({
+      rest: "1996 world champion"
+    });
+    expect(counted("bolt 4")).toEqual({ rest: "bolt 4" });
   });
 });
