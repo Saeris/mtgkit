@@ -1920,6 +1920,109 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => page.locator("#search-said").textContent())
       .toBe("2 cards where it has escape");
+
+    // A card the page has no record of is asked of the server, and opens when that comes, whole: where the server answers soon, as here, it is drawn once. One drawn before its record and filled in a moment after would be drawn twice, and would move as it grew.
+    let lookedUp = 0;
+    let withheld: PromiseWithResolvers<undefined> | undefined;
+    const lookup = /\/edit\?cards$/u;
+    await page.route(lookup, async (asking) => {
+      lookedUp += 1;
+      await withheld?.promise;
+      await asking.fallback();
+    });
+    await page.evaluate(() => {
+      document.addEventListener(
+        "beforetoggle",
+        ({ target }) => {
+          if (target instanceof HTMLElement && target.id === "reading") {
+            document.body.dataset["openedWith"] = String(
+              target.querySelectorAll("button").length
+            );
+          }
+        },
+        { capture: true, once: true }
+      );
+    });
+    await searched.fill("fire");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .focus();
+    await page.keyboard.press("i");
+    await opened
+      .getByRole("button", { name: "One more Fire // Ice" })
+      .waitFor();
+    expect(lookedUp).toBe(1);
+    await expect(
+      page.evaluate(() => Number(document.body.dataset["openedWith"]))
+    ).resolves.toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await opened.waitFor({ state: "hidden" });
+
+    // Where the server is slow to answer, the card opens without its record, with what the search knows of it: its name, and the picture the cards found show. A press that showed nothing until the server answered would seem not to have been made for as long as that took, which on a poor connection is seconds. What can be pressed comes with the record and not before: it is under what the card says, and would move from under a press as that came.
+    withheld = Promise.withResolvers<undefined>();
+    await searched.fill("delver");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Delver of Secrets/u })
+      .focus();
+    await page.keyboard.press("i");
+    await expect
+      .poll(async () =>
+        opened.getByRole("heading", { level: 2 }).first().textContent()
+      )
+      .toContain("Delver of Secrets");
+    // The record is still on its way: this is the card before it.
+    expect(lookedUp).toBe(2);
+    await expect(opened.getByRole("button").count()).resolves.toBe(0);
+    await expect(opened.getByRole("link").count()).resolves.toBe(0);
+    withheld.resolve(undefined);
+    await opened
+      .getByRole("button", {
+        name: "One more Delver of Secrets // Insectile Aberration"
+      })
+      .waitFor();
+    await opened.getByRole("link", { name: "View on Scryfall" }).waitFor();
+    await opened.getByText(/look at the top card of your library/u).waitFor();
+    // Its pictures are this app's own copies from then on, both sides of it: the one the cards found show, which it opened with, is Scryfall's image host's, and a page's pictures are not left to that host for longer than they must be. Here it refuses every picture, as it has for hours at a time.
+    await expect
+      .poll(async () =>
+        opened
+          .locator("img")
+          .evaluateAll((pictures) =>
+            pictures.map(
+              (picture) =>
+                /^\/pictures\/grid\/(?:front|back)\//u.exec(
+                  picture.getAttribute("src") ?? ""
+                )?.[0]
+            )
+          )
+      )
+      .toEqual(["/pictures/grid/front/", "/pictures/grid/back/"]);
+    await page.keyboard.press("Escape");
+    await opened.waitFor({ state: "hidden" });
+
+    // A card shut while its record is on its way stays shut when it comes: it was shut by whoever was reading it.
+    withheld = Promise.withResolvers<undefined>();
+    await searched.fill("plains");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Plains/u })
+      .focus();
+    await page.keyboard.press("i");
+    await expect
+      .poll(async () =>
+        opened.getByRole("heading", { level: 2 }).first().textContent()
+      )
+      .toContain("Plains");
+    await page.keyboard.press("Escape");
+    await opened.waitFor({ state: "hidden" });
+    const answered = page.waitForResponse(lookup);
+    withheld.resolve(undefined);
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(opened.isVisible()).resolves.toBe(false);
+    await page.unroute(lookup);
     await searched.fill("t=elf");
     await expect
       .poll(async () => page.locator("#search-said").textContent())

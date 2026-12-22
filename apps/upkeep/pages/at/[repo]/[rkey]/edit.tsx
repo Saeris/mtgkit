@@ -50,9 +50,11 @@ import {
   counted,
   filtersKey,
   likeOf,
+  pictureOf,
   readFilters,
   readRecent,
-  RECENT_KEY
+  RECENT_KEY,
+  sketchOf
 } from "../../../../src/finding.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
@@ -62,7 +64,7 @@ import {
   useSettled,
   type Judged
 } from "../../../decks/_arena";
-import { Finder, pictureOf, useFinderKeys } from "../../../decks/_gallery";
+import { Finder, useFinderKeys } from "../../../decks/_gallery";
 import { useKept } from "../../../decks/_kept";
 import { Hands } from "../../../decks/_hands";
 import { Deck, Drawn, Oracle, type Editor } from "../../../decks/_view";
@@ -81,6 +83,9 @@ const shortcuts = (): void => {
 
 /** Where a card opened from the gallery is placed: by its picture there. */
 const PLACED = { positionAnchor: "--reading" };
+
+/** How long a card's record may take, in milliseconds, before the card is opened without it. Longer than the server takes to answer where the connection is good, so that a card there opens once and whole: one that opened with less and was filled in a moment later would be drawn twice, and would move as it grew, since it is placed by its middle. */
+const SOON = 400;
 
 /** The boards a card can be moved to, in the order a deck is read. */
 const BOARDS = [
@@ -661,11 +666,16 @@ const Editor = ({
     },
     [repo, rkey, inTurn]
   );
+  // The card as the page already has it, where it does: one of the deck's, or one looked up before.
+  const had = useCallback(
+    ({ id, name: called }: Found): Card | undefined =>
+      known.current.find((card) => card.id === id || card.name === called),
+    []
+  );
   const cardOf = useCallback(
-    async ({ id, name: called }: Found): Promise<Card | undefined> => {
-      const have = known.current.find(
-        (card) => card.id === id || card.name === called
-      );
+    async (found: Found): Promise<Card | undefined> => {
+      const have = had(found);
+      const { id } = found;
       if (have !== undefined || id === undefined) {
         return have;
       }
@@ -674,7 +684,7 @@ const Editor = ({
       const card = await asking;
       return card;
     },
-    [lookUp]
+    [lookUp, had]
   );
   // What adding a card says once it is done, to whoever waits to say it: the palette, while it stays open over the page.
   const adding = useCallback(
@@ -902,29 +912,49 @@ const Editor = ({
     }
   }, []);
 
-  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
+  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery. Its record, where the page has not got it, is asked of the server, and the card opens when that comes, whole. Where it is slow to come the card opens without it (`SOON`), with as much as the search knows of it: a press that showed nothing until the server answered was a press that seemed not to have been made, for as long as that took.
   const [reading, setReading] = useState<{
     row: number;
-    card: Card;
     found: Found;
+    card?: Card;
   }>();
+  // The card last asked for, by its row, until it is shut: a record that comes after another card was asked for, or after its own was shut, opens nothing.
+  const wanted = useRef<number | undefined>(undefined);
   const read = useCallback(
     (found: Found): void => {
-      // A card shut from inside it (its Close, or Escape after its buttons were pressed) sends the focus back to the picture it was first opened from, which the gallery takes for the next card to read: while the card is drawn and not open, nothing is being asked for.
+      // A card shut from inside it (its Close, or Escape after its buttons were pressed) sends the focus back to the picture it was first opened from, which the gallery takes for the next card to read: it is not, while the card is shut.
       const shut = document.getElementById("reading");
       if (shut !== null && !shut.matches(":popover-open")) {
         return;
       }
+      wanted.current = found.row;
+      const have = had(found);
+      if (have !== undefined) {
+        setReading({ row: found.row, found, card: have });
+        return;
+      }
+      // Not one found before the ids of the search file were read: it has no picture to show, and no record to wait for.
+      const sketch =
+        found.id === undefined
+          ? undefined
+          : setTimeout(() => {
+              if (wanted.current === found.row) {
+                setReading({ row: found.row, found });
+              }
+            }, SOON);
       void (async (): Promise<void> => {
         const card = await cardOf(found);
+        clearTimeout(sketch);
         if (card === undefined) {
           setSaid(`${found.name} could not be looked up just now.`);
           return;
         }
-        setReading({ row: found.row, card, found });
+        if (wanted.current === found.row) {
+          setReading({ row: found.row, found, card });
+        }
       })();
     },
-    [cardOf]
+    [cardOf, had]
   );
   // Shown once it is drawn, with the card it now is.
   useEffect(() => {
@@ -939,6 +969,7 @@ const Editor = ({
     const toggled = (event: Event): void => {
       if (event instanceof ToggleEvent && event.newState === "closed") {
         setReading(undefined);
+        wanted.current = undefined;
         // The focus, where the browser sent it back into the gallery, goes to the card that was being read and not to the one reading began at.
         const tiles = list.current;
         if (tiles?.contains(document.activeElement) === true) {
@@ -956,6 +987,9 @@ const Editor = ({
   const readingAs = useMemo(() => {
     if (reading === undefined) {
       return undefined;
+    }
+    if (reading.card === undefined) {
+      return sketchOf(reading.found);
     }
     // As a row of a deck of this one card, which is what knows how to show a card.
     const [first] = viewDeck(
@@ -994,7 +1028,7 @@ const Editor = ({
   // The searches the card read opens onto: a card is as often the way to the next search as the end of one.
   const readLike = useMemo(
     () =>
-      readFound === undefined ? [] : likeOf(readFound, reading?.card.keywords),
+      readFound === undefined ? [] : likeOf(readFound, reading?.card?.keywords),
     [readFound, reading]
   );
   const pivot = useCallback(
@@ -1379,62 +1413,68 @@ const Editor = ({
             style={PLACED}
             wanted
             heading="h2"
+            sameAs={String(readFound.row)}
           >
-            <div className={space.counted}>
-              <span>In the {titleOf(board).toLowerCase()}</span>
-              <button
-                type="button"
-                className="button quiet"
-                aria-label={`Take one ${readFound.name} away`}
-                disabled={readHeld === 0}
-                onClick={readLess}
-              >
-                <Minus aria-hidden />
-              </button>
-              <Many
-                held={readHeld}
-                label={`How many ${readFound.name} in the ${titleOf(board).toLowerCase()}`}
-                onCount={readMany}
-                onEnter={readOn}
-              />
-              <button
-                type="button"
-                className="button quiet"
-                ref={oneMore}
-                aria-label={`One more ${readFound.name}`}
-                onClick={readMore}
-              >
-                <Plus aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                popoverTarget="reading"
-                popoverTargetAction="hide"
-              >
-                Close
-              </button>
-            </div>
-            {/* After what is done with the card, which is what it was opened for: on a phone a card that says much is taller than the screen, and it is these that are scrolled to. */}
-            {readLike.length > 0 ? (
-              <div className={space.like}>
-                <span id="reading-like">More like it</span>
-                <ul aria-labelledby="reading-like">
-                  {readLike.map((term) => (
-                    <li key={term}>
-                      <button
-                        type="button"
-                        data-term={term}
-                        aria-label={`Search for ${term}`}
-                        onClick={pivot}
-                      >
-                        <code>{term}</code>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+            {/* With the record, and not before it: what the card says comes over these, and a button that moved down as it came would be gone from under the press meant for it. */}
+            {reading.card === undefined ? null : (
+              <>
+                <div className={space.counted}>
+                  <span>In the {titleOf(board).toLowerCase()}</span>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    aria-label={`Take one ${readFound.name} away`}
+                    disabled={readHeld === 0}
+                    onClick={readLess}
+                  >
+                    <Minus aria-hidden />
+                  </button>
+                  <Many
+                    held={readHeld}
+                    label={`How many ${readFound.name} in the ${titleOf(board).toLowerCase()}`}
+                    onCount={readMany}
+                    onEnter={readOn}
+                  />
+                  <button
+                    type="button"
+                    className="button quiet"
+                    ref={oneMore}
+                    aria-label={`One more ${readFound.name}`}
+                    onClick={readMore}
+                  >
+                    <Plus aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    popoverTarget="reading"
+                    popoverTargetAction="hide"
+                  >
+                    Close
+                  </button>
+                </div>
+                {/* After what is done with the card, which is what it was opened for: on a phone a card that says much is taller than the screen, and it is these that are scrolled to. */}
+                {readLike.length > 0 ? (
+                  <div className={space.like}>
+                    <span id="reading-like">More like it</span>
+                    <ul aria-labelledby="reading-like">
+                      {readLike.map((term) => (
+                        <li key={term}>
+                          <button
+                            type="button"
+                            data-term={term}
+                            aria-label={`Search for ${term}`}
+                            onClick={pivot}
+                          >
+                            <code>{term}</code>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            )}
           </Oracle>
         ) : null}
       </section>

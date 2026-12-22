@@ -28,6 +28,7 @@ import {
   SORTS,
   TYPES,
   narrowing,
+  pictureOf,
   readFilters,
   readRecent,
   readShown,
@@ -203,10 +204,6 @@ export const useCardSearch = (
     };
   }, [parts, failed, found, more]);
 };
-
-/** A printing's picture on Scryfall's image host, which is named by the printing's id alone. */
-export const pictureOf = (id: string, size: "small" | "normal"): string =>
-  `https://cards.scryfall.io/${size}/front/${id.charAt(0)}/${id.charAt(1)}/${id}.jpg`;
 
 /** A press that leaves the focus where it is. */
 const kept = (event: React.MouseEvent): void => {
