@@ -439,13 +439,15 @@ const lands: Partial<Record<Is, { basics?: number; says: RegExp }>> = {
   filterland: {
     says: /^\{t\}: add \{c\}\.\|\{[wubrg]\/[wubrg]\}, \{t\}: add /u
   },
+  // The ten that return any land, the five they are named for, which are lost unless a land of one type is returned, and the one that says more of what was returned.
   bounceland: {
     says: said(
-      String.raw`this land enters tapped\.\|when this land enters, return a land you control to its owner's hand\.\|\{t\}: add ${MADE}${MADE}\.`
+      String.raw`this land enters tapped\.\|when this land enters, (?:return a land|sacrifice it unless you return an untapped ${BASIC}) you control to its owner's hand\.[^|]*\|\{t\}: add ${MADE}${MADE}\.`
     )
   },
+  // Itself, and a creature of its own: not a copy of another, and not something else it makes one. That it is still a land is said in as many ways as there are years of them, and by some not at all.
   creatureland: {
-    says: /(?:this land|~) becomes an? [^|]*creature[^|]*it's still a land/u
+    says: /(?:this land|~|\bit) becomes? an? (?!copy\b)[^|]*\bcreature\b/u
   },
   scryland: {
     says: said(
@@ -791,7 +793,9 @@ export const createCardSearch = (
         : (row): boolean => compared[row]?.includes(query.text) ?? false;
     }
     if (query.kind === "type") {
-      return (row) => typed[row]?.includes(query.text) ?? false;
+      return query.whole
+        ? (row): boolean => hasWhole(typed[row] ?? "", query.text)
+        : (row): boolean => typed[row]?.includes(query.text) ?? false;
     }
     if (query.kind === "text") {
       return (row) => text?.[row]?.includes(query.text) ?? false;

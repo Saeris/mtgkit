@@ -12,7 +12,8 @@ export type Query =
   | { kind: "all" }
   /** The name has these letters, as `normalizeName` writes a name; `exact`, it is them. */
   | { kind: "name"; text: string; exact: boolean }
-  | { kind: "type"; text: string }
+  /** The type line has these letters; `whole`, it has them as whole words of it, which is what `=` asks where `:` asks for the letters: `t:orc` is every sorcery too. */
+  | { kind: "type"; text: string; whole?: true }
   /** What the card says has this, in lower case, `~` standing for the card's own name. */
   | { kind: "text"; text: string }
   /** Colours as bits (`COLOURS`). `many` asks for more than one colour, whichever they are. */
@@ -491,6 +492,9 @@ const read = (
   if (keyword === "name") {
     return { kind: "name", text: normalize(written), exact };
   }
+  if (keyword === "type" && operator === "=") {
+    return { kind: "type", text: value, whole: true };
+  }
   if (keyword === "type" || keyword === "text") {
     return { kind: keyword, text: value };
   }
@@ -900,6 +904,9 @@ const said = (query: Query, not: boolean): string | undefined => {
       ? `the name is${no} “${query.text}”`
       : `the name ${not ? "does not include" : "includes"} “${query.text}”`;
   }
+  if (query.kind === "type" && query.whole) {
+    return `the type ${not ? "does not have" : "has"} the word${query.text.includes(" ") ? "s" : ""} “${query.text}”`;
+  }
   if (query.kind === "type" || query.kind === "text") {
     return `the ${query.kind} ${not ? "does not include" : "includes"} “${query.text}”`;
   }
@@ -1041,7 +1048,7 @@ export const describeQuery = (query: Query, not = false): string => {
       const includes =
         query.kind === "and" &&
         ((one.kind === "name" && !one.exact) ||
-          one.kind === "type" ||
+          (one.kind === "type" && !one.whole) ||
           one.kind === "text");
       if (includes) {
         if (run?.kind !== one.kind) {

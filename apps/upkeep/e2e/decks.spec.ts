@@ -1865,6 +1865,21 @@ describe("keeping decks in your own account", () => {
     await page.getByText("No Llanowar Elves in the deck.").waitFor();
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(counted).toBe("1");
+    // The window left for another, half way to a number, is not the field left: the 2 on the way to 25 is not the deck's, and is still in the field to go on from, so that the 25 is one change to undo.
+    await many.focus();
+    await many.pressSequentially("2");
+    await many.evaluate((field) => {
+      // As a browser tells a field its window was left: the field is still the one the page has the focus in.
+      field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    await many.pressSequentially("5");
+    await expect.poll(counted).toBe("25");
+    await opened.getByText("View on Scryfall").focus();
+    await page.getByText("25 Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await expect.poll(counted).toBe("1");
     await opened.getByRole("button", { name: "Close" }).click();
     await opened.waitFor({ state: "hidden" });
     await page.getByText("2 cards · 1 sideboard").waitFor();
@@ -1873,14 +1888,18 @@ describe("keeping decks in your own account", () => {
     const like = opened.getByRole("list", { name: "More like it" });
     await expect
       .poll(async () => like.getByRole("button").allInnerTexts())
-      .toEqual(["t:elf", "t:druid", "t:creature c=g mv=1"]);
-    await like.getByRole("button", { name: "Search for t:elf" }).click();
+      .toEqual(["t=elf", "t=druid", "t=creature c=g mv=1"]);
+    // Asked for from among the deck's own cards, it is still every card that is searched: more like it are the cards the deck does not have.
+    const among = page.getByLabel("Search among");
+    await among.selectOption("deck");
+    await like.getByRole("button", { name: "Search for t=elf" }).click();
     await opened.waitFor({ state: "hidden" });
     const searched = page.getByLabel("Search the cards", { exact: true });
-    await expect.poll(async () => searched.inputValue()).toBe("t:elf");
+    await expect.poll(async () => searched.inputValue()).toBe("t=elf");
+    await expect.poll(async () => among.inputValue()).toBe("");
     await expect
       .poll(async () => page.locator("#search-said").textContent())
-      .toBe("1 card where the type includes “elf”");
+      .toBe("1 card where the type has the word “elf”");
     await expect
       .poll(async () =>
         page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
@@ -1895,6 +1914,13 @@ describe("keeping decks in your own account", () => {
     await page.getByText("4 cards · 1 sideboard").waitFor();
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("2 cards · 1 sideboard").waitFor();
+    // Saved by the keys while a number is still in its field, the deck is saved with that number: the keys work from inside a field, and what was typed would otherwise be left behind with the page.
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Llanowar Elves\./u })
+      .focus();
+    await page.keyboard.press("i");
+    await many.fill("2");
     await page.keyboard.press("ControlOrMeta+s");
     await page.getByRole("link", { name: "Edit the deck" }).waitFor();
 
@@ -1908,7 +1934,7 @@ describe("keeping decks in your own account", () => {
     );
     expect(
       elves.map(({ quantity, section }) => `${quantity} ${section}`).toSorted()
-    ).toEqual(["1 mainboard", "1 sideboard"]);
+    ).toEqual(["1 sideboard", "2 mainboard"]);
     const printings = (await scryfallCards())
       .filter(({ name }) => name === "Llanowar Elves")
       .map(({ id }) => id);

@@ -407,6 +407,20 @@ describe("saying a search back", () => {
     );
   });
 
+  it("says a type asked for by its whole word apart from one asked for by its letters, since they do not find the same cards", () => {
+    expect(read("t=orc").query).toEqual({
+      kind: "type",
+      text: "orc",
+      whole: true
+    });
+    expect(read("t:orc").query).toEqual({ kind: "type", text: "orc" });
+    expect(said("t=orc")).toBe("the type has the word “orc”");
+    expect(said("-t=orc")).toBe("the type does not have the word “orc”");
+    expect(said("t:elf t:druid t=orc")).toBe(
+      "the type includes “elf” and “druid” and the type has the word “orc”"
+    );
+  });
+
   it("keeps alternatives apart from what stands beside them, so that `and` and `or` are never one run of words", () => {
     expect(said("(t:elf or t:goblin) pow>tou")).toBe(
       "(the type includes “elf” or the type includes “goblin”) and the power is more than the toughness"
@@ -452,7 +466,7 @@ describe("finishing a search being typed", () => {
       {
         text: "(t:elf or -type=instant",
         term: "-type=instant",
-        says: "the type does not include “instant”"
+        says: "the type does not have the word “instant”"
       }
     ]);
   });

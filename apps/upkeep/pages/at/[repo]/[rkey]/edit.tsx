@@ -375,7 +375,7 @@ const AsText = ({
 };
 
 /**
- * How many of a card a board has, as a field: a number typed is that many. A finger has no number keys, and a tap a copy is seventeen taps for a deck's Islands; the keys 1 to 9 stop at nine. Done when the field is left, so that 17 is one change to undo and not two, and until then it shows what is typed and not what the board has. Enter leaves it, by `onEnter`, which puts the focus somewhere: leaving is then the one way a number is done, where Enter doing it too would do it twice, and the keys that undo are the deck's again and not the field's.
+ * How many of a card a board has, as a field: a number typed is that many. A finger has no number keys, and a tap a copy is seventeen taps for a deck's Islands; the keys 1 to 9 stop at nine. Done when the field is left, so that 17 is one change to undo and not two, and until then it shows what is typed and not what the board has. Enter leaves it, by `onEnter`, which puts the focus somewhere: leaving is then the one way a number is done, where Enter doing it too would do it twice, and the keys that undo are the deck's again and not the field's. A window left for another is not the field left: the 1 on the way to 17 stays in the field. A field taken away before it is left, as what it is in may be shut by a press a browser does not move the focus for, is done as it goes.
  */
 const Many = ({
   held,
@@ -390,13 +390,24 @@ const Many = ({
 }): React.JSX.Element => {
   // What is typed, while it is being typed.
   const [typing, setTyping] = useState<string>();
-  const begun = useCallback((event: React.FocusEvent<HTMLInputElement>) => {
-    setTyping(event.target.value);
-    // Chosen whole, to be typed over.
-    event.target.select();
-  }, []);
+  // The same, for when the field is taken away: what is typed and not yet done.
+  const pending = useRef<string>(undefined);
+  const begun = useCallback(
+    (event: React.FocusEvent<HTMLInputElement>) => {
+      // Come back to, from another window, it is as it was left.
+      if (typing === undefined) {
+        setTyping(event.target.value);
+        // Chosen whole, to be typed over.
+        event.target.select();
+      }
+    },
+    [typing]
+  );
   const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setTyping(event.target.value.replaceAll(/\D/gu, "").slice(0, 2));
+    // Three digits, which no deck needs of a card and a list pasted in may have.
+    const digits = event.target.value.replaceAll(/\D/gu, "").slice(0, 3);
+    setTyping(digits);
+    pending.current = digits;
   }, []);
   const done = useCallback(
     (text: string | undefined): void => {
@@ -406,10 +417,28 @@ const Many = ({
     },
     [held, onCount]
   );
-  const left = useCallback(() => {
-    done(typing);
-    setTyping(undefined);
-  }, [done, typing]);
+  const left = useCallback(
+    (event: React.FocusEvent<HTMLInputElement>) => {
+      // The window was left, and not the field, which the page still has the focus in.
+      if (document.activeElement === event.target) {
+        return;
+      }
+      done(typing);
+      setTyping(undefined);
+      pending.current = undefined;
+    },
+    [done, typing]
+  );
+  const last = useRef(done);
+  useEffect(() => {
+    last.current = done;
+  }, [done]);
+  useEffect(
+    () => (): void => {
+      last.current(pending.current);
+    },
+    []
+  );
   const keyed = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (event.key === "Enter") {
@@ -953,10 +982,13 @@ const Editor = ({
     (event: React.MouseEvent<HTMLButtonElement>) => {
       // Shut first, so that the focus the browser gives back as it shuts is given before the search takes it.
       document.getElementById("reading")?.hidePopover();
-      // With the focus in the search to go on from, where there are keys to go on with: a finger's keyboard would come up over the cards it asked to see.
+      // With the focus in the search to go on from, where there are keys to go on with, which is where it was pressed by one or a mouse is what points: a finger's keyboard would come up over the cards it asked to see.
       inGallery(
         event.currentTarget.dataset["term"] ?? "",
-        !matchMedia("(hover: hover) and (pointer: fine)").matches
+        !(
+          event.currentTarget.matches(":focus-visible") ||
+          matchMedia("(hover: hover) and (pointer: fine)").matches
+        )
       );
     },
     [inGallery]
@@ -1175,10 +1207,24 @@ const Editor = ({
   const send = useCallback(() => {
     void save();
   }, [save]);
+  // Asked for by the keys, which work from inside a field: a number still in its field is done first, by the field being left and come back to, and the deck is saved a frame later, as the deck it is once it has that number.
+  const saves = useRef<() => void>(undefined);
+  useEffect(() => {
+    saves.current = (): void => {
+      if (dirty && !saving && !over()) {
+        send();
+      }
+    };
+  }, [dirty, saving, send]);
   useHotkey(appHotkeys["deck.save"], () => {
-    if (dirty && !saving && !over()) {
-      send();
+    const { activeElement: active } = document;
+    if (active instanceof HTMLInputElement && active.closest("#reading")) {
+      active.blur();
+      active.focus();
     }
+    requestAnimationFrame(() => {
+      saves.current?.();
+    });
   });
 
   // The deck's name, where the deck's page has it, as a field.

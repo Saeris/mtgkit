@@ -269,7 +269,7 @@ export interface FinderProps {
   onRead: (card: Found) => void;
   /** The card being read, whose picture the opened card is placed by. */
   reading: number | undefined;
-  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus unless it is asked for `quietly`, as a finger asks, whose keyboard would come up over what was found. */
+  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus unless it is asked for `quietly`, as a finger asks, whose keyboard would come up over what was found. Every card is searched, whichever were being looked through: what is asked for from elsewhere is asked of the cards, and among the deck's own it would find only what the deck has. */
   searches: React.RefObject<((text: string, quietly?: boolean) => void) | null>;
   /** The search's field and the gallery, for the page to send the focus to. */
   field: React.RefObject<HTMLInputElement | null>;
@@ -447,11 +447,14 @@ export const Finder = ({
     () =>
       (asked: string, quietly = false): void => {
         setText(asked);
+        if (filters.held) {
+          keepFilters({ ...filters, held: false });
+        }
         if (!quietly) {
           field.current?.focus();
         }
       },
-    [field]
+    [field, filters, keepFilters]
   );
   // How the term being typed could be finished, once the search of exactly what is in the field has answered: an answer to what was there a letter ago would finish it without that letter.
   const offers = results.of === text ? results.offers : NO_OFFERS;
