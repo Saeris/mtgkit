@@ -17,9 +17,9 @@ export const TYPES = [
   "Land"
 ] as const;
 
-/** The orders the cards found may be shown in, each by what a person calls it. */
+/** The orders the cards found may be shown in, each by what a person calls it. The first is called by whose count it is: it counts Commander decks, and a card Modern plays most is not first by it. */
 export const SORTS: ReadonlyArray<{ key: Sort; name: string }> = [
-  { key: "rank", name: "Most played" },
+  { key: "rank", name: "EDHREC rank" },
   { key: "name", name: "Name" },
   { key: "mv", name: "Mana value" },
   { key: "color", name: "Colour" }

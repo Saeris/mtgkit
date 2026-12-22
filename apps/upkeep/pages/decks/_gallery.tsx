@@ -305,6 +305,16 @@ export const Finder = ({
     },
     [filters, keepFilters, keepShown]
   );
+  // To the filters from anywhere, shown first where a narrow window has them put away.
+  useHotkey(appHotkeys["go.filters"], () => {
+    setOpen(true);
+    requestAnimationFrame(() => {
+      document
+        .getElementById("search-filters")
+        ?.querySelector<HTMLElement>("button:enabled, select:enabled")
+        ?.focus();
+    });
+  });
   useHotkey(appHotkeys["cards.shown"], () => {
     keepShown(shownAs === "list" ? "pictures" : "list");
   });
