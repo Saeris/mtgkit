@@ -1231,6 +1231,18 @@ const shownValues: Record<
 
 const KEYED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])(?<value>.*)$/iu;
 
+/** Whether a value that is none of its keyword's list is read as it is written all the same, and so is no slip, however near one of the list it is: a colour by a name or a spelling the list does not offer (`colourless`), a part of a type, which is what a type is found by (`t:zard` is the wizards and the lizards), and what may be a set's code, which is asked of the cards and of no list here (`in:`). */
+const isRead = (
+  keyword: Keyword,
+  value: string,
+  values: readonly string[]
+): boolean =>
+  keyword === "in" ||
+  (keyword === "type" && values.some((one) => one.includes(value))) ||
+  ((keyword === "colors" || keyword === "identity") &&
+    bitsOf(value) !== undefined) ||
+  (keyword === "produces" && manaBits(value) !== undefined);
+
 /** The values of a keyword's list that what was written for one is a slip from, the nearest first, where it is none of them and begins none: `t:creatrue` finds nothing, which reads as there being no such cards, and is one slip from `creature`. Not of a colour's letters, which together are each a value, nor of two letters, which are near too much to say. */
 const mended = (
   keyword: Keyword,
@@ -1240,6 +1252,7 @@ const mended = (
   const values = valuesOf(keyword, vocabulary);
   return begun.length < 3 ||
     isWhole(keyword, begun) ||
+    isRead(keyword, begun, values) ||
     values.some((one) => one.startsWith(begun))
     ? []
     : nearTo(begun, values);

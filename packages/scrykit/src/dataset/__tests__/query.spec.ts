@@ -519,6 +519,21 @@ describe("finishing a search being typed", () => {
     }
   });
 
+  it("leaves a value alone that is read as it is written, however near it is to one of the list: a search that was understood is not one to put right, or to ask after", () => {
+    // Colourless as most of the world spells it is read, and is a letter from the spelling the list has.
+    const colourless = "c:colourless id:colourless produces:colourless";
+    expect(mend(colourless)).toBe(colourless);
+    expect(terms("c:colourless")).toEqual([]);
+    // A type is found by any part of it: `zard` is the wizards and the lizards, and a slip from a bard.
+    const kinds = { formats, types: ["wizard", "lizard", "bard"] };
+    expect(mendQuery("t:zard", kinds)).toBe("t:zard");
+    expect(completeQuery("t:zard", kinds)).toEqual([]);
+    expect(mendQuery("t:wizrad", kinds)).toBe("t:wizard");
+    // A set's code is asked of the cards, which a list of games does not have, and is as short as a game's name.
+    expect(mend("in:paer")).toBe("in:paer");
+    expect(mend("game:paer")).toBe("game:paper");
+  });
+
   it("finishes a keyword's value from the list it is one of, the most used first, and leaves what was typed before it, its sign and its spelling as they were", () => {
     expect(completeQuery("bolt t:cre", { formats, types })).toEqual([
       {
