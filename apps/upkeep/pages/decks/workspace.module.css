@@ -1196,10 +1196,45 @@
       margin: 0.5rem 0 0;
     }
 
+    /* The columns are as wide in one table as in the other, whatever is in them: the figures of the cards are read under the figures of the kinds. */
     table {
       inline-size: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
       font-variant-numeric: tabular-nums;
+    }
+
+    thead th:nth-child(2) {
+      inline-size: 12%;
+    }
+
+    thead th:nth-child(n + 3) {
+      inline-size: 16%;
+    }
+
+    /* On a narrow window the figures have a larger share, enough for the longest word over them, which is never broken in two. */
+    @media (width < 48rem) {
+      thead th:nth-child(2) {
+        inline-size: 15%;
+      }
+
+      thead th:nth-child(n + 3) {
+        inline-size: 18%;
+      }
+
+      th:not(:first-child),
+      td {
+        padding-inline: 0.2rem;
+      }
+    }
+
+    thead th {
+      overflow-wrap: normal;
+    }
+
+    /* The cards under the kinds, with room between the two. */
+    table + table {
+      margin-block-start: 1.25rem;
     }
 
     th,

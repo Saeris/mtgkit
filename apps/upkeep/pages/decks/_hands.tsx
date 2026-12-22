@@ -3,7 +3,6 @@ import type { Row } from "@mtgkit/decklist-tile/view";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  atLeastOne,
   bottomed,
   canDraw,
   canMulligan,
@@ -12,8 +11,10 @@ import {
   HAND,
   handOf,
   mulliganed,
+  oddsOf,
   owed,
   spread,
+  type Chance,
   type Sample
 } from "../../src/hands.ts";
 import { appHotkeys } from "../../src/hotkeys.ts";
@@ -38,6 +39,58 @@ const chanceOf = (chance: number): string => {
 /** The turns the odds are said for, on the play: the opening hand, and then a card a turn from the second. */
 const TURNS = [1, 3, 5] as const;
 const seenBy = (turn: number): number => HAND + turn - 1;
+
+/** A table of chances: a row for each kind of card, or each card, with how many the deck has and the chance of at least one by each turn. The cards the deck has one of, where they are many, are its last row, said once. */
+const Chances = ({
+  caption,
+  of,
+  count,
+  rows,
+  singles
+}: {
+  caption: string;
+  of: string;
+  count: string;
+  rows: readonly Chance[];
+  singles?: { count: number; by: readonly number[] };
+}): React.JSX.Element => (
+  <table>
+    <caption>{caption}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{of}</th>
+        <th scope="col">{count}</th>
+        {TURNS.map((turn) => (
+          <th key={turn} scope="col">
+            {turn === 1 ? "Opening hand" : `By turn ${turn}`}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map(({ name, quantity, by }) => (
+        <tr key={name}>
+          <th scope="row">{name}</th>
+          <td>{quantity}</td>
+          {by.map((chance, at) => (
+            <td key={TURNS[at]}>{chanceOf(chance)}</td>
+          ))}
+        </tr>
+      ))}
+      {singles === undefined ? null : (
+        <tr>
+          <th scope="row">
+            Each of the {singles.count} cards the deck has one of
+          </th>
+          <td>1</td>
+          {singles.by.map((chance, at) => (
+            <td key={TURNS[at]}>{chanceOf(chance)}</td>
+          ))}
+        </tr>
+      )}
+    </tbody>
+  </table>
+);
 
 /** A picture that did not arrive leaves the card's name, which is under it, to be read. */
 const hide = (event: React.SyntheticEvent<HTMLImageElement>): void => {
@@ -145,13 +198,7 @@ export const Hands = ({
       return undefined;
     }
     const total = dealing.pile.length;
-    // A card by its name, however many printings of it the deck has: it is the card that is drawn.
-    const copies = new Map<string, number>();
-    let lands = 0;
-    for (const { name, group } of dealing.pile) {
-      copies.set(name, (copies.get(name) ?? 0) + 1);
-      lands += group === "Lands" ? 1 : 0;
-    }
+    const lands = dealing.pile.filter(({ group }) => group === "Lands").length;
     const chances = spread(total, lands, HAND);
     return {
       lands,
@@ -159,16 +206,7 @@ export const Hands = ({
       // The tallest bar is the whole width, so that the shape is read and not the room it was given.
       peak: Math.max(...chances),
       chances: chances.map((chance, count) => ({ count, chance })),
-      cards: [...copies]
-        .toSorted(
-          ([one, held], [other, more]) =>
-            more - held || one.localeCompare(other)
-        )
-        .map(([name, quantity]) => ({
-          name,
-          quantity,
-          by: TURNS.map((turn) => atLeastOne(total, quantity, seenBy(turn)))
-        }))
+      ...oddsOf(dealing.pile, TURNS.map(seenBy))
     };
   }, [dealing]);
 
@@ -279,31 +317,22 @@ export const Hands = ({
                 </p>
               </div>
               <div>
-                <table>
-                  <caption>At least one copy, on the play</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Card</th>
-                      <th scope="col">Copies</th>
-                      {TURNS.map((turn) => (
-                        <th key={turn} scope="col">
-                          {turn === 1 ? "Opening hand" : `By turn ${turn}`}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {odds.cards.map(({ name, quantity, by }) => (
-                      <tr key={name}>
-                        <th scope="row">{name}</th>
-                        <td>{quantity}</td>
-                        {by.map((chance, at) => (
-                          <td key={TURNS[at]}>{chanceOf(chance)}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {/* What is asked first of a deck is whether a hand of it has a creature, a land, an answer: the kinds before the cards. */}
+                <Chances
+                  caption="At least one of a kind, on the play"
+                  of="Kind"
+                  count="Cards"
+                  rows={odds.kinds}
+                />
+                <Chances
+                  caption="At least one copy of a card"
+                  of="Card"
+                  count="Copies"
+                  rows={odds.cards}
+                  {...(odds.singles === undefined
+                    ? {}
+                    : { singles: odds.singles })}
+                />
               </div>
             </section>
           </>
