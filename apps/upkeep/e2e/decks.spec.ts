@@ -1313,6 +1313,57 @@ describe("keeping decks in your own account", () => {
     await page.unroute(saving);
   });
 
+  it("saves nothing for someone whose sign-in has ended, and keeps the draft to be saved once they are signed in again", async () => {
+    // A sign-in ends while a deck is edited: it runs out, access is taken away at the account, or the person signs out in another tab. A save then sends the browser to the front page, as any page of a signed-out person's does, and the editor took being sent anywhere for the save having gone through: it dropped the draft it kept on the way out, and the changes were gone with nothing said.
+    const [before] = await listDecks(repo, alice.did);
+    const rkey = before?.uri.split("/").at(-1) ?? "";
+    const drafts = async (): Promise<number> =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith("upkeep:draft:")
+          ).length
+      );
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    const main = page.getByRole("region", { name: /^Deck \d+$/u });
+    await main.getByLabel("One more Opt").click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    await expect.poll(drafts).toBe(1);
+
+    const held = await session();
+    // Signed in again whatever comes of this test: every test after it is of someone signed in.
+    const again = async (): Promise<void> => {
+      if (held) {
+        await context.addCookies([held]);
+      }
+    };
+    onTestFinished(again);
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    // To the front page, to sign in, with nothing saved and the draft still kept.
+    await page.getByLabel("Your handle").waitFor();
+    await expect(drafts()).resolves.toBe(1);
+    const [unsaved] = await listDecks(repo, alice.did);
+    expect(unsaved?.cid).toBe(before?.cid);
+
+    // Signed in again, the deck's page says the changes are waiting, and the editor has them to save.
+    await again();
+    await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+    await page.getByRole("link", { name: "Go on editing" }).click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    await save();
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
+      "\n2 Opt (XLN) 65\n"
+    );
+    await expect(drafts()).resolves.toBe(0);
+    // The deck as the tests after this one have it.
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await main.getByLabel("One Opt fewer").click();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    await save();
+  });
+
   it("opens the editor in a browser that refuses to keep anything, where a draft is only not kept for later", async () => {
     // A browser may refuse a page its storage outright, by a setting or a rule of whoever manages it, and then even asking what is kept throws. The editor asks once, for a draft: unanswered, that is no draft, and never a reason to show the page for errors in the editor's place.
     const [deck] = await listDecks(repo, alice.did);

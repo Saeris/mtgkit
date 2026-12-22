@@ -28,6 +28,7 @@ import {
   readKept,
   redone,
   same,
+  savedAt,
   numbered,
   taken,
   undone,
@@ -1262,11 +1263,14 @@ const Editor = ({
       );
       // Saved: the router is on its way to the deck's page, and the deck is the draft that was sent. A change made while it was on its way is not in the deck, so it is kept as a draft is, here and now, since the page may be gone before anything later is run: the editor has it back the next time it is opened, where clearing what was kept would lose it with nothing said.
       if (reply.ok) {
-        saved.current = sent;
-        keep(
-          key,
-          keeping(latest.current, known.current, from, new Date(), base, sent)
-        );
+        // Unless the answer is some other page than the deck's: the front page, for someone whose sign-in ended while they edited, who is sent there to sign in again as from any page. Nothing was saved then, and the draft the browser keeps is all there is of the changes, so it is left as it is; the deck's page says it is waiting once they are back.
+        if (savedAt(reply.pageData?.url, did, rkey)) {
+          saved.current = sent;
+          keep(
+            key,
+            keeping(latest.current, known.current, from, new Date(), base, sent)
+          );
+        }
         return;
       }
       const errors = getValidationErrors(reply.error.body);
@@ -1274,7 +1278,7 @@ const Editor = ({
     } finally {
       setSaving(false);
     }
-  }, [repo, rkey, draft, from, key, base, inTurn]);
+  }, [repo, rkey, did, draft, from, key, base, inTurn]);
   const send = useCallback(() => {
     void save();
   }, [save]);
