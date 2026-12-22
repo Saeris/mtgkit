@@ -196,8 +196,21 @@ const hide = (event: React.SyntheticEvent<HTMLImageElement>): void => {
   event.currentTarget.hidden = true;
 };
 
-/** A card being read is what the opened card is placed by. */
+/** A card being read is what the opened card is placed by, and a row of the list that a mouse rests on, or the arrows came to, is what its picture is placed by. */
 const READ = { anchorName: "--reading" };
+const PEEKED = { anchorName: "--peek" };
+
+/** How long a mouse rests on a row before its card's picture is shown: one crossing the list on its way elsewhere shows none. */
+const RESTS = 140;
+
+/** The row of the list something is in, by the number the search gave its card. */
+const rowOf = (target: EventTarget): number | undefined => {
+  const row =
+    target instanceof Element
+      ? target.closest<HTMLElement>("li[data-row]")?.dataset["row"]
+      : undefined;
+  return row === undefined ? undefined : Number(row);
+};
 
 const COLOUR_NAMES: Record<(typeof COLOURS)[number], string> = {
   W: "White",
@@ -474,6 +487,40 @@ export const Finder = ({
     [cardAt, onAdd, onRemove, onRead, board, other, noted]
   );
 
+  // A list has no pictures, so the card of the row a mouse rests on, or the arrows came to, is shown beside it: its picture, which is all a card says. Which row that is, for each of the two; the mouse's is the one shown when both have one.
+  const [rested, setRested] = useState<number>();
+  const [reached, setReached] = useState<number>();
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const over = useCallback((event: React.PointerEvent<HTMLUListElement>) => {
+    clearTimeout(resting.current);
+    const row = event.pointerType === "mouse" ? rowOf(event.target) : undefined;
+    if (row === undefined) {
+      setRested(undefined);
+    } else {
+      resting.current = setTimeout(() => {
+        setRested(row);
+      }, RESTS);
+    }
+  }, []);
+  const left = useCallback(() => {
+    clearTimeout(resting.current);
+    setRested(undefined);
+  }, []);
+  const unreached = useCallback(() => {
+    setReached(undefined);
+  }, []);
+  useEffect(
+    () => (): void => {
+      clearTimeout(resting.current);
+    },
+    []
+  );
+  const peeked =
+    shownAs === "list" && reading === undefined
+      ? (rested ?? reached)
+      : undefined;
+  const peek = cards.find(({ row }) => row === peeked);
+
   // While a card is open to be read, the one the focus comes to is the one shown: reading through what a search found is then one arrow a card.
   const followed = useCallback(
     (event: React.FocusEvent<HTMLButtonElement>) => {
@@ -481,6 +528,10 @@ export const Finder = ({
       if (reading !== undefined && card && card.row !== reading) {
         onRead(card);
       }
+      // Only the focus the keys moved: a card pressed by a mouse has it too, and the mouse has gone on.
+      setReached(
+        event.currentTarget.matches(":focus-visible") ? card?.row : undefined
+      );
     },
     [cardAt, onRead, reading]
   );
@@ -794,6 +845,8 @@ export const Finder = ({
         className={styles.gallery}
         data-shown={shownAs}
         aria-label="Cards found"
+        onPointerOver={over}
+        onPointerLeave={left}
       >
         {cards.map((card) => {
           const held = copies.get(card.name);
@@ -806,7 +859,13 @@ export const Finder = ({
               key={card.row}
               data-row={card.row}
               className={styles.card}
-              style={reading === card.row ? READ : undefined}
+              style={
+                reading === card.row
+                  ? READ
+                  : peek?.row === card.row
+                    ? PEEKED
+                    : undefined
+              }
             >
               <button
                 type="button"
@@ -817,6 +876,7 @@ export const Finder = ({
                 aria-label={said(card, held, titles)}
                 onClick={pressed}
                 onFocus={followed}
+                onBlur={unreached}
               >
                 <span className={styles.words} aria-hidden>
                   <b>{card.name}</b>
@@ -879,6 +939,19 @@ export const Finder = ({
           </li>
         ) : null}
       </ul>
+      {/* Not read out: the row has said the card's name, cost and type, and the card is opened to be read by its own button and key. */}
+      {peek?.id === undefined ? null : (
+        <img
+          key={peek.id}
+          className={styles.peek}
+          src={pictureOf(peek.id, "normal")}
+          alt=""
+          width={488}
+          height={680}
+          referrerPolicy="no-referrer"
+          onError={hide}
+        />
+      )}
     </>
   );
 };
