@@ -2379,6 +2379,23 @@ describe("keeping decks in your own account", () => {
     // The press is gone with what it was for, and the keys that pressed it are in the field.
     await expect(focusOn()).resolves.toBe("Search the cards");
     await page.unroute(anyPart);
+    // Where the search asked again by Enter is had, the key has what it asked for, which was its cards: the focus goes to the first of them, as it does from any search answered late. Left in the field, it would take a second Enter to get there, after a wait with nothing to say the first had been heard past "Searching…".
+    const lostOnce: string[] = [];
+    await page.route(anyPart, async (asking) => {
+      lostOnce.push(asking.request().url());
+      await (lostOnce.length === 1 ? asking.abort() : asking.fallback());
+    });
+    await field.fill("pow>=6");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    await field.press("Enter");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("2 cards where the power is at least 6");
+    await expect.poll(focusOn, { timeout: 5000 }).toMatch(/^(?:Uro|Phlage), /u);
+    expect(lostOnce).toHaveLength(2);
+    await page.unroute(anyPart);
 
     // A part that could not be fetched fails the search that reads it, and no other. Two parts are asked for at once by two searches made one after the other, and the reader is made of both: the search that reads the part still on its way is answered when it comes, though the other part was lost meanwhile.
     interface Parted {

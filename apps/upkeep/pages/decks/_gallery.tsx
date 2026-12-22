@@ -822,8 +822,9 @@ export const Finder = ({
   // From the field, down or Enter goes to the cards found: type, Enter, Enter adds the first of them. Of what was typed, that is: keys faster than the answer, which a search that first has a part to fetch can be by seconds, wait for it, where they would have gone to the first card of the search before and added that.
   const toCards = useCallback(() => {
     if (results.status === "failed") {
-      // A search that could not be had is asked again by the key that asks for its cards: the press that says so is a dozen stops of the Tab key from here.
+      // A search that could not be had is asked again by the key that asks for its cards: the press that says so is a dozen stops of the Tab key from here. And the key still asks for the cards, which it goes to when they come: the search in the field may be one typed since the failure, which is said until its own answer comes.
       anew();
+      going.current = text.trim();
     } else if (answered) {
       stopOf(list.current)?.focus();
     } else {
@@ -834,13 +835,14 @@ export const Finder = ({
     if (going.current === undefined) {
       return;
     }
-    if (going.current !== text.trim()) {
+    if (going.current !== text.trim() || results.status === "failed") {
+      // Asked of a search since replaced, or of one that could not be had: a press that tries that one again later is not the key that asked for its cards.
       going.current = undefined;
     } else if (answered) {
       going.current = undefined;
       stopOf(list.current)?.focus();
     }
-  }, [answered, list, text]);
+  }, [answered, list, text, results.status]);
   useHotkeys(
     [
       { hotkey: "ArrowDown", callback: toCards },
