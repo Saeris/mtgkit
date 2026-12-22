@@ -8,7 +8,7 @@ import {
 } from "@mtgkit/scrykit/dataset";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
-import { CircleHelp, Info, Minus, SlidersHorizontal } from "lucide-react";
+import { CircleHelp, Info, Minus, SlidersHorizontal, X } from "lucide-react";
 import { flushSync } from "react-dom";
 import {
   useCallback,
@@ -497,9 +497,22 @@ export const Finder = ({
         event.preventDefault();
         finish(first.text);
       }
+      // Escape empties the field, which one engine does to a search field by itself and the others do not. Not while a letter is being composed, where it is the keyboard's own, and not from an empty field, where it is left to whatever else it shuts.
+      if (
+        event.key === "Escape" &&
+        !event.nativeEvent.isComposing &&
+        value !== ""
+      ) {
+        event.preventDefault();
+        setText("");
+      }
     },
     [first, finish]
   );
+  const emptied = useCallback(() => {
+    setText("");
+    field.current?.focus();
+  }, [field]);
   // The cards no deck holds are asked for as a person could have typed it.
   const extras = useCallback(() => {
     termed("include:extras");
@@ -714,20 +727,35 @@ export const Finder = ({
     <>
       <search className={styles.search}>
         <div className={styles.ask}>
-          <input
-            ref={field}
-            type="search"
-            className={styles.field}
-            aria-label="Search the cards"
-            aria-describedby="search-said"
-            placeholder="Search the cards: a name, t:elf, o:draw, mv<=2, pow>=4…"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={search === null}
-            value={text}
-            onChange={typed}
-            onKeyDown={keyed}
-          />
+          <div className={styles.box}>
+            <input
+              ref={field}
+              type="search"
+              className={styles.field}
+              aria-label="Search the cards"
+              aria-describedby="search-said"
+              placeholder="Search the cards: a name, t:elf, o:draw, mv<=2, pow>=4…"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={search === null}
+              value={text}
+              onChange={typed}
+              onKeyDown={keyed}
+            />
+            {/* The field's own, in every browser: one draws none of its own, and the others draw theirs too small for a finger. It is not a stop for the Tab key, as theirs is not: the keys have Escape. */}
+            {text === "" ? null : (
+              <button
+                type="button"
+                className={styles.empty}
+                tabIndex={-1}
+                aria-label="Clear the search"
+                title="Clear the search"
+                onClick={emptied}
+              >
+                <X aria-hidden />
+              </button>
+            )}
+          </div>
           {/* Said to whoever has the page read to them, from an element that is always here: one that arrived with its words in it would not be read. */}
           <output className={styles.heard}>
             {first === undefined
