@@ -543,9 +543,10 @@ const EditDeck = ({
     },
     [lookUp]
   );
-  const add = useCallback(
-    (found: Found, to: string): void => {
-      void (async (): Promise<void> => {
+  // What adding a card says once it is done, to whoever waits to say it: the palette, while it stays open over the page.
+  const adding = useCallback(
+    async (found: Found, to: string): Promise<string> => {
+      const told = await (async (): Promise<string> => {
         // A card the deck has is one more of its own printing; one it has not is looked up first, for all a slot says of a printing.
         const card =
           added(latest.current, to, found.name) === undefined
@@ -555,10 +556,7 @@ const EditDeck = ({
           card === undefined &&
           added(latest.current, to, found.name) === undefined
         ) {
-          setSaid(
-            `${found.name} could not be looked up just now, so it was not added.`
-          );
-          return;
+          return `${found.name} could not be looked up just now, so it was not added.`;
         }
         const one = (before: Draft): Draft =>
           added(
@@ -568,17 +566,23 @@ const EditDeck = ({
             card === undefined ? undefined : printingOf(card)
           ) ?? before;
         change(one);
-        setSaid(
-          `Added ${found.name} to the ${titleOf(to).toLowerCase()}.${against(one(latest.current), found.name, card)}`
-        );
+        return `Added ${found.name} to the ${titleOf(to).toLowerCase()}.${against(one(latest.current), found.name, card)}`;
       })();
+      setSaid(told);
+      return told;
     },
     [cardOf, change, against]
   );
+  const add = useCallback(
+    (found: Found, to: string): void => {
+      void adding(found, to);
+    },
+    [adding]
+  );
   // A number pressed on a card found: that many of it on the board, in one change, which is one step to undo.
-  const setCopies = useCallback(
-    (found: Found, to: string, many: number): void => {
-      void (async (): Promise<void> => {
+  const numbering = useCallback(
+    async (found: Found, to: string, many: number): Promise<string> => {
+      const told = await (async (): Promise<string> => {
         const card =
           added(latest.current, to, found.name) === undefined
             ? await cardOf(found)
@@ -587,10 +591,7 @@ const EditDeck = ({
           card === undefined &&
           added(latest.current, to, found.name) === undefined
         ) {
-          setSaid(
-            `${found.name} could not be looked up just now, so it was not added.`
-          );
-          return;
+          return `${found.name} could not be looked up just now, so it was not added.`;
         }
         const so = (before: Draft): Draft =>
           numbered(
@@ -601,12 +602,18 @@ const EditDeck = ({
             card === undefined ? undefined : printingOf(card)
           ) ?? before;
         change(so);
-        setSaid(
-          `${many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(so(latest.current), found.name, card)}`
-        );
+        return `${many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(so(latest.current), found.name, card)}`;
       })();
+      setSaid(told);
+      return told;
     },
     [cardOf, change, against]
+  );
+  const setCopies = useCallback(
+    (found: Found, to: string, many: number): void => {
+      void numbering(found, to, many);
+    },
+    [numbering]
   );
   const remove = useCallback(
     (found: Found, off: string): void => {
@@ -707,6 +714,20 @@ const EditDeck = ({
                     } else {
                       setCopies(card, to, many);
                     }
+                  },
+                  // A list is entered a line at a time, and each line is typed where the last one was.
+                  next: {
+                    does: "Then find another",
+                    run: async ({
+                      other: instead
+                    }: {
+                      other: boolean;
+                    }): Promise<string> => {
+                      const to = instead ? other : board;
+                      return many === undefined
+                        ? adding(card, to)
+                        : numbering(card, to, many);
+                    }
                   }
                 })),
                 // Always the last, whatever was found: a search that is more than a name (`t:elf mv<=2`) finds more than these rows show, and is looked through in the gallery.
@@ -725,12 +746,21 @@ const EditDeck = ({
               ];
             }
           },
-    [parts, board, other, add, setCopies, inGallery]
+    [parts, board, other, add, setCopies, adding, numbering, inGallery]
   );
   useFinds(cardFinds);
 
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  // A deck with no cards is opened to be built, and it is built by searching: the search has the focus, where the page is used with a keyboard. Not where it is used with a finger, whose keyboard would come up over the page that was opened to be seen.
+  useEffect(() => {
+    if (
+      copies(latest.current).size === 0 &&
+      matchMedia("(hover: hover) and (pointer: fine)").matches
+    ) {
+      field.current?.focus();
+    }
+  }, [rkey]);
 
   // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
   const [reading, setReading] = useState<{

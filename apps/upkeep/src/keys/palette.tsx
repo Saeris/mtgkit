@@ -38,6 +38,11 @@ export interface Find {
   otherwise?: string;
   /** Does it. The palette has shut, and the focus is back where it was. */
   run: (how: { other: boolean }) => void;
+  /** For what is done to one thing after another, as a list is entered a line at a time: with Ctrl held (⌘ on a Mac) it is done with the palette left open and its field emptied for the next. `does` is said beside those keys, and `run` answers what was done, which the palette says: it is over where the page would say it. */
+  next?: {
+    does: string;
+    run: (how: { other: boolean }) => string | Promise<string>;
+  };
 }
 
 /** Something of the app's that can be searched: a group of the palette's answers. */
@@ -161,7 +166,9 @@ export const Palette = ({
   const [chosen, setChosen] = useState<string>();
   const [answers, setAnswers] = useState(NO_ANSWERS);
   // Enter pressed before every answer to what is typed had come: kept, and done when they have.
-  const [held, setHeld] = useState<{ other: boolean }>();
+  const [held, setHeld] = useState<{ other: boolean; stays: boolean }>();
+  // What the last thing done with the palette left open answered, said under the field.
+  const [done, setDone] = useState("");
   // What was chosen before, as it was kept when the palette was opened.
   const [choices, setChoices] = useState(NO_CHOICES);
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
@@ -180,6 +187,7 @@ export const Palette = ({
     setChosen(undefined);
     setAnswers(NO_ANSWERS);
     setHeld(undefined);
+    setDone("");
     setChoices(
       remembers === undefined ? NO_CHOICES : readChosen(read(remembers))
     );
@@ -352,18 +360,32 @@ export const Palette = ({
     setHeld(undefined);
   }, []);
   const run = useCallback(
-    (answer: (typeof shown)[number] | undefined, other: boolean): void => {
+    (
+      answer: (typeof shown)[number] | undefined,
+      other: boolean,
+      stays: boolean
+    ): void => {
       // Not while the first answer may still change: Enter pressed the moment the typing stops would do what the typing before it found. It is kept instead, and done when the answers to what is typed now have come.
       if (answer?.ready !== true) {
-        setHeld({ other });
+        setHeld({ other, stays });
         return;
       }
-      // Kept as what this typing means, in place of whatever it meant before.
+      // Kept as what this typing means, in place of whatever it meant before; and here too, for the next thing chosen while the palette stays open.
+      const kept = chose(choices, query, answer.source, answer.find.id);
       if (remembers !== undefined) {
-        write(
-          remembers,
-          JSON.stringify(chose(choices, query, answer.source, answer.find.id))
-        );
+        write(remembers, JSON.stringify(kept));
+        setChoices(kept);
+      }
+      const { next } = answer.find;
+      if (stays && next !== undefined) {
+        // The field is emptied for the next at once, and what was done is said when it has been: a card is looked up before it is added.
+        setQuery("");
+        setChosen(undefined);
+        setHeld(undefined);
+        void (async (): Promise<void> => {
+          setDone(await next.run({ other }));
+        })();
+        return;
       }
       // Shut first, so that the focus is back where it was for whatever is done there.
       dialog.current?.close();
@@ -378,7 +400,7 @@ export const Palette = ({
       current?.ready === true &&
       dialog.current?.open === true
     ) {
-      run(current, held.other);
+      run(current, held.other, held.stays);
     }
   }, [held, current, run]);
   const keyed = useCallback(
@@ -396,7 +418,7 @@ export const Palette = ({
         }
       } else if (event.key === "Enter") {
         event.preventDefault();
-        run(current, event.shiftKey);
+        run(current, event.shiftKey, event.ctrlKey || event.metaKey);
       }
     },
     [shown, current, run]
@@ -413,7 +435,7 @@ export const Palette = ({
       // A press on an answer to what was typed before does nothing: it is not what is being pointed at for long.
       const answer = shown.find((one) => one.at === at);
       if (answer?.ready === true) {
-        run(answer, event.shiftKey);
+        run(answer, event.shiftKey, event.ctrlKey || event.metaKey);
       }
     },
     [shown, run]
@@ -449,6 +471,8 @@ export const Palette = ({
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- it is what the palette was opened for, and the dialog gives the focus back when it shuts.
             autoFocus
           />
+          {/* Read out as it changes, which what the page says behind an open palette is not. */}
+          <output data-palette-said="">{done}</output>
           {/* The keys are the field's, which keeps the focus: the arrows choose an answer and Enter does it. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
           <div
@@ -514,6 +538,12 @@ export const Palette = ({
                   <li>
                     <Keys parts={SHIFT_ENTER} />
                     {current.find.otherwise}
+                  </li>
+                )}
+                {current.find.next === undefined ? null : (
+                  <li>
+                    <Keys parts={keysOf("Mod+Enter")} />
+                    {current.find.next.does}
                   </li>
                 )}
                 <li>
