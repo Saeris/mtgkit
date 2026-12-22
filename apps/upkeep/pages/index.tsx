@@ -5,9 +5,9 @@ import { action, Link } from "@void/react";
 import { useActionState, useMemo } from "react";
 import { answered } from "../src/answered.ts";
 import { busy } from "../src/busy.ts";
-import { keyOf, readKept } from "../src/draft.ts";
+import { anyKept, keyOf, readKept } from "../src/draft.ts";
 import { useBroken } from "./decks/_broken";
-import { useKept } from "./decks/_kept";
+import { useKept, useKeptAny } from "./decks/_kept";
 import { Credit } from "./decks/_credit";
 import styles from "./index.module.css";
 import type { Props } from "./index.server";
@@ -120,41 +120,51 @@ const Tile = ({
   );
 };
 
-const SignIn = (): React.JSX.Element => (
-  <div className={styles.intro}>
-    <h1>Your decks, in your own account</h1>
-    <p>
-      Paste a deck exported from MTG Arena and it is saved to your Atmosphere
-      account, the one you use on Bluesky, as a record you own. Any app that
-      reads the same format can open it, and it stays yours if this one goes
-      away.
-    </p>
-    {/* An ordinary form to an ordinary address: signing in works before the page's script has loaded. */}
-    <form method="get" action="/oauth/login" className={styles.signin}>
-      <label htmlFor="handle">Your handle</label>
-      <div className={styles.field}>
-        <input
-          id="handle"
-          name="handle"
-          required
-          placeholder="alice.bsky.social"
-          autoComplete="username"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-        />
-        <button type="submit" className="button">
-          Sign in
-        </button>
-      </div>
-      <p className="muted">
-        You sign in on your own account’s server, never here. This app asks only
-        to save and delete its deck records. It cannot post or read anything
-        else.
+/** What someone signed out is shown. Where this browser keeps changes to a deck that were never saved, it says so first: a save that finds its person signed out sends them here with nothing saved, and so does signing out with an editor left open, and that the changes are not gone is what they need to hear before anything else. Whose they are is not known here, so no deck is named. */
+const SignIn = (): React.JSX.Element => {
+  const waiting = useKeptAny(anyKept);
+  return (
+    <div className={styles.intro}>
+      <h1>Your decks, in your own account</h1>
+      {waiting ? (
+        <p className={styles.waiting}>
+          Changes to a deck that were not saved are kept in this browser. Sign
+          in to go on with them.
+        </p>
+      ) : null}
+      <p>
+        Paste a deck exported from MTG Arena and it is saved to your Atmosphere
+        account, the one you use on Bluesky, as a record you own. Any app that
+        reads the same format can open it, and it stays yours if this one goes
+        away.
       </p>
-    </form>
-  </div>
-);
+      {/* An ordinary form to an ordinary address: signing in works before the page's script has loaded. */}
+      <form method="get" action="/oauth/login" className={styles.signin}>
+        <label htmlFor="handle">Your handle</label>
+        <div className={styles.field}>
+          <input
+            id="handle"
+            name="handle"
+            required
+            placeholder="alice.bsky.social"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <button type="submit" className="button">
+            Sign in
+          </button>
+        </div>
+        <p className="muted">
+          You sign in on your own account’s server, never here. This app asks
+          only to save and delete its deck records. It cannot post or read
+          anything else.
+        </p>
+      </form>
+    </div>
+  );
+};
 
 const Home = ({ problem, did, decks }: Props): React.JSX.Element => (
   <>

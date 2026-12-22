@@ -1339,8 +1339,9 @@ describe("keeping decks in your own account", () => {
     onTestFinished(again);
     await context.clearCookies();
     await page.getByRole("button", { name: "Save changes" }).click();
-    // To the front page, to sign in, with nothing saved and the draft still kept.
+    // To the front page, to sign in, with nothing saved and the draft still kept, which the page says: a save that ends at a page asking who you are reads as the changes gone.
     await page.getByLabel("Your handle").waitFor();
+    await page.getByText(/not saved are kept in this browser/u).waitFor();
     await expect(drafts()).resolves.toBe(1);
     const [unsaved] = await listDecks(repo, alice.did);
     expect(unsaved?.cid).toBe(before?.cid);
@@ -4015,6 +4016,17 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.getByLabel("Your handle").waitFor();
     await expect(session()).resolves.toBeUndefined();
+    // Nothing is kept unsaved by now, and the page promises nobody changes to go on with.
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(page.getByText(/kept in this browser/u).count()).resolves.toBe(
+      0
+    );
 
     // Someone who copied the cookie while it was good has nothing: signing out ended it where it is checked, not only in this browser.
     if (held) {

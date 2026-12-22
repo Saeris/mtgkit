@@ -62,3 +62,27 @@ export const useKept = <T>(
   );
   return [value, keep];
 };
+
+const never = (): boolean => false;
+const textAt = (key: string): string | null => localStorage.getItem(key);
+
+/**
+ * Whether `any` says so of everything this browser keeps, for a page that cannot name the key it would read: it is given the keys and what reads the text under one. Not so in what the server draws, nor in a browser that will not be read. `any` must be the same function each time.
+ */
+export const useKeptAny = (
+  any: (
+    keys: readonly string[],
+    read: (key: string) => string | null
+  ) => boolean
+): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    useCallback(() => {
+      try {
+        return any(Object.keys(localStorage), textAt);
+      } catch {
+        return false;
+      }
+    }, [any]),
+    never
+  );

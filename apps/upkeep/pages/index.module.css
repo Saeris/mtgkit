@@ -5,6 +5,15 @@
     max-width: 34rem;
   }
 
+  /* That unsaved changes are kept here, for someone sent to sign in. */
+  .waiting {
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    font-size: 0.9rem;
+  }
+
   .signin {
     display: grid;
     gap: 0.5rem;

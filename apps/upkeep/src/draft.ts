@@ -277,9 +277,11 @@ const kept = v.object({
 
 export type Kept = v.InferOutput<typeof kept>;
 
+const DRAFTS = "upkeep:draft:";
+
 /** Where the browser keeps the draft of one deck. */
 export const keyOf = (did: string, rkey: string): string =>
-  `upkeep:draft:${did}/${rkey}`;
+  `${DRAFTS}${did}/${rkey}`;
 
 /** Whether the page a save's answer ended on is the deck's own, which is where the server sends a save that went through. Anywhere else it sent the browser, the front page above all, for someone whose sign-in has ended, is not the deck saved, and neither is an answer that names no page: what is not known to be saved is still a draft. */
 export const savedAt = (
@@ -349,3 +351,12 @@ export const keeping = (
 /** The version of the deck a kept draft counts as made from, for a page that has the deck as `base` at the version `cid`. A draft made while another was being saved is kept with the version before that save, and is no draft of an older deck when the deck is what was sent: nothing was changed anywhere else, and a person told otherwise would look for a change nobody made. */
 export const madeFrom = (one: Kept, base: Draft, cid: string): string =>
   one.sent !== undefined && same(one.sent, base) ? cid : one.cid;
+
+/** Whether a browser keeps a draft of any deck, whoever's: `keys` are the keys it keeps things under and `textAt` reads what is under one. For a page that has no account to look by, as the one someone signed out is shown. A draft no editor could read is not one. */
+export const anyKept = (
+  keys: readonly string[],
+  textAt: (key: string) => string | null
+): boolean =>
+  keys.some(
+    (key) => key.startsWith(DRAFTS) && readKept(textAt(key)) !== undefined
+  );
