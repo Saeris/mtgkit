@@ -3,7 +3,7 @@ import { findCard, isPrinting } from "@mtgkit/arena/deck";
 import type { Deck, Slot } from "@mtgkit/lexicons";
 import type { Card, Catalogue } from "./catalogue.ts";
 
-// The order card types are listed in, and the first of them a type line names is the card's group: an artifact creature is a creature.
+// The order card types are listed in, and the first of them a type line names is the card's group: an artifact creature is a creature. A land is the one exception, and is a land whatever else its type line names.
 const types = [
   ["Creature", "Creatures"],
   ["Planeswalker", "Planeswalkers"],
@@ -147,7 +147,11 @@ const rowOf = (
     quantity: slot.quantity,
     // Both halves of a split card are the card; any other second face is not what the card is called in play.
     name: split ? card.name : (card.name.split(" // ")[0] ?? card.name),
-    group: types.find(([type]) => front.includes(type))?.[1] ?? "Other",
+    // A land first, whatever else it is: an artifact land, Urza's Saga and Dryad Arbor are played as lands and cost nothing, and listed by their other type they would be free spells in the curve and no lands in a hand.
+    group:
+      (front.includes("Land")
+        ? "Lands"
+        : types.find(([type]) => front.includes(type))?.[1]) ?? "Other",
     manaValue: card.cmc,
     costs: costs.filter((cost) => cost.length > 0),
     ...printing,

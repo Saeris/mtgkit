@@ -168,6 +168,59 @@ describe("a view of a deck", () => {
     expect(viewDeck(built, before).sources).toEqual([]);
   });
 
+  // A land is a land whatever else its type line says: an artifact land, a land that is an enchantment or one that is a creature is played as a land and costs nothing. Listed by its other type it would stand in the first column of the curve as a spell that is free, and a deck of artifact lands would seem to have none.
+  it("lists a land that is another type too with the lands, and a spell with a land on its back with the spells", () => {
+    const few: Catalogue = {
+      sets: [],
+      cards: [
+        made("Seat of the Synod", "Artifact Land", "", ["U"]),
+        made("Urza's Saga", "Enchantment Land — Urza's Saga", "", ["C"]),
+        made("Dryad Arbor", "Land Creature — Forest Dryad", "", ["G"]),
+        made("Thought Monitor", "Artifact Creature — Construct", "{6}{U}", []),
+        {
+          ...made(
+            "Valakut Awakening // Valakut Stoneforge",
+            "Instant // Land",
+            "{2}{R}",
+            ["R"]
+          ),
+          layout: "modal_dfc"
+        }
+      ]
+    };
+    const built = importArena(
+      [
+        "Deck",
+        "4 Seat of the Synod",
+        "1 Urza's Saga",
+        "1 Dryad Arbor",
+        "4 Thought Monitor",
+        "2 Valakut Awakening // Valakut Stoneforge"
+      ].join("\n"),
+      few,
+      "2026-12-22T22:00:00.000Z"
+    );
+    const seen = viewDeck(built, few);
+    const groups = Object.fromEntries(
+      (seen.boards[0]?.rows ?? []).map(({ name, group }) => [name, group])
+    );
+
+    expect(groups).toEqual({
+      "Seat of the Synod": "Lands",
+      "Urza's Saga": "Lands",
+      "Dryad Arbor": "Lands",
+      "Thought Monitor": "Creatures",
+      "Valakut Awakening": "Instants"
+    });
+    // Every card here is given a mana value of one: the six spells are the curve, and the six lands are not in it.
+    expect(seen.curve).toEqual([0, 6, 0, 0, 0, 0, 0, 0]);
+    // And what makes the deck's blue mana is four lands, and not four artifacts that have to be cast.
+    expect(seen.sources).toEqual([
+      { colour: "U", lands: 4, others: 0 },
+      { colour: "R", lands: 0, others: 0 }
+    ]);
+  });
+
   // Scryfall is not always there to ask. The deck is the person's own record, and it still names every card and its printing's set.
   it("still lists every card, by name and set, when no card data could be had", () => {
     const bare = viewDeck(deck, { sets: [], cards: [] });
