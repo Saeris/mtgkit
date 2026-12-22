@@ -100,22 +100,29 @@ export const MANA: readonly string[] = [...COLOURS, "C"];
 /** The rarities, least first, by the letter the search file writes each as. */
 export const RARITIES: readonly string[] = ["c", "u", "r", "s", "m", "b"];
 
-const rarityNames: Record<string, string> = {
+/** A table looked up by what a person typed, which has to find only what was put in it: a plain object answers `constructor` and `toString` with functions of its own, and a search that read one as a keyword or a colour broke. */
+const table = <Value>(entries: Record<string, Value>): Record<string, Value> =>
+  Object.assign<Record<string, Value>, Record<string, Value>>(
+    Object.create(null),
+    entries
+  );
+
+const rarityNames: Record<string, string> = table({
   common: "c",
   uncommon: "u",
   rare: "r",
   special: "s",
   mythic: "m",
   bonus: "b"
-};
+});
 
-const colourNames: Record<string, string> = {
+const colourNames: Record<string, string> = table({
   white: "w",
   blue: "u",
   black: "b",
   red: "r",
   green: "g"
-};
+});
 
 /** What a term can ask about. */
 type Keyword =
@@ -144,7 +151,7 @@ type Keyword =
 const standings = { legal: "lr", banned: "b", restricted: "r" };
 
 /** A keyword as it may be written, by the one it is read as. */
-const keywords: Record<string, Keyword | undefined> = {
+const keywords: Record<string, Keyword | undefined> = table({
   name: "name",
   n: "name",
   t: "type",
@@ -188,26 +195,26 @@ const keywords: Record<string, Keyword | undefined> = {
   mana: "cost",
   is: "is",
   not: "not"
-};
+});
 
-const stats: Record<string, Stat | undefined> = {
+const stats: Record<string, Stat | undefined> = table({
   pow: "power",
   power: "power",
   tou: "toughness",
   toughness: "toughness",
   loy: "loyalty",
   loyalty: "loyalty"
-};
+});
 
 /** The orders a search may ask for, by Scryfall's words for them. */
-const orders: Record<string, Sort | undefined> = {
+const orders: Record<string, Sort | undefined> = table({
   edhrec: "rank",
   name: "name",
   cmc: "mv",
   mv: "mv",
   color: "color",
   colour: "color"
-};
+});
 
 const operators = new Set<string>([":", "=", "!=", "<", "<=", ">", ">="]);
 
@@ -680,7 +687,7 @@ const costWords = ({ generic, symbols }: Cost): string =>
     .join("");
 
 // Scryfall's keys for the formats whose names are more than the key with a capital.
-const formatNames: Record<string, string> = {
+const formatNames: Record<string, string> = table({
   standardbrawl: "Standard Brawl",
   competitivebrawl: "Competitive Brawl",
   paupercommander: "Pauper Commander",
@@ -689,7 +696,7 @@ const formatNames: Record<string, string> = {
   predh: "PreDH",
   penny: "Penny Dreadful",
   future: "Future Standard"
-};
+});
 
 /** A format's name, by Scryfall's key for it: `paupercommander` is Pauper Commander. A key not known here is itself with a capital, which is the name of most. */
 export const formatName = (key: string): string =>
@@ -846,6 +853,11 @@ const played = [
   "vintage"
 ];
 
+/** Whether what is typed after a keyword is already a whole value of it, though longer ones begin with it: a colour's letter, or letters together, are those colours (`b` is black, `gr` green and red), and to finish one as a name would be to change the search. */
+const isWhole = (keyword: Keyword, begun: string): boolean =>
+  (keyword === "colors" || keyword === "identity" || keyword === "produces") &&
+  /^[wubrgc]+$/u.test(begun);
+
 /** What a keyword's value may be, where that is one of a list: in the order to offer them, each as it is written. */
 const valuesOf = (
   keyword: Keyword,
@@ -915,7 +927,10 @@ export const completeQuery = (
   if (keyword !== undefined && value !== undefined) {
     const begun = value.toLowerCase();
     return valuesOf(keyword, vocabulary)
-      .filter((one) => one.startsWith(begun) && one !== begun)
+      .filter(
+        (one) =>
+          one.startsWith(begun) && one !== begun && !isWhole(keyword, begun)
+      )
       .slice(0, most)
       .map((one) => offered(`${key}${operator}${one}`));
   }

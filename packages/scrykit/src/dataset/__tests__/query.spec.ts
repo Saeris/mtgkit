@@ -136,6 +136,36 @@ describe("reading a search", () => {
     expect(problems).toEqual(["`usd>` is not something this search reads."]);
   });
 
+  // The tables a search is read by are looked up by what a person typed, and a plain object answers `constructor` and `toString` with functions of its own: read as a keyword or a colour, they once made a query that broke the search it was given to.
+  it("reads a word every object has as one more word this search does not know", () => {
+    expect(read("constructor:modern t:dragon")).toEqual({
+      query: { kind: "type", text: "dragon" },
+      problems: ["`constructor:` is not something this search reads."]
+    });
+    const words = [
+      "c:constructor",
+      "id:tostring",
+      "r:constructor",
+      "r>=constructor",
+      "order:constructor",
+      "pow>constructor",
+      "f:constructor"
+    ];
+    expect(
+      words.map((written) => {
+        const { query, problems } = read(`${written} t:dragon`);
+        return { written, query, problems: problems.length };
+      })
+    ).toEqual(
+      words.map((written) => ({
+        written,
+        query: { kind: "type", text: "dragon" },
+        problems: 1
+      }))
+    );
+    expect(describeQuery(read("f:constructor").query)).not.toContain("native");
+  });
+
   it("drops an alternative that could not be read, rather than let it find every card", () => {
     // Read as "every card, or elves", this would be every card.
     expect(read("usd>3 or t:elf").query).toEqual({ kind: "type", text: "elf" });
@@ -309,7 +339,11 @@ describe("finishing a search being typed", () => {
       }).map(({ term }) => term)
     ).toEqual(["f:standard", "f:modern", "f:alchemy", "f:brawl"]);
     expect(terms("r:m")).toEqual(["r:mythic"]);
-    expect(terms("id:b")).toEqual(["id:blue", "id:black"]);
+    // A colour's letter is the colour, and letters together are those colours together: `id:b` is black and `c:gr` green and red, each a whole term, and to offer blue or green for it would be to offer another search.
+    expect(terms("id:b")).toEqual([]);
+    expect(terms("c:gr")).toEqual([]);
+    expect(terms("id:bl")).toEqual(["id:blue", "id:black"]);
+    expect(terms("c:gre")).toEqual(["c:green"]);
     expect(terms("not:perm")).toEqual(["not:permanent"]);
     // A term turned round, written the long way, inside a group that is still open.
     expect(completeQuery("(t:elf or -type=in", { formats, types })).toEqual([
