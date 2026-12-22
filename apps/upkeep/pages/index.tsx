@@ -3,6 +3,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Mana } from "@mtgkit/react";
 import { action, Link } from "@void/react";
 import { useActionState, useMemo } from "react";
+import { answered } from "../src/answered.ts";
 import { useBroken } from "./decks/_broken";
 import { Credit } from "./decks/_credit";
 import styles from "./index.module.css";
@@ -12,7 +13,7 @@ import type { Props } from "./index.server";
 const Start = (): React.JSX.Element => {
   // What went wrong, when the deck could not be made. When it could, the action answers with the way to its editor, and the router follows it.
   const [problem, start, starting] = useActionState(async () => {
-    const result = await action("/?start");
+    const result = await answered(action("/?start"));
     return result.ok ? undefined : result.error.message;
   }, undefined);
   return (

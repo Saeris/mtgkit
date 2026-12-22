@@ -35,6 +35,7 @@ import {
   type History,
   type Kept
 } from "../../../../src/draft.ts";
+import { answered } from "../../../../src/answered.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
 import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
@@ -298,10 +299,12 @@ const AsText = ({
     setJudged(undefined);
     setProblem(undefined);
     try {
-      const reply = await action("/at/[repo]/[rkey]/edit?read", {
-        params: { repo, rkey },
-        data: { arena: sent, resolved: resolutions(sent, answerOf) }
-      });
+      const reply = await answered(
+        action("/at/[repo]/[rkey]/edit?read", {
+          params: { repo, rkey },
+          data: { arena: sent, resolved: resolutions(sent, answerOf) }
+        })
+      );
       if (reply.ok) {
         if (reply.result) {
           onRead(reply.result);
@@ -1240,11 +1243,13 @@ const Editor = ({
     setSaving(true);
     setProblem(undefined);
     try {
-      const reply = await inTurn(async () =>
-        action("/at/[repo]/[rkey]/edit?default", {
-          params: { repo, rkey },
-          data: { name: draft.name, slots: draft.slots, cid: from }
-        })
+      const reply = await answered(
+        inTurn(async () =>
+          action("/at/[repo]/[rkey]/edit?default", {
+            params: { repo, rkey },
+            data: { name: draft.name, slots: draft.slots, cid: from }
+          })
+        )
       );
       // Saved: the router is on its way to the deck's page, and the draft is the deck.
       if (reply.ok) {

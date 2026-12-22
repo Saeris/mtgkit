@@ -19,8 +19,8 @@ import { read, write } from "./kept.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
 import { ranked } from "./match.ts";
 
-/** One thing found. */
-export interface Find {
+/** What every thing found has, whatever choosing it does. */
+interface Found {
   /** What tells it from the others its source finds, with no spaces in it. */
   id: string;
   name: string;
@@ -36,14 +36,28 @@ export interface Find {
   does: string;
   /** What choosing it with Shift held does instead, where that is something else. */
   otherwise?: string;
-  /** Does it. The palette has shut, and the focus is back where it was. */
-  run: (how: { other: boolean }) => void;
   /** For what is done to one thing after another, as a list is entered a line at a time: with Ctrl held (⌘ on a Mac) it is done with the palette left open and its field emptied for the next. `does` is said beside those keys, and `run` answers what was done, which the palette says: it is over where the page would say it. */
   next?: {
     does: string;
     run: (how: { other: boolean }) => string | Promise<string>;
   };
 }
+
+/** One thing found. */
+export type Find = Found &
+  (
+    | {
+        /** Does it. The palette has shut, and the focus is back where it was. */
+        run: (how: { other: boolean }) => void;
+        slow?: never;
+      }
+    | {
+        /** What is said while it is done, for what takes a moment and may not come off, as saving something does: the palette stays open and says this, `run` answers with a promise, and the palette shuts once that is kept. Where it is kept with a sentence, the thing could not be done: the palette stays, and says the sentence. Nowhere on the page is sure to say either, and a palette that shut and did nothing reads as a press that was missed. */
+        slow: string;
+        /** Does it, and answers with why it could not be done, where it could not. */
+        run: (how: { other: boolean }) => Promise<string | undefined>;
+      }
+  );
 
 /** Something of the app's that can be searched: a group of the palette's answers. */
 export interface Finds {
@@ -421,11 +435,42 @@ export const Palette = ({
         })();
         return;
       }
+      const { find } = answer;
+      if (find.slow !== undefined) {
+        const { run: attempt } = find;
+        // An Enter that was kept is done by this, once: the palette stays open, and what shuts it is what otherwise says so.
+        setHeld(undefined);
+        setDone(find.slow);
+        doing.current += 1;
+        const mine = doing.current;
+        void (async (): Promise<void> => {
+          let told: string | undefined = "That could not be done just now.";
+          try {
+            told = await attempt({ other });
+          } catch {
+            // Said as it is: nothing was done.
+          }
+          // A palette shut and opened again since is another, which this was not chosen in.
+          if (mine !== doing.current) {
+            return;
+          }
+          if (told === undefined) {
+            dialog.current?.close();
+          } else {
+            // Shut meanwhile, it opens to say so: the press was for something that did not happen.
+            if (dialog.current?.open === false) {
+              toggle();
+            }
+            setDone(told);
+          }
+        })();
+        return;
+      }
       // Shut first, so that the focus is back where it was for whatever is done there.
       dialog.current?.close();
-      answer.find.run({ other });
+      find.run({ other });
     },
-    [remembers, choices, query]
+    [remembers, choices, query, toggle]
   );
   // The Enter that was kept, done once the answer chosen is an answer to what is typed. A palette that has shut has done it.
   useEffect(() => {

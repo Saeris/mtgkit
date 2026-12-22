@@ -1,6 +1,7 @@
 import { action, Link, useParams } from "@void/react";
 import { FilePenLine, Trash2 } from "lucide-react";
 import { useActionState } from "react";
+import { answered } from "../../../src/answered.ts";
 import styles from "../../decks/deck.module.css";
 import { Share } from "../../decks/_share";
 import { Banner, Deck } from "../../decks/_view";
@@ -17,9 +18,11 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What went wrong, when the deck could not be deleted. When it could, the action answers with the way back to the list, and the router follows it.
   const [problem, remove, deleting] = useActionState(async () => {
-    const result = await action("/at/[repo]/[rkey]?delete", {
-      params: { repo, rkey }
-    });
+    const result = await answered(
+      action("/at/[repo]/[rkey]?delete", {
+        params: { repo, rkey }
+      })
+    );
     return result.ok ? undefined : result.error.message;
   }, undefined);
 
