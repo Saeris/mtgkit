@@ -41,6 +41,8 @@ export interface Filters {
   format: string;
   /** A game by Scryfall's key, in which every card found is, or none. */
   game: string;
+  /** Whether only the cards the deck holds are found: the deck looked at as its pictures, and searched as every card is. */
+  held: boolean;
   sort: Sort;
 }
 
@@ -49,6 +51,7 @@ export const NO_FILTERS: Filters = {
   type: "",
   format: "",
   game: "",
+  held: false,
   sort: "rank"
 };
 
@@ -91,6 +94,8 @@ const kept = v.object({
   type: v.union([v.literal(""), v.picklist(TYPES)]),
   format: v.pipe(v.string(), v.regex(/^[a-z]*$/u)),
   game: v.union([v.literal(""), v.picklist(GAMES)]),
+  // Not in what a page before this one kept, which is still read.
+  held: v.optional(v.boolean(), false),
   sort: v.picklist(SORTS.map(({ key }) => key))
 });
 

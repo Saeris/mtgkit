@@ -756,6 +756,47 @@ describe("searching", () => {
     expect(search.search("", { within: "" }).query).toEqual({ kind: "all" });
   });
 
+  it("finds only the cards a list names, by a card's whole name or its front face's and however the list writes them, so that a deck is searched as every card is", () => {
+    const search = reader();
+    const among = (query: string, names: string[]): string[] =>
+      search
+        .search(query, { among: names, sort: "name" })
+        .rows.map((row) => search.card(row).name);
+    // A list written by hand: its own capitals, no accent, the front face alone, and a card that is no card.
+    const deck = [
+      "lightning bolt",
+      "OPT",
+      "Lim-Dul's Vault",
+      "Delver of Secrets",
+      "Black Lotus"
+    ];
+    // With nothing asked, the list's cards: what a deck is when it is looked at as its pictures.
+    expect(among("", deck)).toEqual([
+      "Delver of Secrets // Insectile Aberration",
+      "Lightning Bolt",
+      "Lim-Dûl's Vault",
+      "Opt"
+    ]);
+    // A search finds among them what it would find among every card: Bolt Bend and the Scavenger are instants and a creature too, and are not in the list.
+    expect(among("t:instant", deck)).toEqual([
+      "Lightning Bolt",
+      "Lim-Dûl's Vault",
+      "Opt"
+    ]);
+    expect(among("opt", deck)).toEqual(["Opt"]);
+    // A back face alone names no card, as it is no card a list holds.
+    expect(among("", ["Insectile Aberration"])).toEqual([]);
+    // A list of nothing finds nothing, which is not the same as no list.
+    expect(among("", [])).toEqual([]);
+    // The names are not part of what the search is said to have asked: a hundred of them are no sentence.
+    expect(search.search("t:instant", { among: deck }).query).toEqual(
+      search.search("t:instant").query
+    );
+    // A slip is spelt again within the list, and not as a card the list does not hold.
+    expect(search.respell("lightnig", { among: deck })).toBe("lightning");
+    expect(search.respell("lightnig", { among: ["Opt"] })).toBeUndefined();
+  });
+
   it("leaves the cards no deck holds out of a search that does not ask for them, and says how many, so that a search by colour or mana value is not led by planes and schemes", () => {
     const search = reader({}, [
       source({ name: "Academy at Tolaria West", type: "Plane — Dominaria" }),

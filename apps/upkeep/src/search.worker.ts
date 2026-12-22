@@ -16,6 +16,8 @@ export interface Asked {
   parts: SearchPaths;
   query: string;
   within?: string;
+  /** The names of the only cards to find, where the search is among a deck's. */
+  among?: readonly string[];
   sort?: Sort;
   from: number;
   count: number;
@@ -107,13 +109,14 @@ const answer = async ({
   parts,
   query,
   within = "",
+  among,
   sort = "rank",
   from,
   count
 }: Asked): Promise<Answered> => {
   try {
-    const key = `${sort}\n${within}\n${query}`;
-    const how = { sort, within };
+    const key = JSON.stringify([sort, within, query, among]);
+    const how = { sort, within, ...(among === undefined ? {} : { among }) };
     if (last?.key !== key) {
       reader ??= read(parts);
       let search = await reader;
@@ -147,7 +150,7 @@ const answer = async ({
       // A name typed with a slip in it finds nothing, which reads as there being no such card: what it finds spelt as the cards spell it is answered in its place, and said to be.
       const respelt =
         found.rows.length === 0 && found.needs === undefined
-          ? search.respell(query, { within })
+          ? search.respell(query, how)
           : undefined;
       if (respelt !== undefined) {
         found = search.search(respelt, how);

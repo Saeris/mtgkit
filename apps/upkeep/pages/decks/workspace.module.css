@@ -315,13 +315,27 @@
   /* What is said of the search, and beside it what undoes a search that found nothing. */
   /* What was found, in words that take as many lines as they need, and at the end of their first line how the cards are shown. */
   .told {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.75rem;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
     margin: 0;
     color: var(--fg-muted);
     font-size: 0.8rem;
+  }
+
+  /* The words have the line's room, and where less than a short sentence's is left beside what follows them, the line: that goes under them, at its end. */
+  .found {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+
+  .views {
+    display: flex;
+    flex: none;
+    gap: 0.4rem;
+    margin-inline-start: auto;
   }
 
   /* What can be done about what was found comes after the words, on their last line where it fits and not on a line of its own. */
@@ -335,7 +349,10 @@
   }
 
   /* How the cards are shown, at the end of the line that counts them: smaller than a filter, as the line is, where a pointer is fine enough for it. */
-  .told > .view {
+  .views > .view {
+    /* As wide as what it says, where a narrow window has the filters share a line between them. */
+    flex: none;
+
     @media (hover: hover) and (pointer: fine) {
       min-block-size: 1.75rem;
       font-size: 0.8rem;
@@ -1354,6 +1371,11 @@
 
     .colours {
       flex-basis: 100%;
+    }
+
+    /* A few words of what was found share their line with how it is shown, and a sentence has a line to itself: here a line is too short to split between them. */
+    .found {
+      flex-basis: auto;
     }
 
     .pick {
