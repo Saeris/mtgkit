@@ -108,6 +108,10 @@ export const IS = [
   "gamechanger",
   "companion",
   "party",
+  "bear",
+  "frenchvanilla",
+  "modal",
+  "partner",
   "dual",
   "fetchland",
   "shockland",
@@ -788,6 +792,19 @@ const isWords: Record<Is, [string, string]> = {
   party: [
     "it is a creature a party is made of",
     "it is not a creature a party is made of"
+  ],
+  bear: [
+    "it is a 2/2 creature for two mana",
+    "it is not a 2/2 creature for two mana"
+  ],
+  frenchvanilla: [
+    "it is a creature with keyword abilities and nothing else",
+    "it is not a creature with keyword abilities and nothing else"
+  ],
+  modal: ["it has modes to choose from", "it has no modes to choose from"],
+  partner: [
+    "it can be one of two commanders",
+    "it cannot be one of two commanders"
   ],
   dual: ["it is an original dual land", "it is not an original dual land"],
   fetchland: ["it is a fetch land", "it is not a fetch land"],
