@@ -305,6 +305,75 @@
     font-size: 0.9rem;
   }
 
+  /* The order and its way, joined as one control of two parts. */
+  .order {
+    display: inline-flex;
+    max-inline-size: 100%;
+
+    > .pick {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    > .way {
+      margin-inline-start: -1px;
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    /* Whichever of the two has the focus has its ring over the other's edge. */
+    > :focus-visible {
+      position: relative;
+    }
+  }
+
+  /* Which way the order runs and what turns it round, beside the order and as tall: a picture of it where the filters share a line, with the words for whoever rests on it. */
+  .way {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-inline-size: 2rem;
+    min-block-size: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    > svg {
+      flex: none;
+      inline-size: 1.1rem;
+      block-size: 1.1rem;
+    }
+
+    > span {
+      display: none;
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--surface-2);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+
+    &:active:enabled {
+      scale: 0.96;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:enabled {
+        background: var(--surface-2);
+      }
+    }
+  }
+
   /* What opens beside the field: the filters, where they are not always shown, and how a search is written. */
   .more,
   .help {
@@ -1535,6 +1604,26 @@
     .pick {
       flex: 1 1 40%;
       min-inline-size: 0;
+    }
+
+    /* The way the order runs has a line here, and is said on it: the two are set among the filters as each of those is, and are not joined. */
+    .order {
+      display: contents;
+
+      > .pick,
+      > .way {
+        margin-inline-start: 0;
+        border-radius: var(--radius);
+      }
+    }
+
+    .way {
+      flex: 1 1 100%;
+      padding-inline: 0.6rem;
+
+      > span {
+        display: inline;
+      }
     }
 
     /* What the page says of the draft beside its button, on two lines and not three. */

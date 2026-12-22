@@ -2092,6 +2092,45 @@ describe("keeping decks in your own account", () => {
     await order.selectOption("mv");
     await expect.poll(async () => field.inputValue()).toBe("");
     await expect.poll(async () => order.inputValue()).toBe("mv");
+
+    // An order's name does not say which way it runs, and "Mana value" and "Power" run opposite ways: what is beside the order says what comes first, and turns it round.
+    const way = page.getByRole("button", { name: "Reverse the order" });
+    const firstFound = async (): Promise<string | null> =>
+      page
+        .locator('[data-region="cards"]')
+        .getByRole("button", { name: /\./u })
+        .first()
+        .getAttribute("aria-label");
+    const says = async (): Promise<string> =>
+      `${await way.getAttribute("title")}, ${await way.getAttribute("aria-pressed")}`;
+    await expect.poll(says).toBe("The least mana value first, false");
+    await expect.poll(firstFound).toMatch(/^Plains/u);
+    await way.click();
+    await expect.poll(says).toBe("The greatest mana value first, true");
+    await expect.poll(firstFound).toMatch(/^Fire \/\/ Ice\./u);
+    // Kept for the deck, as its order is.
+    await page.reload();
+    await expect.poll(says).toBe("The greatest mana value first, true");
+    await expect.poll(firstFound).toMatch(/^Fire \/\/ Ice\./u);
+    // A way typed into the search is the way the cards run, and is what is said. Turning that round keeps the order it typed and takes what it typed out, as choosing an order does.
+    await field.fill("order:name direction:desc ");
+    await expect.poll(says).toBe("Z to A, true");
+    await expect.poll(firstFound).toMatch(/^Uro, Titan of Nature's Wrath\./u);
+    await way.click();
+    await expect.poll(async () => field.inputValue()).toBe("");
+    await expect.poll(async () => order.inputValue()).toBe("name");
+    await expect.poll(says).toBe("A to Z, false");
+    await expect.poll(firstFound).toMatch(/^Delver of Secrets/u);
+    // An order typed runs its own way, whichever way the one chosen was turned; and one chosen anew does too.
+    await way.click();
+    await expect.poll(says).toBe("Z to A, true");
+    await field.fill("order:mv ");
+    await expect.poll(says).toBe("The least mana value first, false");
+    await expect.poll(firstFound).toMatch(/^Plains/u);
+    await field.fill("");
+    await expect.poll(says).toBe("Z to A, true");
+    await order.selectOption("power");
+    await expect.poll(says).toBe("The greatest power first, false");
     await order.selectOption("rank");
     await page.getByText("6 cards", { exact: true }).waitFor();
 

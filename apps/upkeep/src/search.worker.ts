@@ -1,5 +1,6 @@
 // The editor's page searches the cards here, off its own thread: fetching the parts of the search file (src/search.ts, about 1.2 MB compressed the first time), reading them (about 90 ms on a desktop, more on a phone) and searching every card for each query as it is typed (up to 13 ms) would each hold up the page's typing. The page sends a query and which of its results it wants, and is sent those cards; the rules text, the larger half of the file, and the part with what fewer searches ask, are each fetched the first time a query reads them. The searching is `createCardSearch`'s, from @mtgkit/scrykit/dataset, which has its own tests.
 import {
+  FALLING,
   completeQuery,
   createCardSearch,
   describeQuery,
@@ -21,6 +22,8 @@ export interface Asked {
   /** The names of the only cards to find, where the search is among a deck's. */
   among?: readonly string[];
   sort?: Sort;
+  /** Whether that order runs the greatest first, where it is turned round from the way it runs of itself. An order the query types runs its own way. */
+  descending?: boolean;
   from: number;
   count: number;
 }
@@ -41,6 +44,8 @@ export type Answered =
       offers: Completion[];
       /** The order the query asks for itself (`order:name`), which is then the order the cards are in whatever the page asked for. */
       sort?: Sort;
+      /** The way the query asks for itself (`direction:desc`), or the way the order it asks for runs of itself: whether the cards come the greatest first, whatever the page asked for. */
+      descending?: boolean;
       /** The search these cards are of, where it is not the one sent: that one found nothing as it was spelt, and this is it with its names spelt as cards spell them. */
       respelt?: string;
     }
@@ -107,6 +112,8 @@ let last:
       respelt?: string;
       /** The order what was typed asks for, where it asks for one. */
       typed: Sort | undefined;
+      /** The way what was typed asks for, or the way of the order it asks for. */
+      way: boolean | undefined;
     }
   | undefined;
 
@@ -117,15 +124,25 @@ const answer = async ({
   within = "",
   among,
   sort = "rank",
+  descending,
   from,
   count
 }: Asked): Promise<Answered> => {
   try {
-    const key = JSON.stringify([sort, within, query, among]);
-    const how = { sort, within, ...(among === undefined ? {} : { among }) };
+    const key = JSON.stringify([sort, within, query, among, descending]);
     if (last?.key !== key) {
       reader ??= read(parts);
       let search = await reader;
+      // The order as what was typed asks for it: the page's turning round is of the order chosen beside the search, and an order typed runs its own way unless it says which.
+      const typed = parseQuery(query, search.formats, normalizeName);
+      const how = {
+        sort,
+        within,
+        ...(among === undefined ? {} : { among }),
+        ...(descending === undefined || typed.sort !== undefined
+          ? {}
+          : { descending })
+      };
       let found = search.search(query, how);
       // A query may read both of the parts fetched when asked for, one after the other; a part already fetched and still needed could not be read, and the search has nothing to find.
       while (
@@ -171,15 +188,19 @@ const answer = async ({
         apart: found.apart,
         // Of what was typed alone: the filters are whole terms already.
         offers: completeQuery(query, search, OFFERS),
-        typed: parseQuery(query, search.formats, normalizeName).sort
+        typed: typed.sort,
+        way:
+          typed.descending ??
+          (typed.sort === undefined ? undefined : FALLING.includes(typed.sort))
       };
     }
-    const { search, rows, said, problems, apart, offers, respelt, typed } =
+    const { search, rows, said, problems, apart, offers, respelt, typed, way } =
       last;
     return {
       id,
       ...(respelt === undefined ? {} : { respelt }),
       ...(typed === undefined ? {} : { sort: typed }),
+      ...(way === undefined ? {} : { descending: way }),
       total: rows.length,
       from,
       cards: rows.slice(from, from + count).map((row) => search.card(row)),

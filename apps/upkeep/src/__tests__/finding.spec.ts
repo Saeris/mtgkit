@@ -5,6 +5,9 @@ import {
   likeOf,
   sketchOf,
   unordered,
+  descends,
+  turnedTo,
+  wayOf,
   narrowing,
   NO_FILTERS,
   readFilters,
@@ -24,7 +27,8 @@ describe("the filters of a search", () => {
         format: "modern",
         game: "arena",
         held: false,
-        sort: "mv"
+        sort: "mv",
+        reversed: true
       })
     ).toBe("id<=ur t:instant f:modern game:arena");
     // Nor is the deck's cards alone a search of words: it is which cards are searched, and is asked apart.
@@ -62,15 +66,17 @@ describe("the filters of a search", () => {
       format: "standard",
       game: "",
       held: true,
-      sort: "rank"
+      sort: "rank",
+      reversed: true
     };
 
     expect(readFilters(JSON.stringify(filters))).toEqual(filters);
-    // What a page before this one kept says nothing of the deck's cards alone, and is still the filters it was.
-    const { held: _, ...before } = filters;
+    // What a page before this one kept says nothing of the deck's cards alone, nor of which way the order runs, and is still the filters it was.
+    const { held: _, reversed: __, ...before } = filters;
     expect(readFilters(JSON.stringify(before))).toEqual({
       ...filters,
-      held: false
+      held: false,
+      reversed: false
     });
     expect(readFilters(null)).toEqual(NO_FILTERS);
     expect(readFilters("{")).toEqual(NO_FILTERS);
@@ -84,6 +90,37 @@ describe("the filters of a search", () => {
     expect(filtersKey("did:plc:abc", "3k")).toBe(
       "upkeep:filters:did:plc:abc/3k"
     );
+  });
+});
+
+// "Mana value" does not say whether the cheapest card or the dearest is first, and "Power" runs the other way from it: each order says what it begins with, whichever way it is turned.
+describe("which way an order runs", () => {
+  it("says what comes first, by the order's own way and turned round", () => {
+    // Rising of themselves: the least first.
+    expect(wayOf("mv", false)).toBe("The least mana value first");
+    expect(wayOf("mv", true)).toBe("The greatest mana value first");
+    expect(wayOf("name", false)).toBe("A to Z");
+    expect(wayOf("name", true)).toBe("Z to A");
+    expect(wayOf("rank", false)).toBe("The most played first");
+    // Falling of themselves: the search puts the newest and the greatest first unless it is asked not to.
+    expect(wayOf("released", true)).toBe("The newest first");
+    expect(wayOf("released", false)).toBe("The oldest first");
+    expect(wayOf("power", true)).toBe("The greatest power first");
+    expect(wayOf("power", false)).toBe("The least power first");
+  });
+
+  it("is turned round from the way the order runs of itself, so that an order chosen anew starts as that order always has", () => {
+    expect(descends({ ...NO_FILTERS, sort: "mv" })).toBe(false);
+    expect(descends({ ...NO_FILTERS, sort: "mv", reversed: true })).toBe(true);
+    expect(descends({ ...NO_FILTERS, sort: "power" })).toBe(true);
+    expect(descends({ ...NO_FILTERS, sort: "power", reversed: true })).toBe(
+      false
+    );
+    // The way asked for, as what the filters keep: turned round or not.
+    expect(turnedTo("mv", true)).toBe(true);
+    expect(turnedTo("mv", false)).toBe(false);
+    expect(turnedTo("released", true)).toBe(false);
+    expect(turnedTo("released", false)).toBe(true);
   });
 });
 
