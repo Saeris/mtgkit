@@ -309,7 +309,7 @@ search.card(rows[0]); // { name: "Lightning Bolt", cost: "{R}", mv: 1, colors: "
 
 What a query may say, in Scryfall's syntax as far as it goes:
 
-- **Words** are parts of a card's name, compared as `normalizeName` compares; `"two words"` keeps them together, and `!"lightning bolt"` or `!opt` is the whole name.
+- **Words** are parts of a card's name, compared as `normalizeName` compares; `"two words"` keeps them together, and `!"lightning bolt"` or `!opt` is the whole name, or for a card of more than one face the whole name of any of them (`!"delver of secrets"`).
 - **`t:`** letters of the type line, as Scryfall reads it (`t:leg` is every legend, and `t:orc` every sorcery too), and **`t=`** whole words of it (`t=orc` is the Orcs, `t="elf druid"` the two side by side); **`o:`** words of the rules text (`o:"~ deals 3 damage"`).
 - **`c:`** colours (`c:ur`, `c:c` for colourless): a card of at least those colours, which is what a search for a colour wants. **`id:`** colour identity: at most those, which is what a commander allows. Either takes `=`, `<=`, `>=`, `<` and `>` in place of `:`, a number for how many colours, whichever they are (`c=2`, `id>=3`; `c:m` is more than one), and the names colours go by together after it: a guild, a shard, a wedge or a college (`id:esper`, `c:boros`, `id<=quandrix`), and four colours by what they are without (`id:chaos`).
 - **`mv:`**, with the same comparisons (`mv>=6`), or `mv:even` and `mv:odd`. **`m:`** the mana cost by its symbols, run together or in braces (`m:2ww`, `m:{g/u}{g/u}`): a cost with at least those, the generic mana as one number, or exactly those with `=`.
