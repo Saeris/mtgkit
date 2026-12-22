@@ -305,6 +305,41 @@ describe("saying a search back", () => {
     );
   });
 
+  it("reads colours by the names players call them together: a guild, a shard, a wedge, a college, and four colours by the one they are without, which is how a Commander deck's colours are said", () => {
+    expect(said("id:esper")).toBe(
+      "the colour identity is within white, blue and black"
+    );
+    expect(said("c:boros")).toBe("the colours include white and red");
+    expect(said("id<=temur")).toBe(
+      "the colour identity is within blue, red and green"
+    );
+    expect(said("c=quandrix")).toBe("the colours are exactly blue and green");
+    // Four colours are named for what they are without: chaos has no white.
+    expect(said("id:chaos")).toBe(
+      "the colour identity is within blue, black, red and green"
+    );
+    expect(said("produces:golgari")).toBe(
+      "the mana it makes includes black and green"
+    );
+    expect(read("id:esperr").problems).toEqual([
+      "`esperr` is not a colour: write colours by their letters (w, u, b, r, g), as in `id:rg`, or `c` for colourless."
+    ]);
+  });
+
+  it("reads a mana value asked for as even or odd, and says a regular expression is not read where it would otherwise be searched for as words and find nothing", () => {
+    expect(said("mv:even")).toBe("the mana value is even");
+    expect(said("-cmc=odd")).toBe("the mana value is not odd");
+    expect(read("mv:evens").problems).toEqual([
+      "`evens` is not a number, which a mana value is compared with, nor `even` or `odd`."
+    ]);
+    expect(read("bolt o:/draw (a|two)/").problems).toEqual([
+      "`o:/draw (a|two)/` is a regular expression, which this search does not read: write the words it should find."
+    ]);
+    expect(read("name:/^a/").query).toEqual({ kind: "all" });
+    // A slash in what is searched for is not one: a split card is named with two.
+    expect(read('o:"+1/+1"').problems).toEqual([]);
+  });
+
   it("says a bare `:` as it is searched: a colour as at least those, and a colour identity as no more than them", () => {
     expect(said("c:rg")).toBe("the colours include red and green");
     expect(said("id:rg")).toBe("the colour identity is within red and green");
@@ -417,6 +452,23 @@ describe("finishing a search being typed", () => {
     expect(finished("kw:flying")).toEqual([]);
     // They are in a part of the file read only once a search asks for it: with none known, none are offered.
     expect(terms("kw:fl")).toEqual([]);
+  });
+
+  it("finishes a colour by the name of several together after its keyword, and never offers one for a word typed by itself, which is as often a word of a card's name: Boros Charm, Rampant Growth", () => {
+    expect(terms("id:es")).toEqual(["id:esper"]);
+    expect(terms("c:gri")).toEqual(["c:grixis"]);
+    // Letters are the colours themselves, and whole.
+    expect(terms("id:gr")).toEqual([]);
+    expect(terms("boros")).toEqual([]);
+    expect(terms("growth")).toEqual([]);
+    // The five colours first, as before.
+    expect(terms("c:")).toEqual([
+      "c:white",
+      "c:blue",
+      "c:black",
+      "c:red",
+      "c:green"
+    ]);
   });
 
   it("offers no more than it is asked for, since they are shown in the one line under the search", () => {

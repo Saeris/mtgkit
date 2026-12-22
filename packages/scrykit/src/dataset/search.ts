@@ -387,7 +387,10 @@ const layouts: Partial<Record<Is, readonly string[]>> = {
 const readsText = (what: Is): boolean =>
   what === "commander" || what === "vanilla";
 const readsMore = (what: Is): boolean =>
-  layouts[what] !== undefined || what === "reserved" || what === "gamechanger";
+  layouts[what] !== undefined ||
+  what === "reserved" ||
+  what === "gamechanger" ||
+  what === "companion";
 
 /** Where a card of these colours comes when cards are sorted by colour: the five in Magic's order, then cards of several, then of none. */
 const shade = (bits: number): number => {
@@ -723,6 +726,15 @@ export const createCardSearch = (
         const flag = what === "reserved" ? "r" : "g";
         return (row) => more?.flags[row]?.includes(flag) ?? false;
       }
+      if (what === "companion") {
+        return (row) =>
+          more?.keywords[row]?.split(",").includes("companion") ?? false;
+      }
+      if (what === "party") {
+        // A party is a cleric, a rogue, a warrior and a wizard, each as it comes into play: what a card turns into is not what joins.
+        return (row) =>
+          /\bcreature\b.*\b(?:cleric|rogue|warrior|wizard)\b/u.test(front(row));
+      }
       if (what === "permanent") {
         return (row) => !/\b(?:instant|sorcery)\b/u.test(front(row));
       }
@@ -761,6 +773,11 @@ export const createCardSearch = (
     if (query.kind === "mv") {
       const fits = comparisons[query.operator];
       return (row) => fits(mvs[row] ?? 0, query.value);
+    }
+    if (query.kind === "parity") {
+      // A half, which a card of an Un-set may have, is neither.
+      const left = query.odd ? 1 : 0;
+      return (row) => (mvs[row] ?? 0) % 2 === left;
     }
     if (query.kind === "rarity") {
       const fits = comparisons[query.operator];
