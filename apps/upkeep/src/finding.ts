@@ -1,5 +1,5 @@
 // What the editor's search is asked beside what is typed. The filters a person sets with a press are each written in the syntax they could have typed (@mtgkit/scrykit/dataset) and searched as a second search that every card found must answer too, so that what the page says back of a search says its filters with it. The searches a person found a card by are kept to make again. Both are the browser's to keep (the filters for each deck, since a deck is built in one format and its colours from one sitting to the next), and neither is the account's. Pure: the page reads and writes the storage.
-import { GAMES, type Sort } from "@mtgkit/scrykit/dataset";
+import { GAMES, type Found, type Sort } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
 
 /** The colours a deck may be built in, and `C` for none. */
@@ -174,4 +174,40 @@ export const counted = (written: string): { count?: number; rest: string } => {
   return count === undefined || rest === undefined
     ? { rest: written.trim() }
     : { count: Number(count), rest };
+};
+
+// The words of a type line a term can be written with as they stand: letters, and a hyphen within them.
+const words = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(" ")
+    .filter((word) => /^[a-z]+(?:-[a-z]+)*$/u.test(word));
+
+/**
+ * The searches a card opens onto, each as it is typed: one for each thing it is (`t:goblin`), four at most, and one for the cards that would take its place, which are those of its type, its colours and its mana value (`t:creature c=r mv=1`), or for a land, which has no cost to be alike in, the lands of its colours (`t:land id=rw`). Read from the front of a card of two, which is what it is while it is cast.
+ */
+export const likeOf = ({
+  type,
+  colors,
+  identity,
+  mv
+}: Pick<Found, "type" | "colors" | "identity" | "mv">): string[] => {
+  const [front = ""] = type.split(" // ");
+  const [kinds = "", under = ""] = front.split(" — ");
+  // The last of its types, which is the one a card is spoken of as: an artifact creature is a creature, and what it is called before its types (legendary, basic, snow) is never last.
+  const kind = words(kinds).at(-1);
+  const alike =
+    kind === undefined
+      ? undefined
+      : kind === "land"
+        ? identity === ""
+          ? undefined
+          : `t:land id=${identity.toLowerCase()}`
+        : `t:${kind} c=${colors === "" ? "c" : colors.toLowerCase()} mv=${mv}`;
+  return [
+    ...words(under)
+      .slice(0, 4)
+      .map((word) => `t:${word}`),
+    ...(alike === undefined ? [] : [alike])
+  ];
 };

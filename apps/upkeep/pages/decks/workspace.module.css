@@ -850,6 +850,51 @@
     }
   }
 
+  /* Under what an opened card says: the searches it opens onto, each as it is typed, as the terms of the panel that says how to search are. */
+  .like {
+    margin-block-start: 0.85rem;
+    font-size: 0.85rem;
+
+    > span {
+      display: block;
+      margin-block-end: 0.35rem;
+      color: var(--fg-muted);
+    }
+
+    > ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    & button {
+      /* A finger's worth of height, around a term that is a line of small type. */
+      min-block-size: 2rem;
+      padding: 0.15rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 0.35rem;
+      background: var(--surface-2);
+      color: var(--fg);
+      font: inherit;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: var(--border-strong);
+        }
+      }
+
+      > code {
+        font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+        font-size: 0.9em;
+        font-variant-ligatures: none;
+      }
+    }
+  }
+
   /* Under what an opened card says: which board, and under that how many of the card it has, in a field between a button that takes one away and one that adds one, and at the row's end the way out, for a finger that has no Escape. The board has a line of its own, so that the row fits the narrowest card opened, on a phone, whatever the board is called. */
   .counted {
     display: flex;

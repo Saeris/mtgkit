@@ -1868,6 +1868,26 @@ describe("keeping decks in your own account", () => {
     await opened.getByRole("button", { name: "Close" }).click();
     await opened.waitFor({ state: "hidden" });
     await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A card read is the way to the next search as often as the end of one: it offers the searches for what it is, and for the cards that would take its place, and a press makes one, with the focus in the search to go on from.
+    await page.keyboard.press("i");
+    const like = opened.getByRole("list", { name: "More like it" });
+    await expect
+      .poll(async () => like.getByRole("button").allInnerTexts())
+      .toEqual(["t:elf", "t:druid", "t:creature c=g mv=1"]);
+    await like.getByRole("button", { name: "Search for t:elf" }).click();
+    await opened.waitFor({ state: "hidden" });
+    const searched = page.getByLabel("Search the cards", { exact: true });
+    await expect.poll(async () => searched.inputValue()).toBe("t:elf");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card where the type includes “elf”");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // From the field to the cards, where a key is a key and not a letter typed.
+    await page.keyboard.press("Enter");
     // The same key on a row of the deck's list.
     await page.keyboard.press("d");
     await page.keyboard.press("3");

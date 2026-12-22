@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   counted,
   filtersKey,
+  likeOf,
   narrowing,
   NO_FILTERS,
   readFilters,
@@ -138,5 +139,80 @@ describe("a search with a number before it", () => {
       rest: "1996 world champion"
     });
     expect(counted("bolt 4")).toEqual({ rest: "bolt 4" });
+  });
+});
+
+// A card read is as often the way to the next search as the end of one: the goblin found is a reason to look at the goblins, and a spell too dear is a reason to look at what else does its work at its cost.
+describe("the searches a card opens onto", () => {
+  it("offers each thing a creature is, and the cards of its type, colours and mana value, which are what would take its place", () => {
+    expect(
+      likeOf({
+        type: "Creature — Goblin Scout",
+        colors: "R",
+        identity: "R",
+        mv: 1
+      })
+    ).toEqual(["t:goblin", "t:scout", "t:creature c=r mv=1"]);
+    // What it is while it is cast: the front, without what it is only called.
+    expect(
+      likeOf({
+        type: "Legendary Artifact Creature — Human Wizard // Legendary Creature — Eldrazi Insect",
+        colors: "WU",
+        identity: "WU",
+        mv: 3
+      })
+    ).toEqual(["t:human", "t:wizard", "t:creature c=wu mv=3"]);
+  });
+
+  it("offers a spell with no subtype its own type, once, in the cards that would take its place, and a card of no colour as colourless", () => {
+    expect(
+      likeOf({ type: "Instant", colors: "R", identity: "R", mv: 1 })
+    ).toEqual(["t:instant c=r mv=1"]);
+    expect(
+      likeOf({ type: "Artifact — Equipment", colors: "", identity: "", mv: 2 })
+    ).toEqual(["t:equipment", "t:artifact c=c mv=2"]);
+  });
+
+  it("offers a land the lands of its colours, since a land has no cost to be alike in, and its types where it has them", () => {
+    expect(likeOf({ type: "Land", colors: "", identity: "WR", mv: 0 })).toEqual(
+      ["t:land id=wr"]
+    );
+    expect(
+      likeOf({
+        type: "Land — Plains Island",
+        colors: "",
+        identity: "WU",
+        mv: 0
+      })
+    ).toEqual(["t:plains", "t:island", "t:land id=wu"]);
+    // A land that makes no colour is not offered every land there is.
+    expect(likeOf({ type: "Land", colors: "", identity: "", mv: 0 })).toEqual(
+      []
+    );
+  });
+
+  it("leaves out a word a search cannot be written with, and offers no more than four of what a card is", () => {
+    expect(
+      likeOf({
+        type: "Land — Urza’s Power-Plant",
+        colors: "",
+        identity: "",
+        mv: 0
+      })
+    ).toEqual(["t:power-plant"]);
+    expect(
+      likeOf({
+        type: "Creature — Human Elf Dwarf Goblin Wizard",
+        colors: "G",
+        identity: "G",
+        mv: 5
+      })
+    ).toEqual([
+      "t:human",
+      "t:elf",
+      "t:dwarf",
+      "t:goblin",
+      "t:creature c=g mv=5"
+    ]);
   });
 });
