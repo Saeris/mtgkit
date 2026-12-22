@@ -1785,7 +1785,8 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.press("i");
     const read = page.locator("#reading");
-    const titled = read.locator("h4").first();
+    // The card's name is the heading next under the deck's own, which is the only one over it here: whoever moves through the page by its headings comes to it from the deck's name without being told a level was skipped.
+    const titled = read.getByRole("heading", { level: 2 }).first();
     await titled.waitFor();
     /** The name of the card being read, without the cost written after it. */
     const called = async (): Promise<string> =>
