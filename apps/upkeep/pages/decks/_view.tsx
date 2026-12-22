@@ -14,7 +14,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Legality } from "../../src/legality.ts";
+import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
 import styles from "./deck.module.css";
@@ -287,6 +287,42 @@ const Formats = ({
   );
 };
 
+/** The deck against the format it is being built for, in the line that stays in sight while cards are added: how far along it is, which "not legal" does not say of a deck half built, and what would still be wrong with every card in. */
+const Checked = ({
+  check: { name, legal, count, size, problems }
+}: {
+  check: Check;
+}): React.JSX.Element => (
+  <p className={styles.check}>
+    {legal ? (
+      <span>
+        <b>{name}</b> {count} cards, and legal
+      </span>
+    ) : (
+      <span>
+        <b>{name}</b>{" "}
+        {count === size || (count > size && problems.length > 0)
+          ? `${count} cards`
+          : `${count} of ${size} cards`}
+      </span>
+    )}
+    {problems.length > 0 ? (
+      <>
+        <button type="button" className={styles.why} popoverTarget="check-why">
+          {problems.length} to put right
+        </button>
+        <div id="check-why" popover="auto" className={styles.reasons}>
+          <ul>
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      </>
+    ) : null}
+  </p>
+);
+
 /** How long a mouse rests on a row before its card opens, so that one on its way down the list opens nothing, and how long after it leaves before the card closes, so that it can cross to the card, whose link is there to be pressed. */
 const OPENS = 250;
 const CLOSES = 200;
@@ -414,11 +450,14 @@ const useRowEdit = (
 const Entry = ({
   row,
   id,
-  edit
+  edit,
+  wrong
 }: {
   row: Row;
   id: string;
   edit?: { editor: Editor; board: string; nth: number };
+  /** What is wrong with the card in the format the deck is built for, as a sentence. */
+  wrong?: string | undefined;
 }): React.JSX.Element => {
   const { near, want, enter, leave, press, hush } = useResting(id);
   const { less, more, move } = useRowEdit(row, edit);
@@ -439,6 +478,8 @@ const Entry = ({
       // Where the row is in the deck, for what a key pressed on it changes.
       data-board={edit?.board}
       data-nth={edit?.nth}
+      // Marked in the list, where the card is, and said with its name: by a pointer that rests on it, and to whoever has the page read to them.
+      data-wrong={wrong === undefined ? undefined : ""}
       onPointerEnter={enter}
       onPointerLeave={leave}
     >
@@ -479,6 +520,8 @@ const Entry = ({
           className={styles.name}
           data-nav=""
           popoverTarget={id}
+          title={wrong}
+          aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
           onClick={press}
           onFocus={want}
         >
@@ -489,6 +532,8 @@ const Entry = ({
         <span
           className={styles.name}
           data-nav=""
+          title={wrong}
+          aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
           tabIndex={edit?.editor.roving ? -1 : undefined}
         >
           {row.name}
@@ -545,6 +590,12 @@ const Entry = ({
       {row.card ? (
         <Oracle id={id} card={row.card} style={anchor.card} wanted={near} />
       ) : null}
+      {/* Read out with the card's name, and never shown: the title shows it to a pointer. */}
+      {wrong === undefined ? null : (
+        <span id={`${id}-wrong`} hidden>
+          {wrong}
+        </span>
+      )}
     </li>
   );
 };
@@ -552,10 +603,13 @@ const Entry = ({
 export const Deck = ({
   view: { summary, colours, curve, curveByType, symbols, boards },
   formats,
+  check,
   editor
 }: {
   view: DeckView;
   formats: readonly Legality[];
+  /** On the deck's editing page, the deck against the format it is being built for, when one is chosen. */
+  check?: Check | undefined;
   /** On the deck's editing page, what its rows can do to it. */
   editor?: Editor;
 }): React.JSX.Element => {
@@ -727,6 +781,7 @@ export const Deck = ({
           {charts}
         </div>
       )}
+      {editor && check ? <Checked check={check} /> : null}
       {boards.map(({ key, title, rows }, index) => (
         <section key={key} aria-labelledby={`board-${key}`}>
           <div className={styles.board}>
@@ -776,6 +831,7 @@ export const Deck = ({
                         key={id}
                         row={row}
                         id={id}
+                        wrong={check?.wrong.get(row.name)}
                         {...(editor
                           ? { edit: { editor, board: key, nth } }
                           : {})}

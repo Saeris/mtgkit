@@ -647,6 +647,35 @@
     grid-template-columns: auto 1fr auto 1.1rem auto;
   }
 
+  /* The deck against the format it is built for, under the line that says what the deck is: one line, the format's name before how far along the deck is. */
+  .check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.6rem;
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: 0.85rem;
+
+    b {
+      color: var(--fg);
+    }
+
+    ul {
+      display: grid;
+      gap: 0.4rem;
+      margin: 0;
+      padding-inline-start: 1.1rem;
+    }
+  }
+
+  /* A card the format would not have as it is: under its name the line a misspelt word has, which is a shape and not a colour alone. */
+  .cards li[data-wrong] .name {
+    text-decoration: underline wavy var(--danger);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
   .stepper {
     display: inline-flex;
     align-items: center;

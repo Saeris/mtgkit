@@ -45,10 +45,11 @@ import {
   type Finds
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
-import { legalityOf } from "../../../../src/legality.ts";
+import { checkOf, legalityOf } from "../../../../src/legality.ts";
 import {
   counted,
   filtersKey,
+  readFilters,
   readRecent,
   RECENT_KEY
 } from "../../../../src/finding.ts";
@@ -61,6 +62,7 @@ import {
   type Judged
 } from "../../../decks/_arena";
 import { Finder, pictureOf, useFinderKeys } from "../../../decks/_gallery";
+import { useKept } from "../../../decks/_kept";
 import { Hands } from "../../../decks/_hands";
 import { Deck, Drawn, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
@@ -445,10 +447,26 @@ const EditDeck = ({
   // The draft and the cards as they are now, for what is worked out after something was waited for.
   const latest = useRef(draft);
   const known = useRef(cards);
+  // The format the search is kept to is the one the deck is being built for: the deck is checked against it in sight, as cards are added.
+  const [{ format: builtFor }] = useKept(filtersKey(did, rkey), readFilters);
+  const building = useRef(builtFor);
   useEffect(() => {
     latest.current = draft;
     known.current = cards;
+    building.current = builtFor;
   });
+  /** What the format the deck is built for has against a card, once the draft is `next`: said with what was just done to it, since a second copy in a deck of singletons is a slip nine times in ten. */
+  const against = useCallback(
+    (next: Draft, called: string, card?: Card): string => {
+      const wrong = checkOf(
+        { $type: DECK, name: next.name, slots: next.slots, createdAt },
+        card === undefined ? known.current : [...known.current, card],
+        building.current
+      )?.wrong.get(called);
+      return wrong === undefined ? "" : ` ${wrong}`;
+    },
+    [createdAt]
+  );
   const deckList = useRef<HTMLElement>(null);
   // What goes from the list (a row whose last copy was taken, a card moved to another board) leaves the focus on the row that took its place. Left nowhere, the next arrow would start again from the top of the page.
   const stay = useCallback((): void => {
@@ -528,25 +546,33 @@ const EditDeck = ({
     (found: Found, to: string): void => {
       void (async (): Promise<void> => {
         // A card the deck has is one more of its own printing; one it has not is looked up first, for all a slot says of a printing.
-        if (added(latest.current, to, found.name) === undefined) {
-          const card = await cardOf(found);
-          if (card === undefined) {
-            setSaid(
-              `${found.name} could not be looked up just now, so it was not added.`
-            );
-            return;
-          }
-          change(
-            (before) =>
-              added(before, to, found.name, printingOf(card)) ?? before
+        const card =
+          added(latest.current, to, found.name) === undefined
+            ? await cardOf(found)
+            : undefined;
+        if (
+          card === undefined &&
+          added(latest.current, to, found.name) === undefined
+        ) {
+          setSaid(
+            `${found.name} could not be looked up just now, so it was not added.`
           );
-        } else {
-          change((before) => added(before, to, found.name) ?? before);
+          return;
         }
-        setSaid(`Added ${found.name} to the ${titleOf(to).toLowerCase()}.`);
+        const one = (before: Draft): Draft =>
+          added(
+            before,
+            to,
+            found.name,
+            card === undefined ? undefined : printingOf(card)
+          ) ?? before;
+        change(one);
+        setSaid(
+          `Added ${found.name} to the ${titleOf(to).toLowerCase()}.${against(one(latest.current), found.name, card)}`
+        );
       })();
     },
-    [cardOf, change]
+    [cardOf, change, against]
   );
   // A number pressed on a card found: that many of it on the board, in one change, which is one step to undo.
   const setCopies = useCallback(
@@ -565,20 +591,21 @@ const EditDeck = ({
           );
           return;
         }
-        change(
-          (before) =>
-            numbered(
-              before,
-              to,
-              found.name,
-              many,
-              card === undefined ? undefined : printingOf(card)
-            ) ?? before
+        const so = (before: Draft): Draft =>
+          numbered(
+            before,
+            to,
+            found.name,
+            many,
+            card === undefined ? undefined : printingOf(card)
+          ) ?? before;
+        change(so);
+        setSaid(
+          `${many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(so(latest.current), found.name, card)}`
         );
-        setSaid(`${many} ${found.name} in the ${titleOf(to).toLowerCase()}.`);
       })();
     },
-    [cardOf, change]
+    [cardOf, change, against]
   );
   const remove = useCallback(
     (found: Found, off: string): void => {
@@ -933,6 +960,10 @@ const EditDeck = ({
     [record, codes, cards]
   );
   const formats = useMemo(() => legalityOf(record, cards), [record, cards]);
+  const check = useMemo(
+    () => checkOf(record, cards, builtFor),
+    [record, cards, builtFor]
+  );
   // What a hand is dealt from: the main deck, and not what is beside it.
   const main = useMemo(
     () =>
@@ -1177,7 +1208,7 @@ const EditDeck = ({
           </label>
           <Hands rows={main} />
         </div>
-        <Deck view={view} formats={formats} editor={editor} />
+        <Deck view={view} formats={formats} check={check} editor={editor} />
       </section>
       <footer className={space.foot}>
         <output>{said}</output>
