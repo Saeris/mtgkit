@@ -4,6 +4,7 @@ import {
   filtersKey,
   landsFor,
   spellsAt,
+  spellsOf,
   likeOf,
   sketchOf,
   unordered,
@@ -377,6 +378,18 @@ describe("the search a colour's sources open onto", () => {
 
   it("asks nothing of the deck's colours where it has none, which is every land that makes the mana", () => {
     expect(landsFor("C", [])).toBe("t:land produces:c");
+  });
+});
+
+// The chart of a deck's colours counts the mana symbols in its costs, and is read to see which colour the deck leans on: what is asked next is which cards those are.
+describe("the search a column of a deck's colours opens onto", () => {
+  it("asks for the spells of that colour, which are the cards whose costs have its symbols, a symbol of two colours among them", () => {
+    expect(spellsOf("U")).toBe("c:u is:spell");
+    expect(spellsOf("G")).toBe("c:g is:spell");
+  });
+
+  it("asks for the costs that have colourless mana in them where the column is that, since a card of no colour is most often one that asks for none", () => {
+    expect(spellsOf("C")).toBe("m:c is:spell");
   });
 });
 

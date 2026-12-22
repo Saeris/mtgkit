@@ -512,6 +512,13 @@ describe("keeping decks in your own account", () => {
         .getByRole("listitem")
         .allInnerTexts()
     ).resolves.toEqual(["35", "19"]);
+    // Read here too, and not pressed, as the charts beside it are.
+    await expect(
+      page
+        .getByRole("list", { name: /^Mana symbols in the costs/u })
+        .getByRole("button")
+        .count()
+    ).resolves.toBe(0);
     // And what pays for them, beside it: the cards that make each of those colours, which here are all lands. Twenty make blue for 35 blue symbols and sixteen make red for 19, so the deck's lands lean as its costs do.
     const sources = page
       .getByRole("list", {
@@ -2048,6 +2055,34 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => searched.inputValue())
       .toBe("t:land produces:g id:ug");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    // A colour of the costs is the way to the deck's own spells of that colour, as a column of the curve is to its spells of one mana value: the chart says how far the deck leans on blue, and the press says with which cards. A card of two colours is among both colours' cards, as its symbols are in both columns.
+    const tints = page
+      .getByRole("list", { name: /^Mana symbols in the costs/u })
+      .getByRole("button");
+    await expect(
+      tints.evaluateAll((all) =>
+        all.map((one) => one.getAttribute("aria-label"))
+      )
+    ).resolves.toEqual([
+      "1 blue mana symbol in the deck's costs: show its blue spells",
+      "2 green mana symbols in the deck's costs: show its green spells"
+    ]);
+    await tints.first().click();
+    await expect.poll(async () => searched.inputValue()).toBe("c:u is:spell");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe(
+        "1 card in the deck where the colours include blue and it is a spell"
+      );
+    await expect(among.inputValue()).resolves.toBe("deck");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // And it is a look at them, as a column of the curve is: emptying the search gives every card back.
+    await searched.fill("");
     await expect.poll(async () => among.inputValue()).toBe("");
 
     // A card the page has no record of is asked of the server, and opens when that comes, whole: where the server answers soon, as here, it is drawn once. One drawn before its record and filled in a moment after would be drawn twice, and would move as it grew.
