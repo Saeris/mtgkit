@@ -871,9 +871,15 @@
     }
 
     & button {
-      /* A finger's worth of height, around a term that is a line of small type. */
       min-block-size: 2rem;
       padding: 0.15rem 0.5rem;
+
+      /* A finger's worth of height, around a term that is a line of small type: as tall as the buttons over it, which the same finger has just pressed. */
+      @media (pointer: coarse) {
+        min-block-size: 2.5rem;
+        padding-inline: 0.7rem;
+      }
+
       border: 1px solid var(--border);
       border-radius: 0.35rem;
       background: var(--surface-2);
