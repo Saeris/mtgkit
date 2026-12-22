@@ -19,6 +19,13 @@ export type Query =
   | { kind: "colors"; operator: Operator; bits: number }
   | { kind: "identity"; operator: Operator; bits: number }
   | { kind: "many"; of: "colors" | "identity" }
+  /** How many colours, whichever they are. */
+  | {
+      kind: "count";
+      of: "colors" | "identity";
+      operator: Operator;
+      value: number;
+    }
   | { kind: "mv"; operator: Operator; value: number }
   /** A mana value that is even, or odd. */
   | { kind: "parity"; odd: boolean }
@@ -42,8 +49,18 @@ export type Query =
   | { kind: "cost"; operator: Operator; cost: Cost }
   | { kind: "is"; what: Is };
 
-/** How what is found is ordered. `rank`: the cards Commander decks play most first, where the `rank` part is read, and the card whose name the search spells first of all. `name`: by name. `mv`: by mana value, least first. `color`: white, blue, black, red and green, then cards of several colours, then of none. */
-export type Sort = "rank" | "name" | "mv" | "color";
+/** How what is found is ordered. `rank`: the cards Commander decks play most first, where the `rank` part is read, and the card whose name the search spells first of all. `name`: by name. `mv`: by mana value, least first. `color`: white, blue, black, red and green, then cards of several colours, then of none. `released`: by the year of a card's first printing, the newest first; `power` and `toughness`: by the highest any of its faces has, the highest first. Those three read the `more` part, put the most played first among cards alike, and put a card with no year or no such number last whichever way they are turned. */
+export type Sort =
+  | "rank"
+  | "name"
+  | "mv"
+  | "color"
+  | "released"
+  | "power"
+  | "toughness";
+
+/** The orders that begin with the most, and not the least, unless a direction is asked for. */
+export const FALLING: readonly Sort[] = ["released", "power", "toughness"];
 
 export interface Parsed {
   query: Query;
@@ -284,7 +301,12 @@ const orders: Record<string, Sort | undefined> = table({
   cmc: "mv",
   mv: "mv",
   color: "color",
-  colour: "color"
+  colour: "color",
+  released: "released",
+  power: "power",
+  pow: "power",
+  toughness: "toughness",
+  tou: "toughness"
 });
 
 const operators = new Set<string>([":", "=", "!=", "<", "<=", ">", ">="]);
@@ -475,6 +497,12 @@ const read = (
   if (keyword === "colors" || keyword === "identity") {
     if (value === "m" || value === "multicolor" || value === "multicolour") {
       return { kind: "many", of: keyword };
+    }
+    if (/^\d+$/u.test(value)) {
+      // More than there are is a slip, and finds nothing: said, where no cards would look like an answer.
+      return Number(value) > COLOURS.length
+        ? `\`${key}${operator}${written}\` asks for more colours than there are: a card has at most five colours.`
+        : { kind: "count", of: keyword, operator, value: Number(value) };
     }
     const bits = bitsOf(value);
     return bits === undefined
@@ -893,6 +921,22 @@ const said = (query: Query, not: boolean): string | undefined => {
   if (query.kind === "many") {
     const subject = query.of === "colors" ? "it" : "the colour identity";
     return `${subject} has ${not ? "one colour or none" : "more than one colour"}`;
+  }
+  if (query.kind === "count") {
+    const subject = query.of === "colors" ? "it" : "the colour identity";
+    const many = `${query.value} ${query.value === 1 ? "colour" : "colours"}`;
+    const [so, otherwise] = (
+      {
+        ":": [`has ${many}`, `does not have ${many}`],
+        "=": [`has ${many}`, `does not have ${many}`],
+        "!=": [`does not have ${many}`, `has ${many}`],
+        "<": [`has fewer than ${many}`, `has at least ${many}`],
+        "<=": [`has at most ${many}`, `has more than ${many}`],
+        ">": [`has more than ${many}`, `has at most ${many}`],
+        ">=": [`has at least ${many}`, `has fewer than ${many}`]
+      } as const
+    )[query.operator];
+    return `${subject} ${not ? otherwise : so}`;
   }
   if (query.kind === "mv") {
     return `the mana value ${numbered(query.operator, String(query.value), not)}`;

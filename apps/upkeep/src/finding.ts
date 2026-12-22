@@ -22,7 +22,10 @@ export const SORTS: ReadonlyArray<{ key: Sort; name: string }> = [
   { key: "rank", name: "EDHREC rank" },
   { key: "name", name: "Name" },
   { key: "mv", name: "Mana value" },
-  { key: "color", name: "Colour" }
+  { key: "color", name: "Colour" },
+  { key: "released", name: "Newest" },
+  { key: "power", name: "Power" },
+  { key: "toughness", name: "Toughness" }
 ];
 
 /** The games a card may be in, each by what a person calls it. */
