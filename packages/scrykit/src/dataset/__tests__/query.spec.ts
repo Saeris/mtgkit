@@ -377,6 +377,28 @@ describe("finishing a search being typed", () => {
     expect(terms("mv>=")).toEqual([]);
   });
 
+  it("finishes a keyword ability from the ones the cards have, where they are known, in quotation marks where it is two words, which is how a search reads it as one", () => {
+    const known = {
+      formats,
+      types,
+      keywords: ["flying", "first strike", "flash", "flanking"]
+    };
+    const finished = (written: string): string[] =>
+      completeQuery(written, known).map(({ term }) => term);
+    expect(finished("kw:fl")).toEqual(["kw:flying", "kw:flash", "kw:flanking"]);
+    expect(completeQuery("t:angel keyword:fi", known)).toEqual([
+      {
+        text: 't:angel keyword:"first strike"',
+        term: 'keyword:"first strike"',
+        says: "it has first strike"
+      }
+    ]);
+    expect(finished("-kw:flyi")).toEqual(["-kw:flying"]);
+    expect(finished("kw:flying")).toEqual([]);
+    // They are in a part of the file read only once a search asks for it: with none known, none are offered.
+    expect(terms("kw:fl")).toEqual([]);
+  });
+
   it("offers no more than it is asked for, since they are shown in the one line under the search", () => {
     expect(terms("t:", 2)).toEqual(["t:creature", "t:instant"]);
   });

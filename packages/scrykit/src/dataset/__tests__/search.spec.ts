@@ -288,6 +288,22 @@ describe("the search file", () => {
     expect(reader().types).not.toContain("//");
   });
 
+  it("lists the keyword abilities its cards have, the one most cards have first, which is the order a search by keyword is finished in, and none while the part that has them is not given", () => {
+    const flyers = reader({}, [
+      ...cards,
+      source({ name: "Wind Drake", keywords: ["Flying"] })
+    ]);
+    expect(flyers.keywords).toEqual([
+      "flying",
+      "companion",
+      "eerie",
+      "flash",
+      "scry",
+      "transform"
+    ]);
+    expect(reader({ more: true }).keywords).toEqual([]);
+  });
+
   it("refuses a file laid out another way than it reads", () => {
     expect(() =>
       createCardSearch({ cards: `${JSON.stringify({ format: 2 })}\n` })
@@ -736,6 +752,20 @@ describe("searching", () => {
       names: ["All in Good Time"],
       apart: 0
     });
+    expect(answered("t:dominaria")).toEqual({
+      names: ["Academy at Tolaria West"],
+      apart: 0
+    });
+    // A type still being typed has not asked for them: the first letters of `t:artifact` and of `t:planeswalker` are in `plane` too, and would show every plane there is on the way to what was meant.
+    expect(answered("t:a")).toEqual({
+      names: ["Akroan Crusader", "Jace Beleren", "Tolaria West"],
+      apart: 1
+    });
+    expect(answered("t:plan")).toEqual({ names: ["Jace Beleren"], apart: 1 });
+    expect(answered("t:plane").names).toEqual([
+      "Academy at Tolaria West",
+      "Jace Beleren"
+    ]);
     // A type turned round asks for nothing.
     expect(answered("tolaria -t:land")).toEqual({ names: [], apart: 1 });
     expect(search.search("include:tokens").problems).toEqual([
