@@ -494,6 +494,11 @@
       content: "\A";
       white-space: pre;
     }
+
+    /* After something that could not be read, which is a block, it is on a new line already, and a line begun again would leave an empty one between them. */
+    .problem + &::before {
+      content: none;
+    }
   }
 
   /* Something small to press that is said in words: clears the filters, forgets the searches. */

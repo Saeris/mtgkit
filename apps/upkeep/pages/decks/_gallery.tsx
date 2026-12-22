@@ -86,6 +86,8 @@ export interface Results {
   among: boolean;
   /** The search the cards are of, where the query found nothing as it was spelt. */
   respelt?: string;
+  /** The query with the slips in its terms' values put right, where the cards are of the query as it was typed and it finds some so written too. */
+  meant?: string;
   /** Whether the search as it is now has gone unanswered for longer than a moment: what is shown is still the answer to the one before. */
   waiting: boolean;
   /** Asks for the next cards of the same results, when there are more. */
@@ -126,6 +128,7 @@ export const useCardSearch = (
     sort?: Sort;
     descending?: boolean;
     respelt?: string;
+    meant?: string;
   }>();
   const [failed, setFailed] = useState(false);
   const [late, setLate] = useState(false);
@@ -189,7 +192,8 @@ export const useCardSearch = (
             ...(data.descending === undefined
               ? {}
               : { descending: data.descending }),
-            ...(data.respelt === undefined ? {} : { respelt: data.respelt })
+            ...(data.respelt === undefined ? {} : { respelt: data.respelt }),
+            ...(data.meant === undefined ? {} : { meant: data.meant })
           });
         } else if (mine === next) {
           setFound((before) =>
@@ -249,6 +253,7 @@ export const useCardSearch = (
         ? {}
         : { descending: found.descending }),
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
+      ...(found?.meant === undefined ? {} : { meant: found.meant }),
       waiting: late && status === "found",
       more,
       anew
@@ -386,6 +391,8 @@ export const Finder = ({
     filters.reversed ? descends(filters) : undefined
   );
   const { cards, more } = results;
+  // The search to make in place of the one typed, where there is one: the one the cards are already of, or the one that may have been meant.
+  const better = results.respelt ?? results.meant;
   // The order the cards are in and the way it runs, which are the ones typed into the search where it types them: of the answer to what is in the field now, whose spaces at its ends are not searched for.
   const answered = results.of === text.trim();
   const sortShown = (answered ? results.sort : undefined) ?? filters.sort;
@@ -1044,6 +1051,12 @@ export const Finder = ({
                       <q>{results.respelt}</q>.
                     </span>
                   )}
+                  {/* Asked, and not done: cards were found for what was typed, which may be what was meant. */}
+                  {results.meant === undefined ? null : (
+                    <span className={styles.respelt}>
+                      Did you mean <q>{results.meant}</q>?
+                    </span>
+                  )}
                 </>
               )}
             </output>
@@ -1059,11 +1072,11 @@ export const Finder = ({
                 {`Show ${count.format(results.apart)} more that no deck holds (planes, schemes and the like)`}
               </button>
             ) : null}
-            {results.status === "found" && results.respelt !== undefined ? (
+            {results.status === "found" && better !== undefined ? (
               <button
                 type="button"
                 className={styles.clear}
-                data-search={results.respelt}
+                data-search={better}
                 onClick={again}
               >
                 Search for that

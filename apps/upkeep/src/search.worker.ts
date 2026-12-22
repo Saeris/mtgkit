@@ -4,6 +4,7 @@ import {
   completeQuery,
   createCardSearch,
   describeQuery,
+  mendQuery,
   normalizeName,
   parseQuery,
   type CardSearch,
@@ -48,6 +49,8 @@ export type Answered =
       descending?: boolean;
       /** The search these cards are of, where it is not the one sent: that one found nothing as it was spelt, and this is it with its names spelt as cards spell them. */
       respelt?: string;
+      /** The search sent with the slips in its terms' values put right, where it found cards as it was and finds some so written too: offered, and not searched in its place. */
+      meant?: string;
     }
   | { id: number; failed: true };
 
@@ -141,6 +144,7 @@ let last:
       apart: number;
       offers: Completion[];
       respelt?: string;
+      meant?: string;
       /** The order what was typed asks for, where it asks for one. */
       typed: Sort | undefined;
       /** The way what was typed asks for, or the way of the order it asks for. */
@@ -215,10 +219,23 @@ const answer = async ({
       if (respelt !== undefined) {
         found = search.search(respelt, how);
       }
+      // A term whose value has a slip in it is set aside, or finds nothing of its own, and the rest of the search finds cards all the same (`f:modren t:goblin` is every goblin, `t:gobiln or t:elf` the elves): cards were found, so nothing is spelt again, and they are not the ones asked for. The search with its values put right is offered beside them, where it finds any.
+      const mended =
+        respelt === undefined && found.rows.length > 0
+          ? mendQuery(query, search)
+          : query;
+      const tried = mended === query ? undefined : search.search(mended, how);
+      // One that reads a part not yet here may find cards or none, and megabytes are not fetched to say which of an offer nobody has taken up: it is offered, and the press fetches them.
+      const meant =
+        tried !== undefined &&
+        (tried.rows.length > 0 || tried.needs !== undefined)
+          ? mended
+          : undefined;
       last = {
         key,
         search,
         ...(respelt === undefined ? {} : { respelt }),
+        ...(meant === undefined ? {} : { meant }),
         rows: found.rows,
         said: describeQuery(found.query),
         problems: found.problems,
@@ -231,11 +248,22 @@ const answer = async ({
           (typed.sort === undefined ? undefined : FALLING.includes(typed.sort))
       };
     }
-    const { search, rows, said, problems, apart, offers, respelt, typed, way } =
-      last;
+    const {
+      search,
+      rows,
+      said,
+      problems,
+      apart,
+      offers,
+      respelt,
+      meant,
+      typed,
+      way
+    } = last;
     return {
       id,
       ...(respelt === undefined ? {} : { respelt }),
+      ...(meant === undefined ? {} : { meant }),
       ...(typed === undefined ? {} : { sort: typed }),
       ...(way === undefined ? {} : { descending: way }),
       total: rows.length,

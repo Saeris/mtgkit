@@ -2437,6 +2437,38 @@ describe("keeping decks in your own account", () => {
       .toMatch(
         /^2 cards where the type includes “creature” and .+Nothing is spelt that way: these are for t:creature mv=3\.$/u
       );
+    // Where the rest of the search finds cards all the same, they are of what was typed, and are not the ones asked for: the search put right is asked after beside them, and made by the press and not before it.
+    const putRight = page.getByRole("button", { name: "Search for that" });
+    await field.fill("uro or t:creatrue");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(/^1 card where .+Did you mean uro or t:creature\?$/u);
+    await putRight.click();
+    await expect(field.inputValue()).resolves.toBe("uro or t:creature");
+    // Four creatures, and nothing more to ask after.
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(/^4 cards where [^?]+$/u);
+    await putRight.waitFor({ state: "hidden" });
+    // So is a term set aside because nothing reads it, which says so and no more. This one put right reads the rules text, which this page has not fetched: nothing is fetched to make an offer, so it is offered without knowing what it finds, and the press fetches it.
+    await field.fill("not:fetchlnad t:creature");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(
+        /^4 cards where .+is near to: fetchland\.Did you mean not:fetchland t:creature\?$/u
+      );
+    await putRight.click();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "4 cards where it is not a fetch land and the type includes “creature”"
+      );
+    // Not where the search put right is known to find nothing: no card kept here is a fetch land, and an offer of no cards is no help.
+    await field.fill("is:fetchlnad");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(/is near to: fetchland\.$/u);
+    await putRight.waitFor({ state: "hidden" });
 
     // A search that found a card worth adding is one to make again: it is offered while nothing is typed, and a search that added nothing is not.
     await field.fill("delver");
