@@ -295,6 +295,50 @@ describe("the search file", () => {
   });
 });
 
+// A name typed in a hurry has a letter missing or two the wrong way round, and a search that takes each word as it is finds nothing for it, which reads as "no such card". The search says how it would be spelt to find something, and whoever asked decides what to do with that.
+describe("a search that finds nothing as it is spelt", () => {
+  it("is spelt again as the cards spell it: a letter left out, two swapped, or a word still being typed with a slip in it", () => {
+    const search = reader();
+    expect(search.respell("lightnig bolt")).toBe("lightning bolt");
+    expect(search.respell("Lightning Blot")).toBe("Lightning bolt");
+    expect(search.respell("optimstic scavenger")).toBe("optimistic scavenger");
+    // Not yet the whole word, and already wrong: it is finished as the word it was begun as.
+    expect(search.respell("ligthn bolt")).toBe("lightning bolt");
+    // As near Sol Ring's word as Kenrith, the Returned King's: the card more decks play is the likelier meant.
+    expect(search.respell("ying")).toBe("ring");
+    // A basic land is counted in no deck, so by how much it is played Swamp comes last: the word that is a card's whole name is taken before a word of a more played card's.
+    const lands = reader({}, [
+      source({ name: "Crib Swap", rank: 3 }),
+      source({ name: "Swamp" })
+    ]);
+    expect(lands.respell("swmap")).toBe("swamp");
+    // Two words that are each in some card's name and together in none: one of them was meant as another.
+    expect(search.respell("returned ring")).toBe("returned king");
+  });
+
+  it("leaves the rest of the search as it was written, and finds something within what it is searched within, or offers nothing", () => {
+    const search = reader();
+    expect(search.respell("lightnig t:instant mv<=2")).toBe(
+      "lightning t:instant mv<=2"
+    );
+    expect(search.respell("lightnig", { within: "c:r" })).toBe("lightning");
+    // The only card the word is near is red: within blue, spelling it right finds nothing either.
+    expect(search.respell("lightnig", { within: "c:u" })).toBeUndefined();
+    expect(search.respell("lightnig mv>=5")).toBeUndefined();
+  });
+
+  it("offers nothing where there is nothing to put right: a search that finds cards, one with no name in it, a word near no card's, and a word too short to be near only a few", () => {
+    const search = reader();
+    expect(search.respell("bolt")).toBeUndefined();
+    expect(search.respell("t:goblin")).toBeUndefined();
+    expect(search.respell("xyzzyq")).toBeUndefined();
+    expect(search.respell("opx")).toBeUndefined();
+    // A name asked for exactly, or turned away, is not a slip to put right.
+    expect(search.respell('!"lightnig bolt"')).toBeUndefined();
+    expect(search.respell("-lightnig t:goblin")).toBeUndefined();
+  });
+});
+
 describe("searching", () => {
   it("answers with the cards Commander decks play most first, which is what a person typing part of a name is most likely after", () => {
     // Bolt Bend's name starts with the word, and Lightning Bolt is the card meant.

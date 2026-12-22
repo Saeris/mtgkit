@@ -348,6 +348,16 @@
     color: var(--fg);
   }
 
+  /* That the cards are of another spelling than the one typed, on a line of its own that what takes the spelling ends: a line begun and not a block, which would put what follows it on a third. */
+  .respelt {
+    color: var(--fg);
+
+    &::before {
+      content: "\A";
+      white-space: pre;
+    }
+  }
+
   /* Something small to press that is said in words: clears the filters, forgets the searches. */
   .clear {
     padding: 0;

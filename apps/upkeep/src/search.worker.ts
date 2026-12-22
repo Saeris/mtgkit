@@ -35,6 +35,8 @@ export type Answered =
       formats: readonly string[];
       /** How the last term of the query, as it was sent, could be finished. */
       offers: Completion[];
+      /** The search these cards are of, where it is not the one sent: that one found nothing as it was spelt, and this is it with its names spelt as cards spell them. */
+      respelt?: string;
     }
   | { id: number; failed: true };
 
@@ -96,6 +98,7 @@ let last:
       problems: string[];
       apart: number;
       offers: Completion[];
+      respelt?: string;
     }
   | undefined;
 
@@ -141,9 +144,18 @@ const answer = async ({
           found = search.search(query, how);
         }
       }
+      // A name typed with a slip in it finds nothing, which reads as there being no such card: what it finds spelt as the cards spell it is answered in its place, and said to be.
+      const respelt =
+        found.rows.length === 0 && found.needs === undefined
+          ? search.respell(query, { within })
+          : undefined;
+      if (respelt !== undefined) {
+        found = search.search(respelt, how);
+      }
       last = {
         key,
         search,
+        ...(respelt === undefined ? {} : { respelt }),
         rows: found.rows,
         said: describeQuery(found.query),
         problems: found.problems,
@@ -152,9 +164,10 @@ const answer = async ({
         offers: completeQuery(query, search, OFFERS)
       };
     }
-    const { search, rows, said, problems, apart, offers } = last;
+    const { search, rows, said, problems, apart, offers, respelt } = last;
     return {
       id,
+      ...(respelt === undefined ? {} : { respelt }),
       total: rows.length,
       from,
       cards: rows.slice(from, from + count).map((row) => search.card(row)),
