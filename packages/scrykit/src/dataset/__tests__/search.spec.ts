@@ -792,6 +792,22 @@ describe("searching", () => {
     expect(search.search("t:instant", { among: deck }).query).toEqual(
       search.search("t:instant").query
     );
+    // A name a card has to the letter is that card alone: a playtest card differs from Rampant Growth by a comma, which a search by words does not read, and a deck of one is not a deck of both.
+    const alike = reader({}, [
+      source({ name: "Rampant Growth", type: "Sorcery" }),
+      source({ name: "Rampant, Growth", type: "Sorcery" })
+    ]);
+    const namedBy = (names: string[]): string[] =>
+      alike
+        .search("", { among: names, sort: "name" })
+        .rows.map((row) => alike.card(row).name);
+    expect(namedBy(["Rampant Growth"])).toEqual(["Rampant Growth"]);
+    expect(namedBy(["Rampant, Growth"])).toEqual(["Rampant, Growth"]);
+    // Written as no card has it, it is whichever it may be.
+    expect(namedBy(["rampant growth"])).toEqual([
+      "Rampant Growth",
+      "Rampant, Growth"
+    ]);
     // A slip is spelt again within the list, and not as a card the list does not hold.
     expect(search.respell("lightnig", { among: deck })).toBe("lightning");
     expect(search.respell("lightnig", { among: ["Opt"] })).toBeUndefined();

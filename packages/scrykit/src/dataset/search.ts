@@ -255,7 +255,7 @@ export interface CardSearch {
       sort?: Sort;
       descending?: boolean;
       within?: string;
-      /** The names of the only cards to find, as a deck's list or a collection's has them: each a card's whole name or the name of its front face, in any case. Not a search to be said back in words, which a hundred names would not be. */
+      /** The names of the only cards to find, as a deck's list or a collection's has them: each a card's name as the card has it, or else its whole name or the name of its front face in any case, with or without its accents and punctuation. A name some card has to the letter is that card alone (Rampant Growth is not also the playtest card Rampant, Growth). Not a search to be said back in words, which a hundred names would not be. */
       among?: Iterable<string>;
     }
   ): Searched;
@@ -597,6 +597,18 @@ export const createCardSearch = (
     return fronts;
   };
 
+  // The rows of each name, as the cards have them.
+  let rowsByName: Map<string, number[]> | undefined;
+  const rowsOfNames = (): Map<string, number[]> => {
+    if (rowsByName === undefined) {
+      rowsByName = new Map();
+      for (const [row, name] of names.entries()) {
+        rowsByName.set(name, [...(rowsByName.get(name) ?? []), row]);
+      }
+    }
+    return rowsByName;
+  };
+
   // Each word of the names of the cards a deck holds, with the place of the most played card that has it: what a word of a search that finds nothing may have been meant as. Made for the first search that needs spelling again.
   let inNames: Map<string, number> | undefined;
   const wordsOfNames = (): Map<string, number> => {
@@ -928,12 +940,27 @@ export const createCardSearch = (
       const answers = test(query);
       let found = answers;
       if (options.among !== undefined) {
-        const among = new Set([...options.among].map(normalizeName));
+        // A name a card has to the letter is that card; any other is the cards it is the name of once case, accents and punctuation are left out of it, which two cards' names may be.
+        const exact = rowsOfNames();
+        const listed = new Set<number>();
+        const loose = new Set<string>();
+        for (const name of options.among) {
+          const its = exact.get(name);
+          if (its === undefined) {
+            loose.add(normalizeName(name));
+          } else {
+            for (const row of its) {
+              listed.add(row);
+            }
+          }
+        }
         const compared = plainNames();
         const faces = frontNames();
         found = (row): boolean =>
-          (among.has(compared[row] ?? "") ||
-            (faces[row] !== "" && among.has(faces[row] ?? ""))) &&
+          (listed.has(row) ||
+            (loose.size > 0 &&
+              (loose.has(compared[row] ?? "") ||
+                (faces[row] !== "" && loose.has(faces[row] ?? ""))))) &&
           answers(row);
       }
       const order = sort === "rank" ? ranked : undefined;
