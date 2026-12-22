@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   counted,
   filtersKey,
+  landsFor,
   likeOf,
   sketchOf,
   unordered,
@@ -361,5 +362,19 @@ describe("a card opened before its record is had", () => {
     const { id, ...unnamed } = uro;
     expect(sketchOf(unnamed).faces[0]).not.toHaveProperty("image");
     expect(id).toBeDefined();
+  });
+});
+
+// The chart of what makes a deck's mana is read to find out which colour is short, and the next thing done is to look for lands that make it: the bar is the way to that search.
+describe("the search a colour's sources open onto", () => {
+  it("asks for the lands that make the colour and that a deck of these colours could play, since the lands that make it with a colour the deck has not are most of them", () => {
+    expect(landsFor("U", ["W", "U"])).toBe("t:land produces:u id:wu");
+    expect(landsFor("G", ["G"])).toBe("t:land produces:g id:g");
+    // Colourless mana is made as a colour's is, and is no colour of a deck's.
+    expect(landsFor("C", ["B", "R"])).toBe("t:land produces:c id:br");
+  });
+
+  it("asks nothing of the deck's colours where it has none, which is every land that makes the mana", () => {
+    expect(landsFor("C", [])).toBe("t:land produces:c");
   });
 });

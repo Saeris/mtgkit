@@ -267,6 +267,13 @@ const EVERGREEN = new Set([
   "ward"
 ]);
 
+/** The search a colour's bar of a deck's sources opens onto, as it is typed: the lands that make the colour (or `C`, colourless mana), kept to those a deck of `colours` could play, which leaves out the many that make it beside a colour the deck has not. A deck of no colour is asked nothing more. */
+export const landsFor = (colour: string, colours: readonly string[]): string =>
+  [
+    `t:land produces:${colour.toLowerCase()}`,
+    ...(colours.length > 0 ? [`id:${colours.join("").toLowerCase()}`] : [])
+  ].join(" ");
+
 /**
  * The searches a card opens onto, each as it is typed: one for each thing it is (`t=goblin`), four at most, and one for the cards that would take its place, which are those of its type, its colours and its mana value (`t=creature c=r mv=1`), or for a land, which has no cost to be alike in, the lands of its colours (`t=land id=wr`). A type is asked for by its whole word, which `=` asks where `:` asks for its letters: the letters of an orc are in every sorcery. Read from the front of a card of two, which is what it is while it is cast. After those, since the record that has them may come after the rest is shown and what is shown must not move, one for each keyword ability its record names (`kw:flying`, `kw:"first strike"`), three at most and those that fewer cards have first (`kw:proliferate` before `kw:flying`): a deck is as often built round what its cards do as round what they are.
  */

@@ -14,6 +14,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { landsFor } from "../../src/finding.ts";
 import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
@@ -52,6 +53,32 @@ const Symbols = ({
     ))}
   </>
 );
+
+/** A column of a chart: its bar over its mark and its count. Given something to do, it is all one thing to press, as tall as the chart, since a mark by itself is a small thing to hit. */
+const Column = ({
+  colour,
+  says,
+  onPress,
+  children
+}: {
+  colour?: string;
+  says?: string;
+  onPress?: React.MouseEventHandler<HTMLButtonElement>;
+  children: React.ReactNode;
+}): React.ReactNode =>
+  onPress === undefined ? (
+    children
+  ) : (
+    <button
+      type="button"
+      className={styles.press}
+      data-colour={colour}
+      aria-label={says}
+      onClick={onPress}
+    >
+      {children}
+    </button>
+  );
 
 /** Text with the symbols in it drawn: `{T}: Add {G}.` */
 export const Drawn = ({ text }: { text: string }): React.JSX.Element => (
@@ -613,7 +640,8 @@ export const Deck = ({
   view: { summary, colours, curve, curveByType, symbols, sources, boards },
   formats,
   check,
-  editor
+  editor,
+  find
 }: {
   view: DeckView;
   formats: readonly Legality[];
@@ -621,6 +649,8 @@ export const Deck = ({
   check?: Check | undefined;
   /** On the deck's editing page, what its rows can do to it. */
   editor?: Editor;
+  /** On the deck's editing page, searches the cards for what a figure of the deck's leads to, from what was pressed: a colour's sources are then a press that looks for lands that make it. */
+  find?: (search: string, pressed: HTMLElement) => void;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -678,6 +708,7 @@ export const Deck = ({
       : sources.map(({ colour, lands, others }) => ({
           colour,
           code: `{${colour}}`,
+          named: resolveSymbol(`{${colour}}`)?.name.toLowerCase() ?? colour,
           count: lands + others,
           anchor: { anchorName: `--makes-${colour}`, "--paint": tint(colour) },
           under: { positionAnchor: `--makes-${colour}` },
@@ -692,6 +723,16 @@ export const Deck = ({
             .map((part) => ({ ...part, style: { flexGrow: part.count } }))
         }));
   }, [sources, balance]);
+  // A colour the chart shows to be short is one to find lands for: its bar is the way to that search.
+  const seek = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      find?.(
+        landsFor(event.currentTarget.dataset["colour"] ?? "", colours),
+        event.currentTarget
+      );
+    },
+    [find, colours]
+  );
   const facts = (
     <>
       <span className={styles.pips}>
@@ -733,25 +774,35 @@ export const Deck = ({
             aria-label="Cards of the deck that make mana, by colour"
           >
             {supply.map(
-              ({ colour, code, count, anchor, under, style, parts }) => (
+              ({ colour, code, named, count, anchor, under, style, parts }) => (
                 <li key={colour} style={anchor}>
-                  <span className={styles.plot}>
-                    <span className={styles.stack} style={style}>
-                      {parts.map((part) => (
-                        <i
-                          key={part.made}
-                          data-made={part.made}
-                          style={part.style}
-                        />
-                      ))}
+                  <Column
+                    {...(find === undefined
+                      ? {}
+                      : {
+                          colour,
+                          says: `${count} make ${named} mana: search for lands that make it`,
+                          onPress: seek
+                        })}
+                  >
+                    <span className={styles.plot}>
+                      <span className={styles.stack} style={style}>
+                        {parts.map((part) => (
+                          <i
+                            key={part.made}
+                            data-made={part.made}
+                            style={part.style}
+                          />
+                        ))}
+                      </span>
                     </span>
-                  </span>
-                  <span className={styles.tick}>
-                    <span className={styles.mark}>
-                      <Glyph code={code} />
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                      </span>
+                      {count}
                     </span>
-                    {count}
-                  </span>
+                  </Column>
                   {/* What the bar is made of, as a column of the curve says what it is made of. */}
                   <span className={styles.tip} style={under}>
                     {parts.map((part) => (
@@ -759,6 +810,12 @@ export const Deck = ({
                         {part.title} <b>{part.count}</b>
                       </span>
                     ))}
+                    {/* What a press does, for whoever sees the column: read out, it is what the column is called. */}
+                    {find === undefined ? null : (
+                      <span className={styles.does} aria-hidden="true">
+                        Press to find lands
+                      </span>
+                    )}
                   </span>
                 </li>
               )

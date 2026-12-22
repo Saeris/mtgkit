@@ -1034,20 +1034,26 @@ const Editor = ({
       readFound === undefined ? [] : likeOf(readFound, reading?.card?.keywords),
     [readFound, reading]
   );
-  const pivot = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      // Shut first, so that the focus the browser gives back as it shuts is given before the search takes it.
-      document.getElementById("reading")?.hidePopover();
-      // With the focus in the search to go on from, where there are keys to go on with, which is where it was pressed by one or a mouse is what points: a finger's keyboard would come up over the cards it asked to see.
+  // A search that something pressed leads to, with the focus in the search to go on from, where there are keys to go on with, which is where it was pressed by one or a mouse is what points: a finger's keyboard would come up over the cards it asked to see.
+  const seek = useCallback(
+    (sought: string, pressed: HTMLElement) => {
       inGallery(
-        event.currentTarget.dataset["term"] ?? "",
+        sought,
         !(
-          event.currentTarget.matches(":focus-visible") ||
+          pressed.matches(":focus-visible") ||
           matchMedia("(hover: hover) and (pointer: fine)").matches
         )
       );
     },
     [inGallery]
+  );
+  const pivot = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      // Shut first, so that the focus the browser gives back as it shuts is given before the search takes it.
+      document.getElementById("reading")?.hidePopover();
+      seek(event.currentTarget.dataset["term"] ?? "", event.currentTarget);
+    },
+    [seek]
   );
   const readHeld =
     readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
@@ -1502,7 +1508,13 @@ const Editor = ({
           </label>
           <Hands rows={main} />
         </div>
-        <Deck view={view} formats={formats} check={check} editor={editor} />
+        <Deck
+          view={view}
+          formats={formats}
+          check={check}
+          editor={editor}
+          find={seek}
+        />
       </section>
       <footer className={space.foot}>
         <output>{said}</output>
