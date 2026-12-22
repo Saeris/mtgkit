@@ -5,6 +5,8 @@ import { ago } from "../../../src/ago.ts";
 import { answered } from "../../../src/answered.ts";
 import { busy } from "../../../src/busy.ts";
 import { keyOf, readKept } from "../../../src/draft.ts";
+import { filtersKey } from "../../../src/finding.ts";
+import { write } from "../../../src/keys/kept.ts";
 import styles from "../../decks/deck.module.css";
 import { useKept } from "../../decks/_kept";
 import { Share } from "../../decks/_share";
@@ -18,7 +20,13 @@ const day = new Intl.DateTimeFormat("en", {
 });
 
 /** What only the deck's owner is offered: editing it, its name and its list, on a page of its own, and deleting it, behind a popover that asks first. */
-const Manage = ({ name }: { name: string }): React.JSX.Element => {
+const Manage = ({
+  did,
+  name
+}: {
+  did: string;
+  name: string;
+}): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What went wrong, when the deck could not be deleted. When it could, the action answers with the way back to the list, and the router follows it.
   const [problem, remove, deleting] = useActionState(async () => {
@@ -27,7 +35,13 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
         params: { repo, rkey }
       })
     );
-    return result.ok ? undefined : result.error.message;
+    if (!result.ok) {
+      return result.error.message;
+    }
+    // What this browser kept for the deck goes with it: changes never saved to it, and the filters of its search. Left behind, the changes would be promised to someone signed out ever after (pages/index.tsx), for a deck that is nowhere to go on with.
+    write(keyOf(did, rkey), null);
+    write(filtersKey(did, rkey), null);
+    return undefined;
   }, undefined);
 
   return (
@@ -121,7 +135,7 @@ const DeckPage = ({
             path={`/at/${did}/${rkey}`}
             by={handle === undefined ? undefined : `@${handle}`}
           />
-          {mine ? <Manage name={view.name} /> : null}
+          {mine ? <Manage did={did} name={view.name} /> : null}
         </div>
       </div>
       {mine ? <Unsaved did={did} /> : null}
