@@ -23,7 +23,9 @@ const problems: Record<string, string> = {
     "No account could be found with that handle. Check the spelling and try again.",
   refused: "The sign-in was not completed. Nothing was changed.",
   ended:
-    "You have been signed out: access for this app was removed from your account. Sign in again to carry on."
+    "You have been signed out: access for this app was removed from your account. Sign in again to carry on.",
+  undone:
+    "You are no longer signed in, so that was not done. Sign in again to carry on."
 };
 
 /** What tells one deck from another in the list: the art that stands for it, its colours, and the first format it is legal in. Scryfall's, so without Scryfall a deck is listed by its name and size alone. */

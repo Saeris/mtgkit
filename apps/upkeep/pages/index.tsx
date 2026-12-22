@@ -169,7 +169,7 @@ const SignIn = (): React.JSX.Element => {
 const Home = ({ problem, did, decks }: Props): React.JSX.Element => (
   <>
     {problem ? (
-      <p className="problem" role="alert">
+      <p className={`problem ${styles.sent}`} role="alert">
         {problem}
       </p>
     ) : null}
