@@ -392,9 +392,116 @@ const layouts: Partial<Record<Is, readonly string[]>> = {
   adventure: ["adventure"]
 };
 
+// One mana a land makes, and a basic land type, as the rules text and the type line of the search file have them: in lower case.
+const MADE = String.raw`\{[wubrgc]\}`;
+const BASIC = "(?:plains|island|swamp|mountain|forest)";
+const EITHER = String.raw`\{t\}: add ${MADE} or ${MADE}\.`;
+const said = (text: string): RegExp => new RegExp(`^${text}$`, "u");
+
+/**
+ * The cycles of lands players have names for, each by what its lands say, whole, and by how many basic land types they have where that is what tells one from another: a land that differs by a word is of another cycle (a fast land is untapped with two or fewer other lands and a slow land with two or more), and no printed word says which. The rules text is as the search file keeps it: in lower case, its lines parted by `|`, and without what is in parentheses, so a land whose mana is only its types' begins with an empty line.
+ */
+const lands: Partial<Record<Is, { basics?: number; says: RegExp }>> = {
+  dual: { basics: 2, says: said("") },
+  shockland: {
+    basics: 2,
+    says: said(
+      String.raw`\|as this land enters, you may pay 2 life\. if you don't, it enters tapped\.`
+    )
+  },
+  // One of two types, as the ten are: the land that finds any basic is not called one.
+  fetchland: {
+    says: said(
+      String.raw`\{t\}, pay 1 life, sacrifice this land: search your library for an? ${BASIC} or ${BASIC} card, put it onto the battlefield, then shuffle\.`
+    )
+  },
+  checkland: {
+    says: said(
+      String.raw`this land enters tapped unless you control an? ${BASIC} or an? ${BASIC}\.\|${EITHER}`
+    )
+  },
+  fastland: {
+    says: said(
+      String.raw`this land enters tapped unless you control two or fewer other lands\.\|${EITHER}`
+    )
+  },
+  slowland: {
+    says: said(
+      String.raw`this land enters tapped unless you control two or more other lands\.\|${EITHER}`
+    )
+  },
+  painland: {
+    says: said(
+      String.raw`\{t\}: add \{c\}\.\|\{t\}: add ${MADE} or ${MADE}\. this land deals 1 damage to you\.`
+    )
+  },
+  filterland: {
+    says: /^\{t\}: add \{c\}\.\|\{[wubrg]\/[wubrg]\}, \{t\}: add /u
+  },
+  bounceland: {
+    says: said(
+      String.raw`this land enters tapped\.\|when this land enters, return a land you control to its owner's hand\.\|\{t\}: add ${MADE}${MADE}\.`
+    )
+  },
+  creatureland: {
+    says: /(?:this land|~) becomes an? [^|]*creature[^|]*it's still a land/u
+  },
+  scryland: {
+    says: said(
+      String.raw`this land enters tapped\.\|when this land enters, scry 1\.\|${EITHER}`
+    )
+  },
+  gainland: {
+    says: said(
+      String.raw`this land enters tapped\.\|when this land enters, you gain 1 life\.\|${EITHER}`
+    )
+  },
+  canopyland: {
+    says: said(
+      String.raw`\{t\}, pay 1 life: add ${MADE} or ${MADE}\.\|\{1\}, \{t\}, sacrifice this land: draw a card\.`
+    )
+  },
+  shadowland: {
+    says: said(
+      String.raw`as this land enters, you may reveal an? ${BASIC} or ${BASIC} card from your hand\. if you don't, this land enters tapped\.\|${EITHER}`
+    )
+  },
+  tangoland: {
+    basics: 2,
+    says: said(
+      String.raw`\|this land enters tapped unless you control two or more basic lands\.`
+    )
+  },
+  bikeland: {
+    basics: 2,
+    says: said(String.raw`\|this land enters tapped\.\|cycling \{2\}`)
+  },
+  tricycleland: {
+    basics: 3,
+    says: said(String.raw`\|this land enters tapped\.\|cycling \{3\}`)
+  },
+  triland: {
+    says: said(
+      String.raw`this land enters tapped\.\|\{t\}: add ${MADE}, ${MADE}, or ${MADE}\.`
+    )
+  },
+  surveilland: {
+    basics: 2,
+    says: said(
+      String.raw`\|this land enters tapped\.\|when this land enters, surveil 1\.`
+    )
+  },
+  bondland: {
+    says: said(
+      String.raw`this land enters tapped unless you have two or more opponents\.\|${EITHER}`
+    )
+  },
+  storageland: { says: /storage counter/u }
+};
+
 /** What `is:` asks that only the rules text answers, and that only the `more` part does. */
 const readsText = (what: Is): boolean =>
-  what === "commander" || what === "vanilla";
+  what === "commander" || what === "vanilla" || lands[what] !== undefined;
 const readsMore = (what: Is): boolean =>
   layouts[what] !== undefined ||
   what === "reserved" ||
@@ -785,6 +892,19 @@ export const createCardSearch = (
       }
       if (what === "vanilla") {
         return (row) => /\bcreature\b/u.test(front(row)) && text?.[row] === "";
+      }
+      const cycle = lands[what];
+      if (cycle !== undefined) {
+        const basic = new RegExp(String.raw`\b${BASIC}\b`, "gu");
+        return (row) => {
+          const type = front(row);
+          return (
+            /\bland\b/u.test(type) &&
+            (cycle.basics === undefined ||
+              (type.match(basic)?.length ?? 0) === cycle.basics) &&
+            cycle.says.test(text?.[row] ?? "")
+          );
+        };
       }
       // A symbol that is two: of two colours, or of a colour and two generic mana; and one that life may pay.
       const paid =
