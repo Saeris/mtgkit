@@ -1916,6 +1916,18 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
     await expect.poll(async () => marked.count()).toBe(0);
+    // Beside the deck is its sideboard, and in a format with a commander its commander, which is the first card such a deck is given: the key that changes where cards are added goes to the one the format has.
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the sideboard.").waitFor();
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the deck.").waitFor();
+    await page.getByLabel("Format", { exact: true }).selectOption("commander");
+    await field.press("Enter");
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the commander.").waitFor();
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the deck.").waitFor();
+    await page.getByLabel("Format", { exact: true }).selectOption("modern");
 
     // A deck is built in one format and its colours from one sitting to the next: the filters are the deck's, kept by the browser, and no other deck's.
     await page.reload();

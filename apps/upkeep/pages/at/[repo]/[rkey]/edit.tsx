@@ -45,7 +45,7 @@ import {
   type Finds
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
-import { checkOf, legalityOf } from "../../../../src/legality.ts";
+import { besideOf, checkOf, legalityOf } from "../../../../src/legality.ts";
 import {
   counted,
   filtersKey,
@@ -438,17 +438,18 @@ const EditDeck = ({
     }
   }, [asked, key, dirty, draft, cards, from]);
 
-  // Which board a card found is added to, and the one it goes to with Shift held: the sideboard, or the deck while the sideboard is the one added to.
+  // Which board a card found is added to, and the one it goes to with Shift held: the board beside the deck, or the deck while that one is added to.
   const [board, setBoard] = useState<string>("mainboard");
-  const other = board === "sideboard" ? "mainboard" : "sideboard";
+  // The format the search is kept to is the one the deck is being built for: the deck is checked against it in sight, as cards are added, and what is beside the deck is what that format has there.
+  const [{ format: builtFor }] = useKept(filtersKey(did, rkey), readFilters);
+  const beside = besideOf(builtFor);
+  const other = board === beside ? "mainboard" : beside;
   // What was just done, said where it is seen and read out: a card added shows in the deck beside it, and a card that could not be added shows nowhere.
   const [said, setSaid] = useState("");
   const held = useMemo(() => copies(draft), [draft]);
   // The draft and the cards as they are now, for what is worked out after something was waited for.
   const latest = useRef(draft);
   const known = useRef(cards);
-  // The format the search is kept to is the one the deck is being built for: the deck is checked against it in sight, as cards are added.
-  const [{ format: builtFor }] = useKept(filtersKey(did, rkey), readFilters);
   const building = useRef(builtFor);
   useEffect(() => {
     latest.current = draft;

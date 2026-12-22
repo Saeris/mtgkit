@@ -60,6 +60,12 @@ export const legalityOf = (deck: Deck, cards: Card[]): Legality[] => {
   );
 };
 
+/** The board a deck of the format has beside its main one, which cards are added to next most: its commander's where the format has one, and its sideboard otherwise. */
+export const besideOf = (format: string): "commander" | "sideboard" =>
+  formats.some(({ key, commander }) => key === format && commander)
+    ? "commander"
+    : "sideboard";
+
 /** A deck against the one format it is being built for, as its editor shows it while cards are added. */
 export interface Check {
   format: string;

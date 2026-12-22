@@ -53,9 +53,9 @@ export const appHotkeys = defineAppHotkeys({
   "card.add.other": {
     hotkey: "Shift+Enter",
     meta: {
-      name: "Add a copy to the sideboard",
+      name: "Add a copy to the other board",
       description:
-        "One more of the card on the sideboard, or in the deck while cards are added to the sideboard.",
+        "One more of the card on the board beside the deck, which is its sideboard or, in a format that has one, its commander; or in the deck while cards are added to that board.",
       group: "A card"
     }
   },
@@ -92,7 +92,8 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: "B",
     meta: {
       name: "Add to the next board",
-      description: "Which board a card is added to: the deck, the sideboard.",
+      description:
+        "Which board a card is added to: the deck, and its sideboard or, in a format that has one, its commander.",
       group: "The deck"
     }
   },
