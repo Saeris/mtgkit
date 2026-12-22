@@ -56,7 +56,7 @@ export const head = defineHead(() => ({ title: "Upkeep", titleTemplate: "" }));
 export const loader = defineHandler(async (c) => {
   const problem = problems[c.req.query("problem") ?? ""];
   if (!c.get("account")) {
-    return { problem, decks: undefined };
+    return { problem, did: undefined, decks: undefined };
   }
   const { did, handle } = signedIn(c);
   const listed = await listDecks(handle, did);
@@ -66,6 +66,8 @@ export const loader = defineHandler(async (c) => {
   const lookUp = cardLookups();
   return {
     problem,
+    // Whose decks they are, which is what the browser keeps a deck's unsaved changes under.
+    did,
     decks: await Promise.all(
       listed.map(async ({ uri, deck }) => {
         const rkey = uri.slice(uri.lastIndexOf("/") + 1);
