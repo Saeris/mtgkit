@@ -3889,6 +3889,33 @@ describe("keeping decks in your own account", () => {
     await page.goto(origin);
   });
 
+  it("says the name of the page it has gone to, for whoever has the page read to them, and nothing of the one that was loaded", async () => {
+    // A link of the app puts another page in the place of this one with nothing loaded, so nothing is read out as it is when a browser loads a page: the press is followed by silence, and whoever cannot see the page does not know that it changed. Its name, which is its title, is said where a screen reader hears it.
+    const heard = page.locator("#arrived");
+    const [deck] = await listDecks(repo, alice.did);
+    const called = deck?.deck?.name ?? "";
+    await page.goto(origin);
+    await page.getByRole("link", { name: called }).first().waitFor();
+    // A page the browser loaded is read by the browser, title first: said again, it would be heard twice. Looked at once the page's script has taken over and settled, which is when it would be said.
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(heard.textContent()).resolves.toBe("");
+    await expect(heard.getAttribute("aria-live")).resolves.toBe("polite");
+
+    await page.getByRole("link", { name: called }).first().click();
+    await expect
+      .poll(async () => heard.textContent())
+      .toBe(`${called} · Upkeep`);
+    await expect(page.title()).resolves.toBe(`${called} · Upkeep`);
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await expect.poll(async () => heard.textContent()).toBe("Upkeep");
+  });
+
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
     const held = await session();
     await page.getByRole("button", { name: "Sign out" }).click();
