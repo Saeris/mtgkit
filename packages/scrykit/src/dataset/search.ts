@@ -947,7 +947,11 @@ export const createCardSearch = (
         for (const name of options.among) {
           const its = exact.get(name);
           if (its === undefined) {
-            loose.add(normalizeName(name));
+            // A name with no letters to compare, as one in another alphabet has none, is no card's: not the one whose name is a blank to fill in.
+            const plainly = normalizeName(name);
+            if (plainly !== "") {
+              loose.add(plainly);
+            }
           } else {
             for (const row of its) {
               listed.add(row);
@@ -1004,7 +1008,12 @@ export const createCardSearch = (
       }
       return { query, rows: hits, problems, apart: left };
     },
-    respell: (written, options = {}) => {
+    respell: (written, given = {}) => {
+      // The list's names are read once here, for however many spellings are tried: one given as something read once would be empty for the second.
+      const options =
+        given.among === undefined
+          ? given
+          : { ...given, among: [...given.among] };
       const asked = reads.search(written, options);
       const named = [
         ...new Set(nameWords(parseQuery(written, formats, normalizeName).query))
@@ -1022,6 +1031,13 @@ export const createCardSearch = (
         (word) => !compared.some((name) => name.includes(word))
       );
       if (unknown.length > 2) {
+        return undefined;
+      }
+      // Words some card's name has together are spelt as a card spells them: the search found nothing for what else it asks, or among the cards it was kept to, and another card's name is not what was meant.
+      if (
+        unknown.length === 0 &&
+        compared.some((name) => named.every((word) => name.includes(word)))
+      ) {
         return undefined;
       }
       const [first, second] = unknown.map((word) =>
@@ -1051,7 +1067,8 @@ export const createCardSearch = (
               : piece
           )
           .join("");
-        if (reads.search(again, options).rows.length > 0) {
+        // A word written where it is not spelt again (in quotation marks, after a keyword) leaves the search as it was, which found nothing.
+        if (again !== written && reads.search(again, options).rows.length > 0) {
           return again;
         }
       }
