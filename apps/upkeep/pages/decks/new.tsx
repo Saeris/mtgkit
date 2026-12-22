@@ -54,6 +54,12 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
       form.setData("name", named);
     }
   }, [form, take]);
+  // The page is opened to paste a list into, and a paste goes where the focus is: the list's field has it, where the page is used with a keyboard, so that whoever comes here by the keys pastes at once. The deck's name comes from the list. Not where the page is used with a finger, whose keyboard would come up over the page that was opened to be read first.
+  useEffect(() => {
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      field.current?.focus();
+    }
+  }, []);
   const text = useSettled(form.data.arena, 300);
   const answerOf = useNameAnswers(names, text);
   const rename = useCallback(
