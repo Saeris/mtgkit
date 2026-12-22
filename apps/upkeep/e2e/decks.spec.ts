@@ -2974,8 +2974,30 @@ describe("keeping decks in your own account", () => {
     await drawer
       .getByRole("checkbox", { name: "Single keys are shortcuts" })
       .check();
-    await drawer.getByRole("button", { name: "Restore all" }).click();
-    await drawer.getByRole("button", { name: /^Close/u }).click();
+    // By the keys, as everything in the list is: the press that gives the keys back is gone once they are back, and the focus is not left on nothing with it, from where Escape would not shut the list and Tab would start again at the top of the page. It stays in the list.
+    await drawer.getByRole("button", { name: "Restore all" }).press("Enter");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Keyboard shortcuts");
+    // And one shortcut's own keys given back leave the focus on that shortcut's keys, which is where the next press is likeliest.
+    await drawer
+      .getByRole("button", { name: /^Change the keys of “The deck's list”/u })
+      .press("Enter");
+    await page.keyboard.press("l");
+    await drawer
+      .getByRole("button", {
+        name: "Give “The deck's list” its own keys back"
+      })
+      .press("Enter");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Change the keys of “The deck's list”: D");
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => drawer.isVisible()).toBe(false);
     await press("d");
     await expect.poll(region).toBe("deck");
     await press("l");
