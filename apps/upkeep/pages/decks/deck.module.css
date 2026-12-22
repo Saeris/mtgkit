@@ -437,25 +437,30 @@
     color: var(--fg-muted);
   }
 
+  /* One line, and not by `flex`: Safari draws the legend of a fieldset that is a flex container on a line of its own over it, whatever the legend's float, where a legend floated in a fieldset that is a block is beside what follows it in every browser. */
   .controls {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
     min-inline-size: 0;
     margin: 0;
     padding: 0;
     border: 0;
     color: var(--fg-muted);
     font-size: 0.8rem;
+    white-space: nowrap;
   }
 
+  /* As tall as the choices beside it, by their padding and their border, so that its words are on their line. */
   .controls legend {
     float: inline-start;
-    margin-inline-end: 0.4rem;
-    padding: 0;
+    margin-inline-end: 0.75rem;
+    padding: calc(0.2rem + 1px) 0;
+  }
+
+  .controls label + label {
+    margin-inline-start: 0.35rem;
   }
 
   .controls label {
+    display: inline-block;
     padding: 0.2rem 0.7rem;
     border: 1px solid var(--border);
     border-radius: 999px;

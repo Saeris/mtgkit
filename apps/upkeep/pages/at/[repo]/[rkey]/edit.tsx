@@ -392,13 +392,22 @@ const Many = ({
   const [typing, setTyping] = useState<string>();
   // The same, for when the field is taken away: what is typed and not yet done.
   const pending = useRef<string>(undefined);
+  // Whether the whole number is still chosen as the focus chose it, with nothing typed and no press since.
+  const chosen = useRef(false);
   const begun = useCallback(
     (event: React.FocusEvent<HTMLInputElement>) => {
       // Come back to, from another window, it is as it was left.
       if (typing === undefined) {
-        setTyping(event.target.value);
-        // Chosen whole, to be typed over.
-        event.target.select();
+        const { target: field } = event;
+        setTyping(field.value);
+        // Chosen whole, to be typed over: now, and again once the press that gave it the focus is done with, since Safari puts the caret where it was pressed after the focus is given, which undoes a choice made as it was. A finger's press is done with by the next frame; a mouse's when its button is let go, which is kept from moving the caret (`pressed`).
+        field.select();
+        chosen.current = true;
+        requestAnimationFrame(() => {
+          if (document.activeElement === field && chosen.current) {
+            field.select();
+          }
+        });
       }
     },
     [typing]
@@ -408,6 +417,14 @@ const Many = ({
     const digits = event.target.value.replaceAll(/\D/gu, "").slice(0, 3);
     setTyping(digits);
     pending.current = digits;
+    chosen.current = false;
+  }, []);
+  // The button let go after the press that gave the focus: it does not put the caret where it is, which would be in place of the whole number chosen. Any press after that is the field's own.
+  const pressed = useCallback((event: React.MouseEvent<HTMLInputElement>) => {
+    if (chosen.current) {
+      chosen.current = false;
+      event.preventDefault();
+    }
   }, []);
   const done = useCallback(
     (text: string | undefined): void => {
@@ -462,6 +479,7 @@ const Many = ({
       onChange={typed}
       onBlur={left}
       onKeyDown={keyed}
+      onMouseUp={pressed}
     />
   );
 };
