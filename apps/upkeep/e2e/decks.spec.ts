@@ -520,13 +520,13 @@ describe("keeping decks in your own account", () => {
     // Read here, and not pressed: a deck's own page has no search for a column to lead to.
     await expect(sources.getByRole("button").count()).resolves.toBe(0);
     // And what it can do when: its curve, each bar in the card types that make it up.
+    const curveRead = page.getByRole("list", {
+      name: "Mana curve of the deck's spells"
+    });
     await expect(
-      page
-        .getByRole("list", { name: "Mana curve of the deck's spells" })
-        .getByRole("listitem")
-        .nth(2)
-        .textContent()
+      curveRead.getByRole("listitem").nth(2).textContent()
     ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
+    await expect(curveRead.getByRole("button").count()).resolves.toBe(0);
     const phoenix = page
       .getByRole("listitem")
       .filter({ hasText: "Arclight Phoenix" });
@@ -1949,6 +1949,44 @@ describe("keeping decks in your own account", () => {
         page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
       )
       .toBe("Search the cards");
+    // The curve is read to see where the deck's costs are heaped, and what is asked next is which cards those are. A column is the press that shows them: the deck's own cards of that mana value, searched for among the deck's cards and not among every card, of which there are thousands at each. A column of none has nothing to show, and is only read.
+    const curve = page.getByRole("list", {
+      name: "Mana curve of the deck's spells"
+    });
+    await expect(
+      curve
+        .getByRole("button")
+        .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))
+    ).resolves.toEqual([
+      "1 spell of mana value 1: show it",
+      "1 spell of mana value 3: show it"
+    ]);
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect.poll(async () => searched.inputValue()).toBe("mv=3 is:spell");
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 3 and it is a spell");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // What a colour's sources lead to is looked for among every card again, as anything asked for from outside the search is: among the deck's own it would find only the lands the deck has.
+    await page
+      .getByRole("list", {
+        name: "Cards of the deck that make mana, by colour"
+      })
+      .getByRole("button", {
+        name: "1 make green mana: search for lands that make it"
+      })
+      .click();
+    await expect
+      .poll(async () => searched.inputValue())
+      .toBe("t:land produces:g id:ug");
+    await expect.poll(async () => among.inputValue()).toBe("");
 
     // A card the page has no record of is asked of the server, and opens when that comes, whole: where the server answers soon, as here, it is drawn once. One drawn before its record and filled in a moment after would be drawn twice, and would move as it grew.
     let lookedUp = 0;

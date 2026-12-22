@@ -781,16 +781,19 @@ const Editor = ({
   // On a narrow window, which of the two halves is shown.
   const [show, setShow] = useState<"cards" | "deck">("cards");
   // What types a search into the gallery's field, which the gallery gives.
-  const searches = useRef<((text: string, quietly?: boolean) => void) | null>(
-    null
-  );
+  const searches = useRef<
+    ((text: string, quietly?: boolean, held?: boolean) => void) | null
+  >(null);
   // The gallery searches for it, on a narrow window from behind the deck: the palette's way to a search that finds more than a few rows can show.
-  const inGallery = useCallback((text: string, quietly = false): void => {
-    setShow("cards");
-    requestAnimationFrame(() => {
-      searches.current?.(text, quietly);
-    });
-  }, []);
+  const inGallery = useCallback(
+    (text: string, quietly = false, among = false): void => {
+      setShow("cards");
+      requestAnimationFrame(() => {
+        searches.current?.(text, quietly, among);
+      });
+    },
+    []
+  );
 
   // The palette finds cards while a deck is edited, in the search file the gallery searches, and adds the one chosen: a card whose name is known is in the deck without the gallery being gone to.
   const parts = search?.parts;
@@ -1036,13 +1039,14 @@ const Editor = ({
   );
   // A search that something pressed leads to, with the focus in the search to go on from, where there are keys to go on with, which is where it was pressed by one or a mouse is what points: a finger's keyboard would come up over the cards it asked to see.
   const seek = useCallback(
-    (sought: string, pressed: HTMLElement) => {
+    (sought: string, pressed: HTMLElement, among = false) => {
       inGallery(
         sought,
         !(
           pressed.matches(":focus-visible") ||
           matchMedia("(hover: hover) and (pointer: fine)").matches
-        )
+        ),
+        among
       );
     },
     [inGallery]
