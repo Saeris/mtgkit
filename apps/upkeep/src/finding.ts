@@ -274,6 +274,14 @@ export const landsFor = (colour: string, colours: readonly string[]): string =>
     ...(colours.length > 0 ? [`id:${colours.join("").toLowerCase()}`] : [])
   ].join(" ");
 
+/** The cards a look at a column of the deck's charts is through, by name: the main deck's, which is what the charts count. A sideboard's cards of the same mana value, or a commander, are not the column's, and shown with them would be more cards than the column says. */
+export const lookedAt = (
+  copies: ReadonlyMap<string, ReadonlyMap<string, number>>
+): string[] =>
+  [...copies]
+    .filter(([, boards]) => (boards.get("mainboard") ?? 0) > 0)
+    .map(([name]) => name);
+
 /** The search a column of a deck's colours opens onto, as it is typed and made among the deck's own cards: its spells of that colour, which are the cards whose costs have the colour's symbols (a symbol of two colours is of both, as the column counts it). The column for colourless mana (`C`) is the costs that ask for it, and not the cards of no colour, most of which ask for none. */
 export const spellsOf = (colour: string): string =>
   `${colour === "C" ? "m:c" : `c:${colour.toLowerCase()}`} is:spell`;

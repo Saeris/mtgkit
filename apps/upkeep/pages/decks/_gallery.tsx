@@ -36,6 +36,7 @@ import {
   SORTS,
   TYPES,
   descends,
+  lookedAt,
   narrowing,
   pictureOf,
   readFilters,
@@ -385,9 +386,15 @@ export const Finder = ({
   const names = useMemo(
     () =>
       deckOnly
-        ? [...new Set([...since, ...copies.keys()])].toSorted()
+        ? [
+            ...new Set([
+              ...since,
+              // Every board's where the person chose the deck's cards, and the main deck's where a column is looked at.
+              ...(filters.held ? copies.keys() : lookedAt(copies))
+            ])
+          ].toSorted()
         : NO_NAMES,
-    [deckOnly, since, copies]
+    [deckOnly, filters.held, since, copies]
   );
   // More of them as cards are added, and none once every card is searched again.
   if (names.length !== since.length) {

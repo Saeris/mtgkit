@@ -2013,6 +2013,24 @@ describe("keeping decks in your own account", () => {
         page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
       )
       .toBe("Search the cards");
+    // What a column counts is the main deck, and so are the cards it shows: a card of that mana value that is only in the sideboard is not one of the column's, and shown with them it would make two cards of a column that says one.
+    await searched.press("Escape");
+    await searched.fill("phlage");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await searched.press("Enter");
+    await page.keyboard.press("Shift+Enter");
+    await page
+      .getByText("Added Phlage, Titan of Fire's Fury to the sideboard.")
+      .waitFor();
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 3 and it is a spell");
+    await searched.press("Escape");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("Undone.").waitFor();
     // A column pressed is a look at it, and Escape, which empties the search it put there, is the way back: to every card, which is what was being looked through, and not to the deck's own, which nobody chose. From a second column looked at after the first, too.
     await curve
       .getByRole("button", { name: "1 spell of mana value 1: show it" })
