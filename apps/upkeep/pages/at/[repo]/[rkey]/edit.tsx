@@ -373,6 +373,69 @@ const AsText = ({
   );
 };
 
+/**
+ * How many of a card a board has, as a field: a number typed is that many. A finger has no number keys, and a tap a copy is seventeen taps for a deck's Islands; the keys 1 to 9 stop at nine. Done when the field is left, so that 17 is one change to undo and not two, and until then it shows what is typed and not what the board has. Enter leaves it, by `onEnter`, which puts the focus somewhere: leaving is then the one way a number is done, where Enter doing it too would do it twice, and the keys that undo are the deck's again and not the field's.
+ */
+const Many = ({
+  held,
+  label,
+  onCount,
+  onEnter
+}: {
+  held: number;
+  label: string;
+  onCount: (count: number) => void;
+  onEnter: () => void;
+}): React.JSX.Element => {
+  // What is typed, while it is being typed.
+  const [typing, setTyping] = useState<string>();
+  const begun = useCallback((event: React.FocusEvent<HTMLInputElement>) => {
+    setTyping(event.target.value);
+    // Chosen whole, to be typed over.
+    event.target.select();
+  }, []);
+  const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    setTyping(event.target.value.replaceAll(/\D/gu, "").slice(0, 2));
+  }, []);
+  const done = useCallback(
+    (text: string | undefined): void => {
+      if (text !== undefined && text !== "" && Number(text) !== held) {
+        onCount(Number(text));
+      }
+    },
+    [held, onCount]
+  );
+  const left = useCallback(() => {
+    done(typing);
+    setTyping(undefined);
+  }, [done, typing]);
+  const keyed = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        onEnter();
+      }
+    },
+    [onEnter]
+  );
+  return (
+    <input
+      // Digits, by a phone's number keys: not a number field, whose arrows are a second pair of the buttons beside it.
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      autoComplete="off"
+      enterKeyHint="done"
+      aria-label={label}
+      value={typing ?? String(held)}
+      onFocus={begun}
+      onChange={typed}
+      onBlur={left}
+      onKeyDown={keyed}
+    />
+  );
+};
+
 // A deck, changed by its owner on a page that is its page with a way to change each card: the counts, the boards the cards are on, its name, and the whole list as text. Each change is worked out here and shown at once, can be undone, and is kept by the browser until it is saved, as one change, or thrown away.
 const Editor = ({
   did,
@@ -629,7 +692,7 @@ const Editor = ({
         const next = so(latest.current);
         change(so);
         latest.current = next;
-        return `${many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(next, found.name, card)}`;
+        return `${many === 0 ? "No" : many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(next, found.name, card)}`;
       })();
       setSaid(told);
       return told;
@@ -870,9 +933,20 @@ const Editor = ({
       add(readFound, board);
     }
   }, [readFound, add, board]);
+  const readMany = useCallback(
+    (count: number) => {
+      if (readFound) {
+        setCopies(readFound, board, count);
+      }
+    },
+    [readFound, setCopies, board]
+  );
   const readHeld =
     readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
   const oneMore = useRef<HTMLButtonElement>(null);
+  const readOn = useCallback(() => {
+    oneMore.current?.focus();
+  }, []);
   const readLess = useCallback(() => {
     if (readFound) {
       remove(readFound, board);
@@ -1216,6 +1290,7 @@ const Editor = ({
         {readingAs && readFound ? (
           <Oracle id="reading" card={readingAs} style={PLACED} wanted>
             <div className={space.counted}>
+              <span>In the {titleOf(board).toLowerCase()}</span>
               <button
                 type="button"
                 className="button quiet"
@@ -1225,9 +1300,12 @@ const Editor = ({
               >
                 <Minus aria-hidden />
               </button>
-              <output>
-                <b>{readHeld}</b> in the {titleOf(board).toLowerCase()}
-              </output>
+              <Many
+                held={readHeld}
+                label={`How many ${readFound.name} in the ${titleOf(board).toLowerCase()}`}
+                onCount={readMany}
+                onEnter={readOn}
+              />
               <button
                 type="button"
                 className="button quiet"

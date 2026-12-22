@@ -1828,16 +1828,43 @@ describe("keeping decks in your own account", () => {
     // A card opened to be read is added and taken away from where it is read, which is all a finger has: it has no keys, and the picture it would press is under what it is reading. The way out is there too, a finger having no Escape.
     await page.keyboard.press("i");
     const opened = page.locator("#reading");
-    await opened.getByText("1 in the deck").waitFor();
+    const many = opened.getByLabel("How many Llanowar Elves in the deck");
+    const counted = async (): Promise<string> => many.inputValue();
+    await expect.poll(counted).toBe("1");
     await opened
       .getByRole("button", { name: "One more Llanowar Elves" })
       .click();
-    await opened.getByText("2 in the deck").waitFor();
+    await expect.poll(counted).toBe("2");
     await page.getByText("3 cards · 1 sideboard").waitFor();
     await opened
       .getByRole("button", { name: "Take one Llanowar Elves away" })
       .click();
-    await opened.getByText("1 in the deck").waitFor();
+    await expect.poll(counted).toBe("1");
+    // How many there are is a field: a number typed is that many, in one change, which is all a finger has for the seventeen Islands of a deck but a tap for each, and more than the keys 1 to 9 reach.
+    await many.fill("12");
+    await many.press("Enter");
+    await page.getByText("12 Llanowar Elves in the deck.").waitFor();
+    await page.getByText("13 cards · 1 sideboard").waitFor();
+    // Enter leaves the field for the button beside it, so the keys that undo are the deck's and not the field's, and the twelve are one change to undo.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("One more Llanowar Elves");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await expect.poll(counted).toBe("1");
+    // Left with nothing typed it changes nothing, where nothing read as none would take the card away.
+    await many.fill("");
+    await opened.getByText("View on Scryfall").focus();
+    await expect.poll(counted).toBe("1");
+    await page.getByText("Undone.").waitFor();
+    // None is a number too, and is the card off the board.
+    await many.fill("0");
+    await opened.getByText("View on Scryfall").focus();
+    await page.getByText("No Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(counted).toBe("1");
     await opened.getByRole("button", { name: "Close" }).click();
     await opened.waitFor({ state: "hidden" });
     await page.getByText("2 cards · 1 sideboard").waitFor();
@@ -2365,11 +2392,10 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
     // Each line was a change of its own, to undo one at a time.
-    await page
-      .getByText(
-        "2 Delver of Secrets // Insectile Aberration in the sideboard."
-      )
-      .waitFor();
+    // Read where the page says it, and not by its words anywhere: the palette, just shut, may still hold the same sentence for a moment, and two of them are no answer.
+    await expect
+      .poll(async () => page.locator("footer > output").textContent())
+      .toBe("2 Delver of Secrets // Insectile Aberration in the sideboard.");
     await page.keyboard.press("ControlOrMeta+z");
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
