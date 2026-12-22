@@ -147,10 +147,12 @@ export const Oracle = ({
     () => (broken ? [{ image: undefined, faces }] : sidesOf(faces)),
     [faces, broken]
   );
-  const [shown, setShown] = useState(0);
+  // The side shown is of the card it was turned to: where one card after another is read in the same place, the next begins at its front, and a card with one side is not looked for on a second.
+  const [turned, setTurned] = useState({ of: url, side: 0 });
+  const shown = turned.of === url ? turned.side % sides.length : 0;
   const turn = useCallback(() => {
-    setShown((side) => (side + 1) % sides.length);
-  }, [sides.length]);
+    setTurned({ of: url, side: (shown + 1) % sides.length });
+  }, [url, shown, sides.length]);
   return (
     <div id={id} popover="auto" className={styles.oracle} style={style}>
       {sides.some(({ image }) => image !== undefined) ? (

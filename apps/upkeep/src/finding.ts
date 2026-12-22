@@ -159,7 +159,7 @@ export const remembered = (
 const COUNTED = /^(?<count>[1-9]\d?)x?\s+(?<rest>\S.*)$/iu;
 
 /**
- * A search with a number before it, as a line of a decklist is written (`4 lightning bolt`, `4x bolt`): how many copies are meant, and the search without the number. A number alone is a search for the number, and so is one of three figures or more, which is a card's name and not a count (1996 World Champion).
+ * A search with a number before it, as a line of a decklist is written (`4 lightning bolt`, `4x bolt`): how many copies are meant, and the search without the number. A number alone is a search for the number, and so is one of three figures or more, which is a card's name and not a count (1996 World Champion). No card's name begins with a smaller number and a space: Fifty Feet of Rope is spelt out, and 17-Year Cicadas has no space.
  */
 export const counted = (written: string): { count?: number; rest: string } => {
   const { count, rest } = COUNTED.exec(written.trim())?.groups ?? {};

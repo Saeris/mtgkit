@@ -98,6 +98,16 @@
     gap: 0.4rem;
   }
 
+  /* Heard and not seen: what the strip under the field shows, for whoever has the page read to them. */
+  .heard {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* How the term being typed could be finished: one line under the field, over what is under it and not pushing it down, since it comes and goes with every letter. Shown only while the field has the focus. The first is the one the right arrow takes, and says what it asks; the rest say so to a pointer that rests on them. */
   .offers {
     position: absolute;

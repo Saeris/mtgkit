@@ -102,6 +102,18 @@ const NO_ANSWERS: ReadonlyMap<Finds, Answer> = new Map();
 
 const NO_CHOICES: readonly Chosen[] = [];
 
+// Whether the window has room beside the palette for what the answer chosen looks like: the width keys.css shows it from. Where it has not, the preview is not drawn at all and not merely hidden, since a picture that is drawn is fetched whether or not anyone sees it.
+const ROOM = "(width >= 72rem)";
+const roomChanged = (tell: () => void): (() => void) => {
+  const room = matchMedia(ROOM);
+  room.addEventListener("change", tell);
+  return (): void => {
+    room.removeEventListener("change", tell);
+  };
+};
+const hasRoom = (): boolean => matchMedia(ROOM).matches;
+const noRoom = (): boolean => false;
+
 interface Group {
   key: string;
   title: string;
@@ -153,6 +165,7 @@ export const Palette = ({
   // What was chosen before, as it was kept when the palette was opened.
   const [choices, setChoices] = useState(NO_CHOICES);
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
+  const roomy = useSyncExternalStore(roomChanged, hasRoom, noRoom);
 
   const toggle = useCallback(() => {
     const box = dialog.current;
@@ -517,7 +530,7 @@ export const Palette = ({
         </div>
       ) : null}
       {/* What the answer chosen looks like, beside the palette and not in it, so that the answers stay where they are whichever is chosen. */}
-      {open && current?.find.preview !== undefined ? (
+      {open && roomy && current?.find.preview !== undefined ? (
         <div data-palette-preview="" aria-hidden>
           {current.find.preview}
         </div>
