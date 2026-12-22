@@ -579,6 +579,100 @@
     }
   }
 
+  /* As a list: a row a card, in as many columns as fit, with how many the board has before its name, its cost at the end of the name's line and its type under the name, and the two small buttons at the row's end. Twice as many cards are in sight as pictures, each with its whole name, which is what a search by what cards say or are is read through. A name and its type on one line would show more rows, and cut both short in every column narrower than 36rem. */
+  .gallery[data-shown="list"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr));
+    gap: 0 1.25rem;
+
+    .card {
+      display: grid;
+      grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+      align-items: center;
+      contain-intrinsic-size: auto 21rem auto 2.8rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .tile {
+      grid-column: 2;
+      grid-row: 1;
+      aspect-ratio: auto;
+      border-radius: 6px;
+      background: none;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: color-mix(in oklch, var(--fg) 6%, transparent);
+        }
+      }
+
+      &:active {
+        scale: none;
+        background: color-mix(in oklch, var(--fg) 11%, transparent);
+      }
+    }
+
+    .words {
+      grid-template:
+        "name cost" auto
+        "type type" auto / minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0 0.6rem;
+      padding: 0.3rem 0.4rem;
+      line-height: 1.25;
+
+      > b,
+      > span:first-of-type {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      > b {
+        grid-area: name;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      > span:first-of-type {
+        grid-area: type;
+      }
+
+      > span:last-child {
+        grid-area: cost;
+        display: inline-flex;
+        gap: 0.1rem;
+        font-size: 0.85rem;
+      }
+    }
+
+    .held {
+      position: static;
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+      border-color: transparent;
+    }
+
+    /* Room for both buttons whether or not the card has a copy to take away, so that every cost ends on one line down the list. */
+    .tools {
+      --tool: 2rem;
+
+      position: static;
+      grid-column: 3;
+      grid-row: 1;
+      justify-content: end;
+      min-inline-size: calc(2 * var(--tool) + 0.6rem);
+
+      @media (pointer: coarse) {
+        --tool: 2.25rem;
+      }
+    }
+  }
+
   /* How many of the card the board has, and after it how many the other boards have. */
   .held {
     position: absolute;

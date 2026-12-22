@@ -1948,6 +1948,24 @@ describe("keeping decks in your own account", () => {
     await before.getByRole("button", { name: "uro" }).click();
     await expect(field.inputValue()).resolves.toBe("uro");
 
+    // The cards found are a list where a person would sooner read than look: a row a card, with no picture asked of Scryfall for it. The choice is the browser's, for every deck, and its key turns it back.
+    const foundCards = page.getByRole("list", { name: "Cards found" });
+    await expect.poll(async () => foundCards.locator("img").count()).toBe(1);
+    await page.getByLabel("Show as").selectOption("list");
+    await expect.poll(async () => foundCards.locator("img").count()).toBe(0);
+    await foundCards
+      .getByRole("button", { name: /^Uro, Titan of Nature's Wrath\./u })
+      .waitFor();
+    await expect(
+      page.evaluate(() => localStorage.getItem("upkeep:shown"))
+    ).resolves.toBe('"list"');
+    await field.press("Enter");
+    await page.keyboard.press("v");
+    await expect.poll(async () => foundCards.locator("img").count()).toBe(1);
+    await expect(page.getByLabel("Show as").inputValue()).resolves.toBe(
+      "pictures"
+    );
+
     // How a search is written is a press away, and a term pressed there is added to what is typed.
     await page.getByRole("button", { name: "How to search" }).click();
     await page.getByRole("button", { name: "kw:flying", exact: true }).click();

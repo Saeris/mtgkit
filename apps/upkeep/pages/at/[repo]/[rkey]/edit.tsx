@@ -102,6 +102,7 @@ const hintsFor = (
       { keys: "1–9", does: "That many" },
       { id: "card.remove", does: "Take away" },
       { id: "card.inspect", does: "Read" },
+      { id: "cards.shown", does: "List view" },
       { id: "board.switch", does: "Other board" },
       { id: "go.deck", does: "Deck" },
       { id: "go.search", does: "Search" }
