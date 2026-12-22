@@ -1273,9 +1273,37 @@
       }
     }
 
+    /* The browser's own bar is green, yellow or red by what it takes the figure to mean, and a chance of lands is none of those: the bar is the app's own colour on its own track. Chromium and Safari draw a meter whose appearance is taken away as its words and no bar at all, so only Firefox, which needs that to let go of its own bar, is told to. */
     meter {
+      display: block;
       inline-size: 100%;
-      block-size: 0.6rem;
+      block-size: 0.5rem;
+      border: 0;
+      border-radius: 999px;
+      background: var(--border);
+    }
+
+    meter::-webkit-meter-bar {
+      block-size: 0.5rem;
+      border: 0;
+      border-radius: 999px;
+      background: var(--border);
+    }
+
+    meter::-webkit-meter-optimum-value {
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    @supports (-moz-appearance: none) {
+      meter {
+        -moz-appearance: none;
+      }
+    }
+
+    meter::-moz-meter-bar {
+      border-radius: 999px;
+      background: var(--accent);
     }
 
     p {
