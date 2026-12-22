@@ -1,6 +1,7 @@
 import { readArena } from "@mtgkit/arena";
 import { isVoidActionError, Link, useForm } from "@void/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { busy } from "../../src/busy.ts";
 import { resolutions, unknownIn, type Resolution } from "../../src/unknown.ts";
 import { ArenaField, useNameAnswers, useSettled, type Judged } from "./_arena";
 import styles from "./new.module.css";
@@ -121,7 +122,7 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
           </p>
         ) : null}
         <div className={styles.actions}>
-          <button type="submit" className="button" disabled={form.pending}>
+          <button type="submit" className="button" {...busy(form.pending)}>
             {form.pending ? "Saving…" : "Save to my account"}
           </button>
           <Link href="/" className="button quiet">

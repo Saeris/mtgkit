@@ -38,6 +38,7 @@ import {
 } from "../../../../src/draft.ts";
 import { ago } from "../../../../src/ago.ts";
 import { answered } from "../../../../src/answered.ts";
+import { busy } from "../../../../src/busy.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
 import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
@@ -353,7 +354,7 @@ const AsText = ({
             </p>
           ) : null}
           <div className={form.actions}>
-            <button type="submit" className="button" disabled={reading}>
+            <button type="submit" className="button" {...busy(reading)}>
               {reading ? "Reading…" : "Apply"}
             </button>
             <button type="button" className="button quiet" onClick={close}>
@@ -1357,11 +1358,12 @@ const Editor = ({
               <button type="button" className="button quiet" onClick={discard}>
                 Discard
               </button>
+              {/* Not disabled while it saves, which would take the keys off it (src/busy.ts): it says it cannot be pressed, and is not. */}
               <button
                 type="button"
                 className="button"
-                disabled={saving}
-                onClick={send}
+                aria-disabled={saving ? true : undefined}
+                onClick={saving ? undefined : send}
               >
                 {saving ? "Saving…" : "Save changes"}
               </button>

@@ -328,6 +328,13 @@ const save = async (on: Page = page): Promise<void> => {
   await expect.poll(where).toBe(deck);
 };
 
+/** What has the keys, by the name it is read out with. */
+const keysOn = async (): Promise<string> =>
+  page.evaluate(() => {
+    const on = document.activeElement;
+    return on?.getAttribute("aria-label") ?? on?.textContent ?? "";
+  });
+
 /** Whether an address is the one a deck with no cards is started at, from whichever page. */
 const starts = (address: URL): boolean => address.search === "?start";
 
@@ -460,6 +467,8 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("alert").waitFor();
     // Their text is still there to fix, and nothing was written to their account.
     await expect.poll(async () => paste.inputValue()).toContain("four copies");
+    // And the keys are still on the button that was pressed: one that gave them up to the page while it waited would leave Enter doing nothing.
+    await expect.poll(keysOn).toBe("Save to my account");
     await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
   });
 
@@ -1251,12 +1260,17 @@ describe("keeping decks in your own account", () => {
     // The save is held on its way. The route stays until the test is over, letting the later save straight through: one taken away while its request is still being answered leaves that request to be answered twice.
     const saving = new RegExp(`/${rkey}/edit\\?default$`, "u");
     const held = Promise.withResolvers<undefined>();
+    let sends = 0;
     await page.route(saving, async (asking) => {
+      sends += 1;
       await held.promise;
       await asking.fallback();
     });
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByRole("button", { name: "Saving…" }).waitFor();
+    // The button keeps the keys while it saves, to be pressed again should the save fail, and a press of it meanwhile sends nothing more.
+    await expect.poll(keysOn).toBe("Saving…");
+    await page.keyboard.press("Enter");
     // And the copy is taken away again meanwhile: the draft is then the deck as this page first had it, which is the change hardest to keep, since nothing on the page differs from where it began.
     await main.getByLabel("One Opt fewer").click();
     await page.getByText("57 cards · 16 sideboard").waitFor();
@@ -1264,6 +1278,7 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(() => decodeURIComponent(new URL(page.url()).pathname))
       .toBe(`/at/${alice.did}/${rkey}`);
+    expect(sends).toBe(1);
     // What was saved is what was sent, with the copy.
     const [sent] = await listDecks(repo, alice.did);
     expect(sent?.deck && exportArena(sent.deck, catalogue)).toContain(
@@ -3800,7 +3815,11 @@ describe("keeping decks in your own account", () => {
   it("says that the server did not answer, where the press was, and leaves the page as it was for the press to be made again", async () => {
     // A dropped connection is the commonest thing to go wrong with a save, and the one thing the server cannot say. The router throws it, where it returns what the server says, and a page that minded only what is returned went blank (a form's action that throws shows React's page for errors) or said nothing at all.
     const asks = /\?(?:start|delete|default|read)$/u;
-    await page.route(asks, async (asking) => asking.abort());
+    let dropped = 0;
+    await page.route(asks, async (asking) => {
+      dropped += 1;
+      await asking.abort();
+    });
     onTestFinished(async () => page.unroute(asks));
     const decks = await listDecks(repo, alice.did);
     const [deck] = decks;
@@ -3814,6 +3833,8 @@ describe("keeping decks in your own account", () => {
     await unanswered.waitFor();
     await page.getByRole("link", { name: called }).first().waitFor();
     await page.getByRole("button", { name: "New deck" }).waitFor();
+    // With the keys still on it, here and after each press below: a button that is disabled while it waits gives them up to the page, and "try again" is then a hunt for the button with Tab.
+    await expect.poll(keysOn).toBe("New deck");
 
     // Deleting one: what asks whether to is still open, with its button.
     await page.goto(`${origin}/at/${alice.did}/${rkey}`);
@@ -3821,6 +3842,7 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await unanswered.waitFor();
     await page.getByRole("button", { name: "Delete this deck" }).waitFor();
+    await expect.poll(keysOn).toBe("Delete this deck");
 
     // Saving one: the draft is kept, and still to be saved.
     await page.getByRole("link", { name: "Edit the deck" }).click();
@@ -3831,6 +3853,13 @@ describe("keeping decks in your own account", () => {
     await unanswered.waitFor();
     await page.getByText("Unsaved changes").waitFor();
     await expect(name.inputValue()).resolves.toBe("Renamed with no connection");
+    await expect.poll(keysOn).toBe("Save changes");
+    // So Enter is the press made again.
+    const asked = dropped;
+    await page.keyboard.press("Enter");
+    await expect.poll(() => dropped).toBe(asked + 1);
+    await unanswered.waitFor();
+    await expect.poll(keysOn).toBe("Save changes");
 
     // Reading its list as text: what was typed is still in the field.
     await page.getByRole("button", { name: "Edit as text" }).click();
@@ -3845,6 +3874,7 @@ describe("keeping decks in your own account", () => {
       .filter({ hasText: NO_ANSWER })
       .waitFor();
     await expect(list.inputValue()).resolves.toBe(`${before}\n1 Plains`);
+    await expect.poll(keysOn).toBe("Apply");
 
     // Nothing was written, and neither the draft nor the open text is left for the tests after this one.
     const after = await listDecks(repo, alice.did);
