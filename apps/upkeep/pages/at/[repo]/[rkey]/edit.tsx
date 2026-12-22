@@ -36,6 +36,7 @@ import {
   type History,
   type Kept
 } from "../../../../src/draft.ts";
+import { ago } from "../../../../src/ago.ts";
 import { answered } from "../../../../src/answered.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
 import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
@@ -150,24 +151,6 @@ const hintsFor = (
     { id: "deck.undo", does: "Undo" },
     { id: "deck.save", does: "Save" }
   ];
-};
-
-const since = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-/** How long ago `at` was, said as a person says it. */
-const ago = (at: string): string => {
-  const minutes = Math.round((Date.parse(at) - Date.now()) / 60_000);
-  // Where the format would say "this minute", which reads as a time still going on.
-  if (minutes > -1) {
-    return "a moment ago";
-  }
-  if (minutes > -60) {
-    return since.format(minutes, "minute");
-  }
-  const hours = Math.round(minutes / 60);
-  return hours > -24
-    ? since.format(hours, "hour")
-    : since.format(Math.round(hours / 24), "day");
 };
 
 /** `cards` with those of `more` it does not have. */
