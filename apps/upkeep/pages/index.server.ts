@@ -1,5 +1,6 @@
 import {
   listDecks,
+  saveDeck,
   viewDeck,
   type Card,
   type LookUp
@@ -83,3 +84,19 @@ export const loader = defineHandler(async (c) => {
     )
   };
 });
+
+export const actions = {
+  // A deck with no cards, to be built by searching: saved at once, so that it has an address and its editor a record to save over, and opened there. It is called something, as a deck has to be to be saved again, and its editor's first field is where it is called something else.
+  start: defineHandler(async (c) => {
+    const account = signedIn(c);
+    const { uri } = await saveDeck(account, {
+      $type: "dev.mtgkit.test.deck",
+      name: "New deck",
+      slots: [],
+      createdAt: new Date().toISOString()
+    });
+    return c.redirect(
+      `/at/${account.did}/${uri.slice(uri.lastIndexOf("/") + 1)}/edit`
+    );
+  })
+};

@@ -1,13 +1,15 @@
 // What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the app's pages and their own decks, by name.
-import { useRouter } from "@void/react";
+import { action, useRouter } from "@void/react";
 import { useMemo } from "react";
 import * as v from "valibot";
 import { ranked } from "../src/keys/match.ts";
 import { useFinds, type Find, type Finds } from "../src/keys/palette.tsx";
 
+// Where the palette goes, and the one thing it makes: a deck with no cards, saved and opened in its editor as the button on the front page does it (pages/index.server.ts), whose answer the router follows there.
 const PAGES = [
-  { path: "/", name: "Your decks" },
-  { path: "/decks/new", name: "Import a deck" }
+  { path: "/", name: "Your decks", does: "Open the page" },
+  { path: "/decks/new", name: "Import a deck", does: "Open the page" },
+  { path: "/?start", name: "New deck", does: "Start a deck with no cards" }
 ] as const;
 
 const answer = v.object({
@@ -78,12 +80,14 @@ export const usePlaces = (signedIn: boolean): void => {
             order: 2,
             find: (query): Find[] =>
               ranked(query, PAGES, ({ name }) => name).map(
-                ({ path, name }) => ({
+                ({ path, name, does }) => ({
                   id: path,
                   name,
-                  does: "Open the page",
+                  does,
                   run: (): void => {
-                    void router.visit(path);
+                    void (path === "/?start"
+                      ? action(path)
+                      : router.visit(path));
                   }
                 })
               )

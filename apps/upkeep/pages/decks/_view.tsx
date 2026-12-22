@@ -764,60 +764,63 @@ export const Deck = ({
           ) : null}
         </figure>
       ) : null}
-      <figure className={styles.chart}>
-        <figcaption>Mana curve</figcaption>
-        <ol
-          className={styles.curve}
-          aria-label="Mana curve of the deck's spells"
-        >
-          {columns.map(
-            ({ value, count, code, anchor, under, style, parts }) => (
-              <li key={value} style={anchor}>
-                <span className={styles.plot}>
-                  <span className={styles.stack} style={style}>
+      {/* A deck with no spells has no curve: an axis of noughts says nothing of it. */}
+      {curve.some((count) => count > 0) ? (
+        <figure className={styles.chart}>
+          <figcaption>Mana curve</figcaption>
+          <ol
+            className={styles.curve}
+            aria-label="Mana curve of the deck's spells"
+          >
+            {columns.map(
+              ({ value, count, code, anchor, under, style, parts }) => (
+                <li key={value} style={anchor}>
+                  <span className={styles.plot}>
+                    <span className={styles.stack} style={style}>
+                      {parts.map((part) => (
+                        <i
+                          key={part.type}
+                          data-type={part.type}
+                          style={part.style}
+                        />
+                      ))}
+                    </span>
+                  </span>
+                  <span className={styles.tick}>
+                    <span className={styles.mark}>
+                      <Glyph code={code} />
+                      {value === 7 ? <span>+</span> : null}
+                    </span>
+                    {count}
+                  </span>
+                  {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
+                  <span className={styles.tip} style={under}>
+                    <span>
+                      Mana value {value}
+                      {value === 7 ? " or more" : ""} <b>{count}</b>
+                    </span>
                     {parts.map((part) => (
-                      <i
-                        key={part.type}
-                        data-type={part.type}
-                        style={part.style}
-                      />
+                      <span key={part.type} data-type={part.type}>
+                        {part.type} <b>{part.count}</b>
+                      </span>
                     ))}
                   </span>
-                </span>
-                <span className={styles.tick}>
-                  <span className={styles.mark}>
-                    <Glyph code={code} />
-                    {value === 7 ? <span>+</span> : null}
-                  </span>
-                  {count}
-                </span>
-                {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
-                <span className={styles.tip} style={under}>
-                  <span>
-                    Mana value {value}
-                    {value === 7 ? " or more" : ""} <b>{count}</b>
-                  </span>
-                  {parts.map((part) => (
-                    <span key={part.type} data-type={part.type}>
-                      {part.type} <b>{part.count}</b>
-                    </span>
-                  ))}
-                </span>
-              </li>
-            )
-          )}
-        </ol>
-        {/* Which colour is which type, for a curve of more than one. */}
-        {curveByType.length > 1 ? (
-          <ul className={styles.key} aria-label="Card types in the curve">
-            {curveByType.map(({ type }) => (
-              <li key={type} data-type={type}>
-                {type}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </figure>
+                </li>
+              )
+            )}
+          </ol>
+          {/* Which colour is which type, for a curve of more than one. */}
+          {curveByType.length > 1 ? (
+            <ul className={styles.key} aria-label="Card types in the curve">
+              {curveByType.map(({ type }) => (
+                <li key={type} data-type={type}>
+                  {type}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </figure>
+      ) : null}
     </div>
   );
   return (
@@ -855,6 +858,15 @@ export const Deck = ({
         </div>
       )}
       {editor && check ? <Checked check={check} /> : null}
+      {/* Where the deck's cards will be, while it has none: a deck begun from nothing is saved before it has any. */}
+      {boards.length === 0 ? (
+        <p className={styles.none}>
+          No cards yet.
+          {editor
+            ? " The cards you add from the search are listed here."
+            : null}
+        </p>
+      ) : null}
       {boards.map(({ key, title, rows }, index) => (
         <section key={key} aria-labelledby={`board-${key}`}>
           <div className={styles.board}>

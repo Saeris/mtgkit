@@ -40,6 +40,18 @@
     margin-bottom: 1.5rem;
   }
 
+  /* The ways a deck begins, side by side, with what went wrong before them when one did not. */
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+
+    > p {
+      margin: 0;
+    }
+  }
+
   /* The decks as tiles, as many to a row as fit. */
   .decks {
     display: grid;
