@@ -5,7 +5,8 @@ import {
 } from "@tanstack/react-hotkeys";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
-const read = (key: string): string | null => {
+/** The text kept under `key`, or null where there is none or the browser will not say. */
+export const read = (key: string): string | null => {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -13,7 +14,8 @@ const read = (key: string): string | null => {
   }
 };
 
-const write = (key: string, value: string | null): void => {
+/** Keeps `value` under `key`, or nothing there for null; a browser that will keep nothing is left be. */
+export const write = (key: string, value: string | null): void => {
   try {
     if (value === null) {
       localStorage.removeItem(key);

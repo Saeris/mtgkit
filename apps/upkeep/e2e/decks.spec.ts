@@ -2189,6 +2189,31 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
 
+    // What was chosen for some typing is the first answer to the same typing again, under a heading that says why, so that a few letters and Enter come to mean what a person means by them. "cards" finds two commands: whichever is not first is chosen, and is first the next time.
+    await open();
+    await page.keyboard.type("cards");
+    await palette.getByRole("option", { name: /^The cards found/u }).waitFor();
+    const later =
+      (await chosen.textContent())?.startsWith("The cards found") === true
+        ? /^Search the cards(?! for)/u
+        : /^The cards found/u;
+    await palette.getByRole("option", { name: later }).click();
+    await palette.waitFor({ state: "hidden" });
+    await open();
+    await page.keyboard.type(" Cards");
+    const again = palette
+      .getByRole("group", { name: "Chosen before" })
+      .getByRole("option");
+    await again.waitFor();
+    await expect(again.getAttribute("aria-selected")).resolves.toBe("true");
+    await expect(again.textContent()).resolves.toMatch(later);
+    // It is there once: out of the group it was found in.
+    await expect(
+      palette.getByRole("option", { name: later }).count()
+    ).resolves.toBe(1);
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+
     // A card found has its cost on its row, and while it is chosen its picture beside the answers, which is what tells one card from another of nearly its name.
     const field = page.getByLabel("Search the cards", { exact: true });
     await open();

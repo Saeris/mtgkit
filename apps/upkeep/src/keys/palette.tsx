@@ -14,6 +14,8 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
+import { chose, chosenFor, readChosen, type Chosen } from "./chosen.ts";
+import { read, write } from "./kept.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
 import { ranked } from "./match.ts";
 
@@ -98,9 +100,13 @@ interface Answer {
 }
 const NO_ANSWERS: ReadonlyMap<Finds, Answer> = new Map();
 
+const NO_CHOICES: readonly Chosen[] = [];
+
 interface Group {
   key: string;
   title: string;
+  /** The group its answers are of, by its title: what a choice among them is kept as being from. */
+  source: string;
   finds: readonly Find[];
   /** Whether what it shows, and what every group above it shows, answers what is typed now: until then the first answer may still change, and Enter waits. */
   ready: boolean;
@@ -121,17 +127,20 @@ const ESCAPE = ["Esc"];
  * @param opens the declared shortcut that opens and shuts it.
  * @param label what it is, for whoever has the page read to them.
  * @param placeholder what the field says can be typed.
+ * @param remembers what a person's choices are kept under by their browser, so that what they chose for some typing is the first answer to the same typing again (chosen.ts). Without it nothing is kept.
  */
 export const Palette = ({
   id,
   opens,
   label,
-  placeholder
+  placeholder,
+  remembers
 }: {
   id: string;
   opens: AppHotkeyId;
   label: string;
   placeholder: string;
+  remembers?: string;
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -141,6 +150,8 @@ export const Palette = ({
   const [answers, setAnswers] = useState(NO_ANSWERS);
   // Enter pressed before every answer to what is typed had come: kept, and done when they have.
   const [held, setHeld] = useState<{ other: boolean }>();
+  // What was chosen before, as it was kept when the palette was opened.
+  const [choices, setChoices] = useState(NO_CHOICES);
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
 
   const toggle = useCallback(() => {
@@ -156,9 +167,12 @@ export const Palette = ({
     setChosen(undefined);
     setAnswers(NO_ANSWERS);
     setHeld(undefined);
+    setChoices(
+      remembers === undefined ? NO_CHOICES : readChosen(read(remembers))
+    );
     setOpen(true);
     box.showModal();
-  }, []);
+  }, [remembers]);
   useEffect(() => {
     openers.set(id, toggle);
     return (): void => {
@@ -245,28 +259,69 @@ export const Palette = ({
     }));
   }, [open, listed, opens, query, keysOf]);
 
+  const before = useMemo(() => chosenFor(choices, query), [choices, query]);
   const groups = useMemo(() => {
     let ready = true;
     const all: Group[] = [
-      { key: "commands", title: "Commands", finds: commands, ready }
+      {
+        key: "commands",
+        title: "Commands",
+        source: "Commands",
+        finds: commands,
+        ready
+      }
     ];
+    // The groups that have answered what is typed now, whatever the ones above them have done.
+    const answered = new Set(["Commands"]);
     for (const [at, source] of given_.entries()) {
       const answer = answers.get(source);
-      ready &&= answer?.query === query;
+      if (answer?.query === query) {
+        answered.add(source.title);
+      } else {
+        ready = false;
+      }
       all.push({
         key: `found${at}`,
         title: source.title,
+        source: source.title,
         finds: answer?.finds ?? [],
         ready
       });
     }
-    return all.filter(({ finds }) => finds.length > 0);
-  }, [commands, given_, answers, query]);
+    // What was chosen for this typing before is the first answer to it, under a heading that says why, and out of the group it was found in. Until that group has answered the typing nothing is the first answer for certain, so nothing is ready and Enter waits, as it waits for any answer above the one chosen. A choice from a group this page has not got, or of something no longer found, changes nothing.
+    const from = all.find(({ source }) => source === before?.source);
+    const again = from?.finds.find((find) => find.id === before?.id);
+    let ordered = all;
+    if (from !== undefined && !answered.has(from.source)) {
+      ordered = all.map((group) => ({ ...group, ready: false }));
+    } else if (from !== undefined && again !== undefined) {
+      ordered = [
+        {
+          key: "before",
+          title: "Chosen before",
+          source: from.source,
+          finds: [again],
+          ready: true
+        },
+        ...all.map((group) =>
+          group === from
+            ? { ...group, finds: group.finds.filter((find) => find !== again) }
+            : group
+        )
+      ];
+    }
+    return ordered.filter(({ finds }) => finds.length > 0);
+  }, [commands, given_, answers, query, before]);
   // Every answer in the order shown, for the arrows to go through.
   const shown = useMemo(
     () =>
-      groups.flatMap(({ key, finds, ready }) =>
-        finds.map((find) => ({ at: `${id}-${key}-${find.id}`, find, ready }))
+      groups.flatMap(({ key, source, finds, ready }) =>
+        finds.map((find) => ({
+          at: `${id}-${key}-${find.id}`,
+          source,
+          find,
+          ready
+        }))
       ),
     [groups, id]
   );
@@ -290,11 +345,18 @@ export const Palette = ({
         setHeld({ other });
         return;
       }
+      // Kept as what this typing means, in place of whatever it meant before.
+      if (remembers !== undefined) {
+        write(
+          remembers,
+          JSON.stringify(chose(choices, query, answer.source, answer.find.id))
+        );
+      }
       // Shut first, so that the focus is back where it was for whatever is done there.
       dialog.current?.close();
       answer.find.run({ other });
     },
-    []
+    [remembers, choices, query]
   );
   // The Enter that was kept, done once the answer chosen is an answer to what is typed. A palette that has shut has done it.
   useEffect(() => {

@@ -110,6 +110,7 @@ const Layout = ({
           opens="go.anything"
           label="Find anything"
           placeholder="A command, a deck, a card to add…"
+          remembers="upkeep:chosen"
         />
         {/* Every shortcut, and the way to change its keys: on every page, shut until it is asked for. */}
         <Shortcuts
