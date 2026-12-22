@@ -3,6 +3,8 @@ import {
   completeQuery,
   createCardSearch,
   describeQuery,
+  normalizeName,
+  parseQuery,
   type CardSearch,
   type Completion,
   type Found,
@@ -37,6 +39,8 @@ export type Answered =
       formats: readonly string[];
       /** How the last term of the query, as it was sent, could be finished. */
       offers: Completion[];
+      /** The order the query asks for itself (`order:name`), which is then the order the cards are in whatever the page asked for. */
+      sort?: Sort;
       /** The search these cards are of, where it is not the one sent: that one found nothing as it was spelt, and this is it with its names spelt as cards spell them. */
       respelt?: string;
     }
@@ -101,6 +105,8 @@ let last:
       apart: number;
       offers: Completion[];
       respelt?: string;
+      /** The order what was typed asks for, where it asks for one. */
+      typed: Sort | undefined;
     }
   | undefined;
 
@@ -164,13 +170,16 @@ const answer = async ({
         problems: found.problems,
         apart: found.apart,
         // Of what was typed alone: the filters are whole terms already.
-        offers: completeQuery(query, search, OFFERS)
+        offers: completeQuery(query, search, OFFERS),
+        typed: parseQuery(query, search.formats, normalizeName).sort
       };
     }
-    const { search, rows, said, problems, apart, offers, respelt } = last;
+    const { search, rows, said, problems, apart, offers, respelt, typed } =
+      last;
     return {
       id,
       ...(respelt === undefined ? {} : { respelt }),
+      ...(typed === undefined ? {} : { sort: typed }),
       total: rows.length,
       from,
       cards: rows.slice(from, from + count).map((row) => search.card(row)),

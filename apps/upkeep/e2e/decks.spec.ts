@@ -1962,6 +1962,17 @@ describe("keeping decks in your own account", () => {
     const said = page.locator("#search-said");
     await page.getByText("6 cards", { exact: true }).waitFor();
 
+    // An order typed into the search is the order the cards are in, and the choice of order says so, where it would say an order they are not in; an order chosen there is then the order, and what was typed of it is taken out of the search, which it would otherwise go on overruling.
+    const order = page.getByLabel("Order", { exact: true });
+    // With a space after it, as a term finished from what is offered has, to go on typing.
+    await field.fill("order:name direction:desc ");
+    await expect.poll(async () => order.inputValue()).toBe("name");
+    await order.selectOption("mv");
+    await expect.poll(async () => field.inputValue()).toBe("");
+    await expect.poll(async () => order.inputValue()).toBe("mv");
+    await order.selectOption("rank");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
     // Each filter is a press, and is searched as the term a person could have typed: the three cards a blue and green deck may play, the two of them legal in Modern, the one of those on Arena.
     await page.getByRole("button", { name: "Blue", exact: true }).click();
     await page.getByRole("button", { name: "Green", exact: true }).click();

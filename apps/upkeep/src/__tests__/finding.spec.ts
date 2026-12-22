@@ -3,6 +3,7 @@ import {
   counted,
   filtersKey,
   likeOf,
+  unordered,
   narrowing,
   NO_FILTERS,
   readFilters,
@@ -223,5 +224,23 @@ describe("the searches a card opens onto", () => {
       "t=goblin",
       "t=creature c=g mv=5"
     ]);
+  });
+});
+
+describe("a search without the order it asks for", () => {
+  it("takes out what a search says of its order and leaves the rest as it was typed, so that an order chosen beside it is not overruled by one typed before", () => {
+    expect(unordered("t:elf order:power direction:asc mv<=2")).toBe(
+      "t:elf mv<=2"
+    );
+    expect(unordered("order:released")).toBe("");
+    expect(unordered("ORDER=cmc t:elf")).toBe("t:elf");
+    // Half typed, and turned round, which a search reads as no order and still says so.
+    expect(unordered("t:elf -order:")).toBe("t:elf");
+    // A name with the word in it is a name, and so is what is in quotation marks.
+    expect(unordered("law and order")).toBe("law and order");
+    expect(unordered('o:"order: chaos" t:elf')).toBe('o:"order: chaos" t:elf');
+    expect(unordered("border:black")).toBe("border:black");
+    // Nothing of an order in it: as it was, to the space a next word is about to follow.
+    expect(unordered("lightning  bolt ")).toBe("lightning  bolt ");
   });
 });
