@@ -663,6 +663,7 @@ const shown = ({
   | { sort: Sort }
   | { descending: boolean }
   | { extras: boolean }
+  | Foreign
   | string
   | undefined => {
   const value = written.toLowerCase();
@@ -687,7 +688,10 @@ const shown = ({
     const begun = Object.keys(orders).filter((one) => one.startsWith(value));
     return begun.length > 0
       ? `\`order${operator}${written}\` is not an order this search has, but is how these begin: ${begun.join(", ")}.`
-      : `\`${written}\` is not an order this search has: ${Object.keys(orders).join(", ")}.`;
+      : {
+          // None of these and the beginning of none: an order of Scryfall's (by price, by artist), most likely.
+          foreign: `\`${written}\` is not an order this search has: ${Object.keys(orders).join(", ")}.`
+        };
   }
   return value === "asc" || value === "desc"
     ? { descending: value === "desc" }
@@ -752,6 +756,9 @@ export const parseQuery = (
         }
       } else if (typeof how === "string") {
         problems.push(how);
+      } else if (how !== undefined && "foreign" in how) {
+        problems.push(how.foreign);
+        display.foreign = true;
       } else if (how) {
         Object.assign(display, how);
       } else {

@@ -426,6 +426,33 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => page.evaluate(() => document.activeElement?.id))
       .toBe("arena");
+    // Not from someone already in another field, though: whoever is in the name's field before the page's script has taken over is writing the name, and the rest of it would go into the list. Here the name's field has the focus from the moment it is drawn, as a press on it while the page loads would give it.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("early") !== null) {
+        sessionStorage.removeItem("early");
+        new MutationObserver((_, watching) => {
+          const named = document.getElementById("name");
+          if (named !== null) {
+            named.focus();
+            watching.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      }
+    });
+    await page.evaluate(() => {
+      sessionStorage.setItem("early", "1");
+    });
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(page.evaluate(() => document.activeElement?.id)).resolves.toBe(
+      "name"
+    );
     await page.getByLabel("Deck name").fill("Not a deck");
     await paste.fill("Deck\nfour copies of Opt, please");
     await page.getByRole("button", { name: "Save to my account" }).click();
@@ -1991,6 +2018,16 @@ describe("keeping decks in your own account", () => {
       .getByRole("button", { name: "1 spell of mana value 1: show it" })
       .click();
     await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    // A look is of the page as it is open, and is not one of the deck's filters, which the browser keeps and every tab the deck is open in shares: kept, it would still be on when the page was next opened, with no column's search in the field to empty, and would turn another tab to the deck's cards.
+    await expect(
+      page.evaluate(() =>
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith("upkeep:filters:"))
+          .map(([, kept]) => String(kept))
+          .join("\n")
+      )
+    ).resolves.not.toContain('"held":true');
     await searched.press("Escape");
     await expect.poll(async () => among.inputValue()).toBe("");
     await expect
@@ -2473,6 +2510,19 @@ describe("keeping decks in your own account", () => {
       .toBe("The cards could not be loaded.");
     second.text.resolve(undefined);
     await letGo(second);
+    // Enter waits for a slow search's cards for as long as the person does: once the keys have gone somewhere else, to the deck's name here, the answer leaves them there. Taken to the first card found, the next thing typed would be the keys of a card, and Enter would add it.
+    const third = await twoParts();
+    await field.fill('o:"3 damage"');
+    await expect.poll(() => third.asked).toEqual(["text"]);
+    await field.press("Enter");
+    await page.getByLabel("Deck name", { exact: true }).focus();
+    third.text.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Deck name");
+    await letGo(third);
     await field.fill("");
     await page.getByText("6 cards", { exact: true }).waitFor();
     // The three parts every search reads are asked for together as the editor opens. One of them lost is no search at all, and the press that tries again asks for them again, where a worker that kept what failed would say for good that the cards could not be loaded.

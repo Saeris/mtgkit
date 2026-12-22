@@ -375,19 +375,26 @@ export const Finder = ({
   const narrowed = narrowing(filters);
   // Among the deck's cards, the names the search is kept to: the deck's, and those it had since its cards were first shown, so that a card whose last copy is taken away stays where the keys are on it, to be added again, and is not gone from under them.
   const [since, setSince] = useState(NO_NAMES);
+  // Whether the deck's own cards are looked through because a search from elsewhere asked for them, as a column of the deck's curve does, and not because the person chose it: that is a look at the column, and emptying its search is the way back from it. It is of the page as it is open, and not one of the deck's filters: those the browser keeps and every tab shares, and a look kept would still be on at the next visit, with no column's search in the field to empty.
+  const [looking, setLooking] = useState(false);
+  // Its search emptied, the look is over.
+  if (looking && text.trim() === "") {
+    setLooking(false);
+  }
+  const deckOnly = filters.held || looking;
   const names = useMemo(
     () =>
-      filters.held
+      deckOnly
         ? [...new Set([...since, ...copies.keys()])].toSorted()
         : NO_NAMES,
-    [filters.held, since, copies]
+    [deckOnly, since, copies]
   );
   // More of them as cards are added, and none once every card is searched again.
   if (names.length !== since.length) {
     setSince(names);
   }
   // One name to a line: the same names are the same search, however often the deck that has them is drawn again.
-  const among = filters.held ? names.join("\n") : undefined;
+  const among = deckOnly ? names.join("\n") : undefined;
   const results = useCardSearch(
     search?.parts ?? null,
     query,
@@ -413,8 +420,6 @@ export const Finder = ({
 
   // The search whose cards the keys asked to go to while the cards shown were still those of the search before. Kept as what was in the field then, and not as that they were asked for: the field is changed by more than typing (Escape empties it, a search made before is put in it), and the cards of what it holds next were asked for by nobody.
   const going = useRef<string>(undefined);
-  // Whether the deck's own cards are looked through because a search from elsewhere asked for them, as a column of the deck's curve does, and not because the person chose it: that is a look at the column, and emptying its search is the way back from it, to every card, which is what was being looked through.
-  const looking = useRef(false);
   const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setText(event.target.value);
   }, []);
@@ -434,7 +439,7 @@ export const Finder = ({
         keepFilters({ ...filters, [name]: value });
       } else if (name === "among") {
         // The person's own choice from here on, whatever led to it.
-        looking.current = false;
+        setLooking(false);
         keepFilters({ ...filters, held: value === "deck" });
       }
     },
@@ -469,18 +474,19 @@ export const Finder = ({
   useHotkey(appHotkeys["cards.held"], () => {
     onCard.current = list.current?.contains(document.activeElement) ?? false;
     reveal?.();
-    looking.current = false;
-    keepFilters({ ...filters, held: !filters.held });
+    // The other of what is shown, which a look is part of, and the person's own choice from here on.
+    setLooking(false);
+    keepFilters({ ...filters, held: !deckOnly });
   });
   // Once the other cards are shown, the keys are on a card still: the one they were on where it is among them, and the first of them where it is not, since a card no longer drawn leaves the keys on nothing.
   useEffect(() => {
-    if (onCard.current && results.among === filters.held) {
+    if (onCard.current && results.among === deckOnly) {
       onCard.current = false;
       if (list.current?.contains(document.activeElement) !== true) {
         (stopOf(list.current) ?? field.current)?.focus();
       }
     }
-  }, [results, filters.held, list, field]);
+  }, [results, deckOnly, list, field]);
   const coloured = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       keepFilters({
@@ -513,7 +519,10 @@ export const Finder = ({
   // Every card again, from a search the deck's own cards had nothing for.
   const widened = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
-      keepFilters({ ...filters, held: false });
+      setLooking(false);
+      if (filters.held) {
+        keepFilters({ ...filters, held: false });
+      }
       if (event.currentTarget.matches(":focus-visible")) {
         field.current?.focus();
       }
@@ -558,11 +567,11 @@ export const Finder = ({
     () =>
       (asked: string, quietly = false, held = false): void => {
         setText(asked);
-        // A look, where every card was being looked through, and still one where a column is pressed after another.
-        looking.current = held && (looking.current || !filters.held);
+        // A look, where every card was being looked through, and still one where a column is pressed after another. Where the deck's own cards were, by the person's choice, they still are, and it is no look.
+        setLooking(held && !filters.held);
         // Among every card, as a search from elsewhere is of every card, unless it is one of the deck's own, as a column of its curve is.
-        if (filters.held !== held) {
-          keepFilters({ ...filters, held });
+        if (filters.held && !held) {
+          keepFilters({ ...filters, held: false });
         }
         if (!quietly) {
           field.current?.focus();
@@ -570,14 +579,6 @@ export const Finder = ({
       },
     [field, filters, keepFilters]
   );
-  useEffect(() => {
-    if (looking.current && text.trim() === "") {
-      looking.current = false;
-      if (filters.held) {
-        keepFilters({ ...filters, held: false });
-      }
-    }
-  }, [text, filters, keepFilters]);
   // How the term being typed could be finished, once the search of exactly what is in the field has answered: an answer to what was there a letter ago would finish it without that letter.
   const offers = results.of === text ? results.offers : NO_OFFERS;
   const finish = useCallback(
@@ -674,7 +675,7 @@ export const Finder = ({
   // A new search starts at its top.
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
-  }, [query, within, filters.held, filters.sort, list]);
+  }, [query, within, deckOnly, filters.sort, list]);
 
   const byRow = useMemo(
     () => new Map(cards.map((card) => [String(card.row), card])),
@@ -845,9 +846,12 @@ export const Finder = ({
       going.current = undefined;
     } else if (answered) {
       going.current = undefined;
-      stopOf(list.current)?.focus();
+      // Only from the field, where the key was pressed: someone who has gone on to something else while the search was slow is left where they are, where the next key they pressed would be a card's.
+      if (document.activeElement === field.current) {
+        stopOf(list.current)?.focus();
+      }
     }
-  }, [answered, list, text, results.status]);
+  }, [answered, list, field, text, results.status]);
   useHotkeys(
     [
       { hotkey: "ArrowDown", callback: toCards },
@@ -1146,7 +1150,7 @@ export const Finder = ({
               className={`${styles.pick} ${styles.view}`}
               aria-label="Search among"
               disabled={search === null}
-              value={filters.held ? "deck" : ""}
+              value={deckOnly ? "deck" : ""}
               onChange={picked}
             >
               <option value="">Every card</option>

@@ -143,6 +143,10 @@ describe("reading a search", () => {
     expect(read("is:foil").foreign).toBe(true);
     expect(read("bolt o:/draw (a|two)/").foreign).toBe(true);
     expect(read("t:dragon (a:guay or t:angel)").foreign).toBe(true);
+    // An order is one of Scryfall's too where it is none of these and begins none of them: by price, by artist.
+    expect(read("t:dragon order:usd").foreign).toBe(true);
+    expect(read("order:rel").foreign).toBeUndefined();
+    expect(read("order:name").foreign).toBeUndefined();
     // Its own words, written with a slip or with a value they do not take.
     expect(read("is:fetc").foreign).toBeUndefined();
     expect(read("mv:evens").foreign).toBeUndefined();
