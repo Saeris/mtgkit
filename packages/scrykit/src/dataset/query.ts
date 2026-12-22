@@ -598,6 +598,7 @@ const read = (
 /** What `order:`, `direction:` and `include:` ask, which is how a search is shown and nothing a card is: the order, which way it runs, or that the cards no deck holds are wanted too; or why it could not be read; nothing for any other term. */
 const shown = ({
   key,
+  operator = ":",
   value: written
 }: Token):
   | { sort: Sort }
@@ -606,6 +607,13 @@ const shown = ({
   | string
   | undefined => {
   const value = written.toLowerCase();
+  if (key !== "include" && key !== "order" && key !== "direction") {
+    return undefined;
+  }
+  // On its way to being written, which every one of them is once.
+  if (value === "") {
+    return `\`${key}${operator}\` has nothing after it.`;
+  }
   if (key === "include") {
     return value === "extras"
       ? { extras: true }
@@ -613,16 +621,18 @@ const shown = ({
   }
   if (key === "order") {
     const sort = orders[value];
-    return sort === undefined
-      ? `\`${written}\` is not an order this search has: ${Object.keys(orders).join(", ")}.`
-      : { sort };
+    if (sort !== undefined) {
+      return { sort };
+    }
+    // Half typed, it is named by what it could be, as a kind of card is.
+    const begun = Object.keys(orders).filter((one) => one.startsWith(value));
+    return begun.length > 0
+      ? `\`order${operator}${written}\` is not an order this search has, but is how these begin: ${begun.join(", ")}.`
+      : `\`${written}\` is not an order this search has: ${Object.keys(orders).join(", ")}.`;
   }
-  if (key === "direction") {
-    return value === "asc" || value === "desc"
-      ? { descending: value === "desc" }
-      : `\`${written}\` is not a direction: asc or desc.`;
-  }
-  return undefined;
+  return value === "asc" || value === "desc"
+    ? { descending: value === "desc" }
+    : `\`${written}\` is not a direction: asc or desc.`;
 };
 
 /**
@@ -1104,6 +1114,8 @@ const valuesOf = (
     ...played.filter((one) => vocabulary.formats.includes(one)),
     ...vocabulary.formats.filter((one) => !played.includes(one))
   ];
+  // The names of each kind, and then the other names players have for some of them.
+  const kinds = [...IS, ...Object.keys(IS_ALSO)];
   const lists: Partial<Record<Keyword, readonly string[]>> = {
     type: types,
     legal: formats,
@@ -1113,8 +1125,8 @@ const valuesOf = (
     keyword: vocabulary.keywords ?? [],
     game: GAMES,
     in: GAMES,
-    is: IS,
-    not: IS,
+    is: kinds,
+    not: kinds,
     colors: colourValues,
     identity: colourValues,
     produces: colourValues
@@ -1132,12 +1144,35 @@ const meant: ReadonlyArray<readonly [string, Keyword]> = [
   ["is", "is"]
 ];
 
+/** What a term that says how a search is shown may be finished with, in the order to offer them, each with what it asks in words: such a term asks nothing of a card, so there is no question to say it by. A second spelling of one (`cmc`, `colour`) is offered only where the first does not begin as what was typed does. */
+const shownValues: Record<
+  string,
+  ReadonlyArray<readonly [string, string]> | undefined
+> = {
+  order: [
+    ["edhrec", "the most played come first"],
+    ["name", "in the order of their names"],
+    ["mv", "the least mana value comes first"],
+    ["color", "in the order of their colours"],
+    ["released", "the newest come first"],
+    ["power", "the greatest power comes first"],
+    ["toughness", "the greatest toughness comes first"],
+    ["cmc", "the least mana value comes first"],
+    ["colour", "in the order of their colours"]
+  ],
+  direction: [
+    ["asc", "the least comes first"],
+    ["desc", "the most comes first"]
+  ],
+  include: [["extras", "the cards no deck holds are found too"]]
+};
+
 const KEYED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])(?<value>.*)$/iu;
 
 const WORD = /^[a-z]{3,}$/iu;
 
 /**
- * How the last term of a search being typed could be finished, the likeliest first and `most` at the most. A keyword whose value is one of a list is offered the values that begin as its value does (`t:cre` is `t:creature`, and `f:` every format), and a word of three letters or more that is, or begins, such a value is offered as that term (`modern` is `f:modern`): a person who does not know the syntax types the word, and is shown how the search would ask for it. Nothing is offered for a term already whole, for a search that ends in a space, or inside quotation marks, where the words are a name's or a rule's.
+ * How the last term of a search being typed could be finished, the likeliest first and `most` at the most. A keyword whose value is one of a list is offered the values that begin as its value does (`t:cre` is `t:creature`, `f:` every format, and `order:` every order), and a word of three letters or more that is, or begins, such a value is offered as that term (`modern` is `f:modern`): a person who does not know the syntax types the word, and is shown how the search would ask for it. Nothing is offered for a term already whole, for a search that ends in a space, or inside quotation marks, where the words are a name's or a rule's.
  */
 export const completeQuery = (
   written: string,
@@ -1166,6 +1201,26 @@ export const completeQuery = (
   });
   const { key = "", operator = "", value } = KEYED.exec(rest)?.groups ?? {};
   const keyword = keywords[key.toLowerCase()];
+  const shows = sign === "" ? shownValues[key.toLowerCase()] : undefined;
+  if (shows !== undefined && value !== undefined) {
+    const begun = value.toLowerCase();
+    return shows
+      .filter(
+        ([one, says], at) =>
+          one.startsWith(begun) &&
+          one !== begun &&
+          !shows.some(
+            ([other, same], earlier) =>
+              earlier < at && same === says && other.startsWith(begun)
+          )
+      )
+      .slice(0, most)
+      .map(([one, says]) => ({
+        text: `${before}${key}${operator}${one}`,
+        term: `${key}${operator}${one}`,
+        says
+      }));
+  }
   if (keyword !== undefined && value !== undefined) {
     const begun = value.toLowerCase();
     return (
