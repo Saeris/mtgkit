@@ -22,6 +22,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
@@ -364,6 +365,13 @@ export const Finder = ({
   reveal
 }: FinderProps): React.JSX.Element => {
   const [text, setText] = useState("");
+  // What was typed in the field before the page's script took over, which the server drew the field for: React leaves it in the field and says nothing of it, and the next time the field is drawn it would be emptied. Taken as typed, once, before anything is drawn again.
+  useLayoutEffect(() => {
+    const early = field.current?.value ?? "";
+    if (early !== "") {
+      setText(early);
+    }
+  }, [field]);
   // The filters are the deck's, kept by the browser: a deck is built in one format and its colours from one sitting to the next. The searches a card was found by are kept for every deck.
   const [filters, keepFilters] = useKept(filtersAt, readFilters);
   const [recent, keepRecent] = useKept(RECENT_KEY, readRecent);
