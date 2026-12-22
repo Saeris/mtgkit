@@ -1313,6 +1313,33 @@ describe("keeping decks in your own account", () => {
     await page.unroute(saving);
   });
 
+  it("opens the editor in a browser that refuses to keep anything, where a draft is only not kept for later", async () => {
+    // A browser may refuse a page its storage outright, by a setting or a rule of whoever manages it, and then even asking what is kept throws. The editor asks once, for a draft: unanswered, that is no draft, and never a reason to show the page for errors in the editor's place.
+    const [deck] = await listDecks(repo, alice.did);
+    const rkey = deck?.uri.split("/").at(-1) ?? "";
+    const refusing = await context.newPage();
+    onTestFinished(async () => refusing.close());
+    await refusing.addInitScript(() => {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        }
+      });
+    });
+    await refusing.goto(`${origin}/at/${alice.did}/${rkey}/edit`);
+    await refusing.getByLabel("Search the cards", { exact: true }).waitFor();
+    // And it is the editor: a change is taken, said, and dropped again.
+    const main = refusing.getByRole("region", { name: /^Deck \d+$/u });
+    await main.getByLabel("One more Opt").click();
+    await refusing.getByText("Unsaved changes").waitFor();
+    await refusing.getByRole("button", { name: "Discard" }).click();
+    await refusing.getByText("No changes").waitFor();
+    await expect(
+      refusing.getByRole("heading", { name: "Something went wrong" }).count()
+    ).resolves.toBe(0);
+  });
+
   it("edits a deck only at its own account's address", async () => {
     const [saved] = await listDecks(repo, alice.did);
     const rkey = saved?.uri.split("/").at(-1) ?? "";
