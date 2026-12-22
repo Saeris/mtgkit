@@ -2641,6 +2641,12 @@ describe("keeping decks in your own account", () => {
       .getByText("`frob:` is not something this search reads.")
       .waitFor();
     await page.getByText("1 card", { exact: true }).waitFor();
+    // What this search has no word for may be one of Scryfall's, whose syntax it is as much of as these cards can answer: the way to Scryfall's own search is beside what is said, with the search as it was typed, so that a price or an artist asked after here is not a dead end.
+    const elsewhere = page.getByRole("link", { name: "Try it on Scryfall" });
+    await expect(elsewhere.getAttribute("href")).resolves.toBe(
+      "https://scryfall.com/search?q=uro%20frob%3A1"
+    );
+    await expect(elsewhere.getAttribute("target")).resolves.toBe("_blank");
 
     // A term being typed is finished from what it could be: the ways are under the field, the first with what it asks, and the right arrow, which has nowhere to go at the end of what is typed, takes it. The field keeps the focus and a space after the term, to go on typing.
     const ways = page.getByRole("group", { name: "Ways to finish the search" });
@@ -2673,6 +2679,8 @@ describe("keeping decks in your own account", () => {
     await ways
       .getByRole("button", { name: "is:fetchland it is a fetch land" })
       .waitFor();
+    // A slip in one of this search's own words is put right here, and is nothing to send anybody away for.
+    await expect(elsewhere.count()).resolves.toBe(0);
     // A keyword ability is finished from the ones the cards have, the one most of them have first: they are in a part of the file fetched when a search first asks for it, and are offered once it is here.
     await field.fill("kw:e");
     await ways

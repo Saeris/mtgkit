@@ -88,6 +88,8 @@ export interface Results {
   respelt?: string;
   /** The query with the slips in its terms' values put right, where the cards are of the query as it was typed and it finds some so written too. */
   meant?: string;
+  /** Whether the query has a term this search has no word for, which Scryfall's own search may read. */
+  foreign: boolean;
   /** Whether the search as it is now has gone unanswered for longer than a moment: what is shown is still the answer to the one before. */
   waiting: boolean;
   /** Asks for the next cards of the same results, when there are more. */
@@ -129,6 +131,7 @@ export const useCardSearch = (
     descending?: boolean;
     respelt?: string;
     meant?: string;
+    foreign: boolean;
   }>();
   const [failed, setFailed] = useState(false);
   const [late, setLate] = useState(false);
@@ -193,7 +196,8 @@ export const useCardSearch = (
               ? {}
               : { descending: data.descending }),
             ...(data.respelt === undefined ? {} : { respelt: data.respelt }),
-            ...(data.meant === undefined ? {} : { meant: data.meant })
+            ...(data.meant === undefined ? {} : { meant: data.meant }),
+            foreign: data.foreign === true
           });
         } else if (mine === next) {
           setFound((before) =>
@@ -254,6 +258,7 @@ export const useCardSearch = (
         : { descending: found.descending }),
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
       ...(found?.meant === undefined ? {} : { meant: found.meant }),
+      foreign: found?.foreign ?? false,
       waiting: late && status === "found",
       more,
       anew
@@ -1067,6 +1072,17 @@ export const Finder = ({
                       {problem}
                     </span>
                   ))}
+                  {/* What this search has no word for is most likely a word of Scryfall's, whose syntax this is as much of as a file of cards can answer: its own search may read the rest (a price, an artist, its tags), and this is the way there with the search as it was typed. Under what could not be read, which it is about, and said with it. */}
+                  {results.foreign ? (
+                    <a
+                      className={styles.clear}
+                      href={`https://scryfall.com/search?q=${encodeURIComponent(results.of)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Try it on Scryfall
+                    </a>
+                  ) : null}
                   {/* Said, and not done quietly: the cards are of another search than the one typed. */}
                   {results.respelt === undefined ? null : (
                     <span className={styles.respelt}>

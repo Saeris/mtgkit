@@ -137,11 +137,25 @@ describe("reading a search", () => {
     expect(problems).toEqual(["`usd>` is not something this search reads."]);
   });
 
+  // What this search has no word for is not thereby wrong: Scryfall reads far more than a file of cards in a browser can answer (prices, artists, its tags), and whoever wrote such a term most likely learnt it there. A page can only send them on to Scryfall if it is told that this is that case, and not a slip in a word this search does read, which is to be put right here.
+  it("says when what it could not read is something it has no word for, which Scryfall's own search may answer, and not when the slip is in a word of its own", () => {
+    expect(read("usd>3 t:dragon").foreign).toBe(true);
+    expect(read("is:foil").foreign).toBe(true);
+    expect(read("bolt o:/draw (a|two)/").foreign).toBe(true);
+    expect(read("t:dragon (a:guay or t:angel)").foreign).toBe(true);
+    // Its own words, written with a slip or with a value they do not take.
+    expect(read("is:fetc").foreign).toBeUndefined();
+    expect(read("mv:evens").foreign).toBeUndefined();
+    expect(read("f:").foreign).toBeUndefined();
+    expect(read("t:dragon").foreign).toBeUndefined();
+  });
+
   // The tables a search is read by are looked up by what a person typed, and a plain object answers `constructor` and `toString` with functions of its own: read as a keyword or a colour, they once made a query that broke the search it was given to.
   it("reads a word every object has as one more word this search does not know", () => {
     expect(read("constructor:modern t:dragon")).toEqual({
       query: { kind: "type", text: "dragon" },
-      problems: ["`constructor:` is not something this search reads."]
+      problems: ["`constructor:` is not something this search reads."],
+      foreign: true
     });
     const words = [
       "c:constructor",

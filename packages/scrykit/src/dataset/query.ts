@@ -69,6 +69,8 @@ export interface Parsed {
   query: Query;
   /** What could not be searched for, each said so that a person can put it right. */
   problems: string[];
+  /** Whether one of those is a term this search has no word for (a keyword it does not read, a regular expression), and not a slip in a word of its own: Scryfall's syntax is wider than a file of cards can answer, and Scryfall's own search may read it. */
+  foreign?: boolean;
   /** The order the search asks for itself (`order:name`), which is the one it is answered in. */
   sort?: Sort;
   /** Whether it asks for that order turned round (`direction:desc`). */
@@ -500,6 +502,11 @@ const tokens = (text: string): Token[] => {
   return found;
 };
 
+/** Why a term cannot be searched for, where this search has no word for it at all. */
+interface Foreign {
+  foreign: string;
+}
+
 /** One term, read: what it asks, or why it cannot be searched for. */
 const read = (
   {
@@ -512,18 +519,22 @@ const read = (
   }: Token,
   formats: readonly string[],
   normalize: (name: string) => string
-): Query | string => {
+): Query | string | Foreign => {
   const value = written.toLowerCase();
   if (pattern) {
     // Searched for as words it would find nothing, which reads as there being no such card.
-    return `\`${whole}\` is a regular expression, which this search does not read: write the words it should find.`;
+    return {
+      foreign: `\`${whole}\` is a regular expression, which this search does not read: write the words it should find.`
+    };
   }
   if (key === undefined) {
     return { kind: "name", text: normalize(written), exact };
   }
   const keyword = keywords[key];
   if (keyword === undefined) {
-    return `\`${key}${operator}\` is not something this search reads.`;
+    return {
+      foreign: `\`${key}${operator}\` is not something this search reads.`
+    };
   }
   if (value === "") {
     return `\`${key}${operator}\` has nothing after it.`;
@@ -625,7 +636,9 @@ const read = (
       // Named by what it points at and never by everything there is: the list is over forty long, which is a wall of words to whoever is on the way to one of them, and no help to whoever asked for something Scryfall reads and this does not (`is:foil`).
       const points = pointsAt(value, [...IS, ...Object.keys(IS_ALSO)]);
       return points === undefined
-        ? `\`${key}:${written}\` is not something this search reads.`
+        ? {
+            foreign: `\`${key}:${written}\` is not something this search reads.`
+          }
         : `\`${key}:${written}\` is not something this search reads, but ${points}.`;
     }
     const is: Query = { kind: "is", what };
@@ -692,7 +705,13 @@ export const parseQuery = (
   normalize: (name: string) => string
 ): Parsed => {
   const problems: string[] = [];
-  const display: { sort?: Sort; descending?: boolean; extras?: boolean } = {};
+  // What is said of the search as a whole, beside what it asks of a card.
+  const display: {
+    sort?: Sort;
+    descending?: boolean;
+    extras?: boolean;
+    foreign?: boolean;
+  } = {};
   // As far as Scryfall takes a search, which is further than a person types one: what is pasted by mistake may be thousands of brackets deep.
   const list = tokens(text.slice(0, LONGEST));
   if (text.length > LONGEST) {
@@ -739,6 +758,9 @@ export const parseQuery = (
         const asked = read(token, formats, normalize);
         if (typeof asked === "string") {
           problems.push(asked);
+        } else if ("foreign" in asked) {
+          problems.push(asked.foreign);
+          display.foreign = true;
         } else if (asked.kind !== "name" || asked.text !== "") {
           of.push(token.negated ? { kind: "not", of: asked } : asked);
         }
