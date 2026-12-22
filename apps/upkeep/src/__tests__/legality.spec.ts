@@ -60,6 +60,29 @@ describe("a deck checked against the format it is built for", () => {
     expect(check?.wrong.has("Forest")).toBe(false);
   });
 
+  it("says what is wrong with a card of two faces by its front face too, which is the name its row in the list has", () => {
+    // Counterspell as it would be named were it a card that turns over, in the deck twice.
+    const called = "Counterspell // Spellcounter";
+    const slots = commanderDeck.slots.map((slot) =>
+      slot.card["name"] === "Counterspell"
+        ? { ...slot, card: { ...slot.card, name: called } }
+        : slot
+    );
+    const doubled = {
+      ...commanderDeck,
+      slots: [...slots, ...slots.filter(({ card }) => card["name"] === called)]
+    };
+    const turned = cards.map((card) =>
+      card.name === "Counterspell" ? { ...card, name: called } : card
+    );
+    const check = checkOf(doubled, turned, "commander");
+    const said =
+      "A Commander deck can have 1 of Counterspell // Spellcounter, and this one has 2.";
+    expect(check?.problems).toEqual([said]);
+    expect(check?.wrong.get("Counterspell")).toBe(said);
+    expect(check?.wrong.get("Counterspell // Spellcounter")).toBe(said);
+  });
+
   it("is short of a format that asks for at least so many, and not legal with only that wrong", () => {
     const check = checkOf(
       {

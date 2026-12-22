@@ -370,10 +370,22 @@ export const Finder = ({
   useHotkey(appHotkeys["cards.shown"], () => {
     keepShown(shownAs === "list" ? "pictures" : "list");
   });
+  // Whether the keys were on a card when the cards shown were changed for others.
+  const onCard = useRef(false);
   useHotkey(appHotkeys["cards.held"], () => {
+    onCard.current = list.current?.contains(document.activeElement) ?? false;
     reveal?.();
     keepFilters({ ...filters, held: !filters.held });
   });
+  // Once the other cards are shown, the keys are on a card still: the one they were on where it is among them, and the first of them where it is not, since a card no longer drawn leaves the keys on nothing.
+  useEffect(() => {
+    if (onCard.current && results.among === filters.held) {
+      onCard.current = false;
+      if (list.current?.contains(document.activeElement) !== true) {
+        (stopOf(list.current) ?? field.current)?.focus();
+      }
+    }
+  }, [results, filters.held, list, field]);
   const coloured = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       keepFilters({
@@ -522,7 +534,7 @@ export const Finder = ({
   // A new search starts at its top.
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
-  }, [query, within, filters.sort, list]);
+  }, [query, within, filters.held, filters.sort, list]);
 
   const byRow = useMemo(
     () => new Map(cards.map((card) => [String(card.row), card])),

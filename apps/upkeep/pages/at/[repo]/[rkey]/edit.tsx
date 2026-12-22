@@ -374,7 +374,7 @@ const AsText = ({
 };
 
 // A deck, changed by its owner on a page that is its page with a way to change each card: the counts, the boards the cards are on, its name, and the whole list as text. Each change is worked out here and shown at once, can be undone, and is kept by the browser until it is saved, as one change, or thrown away.
-const EditDeck = ({
+const Editor = ({
   did,
   rkey,
   cid,
@@ -509,15 +509,37 @@ const EditDeck = ({
     }),
     [change, stay]
   );
+  // What the page asks of its server is asked one thing at a time: the router has one request in hand, and a second asked of it ends the first unanswered, which was a card pressed and never added, or a save that ended a card's looking up.
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback(async <T,>(ask: () => Promise<T>): Promise<T> => {
+    const before = turn.current;
+    const mine = (async (): Promise<T> => {
+      try {
+        await before;
+      } catch {
+        // What became of the one before is for whoever asked it.
+      }
+      return ask();
+    })();
+    turn.current = mine;
+    return mine;
+  }, []);
   // A card a search found, as Scryfall has it: asked of the server once, and kept with the deck's own.
   const lookups = useRef(new Map<string, Promise<Card | undefined>>());
   const lookUp = useCallback(
     async (id: string): Promise<Card | undefined> => {
-      const reply = await action("/at/[repo]/[rkey]/edit?cards", {
-        params: { repo, rkey },
-        data: { ids: [id] }
-      });
-      const [card] = reply.ok ? (reply.result?.cards ?? []) : [];
+      let card: Card | undefined;
+      try {
+        const reply = await inTurn(async () =>
+          action("/at/[repo]/[rkey]/edit?cards", {
+            params: { repo, rkey },
+            data: { ids: [id] }
+          })
+        );
+        [card] = reply.ok ? (reply.result?.cards ?? []) : [];
+      } catch {
+        // The server could not be asked, or the page was left while it was: no card, as when it has none.
+      }
       if (card === undefined) {
         // Asked again the next time: the server may have it then.
         lookups.current.delete(id);
@@ -526,7 +548,7 @@ const EditDeck = ({
       dispatch({ type: "cards", more: [card] });
       return card;
     },
-    [repo, rkey]
+    [repo, rkey, inTurn]
   );
   const cardOf = useCallback(
     async ({ id, name: called }: Found): Promise<Card | undefined> => {
@@ -565,8 +587,11 @@ const EditDeck = ({
             found.name,
             card === undefined ? undefined : printingOf(card)
           ) ?? before;
+        // The draft as it now is, for the next thing done before the page has drawn it: a second copy pressed at once is counted with the first.
+        const next = one(latest.current);
         change(one);
-        return `Added ${found.name} to the ${titleOf(to).toLowerCase()}.${against(one(latest.current), found.name, card)}`;
+        latest.current = next;
+        return `Added ${found.name} to the ${titleOf(to).toLowerCase()}.${against(next, found.name, card)}`;
       })();
       setSaid(told);
       return told;
@@ -601,8 +626,10 @@ const EditDeck = ({
             many,
             card === undefined ? undefined : printingOf(card)
           ) ?? before;
+        const next = so(latest.current);
         change(so);
-        return `${many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(so(latest.current), found.name, card)}`;
+        latest.current = next;
+        return `${many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(next, found.name, card)}`;
       })();
       setSaid(told);
       return told;
@@ -760,7 +787,7 @@ const EditDeck = ({
     ) {
       field.current?.focus();
     }
-  }, [rkey]);
+  }, []);
 
   // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
   const [reading, setReading] = useState<{
@@ -1034,10 +1061,12 @@ const EditDeck = ({
     setSaving(true);
     setProblem(undefined);
     try {
-      const reply = await action("/at/[repo]/[rkey]/edit?default", {
-        params: { repo, rkey },
-        data: { name: draft.name, slots: draft.slots, cid: from }
-      });
+      const reply = await inTurn(async () =>
+        action("/at/[repo]/[rkey]/edit?default", {
+          params: { repo, rkey },
+          data: { name: draft.name, slots: draft.slots, cid: from }
+        })
+      );
       // Saved: the router is on its way to the deck's page, and the draft is the deck.
       if (reply.ok) {
         keep(key, undefined);
@@ -1048,7 +1077,7 @@ const EditDeck = ({
     } finally {
       setSaving(false);
     }
-  }, [repo, rkey, draft, from, key]);
+  }, [repo, rkey, draft, from, key, inTurn]);
   const send = useCallback(() => {
     void save();
   }, [save]);
@@ -1264,5 +1293,10 @@ const EditDeck = ({
     </div>
   );
 };
+
+// One editor a deck: the router shows another deck's editor by giving this page that deck, and an editor given another deck would go on with the first one's draft, show it as the other's and keep it as the other's, to be saved over it. Made again for each, it begins from the deck it is given.
+const EditDeck = (props: Props): React.JSX.Element => (
+  <Editor key={`${props.did}/${props.rkey}`} {...props} />
+);
 
 export default EditDeck;
