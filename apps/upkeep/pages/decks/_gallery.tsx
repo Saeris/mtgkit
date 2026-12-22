@@ -485,11 +485,11 @@ export const Finder = ({
     setLooking(false);
     keepFilters({ ...filters, held: !deckOnly });
   });
-  // Once the other cards are shown, the keys are on a card still: the one they were on where it is among them, and the first of them where it is not, since a card no longer drawn leaves the keys on nothing.
+  // Once the other cards are shown, the keys are on a card still: the one they were on where it is among them, and the first of them where it is not, since a card no longer drawn leaves the keys on nothing. On nothing is where they are put from: the answer comes a moment after the key, and whoever has gone to the search's field or to the deck in that moment keeps the keys there, where taken to a card they would make the next letter typed one of a card's own keys.
   useEffect(() => {
     if (onCard.current && results.among === deckOnly) {
       onCard.current = false;
-      if (list.current?.contains(document.activeElement) !== true) {
+      if (document.activeElement === document.body) {
         (stopOf(list.current) ?? field.current)?.focus();
       }
     }
