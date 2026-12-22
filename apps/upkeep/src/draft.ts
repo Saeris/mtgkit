@@ -270,7 +270,9 @@ const kept = v.object({
   at: v.string(),
   name: v.string(),
   slots: v.array(slot),
-  cards: v.array(card)
+  cards: v.array(card),
+  /** The draft that was on its way to be saved when this one was made, where one was: the version it is kept with is the one before that save, which the save replaced. */
+  sent: v.optional(v.object({ name: v.string(), slots: v.array(slot) }))
 });
 
 export type Kept = v.InferOutput<typeof kept>;
@@ -297,7 +299,8 @@ export const toKeep = (
   { name, slots }: Draft,
   cards: readonly Card[],
   cid: string,
-  at: Date
+  at: Date,
+  sent?: Draft
 ): Kept => {
   const catalogue = { sets: [], cards: [...cards] };
   return {
@@ -305,6 +308,24 @@ export const toKeep = (
     at: at.toISOString(),
     name,
     slots,
-    cards: [...new Set(slots.flatMap((one) => cardOf(one, catalogue) ?? []))]
+    cards: [...new Set(slots.flatMap((one) => cardOf(one, catalogue) ?? []))],
+    ...(sent === undefined
+      ? {}
+      : { sent: { name: sent.name, slots: sent.slots } })
   };
 };
+
+/** What the browser is to keep of a draft, which is nothing when the draft is the deck: the one the page last had saved (`sent`), while it is still open after a save, or else the one it was given (`base`). A draft that is back where the page began is a change all the same once another has been saved since. */
+export const keeping = (
+  draft: Draft,
+  cards: readonly Card[],
+  cid: string,
+  at: Date,
+  base: Draft,
+  sent?: Draft
+): Kept | undefined =>
+  same(draft, sent ?? base) ? undefined : toKeep(draft, cards, cid, at, sent);
+
+/** The version of the deck a kept draft counts as made from, for a page that has the deck as `base` at the version `cid`. A draft made while another was being saved is kept with the version before that save, and is no draft of an older deck when the deck is what was sent: nothing was changed anywhere else, and a person told otherwise would look for a change nobody made. */
+export const madeFrom = (one: Kept, base: Draft, cid: string): string =>
+  one.sent !== undefined && same(one.sent, base) ? cid : one.cid;

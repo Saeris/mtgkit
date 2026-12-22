@@ -1239,6 +1239,59 @@ describe("keeping decks in your own account", () => {
     );
   });
 
+  // Saving sends the deck as it was when the press was made and then leaves for the deck's page, and the account's server may take a second or more over it. A change made in that time is in neither: not in what was sent, and, were the draft forgotten once the save was done, not in the browser.
+  it("keeps a change made while the deck was being saved, which the save did not have, to be saved after it", async () => {
+    const [before] = await listDecks(repo, alice.did);
+    const rkey = before?.uri.split("/").at(-1) ?? "";
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    // The copies in the main deck: the sideboard has the card too.
+    const main = page.getByRole("region", { name: /^Deck \d+$/u });
+    await main.getByLabel("One more Opt").click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    // The save is held on its way. The route stays until the test is over, letting the later save straight through: one taken away while its request is still being answered leaves that request to be answered twice.
+    const saving = new RegExp(`/${rkey}/edit\\?default$`, "u");
+    const held = Promise.withResolvers<undefined>();
+    await page.route(saving, async (asking) => {
+      await held.promise;
+      await asking.fallback();
+    });
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Saving…" }).waitFor();
+    // And the copy is taken away again meanwhile: the draft is then the deck as this page first had it, which is the change hardest to keep, since nothing on the page differs from where it began.
+    await main.getByLabel("One Opt fewer").click();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    held.resolve(undefined);
+    await expect
+      .poll(() => decodeURIComponent(new URL(page.url()).pathname))
+      .toBe(`/at/${alice.did}/${rkey}`);
+    // What was saved is what was sent, with the copy.
+    const [sent] = await listDecks(repo, alice.did);
+    expect(sent?.deck && exportArena(sent.deck, catalogue)).toContain(
+      "\n2 Opt (XLN) 65\n"
+    );
+    // And the change made since is not lost: the editor has it back, unsaved, to be saved as any draft is.
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    // With no word of a change made somewhere else: the deck is the one this page saved.
+    await page
+      .getByText(/^Your changes from .+ are back, unsaved\.$/u)
+      .waitFor();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    await save();
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
+      "\n1 Opt (XLN) 65\n"
+    );
+    // Nothing is kept once the deck is the draft.
+    await expect(
+      page.evaluate(() =>
+        Object.keys(localStorage).filter((key) =>
+          key.startsWith("upkeep:draft:")
+        )
+      )
+    ).resolves.toEqual([]);
+    await page.unroute(saving);
+  });
+
   it("edits a deck only at its own account's address", async () => {
     const [saved] = await listDecks(repo, alice.did);
     const rkey = saved?.uri.split("/").at(-1) ?? "";

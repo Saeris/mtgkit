@@ -23,12 +23,13 @@ import {
   moved,
   nameAt,
   printingOf,
+  keeping,
+  madeFrom,
   readKept,
   redone,
   same,
   numbered,
   taken,
-  toKeep,
   undone,
   withQuantity,
   type Draft,
@@ -247,7 +248,7 @@ const reduce = (state: State, change: Change): State => {
       ...state,
       history: changed(state.history, { name: kept.name, slots: kept.slots }),
       cards: joined(state.cards, kept.cards),
-      brought: kept,
+      brought: { ...kept, cid: madeFrom(kept, base, state.from) },
       asked: true
     };
   }
@@ -550,12 +551,14 @@ const Editor = ({
     });
   }, [asked, key, base]);
 
+  // The draft this page last had saved, while the page is still here: the router leaves for the deck's page a moment after a save, and until it has, the deck is that draft and no longer the one the page was given.
+  const saved = useRef<Draft | undefined>(undefined);
   // Every change is kept by the browser, with the version of the deck it was made to: a page closed, reloaded or left has it again. A draft that is the deck as saved is nothing to keep.
   useEffect(() => {
     if (asked) {
-      keep(key, dirty ? toKeep(draft, cards, from, new Date()) : undefined);
+      keep(key, keeping(draft, cards, from, new Date(), base, saved.current));
     }
-  }, [asked, key, dirty, draft, cards, from]);
+  }, [asked, key, base, draft, cards, from]);
 
   // Which board a card found is added to, and the one it goes to with Shift held: the board beside the deck, or the deck while that one is added to.
   const [board, setBoard] = useState<string>("mainboard");
@@ -1254,18 +1257,23 @@ const Editor = ({
   const save = useCallback(async () => {
     setSaving(true);
     setProblem(undefined);
+    const sent = draft;
     try {
       const reply = await answered(
         inTurn(async () =>
           action("/at/[repo]/[rkey]/edit?default", {
             params: { repo, rkey },
-            data: { name: draft.name, slots: draft.slots, cid: from }
+            data: { name: sent.name, slots: sent.slots, cid: from }
           })
         )
       );
-      // Saved: the router is on its way to the deck's page, and the draft is the deck.
+      // Saved: the router is on its way to the deck's page, and the deck is the draft that was sent. A change made while it was on its way is not in the deck, so it is kept as a draft is, here and now, since the page may be gone before anything later is run: the editor has it back the next time it is opened, where clearing what was kept would lose it with nothing said.
       if (reply.ok) {
-        keep(key, undefined);
+        saved.current = sent;
+        keep(
+          key,
+          keeping(latest.current, known.current, from, new Date(), base, sent)
+        );
         return;
       }
       const errors = getValidationErrors(reply.error.body);
@@ -1273,7 +1281,7 @@ const Editor = ({
     } finally {
       setSaving(false);
     }
-  }, [repo, rkey, draft, from, key, inTurn]);
+  }, [repo, rkey, draft, from, key, base, inTurn]);
   const send = useCallback(() => {
     void save();
   }, [save]);
