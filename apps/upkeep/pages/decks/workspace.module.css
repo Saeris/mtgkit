@@ -184,6 +184,14 @@
     }
   }
 
+  /* The field and, over its end, what empties it. */
+  .box {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
   .field {
     flex: 1 1 0;
     min-inline-size: 0;
@@ -193,6 +201,50 @@
     border-radius: var(--radius);
     background: var(--surface);
     color: var(--fg);
+
+    /* Room at its end for what empties it, which is over it only while there is something to empty. */
+    &:not(:placeholder-shown) {
+      padding-inline-end: 2.5rem;
+    }
+
+    /* The browser's own, where it draws one: ours is there in its place. */
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+  }
+
+  /* As tall as the field and as wide as it is tall, so that a finger has the whole of the field's end. */
+  .empty {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+
+    > svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+      }
+    }
+
+    &:active {
+      color: var(--fg);
+      background: color-mix(in oklch, var(--fg) 8%, transparent);
+    }
   }
 
   .filters {

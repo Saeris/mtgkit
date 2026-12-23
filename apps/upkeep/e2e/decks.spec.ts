@@ -2159,6 +2159,17 @@ describe("keeping decks in your own account", () => {
     await before.getByRole("button", { name: "uro" }).click();
     await expect(field.inputValue()).resolves.toBe("uro");
 
+    // A search is emptied by a press at the field's end, in every browser: one draws nothing there of its own, and a finger has no key to hold down. It is there only while there is something to empty, and leaves the caret in the field, where the next search is typed.
+    const clear = page.getByRole("button", { name: "Clear the search" });
+    await clear.click();
+    await expect(field.inputValue()).resolves.toBe("");
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.ariaLabel))
+      .toBe("Search the cards");
+    await expect(clear.count()).resolves.toBe(0);
+    await before.getByRole("button", { name: "uro" }).click();
+    await expect(field.inputValue()).resolves.toBe("uro");
+
     // The cards found are a list where a person would sooner read than look: a row a card, with no picture asked of Scryfall for it. The choice is the browser's, for every deck, and its key turns it back.
     const foundCards = page.getByRole("list", { name: "Cards found" });
     await expect.poll(async () => foundCards.locator("img").count()).toBe(1);

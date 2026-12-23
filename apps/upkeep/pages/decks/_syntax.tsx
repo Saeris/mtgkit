@@ -13,7 +13,8 @@ const HOW: ReadonlyArray<{
     terms: [
       { write: '"lightning bolt"', means: "words together in its name" },
       { write: "!opt", means: "its whole name" },
-      { write: "t:elf", means: "a word of its type" },
+      { write: "t:elf", means: "letters of its type" },
+      { write: "t=elf", means: "a whole word of its type" },
       { write: 'o:"draw a card"', means: "words of its text" },
       { write: "kw:flying", means: "a keyword ability" }
     ]
