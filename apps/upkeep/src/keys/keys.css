@@ -319,18 +319,22 @@
     border-radius: 7px;
     cursor: pointer;
 
+    /* A name longer than the row has room for is cut short where it stands, and takes none of the room of what is said at the row's end: kept whole, it pushed that out of the row, and the answers scrolled sideways on a phone. */
     > span:first-child {
-      flex: none;
-      max-inline-size: 100%;
+      flex: 0 1 auto;
+      min-inline-size: 0;
       overflow: clip;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
+    /* What is said at the row's end, a card's cost, leaves a name the room of a short word, and goes on to another line where it is longer than what is left. */
     > [data-aside] {
       flex: none;
+      max-inline-size: calc(100% - 6rem);
       margin-inline-start: auto;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+      text-align: end;
     }
 
     > [data-aside] + [data-keys] {

@@ -3534,6 +3534,28 @@ describe("keeping decks in your own account", () => {
     await page.waitForURL(`**/${rkey}/edit`);
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
 
+    // On a phone a row is narrow, and a card's name may be longer than it: the name is cut short where it stands, and what is said at the row's end, the card's cost, is still in the row. Kept whole, the name pushed the cost out, and the answers scrolled sideways under a finger that meant to go down them.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open();
+    await page.keyboard.type("delver");
+    await chosen.filter({ hasText: "Delver of Secrets" }).waitFor();
+    await expect(
+      palette
+        .getByRole("listbox")
+        .evaluate((answers) => answers.scrollWidth - answers.clientWidth)
+    ).resolves.toBe(0);
+    await expect(
+      chosen.evaluate(
+        (row) =>
+          row.getBoundingClientRect().right -
+          (row.querySelector("[data-aside]")?.getBoundingClientRect().right ??
+            0)
+      )
+    ).resolves.toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     // In the editor the field finds cards too, in the search file the gallery searches, and Enter adds the one found: a card whose name is known is in the deck without the gallery being gone to.
     // Enter at once, as someone who knows the name presses it, before the search has answered the last letter: it does the first answer to the whole name, and not what the letters before it found.
     await open();
