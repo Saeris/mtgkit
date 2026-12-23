@@ -57,6 +57,11 @@
     padding-inline: 0.8rem;
   }
 
+  /* Nothing to undo or to redo is not something to wait for, as a save is. */
+  .bar :global(.button.icon)[aria-disabled="true"] {
+    cursor: default;
+  }
+
   .state {
     color: var(--fg-muted);
     font-size: 0.85rem;
@@ -1361,6 +1366,11 @@
     > button {
       min-block-size: 2.5rem;
       padding: 0 0.9rem;
+
+      /* No hand left to take, or no card to draw, is not something to wait for. */
+      &[aria-disabled="true"] {
+        cursor: default;
+      }
     }
   }
 

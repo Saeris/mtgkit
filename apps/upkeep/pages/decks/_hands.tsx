@@ -279,10 +279,11 @@ export const Hands = ({
               >
                 New hand
               </button>
+              {/* Not disabled when there is no hand left to take or no card left to draw, which would take the keys off the button whose last press that was (src/busy.ts): each says it cannot be pressed, and a press of it does nothing (src/hands.ts). */}
               <button
                 type="button"
                 className="button quiet"
-                disabled={!canMulligan(dealing.sample)}
+                aria-disabled={canMulligan(dealing.sample) ? undefined : true}
                 onClick={mulligan}
               >
                 Mulligan
@@ -291,7 +292,7 @@ export const Hands = ({
                 ref={next}
                 type="button"
                 className="button quiet"
-                disabled={!canDraw(dealing.sample)}
+                aria-disabled={canDraw(dealing.sample) ? undefined : true}
                 onClick={draw}
               >
                 Draw a card
