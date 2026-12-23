@@ -207,6 +207,10 @@ const reader = (
   });
 };
 
+/** A land of no type but that, which says `said`. */
+const plain = (name: string, said: string): SearchSource =>
+  source({ name, type: "Land", text: said });
+
 const found = (
   search: CardSearch,
   query: string,
@@ -773,6 +777,82 @@ describe("searching", () => {
         "is:dual"
       )
     ).toMatchObject({ rows: [], needs: "text" });
+  });
+
+  // A cycle whose lands were printed years apart is not said in one way: a land that makes itself a creature says so in five, and the lands the bounce lands are named for say what happens to them where the later ten only say what to return.
+  it("finds a land that becomes a creature however it says so, and the lands a bounce land is named for, and not the lands that only read alike", () => {
+    const lands = reader({}, [
+      plain(
+        "Stalking Stones",
+        "{T}: Add {C}.\n{6}: This land becomes a 3/3 Elemental artifact creature that's still a land."
+      ),
+      plain(
+        "Crawling Barrens",
+        "{T}: Add {C}.\n{4}: Put two +1/+1 counters on this land. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land."
+      ),
+      plain(
+        "Great Hall of the Biblioplex",
+        "{T}: Add {C}.\n{5}: If this land isn't a creature, it becomes a 2/4 Wizard creature with \"Whenever you cast an instant or sorcery spell, this creature gets +1/+0 until end of turn.\" It's still a land."
+      ),
+      // A copy of a creature is whatever that creature is, and a land that makes something else a creature stays a land.
+      plain(
+        "Hall of Echoes",
+        "{T}: Add {C}.\n{5}: This land becomes a copy of target creature you control until end of turn."
+      ),
+      plain(
+        "Mech Hangar",
+        "{T}: Add {C}.\n{3}, {T}: Target Vehicle becomes an artifact creature until end of turn."
+      ),
+      plain(
+        "Azorius Chancery",
+        "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {W}{U}."
+      ),
+      plain(
+        "Karoo",
+        "This land enters tapped.\nWhen this land enters, sacrifice it unless you return an untapped Plains you control to its owner's hand.\n{T}: Add {C}{W}."
+      ),
+      plain(
+        "Arid Archway",
+        "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand. If another Desert was returned this way, surveil 1.\n{T}: Add {C}{C}."
+      ),
+      plain(
+        "Urban Retreat",
+        "This land enters tapped.\n{T}: Add {G}, {W}, or {U}.\n{2}, Return a tapped creature you control to its owner's hand: Put this card from your hand onto the battlefield. Activate only as a sorcery."
+      )
+    ]);
+    expect(found(lands, "is:creatureland", "name")).toEqual([
+      "Crawling Barrens",
+      "Great Hall of the Biblioplex",
+      "Stalking Stones"
+    ]);
+    expect(found(lands, "is:bounceland", "name")).toEqual([
+      "Arid Archway",
+      "Azorius Chancery",
+      "Karoo"
+    ]);
+    // The name the cycle has from its first land finds that land.
+    expect(found(lands, "is:karoo")).toContain("Karoo");
+  });
+
+  // A type half typed is found as Scryfall finds it, by the letters, which is how `t:leg` finds the legends; but an orc is not a sorcery, and whoever asks for the word is given the word.
+  it("finds a type by the letters of it after `:`, and by the whole word after `=`", () => {
+    const few = reader({}, [
+      source({ name: "Orcish Bowmasters", type: "Creature — Orc Archer" }),
+      source({ name: "Cultivate", type: "Sorcery" }),
+      source({ name: "Invasion of Zendikar", type: "Battle — Siege" }),
+      source({ name: "Desecrated Tomb", type: "Artifact" }),
+      source({ name: "Vampire Nighthawk", type: "Creature — Vampire Bat" })
+    ]);
+    expect(found(few, "t:orc", "name")).toEqual([
+      "Cultivate",
+      "Orcish Bowmasters"
+    ]);
+    expect(found(few, "t=orc")).toEqual(["Orcish Bowmasters"]);
+    expect(found(few, "t=bat")).toEqual(["Vampire Nighthawk"]);
+    expect(found(few, "-t=orc t:orc")).toEqual(["Cultivate"]);
+    // Words side by side are words of the line side by side.
+    expect(found(few, 't="vampire bat"')).toEqual(["Vampire Nighthawk"]);
+    expect(found(few, 't="bat vampire"')).toEqual([]);
   });
 
   it("finds the cards that can be a companion, and the creatures a party is made of, and a mana value by whether it is even", () => {

@@ -184,7 +184,7 @@ const words = (text: string): string[] =>
     .filter((word) => /^[a-z]+(?:-[a-z]+)*$/u.test(word));
 
 /**
- * The searches a card opens onto, each as it is typed: one for each thing it is (`t:goblin`), four at most, and one for the cards that would take its place, which are those of its type, its colours and its mana value (`t:creature c=r mv=1`), or for a land, which has no cost to be alike in, the lands of its colours (`t:land id=rw`). Read from the front of a card of two, which is what it is while it is cast.
+ * The searches a card opens onto, each as it is typed: one for each thing it is (`t=goblin`), four at most, and one for the cards that would take its place, which are those of its type, its colours and its mana value (`t=creature c=r mv=1`), or for a land, which has no cost to be alike in, the lands of its colours (`t=land id=wr`). A type is asked for by its whole word, which `=` asks where `:` asks for its letters: the letters of an orc are in every sorcery. Read from the front of a card of two, which is what it is while it is cast.
  */
 export const likeOf = ({
   type,
@@ -202,12 +202,12 @@ export const likeOf = ({
       : kind === "land"
         ? identity === ""
           ? undefined
-          : `t:land id=${identity.toLowerCase()}`
-        : `t:${kind} c=${colors === "" ? "c" : colors.toLowerCase()} mv=${mv}`;
+          : `t=land id=${identity.toLowerCase()}`
+        : `t=${kind} c=${colors === "" ? "c" : colors.toLowerCase()} mv=${mv}`;
   return [
     ...words(under)
       .slice(0, 4)
-      .map((word) => `t:${word}`),
+      .map((word) => `t=${word}`),
     ...(alike === undefined ? [] : [alike])
   ];
 };

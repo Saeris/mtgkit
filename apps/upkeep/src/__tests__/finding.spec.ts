@@ -152,7 +152,16 @@ describe("the searches a card opens onto", () => {
         identity: "R",
         mv: 1
       })
-    ).toEqual(["t:goblin", "t:scout", "t:creature c=r mv=1"]);
+    ).toEqual(["t=goblin", "t=scout", "t=creature c=r mv=1"]);
+    // By the whole word, which `=` asks for: the letters of an orc are in every sorcery, and those of a rat in every pirate.
+    expect(
+      likeOf({
+        type: "Creature — Orc Pirate",
+        colors: "B",
+        identity: "B",
+        mv: 2
+      })
+    ).toEqual(["t=orc", "t=pirate", "t=creature c=b mv=2"]);
     // What it is while it is cast: the front, without what it is only called.
     expect(
       likeOf({
@@ -161,21 +170,21 @@ describe("the searches a card opens onto", () => {
         identity: "WU",
         mv: 3
       })
-    ).toEqual(["t:human", "t:wizard", "t:creature c=wu mv=3"]);
+    ).toEqual(["t=human", "t=wizard", "t=creature c=wu mv=3"]);
   });
 
   it("offers a spell with no subtype its own type, once, in the cards that would take its place, and a card of no colour as colourless", () => {
     expect(
       likeOf({ type: "Instant", colors: "R", identity: "R", mv: 1 })
-    ).toEqual(["t:instant c=r mv=1"]);
+    ).toEqual(["t=instant c=r mv=1"]);
     expect(
       likeOf({ type: "Artifact — Equipment", colors: "", identity: "", mv: 2 })
-    ).toEqual(["t:equipment", "t:artifact c=c mv=2"]);
+    ).toEqual(["t=equipment", "t=artifact c=c mv=2"]);
   });
 
   it("offers a land the lands of its colours, since a land has no cost to be alike in, and its types where it has them", () => {
     expect(likeOf({ type: "Land", colors: "", identity: "WR", mv: 0 })).toEqual(
-      ["t:land id=wr"]
+      ["t=land id=wr"]
     );
     expect(
       likeOf({
@@ -184,7 +193,7 @@ describe("the searches a card opens onto", () => {
         identity: "WU",
         mv: 0
       })
-    ).toEqual(["t:plains", "t:island", "t:land id=wu"]);
+    ).toEqual(["t=plains", "t=island", "t=land id=wu"]);
     // A land that makes no colour is not offered every land there is.
     expect(likeOf({ type: "Land", colors: "", identity: "", mv: 0 })).toEqual(
       []
@@ -199,7 +208,7 @@ describe("the searches a card opens onto", () => {
         identity: "",
         mv: 0
       })
-    ).toEqual(["t:power-plant"]);
+    ).toEqual(["t=power-plant"]);
     expect(
       likeOf({
         type: "Creature — Human Elf Dwarf Goblin Wizard",
@@ -208,11 +217,11 @@ describe("the searches a card opens onto", () => {
         mv: 5
       })
     ).toEqual([
-      "t:human",
-      "t:elf",
-      "t:dwarf",
-      "t:goblin",
-      "t:creature c=g mv=5"
+      "t=human",
+      "t=elf",
+      "t=dwarf",
+      "t=goblin",
+      "t=creature c=g mv=5"
     ]);
   });
 });
