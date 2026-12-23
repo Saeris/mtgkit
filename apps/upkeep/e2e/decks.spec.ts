@@ -527,6 +527,7 @@ describe("keeping decks in your own account", () => {
       curveRead.getByRole("listitem").nth(2).textContent()
     ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
     await expect(curveRead.getByRole("button").count()).resolves.toBe(0);
+    await expect(page.getByText(/^Tap a column/u).count()).resolves.toBe(0);
     const phoenix = page
       .getByRole("listitem")
       .filter({ hasText: "Arclight Phoenix" });
@@ -1974,6 +1975,63 @@ describe("keeping decks in your own account", () => {
         page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
       )
       .toBe("Search the cards");
+    // A column pressed is a look at it, and Escape, which empties the search it put there, is the way back: to every card, which is what was being looked through, and not to the deck's own, which nobody chose. From a second column looked at after the first, too.
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 1: show it" })
+      .click();
+    await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
+    await searched.press("Escape");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("6 cards");
+    // Where the deck's own cards were being looked through already, they still are: that was chosen, and a column pressed since is no reason to undo it.
+    await among.selectOption("deck");
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 1: show it" })
+      .click();
+    await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
+    await searched.press("Escape");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? in the deck$/u);
+    await expect(among.inputValue()).resolves.toBe("deck");
+    // Nor once it has been chosen since the column was pressed: every card and then the deck's again is the person's own choice of the deck's.
+    await among.selectOption("");
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await among.selectOption("");
+    await among.selectOption("deck");
+    await searched.press("Escape");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? in the deck$/u);
+    await expect(among.inputValue()).resolves.toBe("deck");
+    // The same choice by its key, from a card.
+    await among.selectOption("");
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await searched.press("ArrowDown");
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.tagName))
+      .toBe("BUTTON");
+    await page.keyboard.press("o");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    await page.keyboard.press("o");
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await searched.fill("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? in the deck$/u);
+    await expect(among.inputValue()).resolves.toBe("deck");
+    // Under a finger no pointer shows that a column is pressed, so it is said, in a line a window with a pointer does not show: there on this page, whose columns are, and not on the deck's own.
+    await expect(
+      page.getByText("Tap a column for its lands or its cards.").count()
+    ).resolves.toBe(1);
     // What a colour's sources lead to is looked for among every card again, as anything asked for from outside the search is: among the deck's own it would find only the lands the deck has.
     await page
       .getByRole("list", {

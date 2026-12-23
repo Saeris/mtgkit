@@ -755,8 +755,21 @@ export const Deck = ({
       {summary}
     </>
   );
+  // A deck with no spells has no curve.
+  const spelled = curve.some((count) => count > 0);
   const charts = (
     <div className={styles.charts}>
+      {/* Under a finger nothing shows that a column is pressed, as a pointer over one does: it is said, over the charts, where there is no pointer. Read out, each column says it of itself. */}
+      {find !== undefined && (supply.length > 0 || spelled) ? (
+        <p className={styles.taps} aria-hidden="true">
+          Tap a column for{" "}
+          {[
+            ...(supply.length > 0 ? ["its lands"] : []),
+            ...(spelled ? ["its cards"] : [])
+          ].join(" or ")}
+          .
+        </p>
+      ) : null}
       {balance.length > 0 ? (
         <figure className={styles.chart}>
           <figcaption>Colours</figcaption>
