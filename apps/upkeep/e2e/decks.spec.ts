@@ -1212,6 +1212,35 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(changed);
   });
 
+  // The server writes the day by its own clock, which is Greenwich's, since it cannot know the reader's. Left at that, a deck saved in the evening anywhere west of Greenwich was "saved" tomorrow.
+  it("says the day a deck was saved as its owner's own clock has it", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const made = saved?.deck?.createdAt ?? "";
+    // A clock on which the moment the deck was made is another day than Greenwich's, whatever the hour this runs at: eleven hours behind it, or fourteen ahead.
+    const zone =
+      new Date(made).getUTCHours() < 11
+        ? "Pacific/Pago_Pago"
+        : "Pacific/Kiritimati";
+    const dayBy = (timeZone: string): string =>
+      new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone }).format(
+        new Date(made)
+      );
+    expect(dayBy(zone)).not.toBe(dayBy("UTC"));
+    const away = await browser.newContext({ timezoneId: zone });
+    onTestFinished(async () => away.close());
+    await route(away, terrarium);
+    await noScryfall(away);
+    const held = await session();
+    if (held) {
+      await away.addCookies([held]);
+    }
+    const abroad = await away.newPage();
+    await abroad.goto(
+      `${origin}/at/${alice.did}/${saved?.uri.split("/").at(-1) ?? ""}`
+    );
+    await abroad.getByText(`Saved ${dayBy(zone)}`).waitFor();
+  });
+
   it("saves no draft over a deck that was changed somewhere else after the page opened it, and keeps the draft to save over it knowingly", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
