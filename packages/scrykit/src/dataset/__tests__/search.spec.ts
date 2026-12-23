@@ -280,6 +280,24 @@ describe("the search file", () => {
     ]);
   });
 
+  // A card of two faces is called by its front in a list, in talk and on its own picture, so that is what is typed after the `!`: an exact name that only the two names together answered found nothing for the name anyone knows it by.
+  it("finds a card of two faces by the exact name of either face, as by both together", () => {
+    const search = reader();
+    const delver = ["Delver of Secrets // Insectile Aberration"];
+
+    expect(found(search, '!"Delver of Secrets"')).toEqual(delver);
+    expect(found(search, '!"insectile aberration"')).toEqual(delver);
+    expect(
+      found(search, '!"Delver of Secrets // Insectile Aberration"')
+    ).toEqual(delver);
+    // Exactly, still: part of a face's name is not the face's name.
+    expect(found(search, "!delver")).toEqual([]);
+    // And turned away by either, as it is found by either.
+    expect(found(search, '-!"Delver of Secrets" kw:flying set:isd')).toEqual(
+      []
+    );
+  });
+
   it("lists the words of its cards' type lines, the one most cards have first and a card of two faces counted once, which is the order a search by type is finished in", () => {
     expect(reader().types.slice(0, 5)).toEqual([
       "creature",

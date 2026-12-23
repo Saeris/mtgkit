@@ -750,6 +750,15 @@ export const createCardSearch = (
     return fronts;
   };
 
+  // The name of every face of each card of more than one, as a search compares it, and nothing for a card of one name: a name asked for exactly is any one of them, since a card of two faces is called by its front far more often than by both.
+  let faced: Array<string[] | undefined> | undefined;
+  const faceNames = (): Array<string[] | undefined> => {
+    faced ??= names.map((name) =>
+      name.includes(" // ") ? name.split(" // ").map(normalizeName) : undefined
+    );
+    return faced;
+  };
+
   // The rows of each name, as the cards have them.
   let rowsByName: Map<string, number[]> | undefined;
   const rowsOfNames = (): Map<string, number[]> => {
@@ -831,9 +840,13 @@ export const createCardSearch = (
     }
     if (query.kind === "name") {
       const compared = plainNames();
-      return query.exact
-        ? (row): boolean => compared[row] === query.text
-        : (row): boolean => compared[row]?.includes(query.text) ?? false;
+      if (query.exact) {
+        const faces = faceNames();
+        return (row) =>
+          compared[row] === query.text ||
+          (faces[row]?.includes(query.text) ?? false);
+      }
+      return (row) => compared[row]?.includes(query.text) ?? false;
     }
     if (query.kind === "type") {
       return query.whole
