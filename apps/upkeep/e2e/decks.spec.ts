@@ -2138,15 +2138,22 @@ describe("keeping decks in your own account", () => {
       .click();
     await expect.poll(counted).toBe("2");
     await page.getByText("3 cards · 1 sideboard").waitFor();
-    // A card the deck has copies of is drawn whole too, wherever the focus is, which here is on what is read: how many is said over its corner, half outside it, and was cut to the piece inside.
+    // A card the deck has copies of is drawn whole too, wherever the focus is, which here is on what is read: how many is said over its corner, half outside it, and was cut to the piece inside. The cards leave it that room at their edge: on a card of the last column, a count that came further out than it gave them a way to scroll sideways.
     await expect(
       page
         .locator('[data-region="cards"] li:has(> span[aria-hidden])')
         .evaluate((card) => [
           card.contains(document.activeElement),
-          getComputedStyle(card).contentVisibility
+          getComputedStyle(card).contentVisibility,
+          (card
+            .querySelector(":scope > span[aria-hidden]")
+            ?.getBoundingClientRect().right ?? 0) -
+            card.getBoundingClientRect().right <=
+            Number.parseFloat(
+              getComputedStyle(card.parentElement ?? card).paddingInlineEnd
+            )
         ])
-    ).resolves.toEqual([false, "visible"]);
+    ).resolves.toEqual([false, "visible", true]);
     await opened
       .getByRole("button", { name: "Take one Llanowar Elves away" })
       .click();

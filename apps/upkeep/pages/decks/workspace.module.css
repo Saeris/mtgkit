@@ -702,7 +702,8 @@
     gap: 0.6rem;
     min-block-size: 0;
     margin: 0;
-    padding: 0.25rem 0.25rem 1rem;
+    /* Room at its edges for what a card draws outside itself, the ring round the focus and the count over its corner: a count wider than this room on a card of the last column gave the cards a way to scroll sideways. */
+    padding: 0.35rem 0.35rem 1rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 0.5rem;
