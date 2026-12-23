@@ -110,7 +110,7 @@ It is pure and needs only the names, so a page and a Worker match alike. Over Sc
 
 ## Searching the cards
 
-To find cards by what they are, each generation keeps a search file: a row a card, in four parts (`cards`, `ids`, `rank` and `text`), each named in the manifest by its size and SHA-256. `search()` reads that, `searchPart(part, sha256)` gives a part's bytes, and `createCardSearch` searches them:
+To find cards by what they are, each generation keeps a search file: a row a card, in five parts (`cards`, `ids`, `rank`, `text` and `more`), each named in the manifest by its size and SHA-256. `search()` reads that, `searchPart(part, sha256)` gives a part's bytes, and `createCardSearch` searches them:
 
 ```ts
 import { createCardSearch } from "@mtgkit/scrykit/dataset";
@@ -129,9 +129,9 @@ const { rows, problems, needs } = search.search("t:instant c:r mv<=2 f:modern");
 search.card(rows[0]); // { name: "Lightning Bolt", cost: "{R}", mv: 1, colors: "R", type: "Instant", id: "…", … }
 ```
 
-A query is written in Scryfall's syntax, as far as this goes: words of a name, `"two words"`, `!"the whole name"`, `t:` a type, `o:` rules text, `c:` colours (at least those) and `id:` colour identity (at most those), `mv:` with `=`, `<`, `>`, `<=` and `>=`, `r:` a rarity of any printing, `f:` a format, `banned:` and `restricted:`, `-` to turn a term round, `or`, and parentheses. What it cannot read comes back in `problems` and the rest is still searched, so a page can search as a person types. Results come best first: a card of exactly the name written, then by EDHREC rank; `{ sort: "name" }` and `{ sort: "mv" }` order them otherwise.
+A query is written in Scryfall's syntax, as far as this goes: words of a name, `"two words"`, `!"the whole name"`, `t:` a type, `o:` rules text, `c:` colours (at least those) and `id:` colour identity (at most those), `mv:` with `=`, `<`, `>`, `<=` and `>=`, `m:` a mana cost by its symbols, `pow:`, `tou:` and `loy:` against a number or one another, `kw:` a keyword ability, `produces:` the mana it makes, `r:` a rarity of any printing, `f:` a format, `banned:` and `restricted:`, `game:` and `set:` (or `in:`) for where it has been printed, `year:` of its first printing, `is:` and `not:` for a few things a card is (`commander`, `permanent`, `historic`, `transform`, `gamechanger` and more), `-` to turn a term or a group round, `or`, and parentheses. What it cannot read comes back in `problems` and the rest is still searched, so a page can search as a person types. Results come best first: a card of exactly the name written, then by EDHREC rank; `{ sort: "name" }`, `{ sort: "mv" }` and `{ sort: "color" }` order them otherwise, `descending` turns the order round, and an `order:` or `direction:` in the query is used over both. `describeQuery` says a parsed query back in words, for a page to show how a search was read. A row is a card and not a printing, so `set:dmu r:mythic` finds a card printed in that set that was mythic anywhere.
 
-The `text` part is the larger half and is read only by `o:`: leave it out, and a query that needs it answers `needs: "text"`, which is when to fetch it. Of Scryfall's 35,605 cards, the three other parts are about 1.24 MB with gzip and the text 0.94 MB more; reading them takes about 90 ms and a search 0.5 to 13 ms, so search in a worker in the page, and not in a Worker on the free plan. A part is named by its bytes, so a browser that keeps one fetches it again only when a day's cards changed it.
+The `text` part is the larger half and is read only by `o:`, and `more` only by what fewer searches ask (power, keyword abilities, printings): leave them out, and a query that needs one answers `needs: "text"` or `needs: "more"`, which is when to fetch it. Of Scryfall's 35,605 cards, the three other parts are about 1.24 MB with gzip, the text 0.94 MB more and `more` 0.31 MB; reading them takes about 90 ms and a search 0.5 to 13 ms, so search in a worker in the page, and not in a Worker on the free plan. A part is named by its bytes, so a browser that keeps one fetches it again only when a day's cards changed it.
 
 ## Building and publishing
 

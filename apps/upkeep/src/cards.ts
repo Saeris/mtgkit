@@ -3,7 +3,7 @@ import type { SetCode } from "@mtgkit/arena/deck";
 import type { Identifier, LookUp } from "@mtgkit/decklist-tile/decks";
 import type {
   CardIndex,
-  SearchObject,
+  SearchObjects,
   SearchPart
 } from "@mtgkit/scrykit/dataset";
 import type { Spender } from "./budgets.ts";
@@ -42,9 +42,7 @@ export interface Cards {
   /** A generation's list of card names, one a line (src/names.ts); null when it has none, and nothing when the index cannot answer. One read. */
   names: (generation: string) => Promise<string | null | undefined>;
   /** The live generation's search file (src/search.ts): how many cards it has, and each part's size and SHA-256. Nothing when its generation has none, or the index cannot answer. */
-  search: () => Promise<
-    { cards: number; parts: Record<SearchPart, SearchObject> } | undefined
-  >;
+  search: () => Promise<{ cards: number; parts: SearchObjects } | undefined>;
   /** A part of a search file by its SHA-256; null when no generation kept has it, and nothing when the index cannot answer. */
   searchPart: (
     part: SearchPart,

@@ -41,14 +41,22 @@ export interface Manifest {
   /** How many card names the generation's list of names has (`namesKey`). A generation built before the list was written has none, and no list. */
   names?: number;
   /** The generation's search file (`searchKey`): how many cards each of its parts has a row for, and each part's size and SHA-256. A part whose bytes are those of the generation before has the same SHA-256, which is what a page asks for it by, so that a browser keeps it across generations. A generation built before the search file was written has none. */
-  search?: { cards: number; parts: Record<SearchPart, SearchObject> };
+  search?: { cards: number; parts: SearchObjects };
   /** Every object of the generation but the manifest: how many, their size together, and the SHA-256 of their keys and MD5s, one `<key>\t<md5>` line each in key order. A copy of the generation is whole when its objects give the same digest. */
   objects: { count: number; bytes: number; digest: string };
 }
 
-/** The parts of a generation's search file, each one object, with a row for every card a player puts in a deck, in the same order in each (search.ts): what is searched for every query (`cards`), the Scryfall id of the printing that stands for each card (`ids`), what each card says, for a query that searches it (`text`), and where each stands among the cards Commander decks play (`rank`). Apart, so that a page reads `text`, the largest, only for a query that needs it, and so that a day on which only the ranks changed changes one small object. */
-export const SEARCH_PARTS = ["cards", "ids", "text", "rank"] as const;
+/** The parts of a generation's search file, each one object, with a row for every card a player puts in a deck, in the same order in each (search.ts): what is searched for every query (`cards`), the Scryfall id of the printing that stands for each card (`ids`), what each card says, for a query that searches it (`text`), where each stands among the cards Commander decks play (`rank`), and what fewer searches ask of a card, its power and toughness, its keyword abilities and where it has been printed among them (`more`). Apart, so that a page reads `text` and `more`, the largest, only for a query that needs them, and so that a day on which only the ranks changed changes one small object. */
+export const SEARCH_PARTS = ["cards", "ids", "text", "rank", "more"] as const;
 export type SearchPart = (typeof SEARCH_PARTS)[number];
+
+/** Each part of a generation's search file, as its manifest records them. A generation built before `more` was written has none, and a search that needs it cannot be answered from that generation. */
+export type SearchObjects = Record<
+  Exclude<SearchPart, "more">,
+  SearchObject
+> & {
+  more?: SearchObject;
+};
 
 /** One part of a search file, as the manifest records it. */
 export interface SearchObject {
@@ -93,7 +101,8 @@ const searchFiles: Record<SearchPart, string> = {
   cards: "cards.tsv",
   ids: "ids.bin",
   text: "text.tsv",
-  rank: "rank.tsv"
+  rank: "rank.tsv",
+  more: "more.tsv"
 };
 
 /** One part of the generation's search file. */

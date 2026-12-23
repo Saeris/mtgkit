@@ -1728,6 +1728,16 @@ describe("keeping decks in your own account", () => {
     const part = page.waitForResponse((response) =>
       response.url().includes("/cards/search/cards/")
     );
+    const parts: string[] = [];
+    const noted = (request: { url: () => string }): void => {
+      if (request.url().includes("/cards/search/")) {
+        parts.push(request.url());
+      }
+    };
+    page.on("request", noted);
+    onTestFinished(() => {
+      page.off("request", noted);
+    });
     await page.getByRole("link", { name: "Edit the deck" }).click();
     const served = await part;
     expect(served.headers()["cache-control"]).toContain("immutable");
@@ -1743,7 +1753,17 @@ describe("keeping decks in your own account", () => {
     // Every step by the keyboard, as someone who cannot use a pointer takes it, and as someone who can goes faster: to the search, to what it found, and the card into the deck, onto the sideboard and out again.
     const asked = askedOfScryfall.length;
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    // What fewer searches ask of a card is a part of its own, a third of a megabyte of the real file, which a page fetches when a search first reads it and not before.
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    expect(parts.filter((address) => address.includes("/more/"))).toEqual([]);
     await page.keyboard.press("/");
+    await page.keyboard.type("pow>=6 game:arena");
+    // The two titans, and not the token of the same power, which no deck names.
+    await page.getByText("2 cards", { exact: true }).waitFor();
+    expect(parts.filter((address) => address.includes("/more/"))).toHaveLength(
+      1
+    );
+    await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("llanowar");
     // Four printings of the card are in the index, and a search finds cards, not printings.
     await page.getByText("1 card", { exact: true }).waitFor();

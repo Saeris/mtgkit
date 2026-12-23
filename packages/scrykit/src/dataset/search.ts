@@ -1,12 +1,19 @@
-// The search file: what is asked of every card at once, which the index's chunks and shards cannot answer, since each holds a few cards by their key. It has a row for every card a player puts in a deck (not its printings, and not tokens, emblems or art cards), in four parts with their rows in one order, so that a page reads only the parts a search needs (layout.ts, `SEARCH_PARTS`). `writeSearch` lays the parts out, for the builder; `createCardSearch` reads them and answers searches, in a page's worker or anywhere else, since making it over every card takes longer than a Worker's request may spend. Pure, and needing nothing but the parts.
+// The search file: what is asked of every card at once, which the index's chunks and shards cannot answer, since each holds a few cards by their key. It has a row for every card a player puts in a deck (not its printings, and not tokens, emblems or art cards), in five parts with their rows in one order, so that a page reads only the parts a search needs (layout.ts, `SEARCH_PARTS`). `writeSearch` lays the parts out, for the builder; `createCardSearch` reads them and answers searches, in a page's worker or anywhere else, since making it over every card takes longer than a Worker's request may spend. Pure, and needing nothing but the parts.
 import type { SearchPart } from "./layout.ts";
 import { normalizeName } from "./names.ts";
 import {
   COLOURS,
+  costOf,
+  GAMES,
+  MANA,
   parseQuery,
   RARITIES,
+  setOperator,
+  type Cost,
+  type Is,
   type Operator,
-  type Query
+  type Query,
+  type Sort
 } from "./query.ts";
 
 /** The version of the parts' layout, which the first line of `cards` says. A reader refuses another. */
@@ -34,7 +41,38 @@ export interface SearchSource {
   text: string;
   /** Where the card stands among those Commander decks play most, 1 the most played. */
   rank: number | undefined;
+  /** Power, toughness and loyalty as Scryfall writes them (`2`, `*`, `1+*`), of each face that has one. */
+  power: readonly string[];
+  toughness: readonly string[];
+  loyalty: readonly string[];
+  /** Scryfall's names for the card's keyword abilities: `Flying`, `First strike`. */
+  keywords: readonly string[];
+  /** The mana it can make: colours by their letters, and `C` for colourless. */
+  produces: readonly string[];
+  /** Scryfall's word for how the card is laid out: `normal`, `split`, `transform`, `modal_dfc`, `adventure`. */
+  layout: string;
+  /** Whether it is on the Reserved List, and whether it is one of Commander's game changers. */
+  reserved: boolean;
+  gameChanger: boolean;
+  /** Of every printing: Scryfall's keys for the games it is in (`paper`, `arena`, `mtgo`), the codes of its sets, and the year of the first. */
+  games: Iterable<string>;
+  sets: Iterable<string>;
+  year: number | undefined;
 }
+
+/** The columns of the `more` part, which its first line names, so that a reader finds each by its name and one more column is no other layout. */
+const MORE = [
+  "power",
+  "toughness",
+  "loyalty",
+  "keywords",
+  "produces",
+  "games",
+  "sets",
+  "year",
+  "layout",
+  "flags"
+] as const;
 
 const rarityLetters: Record<string, string> = {
   common: "c",
@@ -133,7 +171,40 @@ export const writeSearch = (
     cards: `${[head, ...rows].join("\n")}\n`,
     ids,
     text: `${ordered.map(searchable).join("\n")}\n`,
-    rank: `${ordered.map(({ rank }) => (rank === undefined ? "" : String(rank))).join("\n")}\n`
+    rank: `${ordered.map(({ rank }) => (rank === undefined ? "" : String(rank))).join("\n")}\n`,
+    more: `${[
+      JSON.stringify({ columns: MORE }),
+      ...ordered.map((card) => {
+        const games = new Set(card.games);
+        const columns: Record<(typeof MORE)[number], string> = {
+          // A face's number has no `|` in it, and a keyword and a set's code no comma.
+          power: card.power.join("|"),
+          toughness: card.toughness.join("|"),
+          loyalty: card.loyalty.join("|"),
+          keywords: card.keywords
+            .map((keyword) => keyword.toLowerCase())
+            .toSorted()
+            .join(","),
+          produces: MANA.filter((mana) => card.produces.includes(mana)).join(
+            ""
+          ),
+          // One letter a game, the first of its key: p(aper), a(rena), m(tgo).
+          games: GAMES.filter((game) => games.has(game))
+            .map((game) => game.charAt(0))
+            .join(""),
+          sets: [...new Set(card.sets)]
+            .map((set) => set.toLowerCase())
+            .toSorted()
+            .join(","),
+          year: card.year === undefined ? "" : String(card.year),
+          layout: card.layout,
+          flags: `${card.reserved ? "r" : ""}${card.gameChanger ? "g" : ""}`
+        };
+        return MORE.map((column) =>
+          columns[column].replaceAll(/[\t\n]/gu, " ")
+        ).join("\t");
+      })
+    ].join("\n")}\n`
   };
 };
 
@@ -156,6 +227,8 @@ export interface Found {
 }
 
 export interface Searched {
+  /** The search as it was read, `within` and all, for `describeQuery` to say back. */
+  query: Query;
   /** The rows found, in the order asked for. */
   rows: number[];
   /** What of the search could not be read, and was left out of it. */
@@ -164,15 +237,16 @@ export interface Searched {
   needs?: SearchPart;
 }
 
-/** `rank`: the cards Commander decks play most first, where the `rank` part is read, and the card whose name the search spells first of all. `name`: by name. `mv`: by mana value, least first. */
-export type Sort = "rank" | "name" | "mv";
-
 export interface CardSearch {
   /** How many cards the file has. */
   readonly cards: number;
   /** Scryfall's keys for the formats it has legalities for. */
   readonly formats: readonly string[];
-  search(text: string, options?: { sort?: Sort }): Searched;
+  /** A search answered in the order asked for, or the one the search asks for itself (`order:name`, `direction:desc`), which a person typed last. `within` is another search that every card found must answer too, such as what a page's filters ask: read apart from the text, so that an `or` or a quotation mark left open in one does not reach the other. */
+  search(
+    text: string,
+    options?: { sort?: Sort; descending?: boolean; within?: string }
+  ): Searched;
   card(row: number): Found;
   /** How the card stands in a format: `l` legal, `r` restricted, `b` banned, `n` not legal. */
   standing(row: number, format: string): string;
@@ -223,8 +297,70 @@ const setComparisons: Record<
 
 const hex = (byte: number): string => byte.toString(16).padStart(2, "0");
 
+/** The numbers of a card's faces, as they are compared: what is not a number is nought (`*`), and what starts with one is that (`1+*`), as Scryfall compares them. */
+const numbers = (written: string): number[] =>
+  written === ""
+    ? []
+    : written.split("|").map((face) => Number.parseFloat(face) || 0);
+
+/** Whether a cost has all of another: as much generic mana, and each of its symbols as often. */
+const has = (cost: Cost, asked: Cost): boolean => {
+  if (cost.generic < asked.generic) {
+    return false;
+  }
+  const left = [...cost.symbols];
+  return asked.symbols.every((symbol) => {
+    const at = left.indexOf(symbol);
+    if (at !== -1) {
+      left.splice(at, 1);
+    }
+    return at !== -1;
+  });
+};
+
+const alike = (a: Cost, b: Cost): boolean =>
+  a.generic === b.generic && a.symbols.join(" ") === b.symbols.join(" ");
+
+/** A cost against one asked for, as sets of symbols: `>=`, which a bare `:` means, is "all of these and maybe more". */
+const costComparisons: Record<Operator, (cost: Cost, asked: Cost) => boolean> =
+  {
+    ":": has,
+    ">=": has,
+    "=": alike,
+    "!=": (cost, asked) => !alike(cost, asked),
+    ">": (cost, asked) => has(cost, asked) && !alike(cost, asked),
+    "<=": (cost, asked) => has(asked, cost),
+    "<": (cost, asked) => has(asked, cost) && !alike(cost, asked)
+  };
+
+/** Scryfall's layouts that each thing `is:` asks of a layout means. */
+const layouts: Partial<Record<Is, readonly string[]>> = {
+  split: ["split"],
+  flip: ["flip"],
+  transform: ["transform"],
+  meld: ["meld"],
+  leveler: ["leveler"],
+  dfc: ["transform", "modal_dfc", "meld", "reversible_card"],
+  mdfc: ["modal_dfc"],
+  adventure: ["adventure"]
+};
+
+/** What `is:` asks that only the rules text answers, and that only the `more` part does. */
+const readsText = (what: Is): boolean =>
+  what === "commander" || what === "vanilla";
+const readsMore = (what: Is): boolean =>
+  layouts[what] !== undefined || what === "reserved" || what === "gamechanger";
+
+/** Where a card of these colours comes when cards are sorted by colour: the five in Magic's order, then cards of several, then of none. */
+const shade = (bits: number): number => {
+  if (bits === 0) {
+    return COLOURS.length + 1;
+  }
+  return (bits & (bits - 1)) === 0 ? Math.log2(bits) : COLOURS.length;
+};
+
 /**
- * A reader of a search file. `cards` is needed; a search that sorts by rank reads `rank`, a result's `id` reads `ids`, and a search of what cards say reads `text`, and answers that it `needs` it when it has not been given.
+ * A reader of a search file. `cards` is needed; a search that sorts by rank reads `rank`, a result's `id` reads `ids`, a search of what cards say reads `text`, and one of their power, keywords or printings reads `more`, and answers that it `needs` the part when it has not been given.
  */
 export const createCardSearch = (
   parts: { cards: string } & Partial<Record<SearchPart, string | Uint8Array>>
@@ -290,6 +426,49 @@ export const createCardSearch = (
       : undefined;
   const ids =
     parts.ids instanceof Uint8Array ? sized("ids", parts.ids, 16) : undefined;
+  // The `more` part by its columns, each a row's own text: whichever of them its first line names, in whatever order.
+  const more =
+    typeof parts.more === "string"
+      ? ((): Record<(typeof MORE)[number], string[]> => {
+          const [first = "{}", ...rest] = lines(parts.more);
+          const { columns = [] }: { columns?: string[] } = JSON.parse(first);
+          const split = sized("more", rest, 1).map((line) => line.split("\t"));
+          const column = (name: string): string[] => {
+            const at = columns.indexOf(name);
+            return split.map((fields) => fields[at] ?? "");
+          };
+          return {
+            power: column("power"),
+            toughness: column("toughness"),
+            loyalty: column("loyalty"),
+            keywords: column("keywords"),
+            produces: column("produces"),
+            games: column("games"),
+            sets: column("sets"),
+            year: column("year"),
+            layout: column("layout"),
+            flags: column("flags")
+          };
+        })()
+      : undefined;
+  // Every set's code and every keyword ability the file has, made for the first search that names one, to say of one it has not that it is not one.
+  let known: { sets: Set<string>; keywords: Set<string> } | undefined;
+  const everything = (): { sets: Set<string>; keywords: Set<string> } => {
+    known ??= {
+      sets: new Set(more?.sets.flatMap((sets) => sets.split(","))),
+      keywords: new Set(more?.keywords.flatMap((words) => words.split(",")))
+    };
+    return known;
+  };
+  // Each card's cost as it is compared, made for the first search that asks about costs.
+  let priced: Cost[] | undefined;
+  const prices = (): Cost[] => {
+    priced ??= costs.map(costOf);
+    return priced;
+  };
+  /** The type of a card's front, which is what the card is while it is cast. */
+  const front = (row: number): string => typed[row]?.split(" // ")[0] ?? "";
+
   // The rows from the most played card to the least, then those with no rank, each run in the order of the names.
   const ranked =
     typeof parts.rank === "string"
@@ -339,11 +518,100 @@ export const createCardSearch = (
     }
     if (query.kind === "colors" || query.kind === "identity") {
       const held = query.kind === "colors" ? colors : identities;
-      // A colour is asked for as "at least these", and an identity as "no more than these", which is what a commander allows. No colours at all is only ever asked for as itself.
-      const own = query.kind === "colors" && query.bits !== 0 ? ">=" : "<=";
       const fits =
-        setComparisons[query.operator === ":" ? own : query.operator];
+        setComparisons[setOperator(query.kind, query.operator, query.bits)];
       return (row) => fits(held[row] ?? 0, query.bits);
+    }
+    if (query.kind === "produces") {
+      const fits =
+        setComparisons[setOperator(query.kind, query.operator, query.bits)];
+      return (row) => {
+        let bits = 0;
+        for (const letter of more?.produces[row] ?? "") {
+          bits |= 1 << MANA.indexOf(letter);
+        }
+        return fits(bits, query.bits);
+      };
+    }
+    if (query.kind === "stat") {
+      const fits = comparisons[query.operator];
+      const { of, value } = query;
+      // One of its faces is enough, and a card with no such number is never found by it: a sorcery's power is not less than 3. Two numbers of one card are compared face by face.
+      return (row) => {
+        const held = numbers(more?.[of][row] ?? "");
+        if (typeof value === "number") {
+          return held.some((one) => fits(one, value));
+        }
+        const other = numbers(more?.[value][row] ?? "");
+        return held.some(
+          (one, face) => face < other.length && fits(one, other[face] ?? 0)
+        );
+      };
+    }
+    if (query.kind === "keyword") {
+      return (row) =>
+        more?.keywords[row]?.split(",").includes(query.text) ?? false;
+    }
+    if (query.kind === "game") {
+      const letter = GAMES[query.game]?.charAt(0) ?? " ";
+      return (row) => more?.games[row]?.includes(letter) ?? false;
+    }
+    if (query.kind === "set") {
+      return (row) => more?.sets[row]?.split(",").includes(query.code) ?? false;
+    }
+    if (query.kind === "year") {
+      const fits = comparisons[query.operator];
+      // A card whose first printing has no date is of no year.
+      return (row) => {
+        const year = more?.year[row] ?? "";
+        return year !== "" && fits(Number(year), query.value);
+      };
+    }
+    if (query.kind === "cost") {
+      const fits = costComparisons[query.operator];
+      const held = prices();
+      return (row) => {
+        const cost = held[row];
+        return cost !== undefined && fits(cost, query.cost);
+      };
+    }
+    if (query.kind === "is") {
+      const { what } = query;
+      const laidOut = layouts[what];
+      if (laidOut !== undefined) {
+        return (row) => laidOut.includes(more?.layout[row] ?? "");
+      }
+      if (what === "reserved" || what === "gamechanger") {
+        const flag = what === "reserved" ? "r" : "g";
+        return (row) => more?.flags[row]?.includes(flag) ?? false;
+      }
+      if (what === "permanent") {
+        return (row) => !/\b(?:instant|sorcery)\b/u.test(front(row));
+      }
+      if (what === "spell") {
+        return (row) => !/\bland\b/u.test(front(row));
+      }
+      if (what === "historic") {
+        return (row) => /\b(?:legendary|artifact|saga)\b/u.test(front(row));
+      }
+      if (what === "commander") {
+        // A legendary creature, or what flies or drives as one, or a card that says it may be.
+        return (row) =>
+          /\blegendary\b.*\b(?:creature|vehicle|spacecraft)\b/u.test(
+            front(row)
+          ) ||
+          (text?.[row]?.includes("can be your commander") ?? false);
+      }
+      if (what === "vanilla") {
+        return (row) => /\bcreature\b/u.test(front(row)) && text?.[row] === "";
+      }
+      // A symbol that is two: of two colours, or of a colour and two generic mana; and one that life may pay.
+      const paid =
+        what === "hybrid"
+          ? (symbol: string): boolean => symbol.replace("/P", "").includes("/")
+          : (symbol: string): boolean => symbol.endsWith("/P");
+      const held = prices();
+      return (row) => held[row]?.symbols.some(paid) ?? false;
     }
     if (query.kind === "many") {
       const held = query.of === "colors" ? colors : identities;
@@ -372,36 +640,93 @@ export const createCardSearch = (
     return (row) => query.standings.includes(legal[row]?.charAt(at) ?? "n");
   };
 
-  /** Whether a search asks what cards say, and the names it spells out where it must find them all, joined as one. */
-  const asks = (query: Query): { text: boolean; named: string[] } => {
+  /** Which parts a search reads beyond the cards, the names it spells out where it must find them all, joined as one, and what it names that the file has none of. */
+  const asks = (
+    query: Query
+  ): { text: boolean; more: boolean; named: string[]; unknown: string[] } => {
+    const nothing = { text: false, more: false, named: [], unknown: [] };
     if (query.kind === "text") {
-      return { text: true, named: [] };
+      return { ...nothing, text: true };
     }
     if (query.kind === "name") {
-      return { text: false, named: [query.text] };
+      return { ...nothing, named: [query.text] };
     }
     if (query.kind === "not") {
-      return { text: asks(query.of).text, named: [] };
+      return { ...asks(query.of), named: [] };
     }
     if (query.kind === "and" || query.kind === "or") {
       const of = query.of.map(asks);
       return {
         text: of.some((one) => one.text),
+        more: of.some((one) => one.more),
         // Names it may find either of say nothing of which card is meant.
-        named: query.kind === "and" ? of.flatMap((one) => one.named) : []
+        named: query.kind === "and" ? of.flatMap((one) => one.named) : [],
+        unknown: of.flatMap((one) => one.unknown)
       };
     }
-    return { text: false, named: [] };
+    if (query.kind === "is") {
+      return {
+        ...nothing,
+        text: readsText(query.what),
+        more: readsMore(query.what)
+      };
+    }
+    if (query.kind === "set" && more !== undefined) {
+      return {
+        ...nothing,
+        more: true,
+        unknown: everything().sets.has(query.code)
+          ? []
+          : [
+              `No card here was printed in a set whose code is \`${query.code}\`.`
+            ]
+      };
+    }
+    if (query.kind === "keyword" && more !== undefined) {
+      return {
+        ...nothing,
+        more: true,
+        unknown: everything().keywords.has(query.text)
+          ? []
+          : [
+              `\`${query.text}\` is not a keyword ability any card here has: write it whole, as in \`kw:flying\` or \`kw:"first strike"\`.`
+            ]
+      };
+    }
+    return {
+      ...nothing,
+      more:
+        query.kind === "stat" ||
+        query.kind === "keyword" ||
+        query.kind === "produces" ||
+        query.kind === "game" ||
+        query.kind === "set" ||
+        query.kind === "year"
+    };
   };
 
   return {
     cards: count,
     formats,
-    search: (written, { sort = "rank" } = {}) => {
-      const { query, problems } = parseQuery(written, formats, normalizeName);
-      const { text: reads, named } = asks(query);
-      if (reads && text === undefined) {
-        return { rows: [], problems, needs: "text" };
+    search: (written, options = {}) => {
+      const parsed = parseQuery(written, formats, normalizeName);
+      const also = parseQuery(options.within ?? "", formats, normalizeName);
+      const both = [also.query, parsed.query].filter(
+        ({ kind }) => kind !== "all"
+      );
+      const [only = parsed.query] = both;
+      const query: Query = both.length > 1 ? { kind: "and", of: both } : only;
+      const sort = parsed.sort ?? options.sort ?? "rank";
+      const descending = parsed.descending ?? options.descending ?? false;
+      const asked = asks(query);
+      // The name the card is meant by is the one typed, whatever the filters name.
+      const { named } = asks(parsed.query);
+      const problems = [...parsed.problems, ...also.problems, ...asked.unknown];
+      if (asked.text && text === undefined) {
+        return { query, rows: [], problems, needs: "text" };
+      }
+      if (asked.more && more === undefined) {
+        return { query, rows: [], problems, needs: "more" };
       }
       const found = test(query);
       const order = sort === "rank" ? ranked : undefined;
@@ -414,6 +739,10 @@ export const createCardSearch = (
       }
       if (sort === "mv") {
         hits.sort((a, b) => (mvs[a] ?? 0) - (mvs[b] ?? 0) || a - b);
+      } else if (sort === "color") {
+        hits.sort(
+          (a, b) => shade(colors[a] ?? 0) - shade(colors[b] ?? 0) || a - b
+        );
       } else if (sort === "rank" && named.length > 0) {
         // The card the words spell, before the rest: `opt` is Opt before it is Optimistic Scavenger. No further than that: of the cards whose names start with `bolt`, none is the Lightning Bolt most decks mean.
         const spelt = named.join(" ");
@@ -424,7 +753,10 @@ export const createCardSearch = (
             Number(compared[b] === spelt) - Number(compared[a] === spelt)
         );
       }
-      return { rows: hits, problems };
+      if (descending) {
+        hits.reverse();
+      }
+      return { query, rows: hits, problems };
     },
     card: (row) => {
       if (!Number.isInteger(row) || row < 0 || row >= count) {

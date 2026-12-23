@@ -1,4 +1,4 @@
-// The search file the card index keeps (@mtgkit/scrykit/dataset), a row a card in four parts, which the deck editor searches in the browser: every search as it is typed, with nothing asked of the Worker but the parts, once. A part is asked for by the SHA-256 of its bytes, so it is kept as the list of names is (src/names.ts): by the browser for good, and one a day's cards did not change is not fetched again; and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each. The rules text, the larger half, is a part of its own that the page fetches only when a search reads it.
+// The search file the card index keeps (@mtgkit/scrykit/dataset), a row a card in five parts, which the deck editor searches in the browser: every search as it is typed, with nothing asked of the Worker but the parts, once. A part is asked for by the SHA-256 of its bytes, so it is kept as the list of names is (src/names.ts): by the browser for good, and one a day's cards did not change is not fetched again; and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each. The rules text, and what fewer searches ask (power, keyword abilities, printings), are parts of their own that the page fetches only when a search reads them.
 import { SEARCH_PARTS, type SearchPart } from "@mtgkit/scrykit/dataset";
 import type { Cards } from "./cards.ts";
 
@@ -12,10 +12,15 @@ export const isSha256 = (text: string): boolean => /^[0-9a-f]{64}$/u.test(text);
 export const searchPath = (part: SearchPart, sha256: string): string =>
   `/cards/search/${part}/${sha256}`;
 
+/** Where a page fetches each part of a search file. A generation built before the `more` part was written has none, and a search that reads it says so (src/search.worker.ts). */
+export type SearchPaths = Record<Exclude<SearchPart, "more">, string> & {
+  more?: string;
+};
+
 /** Where the editor's page fetches each part of the live generation's search file, and how many cards it has. */
 export interface SearchAddresses {
   cards: number;
-  parts: Record<SearchPart, string>;
+  parts: SearchPaths;
 }
 
 /** The addresses of the live generation's search file, or nothing when the index cannot answer or its generation has none, and the page has no search. */
@@ -31,7 +36,10 @@ export const searchAddresses = async (
           cards: searchPath("cards", live.parts.cards.sha256),
           ids: searchPath("ids", live.parts.ids.sha256),
           text: searchPath("text", live.parts.text.sha256),
-          rank: searchPath("rank", live.parts.rank.sha256)
+          rank: searchPath("rank", live.parts.rank.sha256),
+          ...(live.parts.more === undefined
+            ? {}
+            : { more: searchPath("more", live.parts.more.sha256) })
         }
       };
 };

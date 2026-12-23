@@ -1,4 +1,4 @@
-// Reads a search as a person writes it, in the part of Scryfall's syntax (https://scryfall.com/docs/syntax) that the search file can answer: words of a card's name, and `key:value` terms for its type, colours, colour identity, mana value, rarity, legality and text, joined by `or`, grouped in parentheses and turned round with `-`. What it cannot read it says, term by term, and leaves out, so that the rest of the search still answers and the person is told what was not searched for. Pure, and needing nothing of the search file but its formats.
+// Reads a search as a person writes it, in the part of Scryfall's syntax (https://scryfall.com/docs/syntax) that the search file can answer: words of a card's name, and `key:value` terms for its type, text, colours, colour identity, mana cost and value, power, toughness and loyalty, keyword abilities, the mana it makes, rarity, legality, the games and sets it is printed in, the year of its first printing, and a few of the things `is:` asks, joined by `or`, grouped in parentheses and turned round with `-`; and `order:` and `direction:`, which say how what is found is sorted. What it cannot read it says, term by term, and leaves out, so that the rest of the search still answers and the person is told what was not searched for. `describeQuery` says a search back in words, as Scryfall does over its results, so that a person sees how it was read. Pure, and needing nothing of the search file but its formats.
 
 /** How a term compares: `:` is the keyword's own way (`c:rg` is at least red and green, `id:rg` at most), and the rest are as written. */
 export type Operator = ":" | "=" | "!=" | "<" | "<=" | ">" | ">=";
@@ -23,16 +23,77 @@ export type Query =
   /** A rarity by its place in `RARITIES`. */
   | { kind: "rarity"; operator: Operator; value: number }
   /** A format by Scryfall's key for it, and the letters of the standings wanted (`l` legal, `r` restricted, `b` banned). */
-  | { kind: "legal"; format: string; standings: string };
+  | { kind: "legal"; format: string; standings: string }
+  /** A number one of the card's faces has, against a number or against another of them (`pow>tou`). */
+  | { kind: "stat"; of: Stat; operator: Operator; value: number | Stat }
+  /** A keyword ability by Scryfall's name for it, in lower case: `flying`, `first strike`. */
+  | { kind: "keyword"; text: string }
+  /** The mana it can make, as bits (`MANA`). */
+  | { kind: "produces"; operator: Operator; bits: number }
+  /** A game one of its printings is in, by its place in `GAMES`. */
+  | { kind: "game"; game: number }
+  /** A set one of its printings is in, by Scryfall's code for it in lower case. */
+  | { kind: "set"; code: string }
+  /** The year of its first printing. */
+  | { kind: "year"; operator: Operator; value: number }
+  /** Its mana cost against one written (`costOf`). */
+  | { kind: "cost"; operator: Operator; cost: Cost }
+  | { kind: "is"; what: Is };
+
+/** How what is found is ordered. `rank`: the cards Commander decks play most first, where the `rank` part is read, and the card whose name the search spells first of all. `name`: by name. `mv`: by mana value, least first. `color`: white, blue, black, red and green, then cards of several colours, then of none. */
+export type Sort = "rank" | "name" | "mv" | "color";
 
 export interface Parsed {
   query: Query;
   /** What could not be searched for, each said so that a person can put it right. */
   problems: string[];
+  /** The order the search asks for itself (`order:name`), which is the one it is answered in. */
+  sort?: Sort;
+  /** Whether it asks for that order turned round (`direction:desc`). */
+  descending?: boolean;
 }
+
+/** The numbers a face may have. */
+export type Stat = "power" | "toughness" | "loyalty";
+
+/** A mana cost: its generic mana as one number, and every other symbol without its braces, in upper case and in order (`W`, `G/U`, `X`). */
+export interface Cost {
+  generic: number;
+  symbols: string[];
+}
+
+/** The games a printing may be in, by Scryfall's keys for them. */
+export const GAMES: readonly string[] = ["paper", "arena", "mtgo"];
+
+/** What `is:` may ask here. */
+export const IS = [
+  "permanent",
+  "spell",
+  "historic",
+  "commander",
+  "hybrid",
+  "phyrexian",
+  "vanilla",
+  "split",
+  "flip",
+  "transform",
+  "meld",
+  "leveler",
+  "dfc",
+  "mdfc",
+  "adventure",
+  "reserved",
+  "gamechanger"
+] as const;
+export type Is = (typeof IS)[number];
+
+const isIs = (text: string): text is Is => IS.some((one) => one === text);
 
 /** The colours, each a bit, in the order Magic writes them. */
 export const COLOURS: readonly string[] = ["W", "U", "B", "R", "G"];
+
+/** The kinds of mana a card may make, each a bit: the colours, and colourless. */
+export const MANA: readonly string[] = [...COLOURS, "C"];
 
 /** The rarities, least first, by the letter the search file writes each as. */
 export const RARITIES: readonly string[] = ["c", "u", "r", "s", "m", "b"];
@@ -65,7 +126,17 @@ type Keyword =
   | "rarity"
   | "legal"
   | "banned"
-  | "restricted";
+  | "restricted"
+  | Stat
+  | "keyword"
+  | "produces"
+  | "game"
+  | "in"
+  | "set"
+  | "year"
+  | "cost"
+  | "is"
+  | "not";
 
 /** The letters of the standings each way of asking about a format wants: a card restricted in a format is legal there. */
 const standings = { legal: "lr", banned: "b", restricted: "r" };
@@ -94,7 +165,46 @@ const keywords: Record<string, Keyword | undefined> = {
   format: "legal",
   legal: "legal",
   banned: "banned",
-  restricted: "restricted"
+  restricted: "restricted",
+  pow: "power",
+  power: "power",
+  tou: "toughness",
+  toughness: "toughness",
+  loy: "loyalty",
+  loyalty: "loyalty",
+  kw: "keyword",
+  keyword: "keyword",
+  produces: "produces",
+  game: "game",
+  in: "in",
+  s: "set",
+  e: "set",
+  set: "set",
+  edition: "set",
+  year: "year",
+  m: "cost",
+  mana: "cost",
+  is: "is",
+  not: "not"
+};
+
+const stats: Record<string, Stat | undefined> = {
+  pow: "power",
+  power: "power",
+  tou: "toughness",
+  toughness: "toughness",
+  loy: "loyalty",
+  loyalty: "loyalty"
+};
+
+/** The orders a search may ask for, by Scryfall's words for them. */
+const orders: Record<string, Sort | undefined> = {
+  edhrec: "rank",
+  name: "name",
+  cmc: "mv",
+  mv: "mv",
+  color: "color",
+  colour: "color"
 };
 
 const operators = new Set<string>([":", "=", "!=", "<", "<=", ">", ">="]);
@@ -117,6 +227,56 @@ const bitsOf = (value: string): number | undefined => {
   return bits;
 };
 
+/** The mana a value names, as bits of `MANA`: as `bitsOf` reads colours, but colourless is a kind of its own (`produces:c`), which may be asked for with the colours (`produces:wc`). */
+const manaBits = (value: string): number | undefined => {
+  if (value === "colorless" || value === "colourless") {
+    return 1 << MANA.indexOf("C");
+  }
+  let bits = 0;
+  for (const letter of colourNames[value] ?? value) {
+    const at = MANA.indexOf(letter.toUpperCase());
+    if (at === -1) {
+      return undefined;
+    }
+    bits |= 1 << at;
+  }
+  return bits;
+};
+
+const SYMBOL = /\{(?<braced>[^}]+)\}|(?<digits>\d+)|(?<letter>[a-z])/giu;
+
+/** A mana cost as it is written, by Scryfall (`{1}{U/R}{U/R}`, and `{1}{R} // {1}{U}` for a card of two halves, whose symbols are taken together) or by a person in a search (`2ww`, `{g/u}`): a symbol that is two takes its braces, and anything else is passed over. */
+export const costOf = (written: string): Cost => {
+  let generic = 0;
+  const symbols: string[] = [];
+  for (const { groups } of written.matchAll(SYMBOL)) {
+    const symbol = (
+      groups?.["braced"] ??
+      groups?.["digits"] ??
+      groups?.["letter"] ??
+      ""
+    ).toUpperCase();
+    if (/^\d+$/u.test(symbol)) {
+      generic += Number(symbol);
+    } else {
+      symbols.push(symbol);
+    }
+  }
+  return { generic, symbols: symbols.toSorted() };
+};
+
+/** How colours are compared when a term says only `:`. A colour is asked for as "at least these", and an identity as "no more than these", which is what a commander allows; no colours at all is only ever asked for as itself. The mana a card makes is asked for as a colour is. */
+export const setOperator = (
+  kind: "colors" | "identity" | "produces",
+  operator: Operator,
+  bits: number
+): Exclude<Operator, ":"> => {
+  if (operator !== ":") {
+    return operator;
+  }
+  return kind === "produces" || (kind === "colors" && bits !== 0) ? ">=" : "<=";
+};
+
 interface Token {
   kind: "open" | "close" | "or" | "term";
   negated: boolean;
@@ -129,9 +289,9 @@ interface Token {
   written: string;
 }
 
-// A term: `-` to turn it round, `!` for a whole name, a keyword with how it compares, and a value, in quotation marks where it has spaces.
+// A term: `-` to turn it round, `!` for a whole name, a keyword with how it compares, and a value, in quotation marks where it has spaces. A group may be turned round too.
 const term =
-  /\s*(?<open>\()|\s*(?<close>\))|\s*(?<negated>-)?(?<exact>!)?(?:(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>]))?(?:"(?<quoted>[^"]*)"?|(?<bare>[^\s()"]+))/giuy;
+  /\s*(?<not>-)?(?<open>\()|\s*(?<close>\))|\s*(?<negated>-)?(?<exact>!)?(?:(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>]))?(?:"(?<quoted>[^"]*)"?|(?<bare>[^\s()"]+))/giuy;
 
 const UNFINISHED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])$/iu;
 
@@ -144,12 +304,12 @@ const tokens = (text: string): Token[] => {
     if (match === null) {
       break;
     }
-    const { open, close, negated, exact, key, operator, quoted, bare } =
+    const { not, open, close, negated, exact, key, operator, quoted, bare } =
       match.groups ?? {};
     const written = text.slice(at, term.lastIndex).trim();
     const plain = { negated: false, value: "", exact: false, written };
     if (open !== undefined) {
-      found.push({ ...plain, kind: "open" });
+      found.push({ ...plain, kind: "open", negated: not !== undefined });
     } else if (close !== undefined) {
       found.push({ ...plain, kind: "close" });
     } else if (
@@ -226,9 +386,85 @@ const read = (
       ? `\`${written}\` is not a rarity: common, uncommon, rare or mythic.`
       : { kind: "rarity", operator, value: at };
   }
+  if (keyword === "power" || keyword === "toughness" || keyword === "loyalty") {
+    const other = stats[value];
+    const number = Number(value);
+    return other === undefined && !Number.isFinite(number)
+      ? `\`${written}\` is not a number, which ${keyword} is compared with, nor another of power, toughness and loyalty, as in \`pow>tou\`.`
+      : { kind: "stat", of: keyword, operator, value: other ?? number };
+  }
+  if (keyword === "keyword") {
+    return { kind: "keyword", text: value };
+  }
+  if (keyword === "produces") {
+    const bits = manaBits(value);
+    return bits === undefined
+      ? `\`${written}\` is not mana: write it by its letters (w, u, b, r, g, and c for colourless), as in \`${key}:rg\`.`
+      : { kind: "produces", operator, bits };
+  }
+  if (keyword === "game" || keyword === "in") {
+    const game = GAMES.indexOf(value);
+    if (game !== -1) {
+      return { kind: "game", game };
+    }
+    if (keyword === "game") {
+      return `\`${written}\` is not a game: ${GAMES.join(", ")}.`;
+    }
+    // `in:` asks where a card has been printed, whichever of these the value is.
+    if (rarityNames[value] !== undefined) {
+      return {
+        kind: "rarity",
+        operator: "=",
+        value: RARITIES.indexOf(rarityNames[value])
+      };
+    }
+  }
+  if (keyword === "set" || keyword === "in") {
+    return /^[a-z0-9]{2,6}$/u.test(value)
+      ? { kind: "set", code: value }
+      : `\`${written}\` is not a set's code, which is a few letters and digits, as in \`${key}:dmu\`.`;
+  }
+  if (keyword === "year") {
+    return /^\d{4}$/u.test(value)
+      ? { kind: "year", operator, value: Number(value) }
+      : `\`${written}\` is not a year.`;
+  }
+  if (keyword === "cost") {
+    const cost = costOf(value);
+    return cost.generic === 0 && cost.symbols.length === 0
+      ? `\`${written}\` is not a mana cost: write its symbols, as in \`${key}:2ww\` or \`${key}:{g/u}\`.`
+      : { kind: "cost", operator, cost };
+  }
+  if (keyword === "is" || keyword === "not") {
+    if (!isIs(value)) {
+      return `\`${key}:${written}\` is not something this search reads: ${IS.join(", ")}.`;
+    }
+    const is: Query = { kind: "is", what: value };
+    return keyword === "is" ? is : { kind: "not", of: is };
+  }
   return formats.includes(value)
     ? { kind: "legal", format: value, standings: standings[keyword] }
     : `\`${written}\` is not a format: ${formats.join(", ")}.`;
+};
+
+/** What `order:` and `direction:` ask, which is how a search is shown and nothing a card is: the order, or which way it runs, or why it could not be read; nothing for any other term. */
+const shown = ({
+  key,
+  value: written
+}: Token): { sort: Sort } | { descending: boolean } | string | undefined => {
+  const value = written.toLowerCase();
+  if (key === "order") {
+    const sort = orders[value];
+    return sort === undefined
+      ? `\`${written}\` is not an order this search has: ${Object.keys(orders).join(", ")}.`
+      : { sort };
+  }
+  if (key === "direction") {
+    return value === "asc" || value === "desc"
+      ? { descending: value === "desc" }
+      : `\`${written}\` is not a direction: asc or desc.`;
+  }
+  return undefined;
 };
 
 /**
@@ -242,6 +478,7 @@ export const parseQuery = (
   normalize: (name: string) => string
 ): Parsed => {
   const problems: string[] = [];
+  const display: { sort?: Sort; descending?: boolean } = {};
   const list = tokens(text);
   let at = 0;
 
@@ -264,15 +501,20 @@ export const parseQuery = (
         break;
       }
       at += 1;
+      const how = shown(token);
       if (token.kind === "open") {
         // oxlint-disable-next-line no-use-before-define -- the two read each other: a group holds alternatives, each of which is terms side by side.
         const group = either();
         if (group !== undefined) {
-          of.push(group);
+          of.push(token.negated ? { kind: "not", of: group } : group);
         }
         if (list[at]?.kind === "close") {
           at += 1;
         }
+      } else if (typeof how === "string") {
+        problems.push(how);
+      } else if (how) {
+        Object.assign(display, how);
       } else {
         const asked = read(token, formats, normalize);
         if (typeof asked === "string") {
@@ -313,5 +555,254 @@ export const parseQuery = (
     }
     at += 1;
   }
-  return { query: joined("and", parts) ?? { kind: "all" }, problems };
+  return {
+    query: joined("and", parts) ?? { kind: "all" },
+    problems,
+    ...display
+  };
+};
+
+const colourWords = ["white", "blue", "black", "red", "green", "colourless"];
+
+const rarityWords = [
+  "common",
+  "uncommon",
+  "rare",
+  "special",
+  "mythic",
+  "bonus"
+];
+
+const gameWords = ["in paper", "on Arena", "on Magic Online"];
+
+const statWords: Record<Stat, string> = {
+  power: "power",
+  toughness: "toughness",
+  loyalty: "loyalty"
+};
+
+/** Each thing `is:` asks, as a card is said to be it and not to be it. */
+const isWords: Record<Is, [string, string]> = {
+  permanent: ["it is a permanent", "it is not a permanent"],
+  spell: ["it is a spell", "it is not a spell"],
+  historic: ["it is historic", "it is not historic"],
+  commander: ["it can be a commander", "it cannot be a commander"],
+  hybrid: ["its cost has hybrid mana", "its cost has no hybrid mana"],
+  phyrexian: ["its cost has Phyrexian mana", "its cost has no Phyrexian mana"],
+  vanilla: [
+    "it is a creature with no text",
+    "it is not a creature with no text"
+  ],
+  split: ["it is a split card", "it is not a split card"],
+  flip: ["it is a flip card", "it is not a flip card"],
+  transform: ["it transforms", "it does not transform"],
+  meld: ["it melds", "it does not meld"],
+  leveler: ["it levels up", "it does not level up"],
+  dfc: ["it has two faces", "it does not have two faces"],
+  mdfc: [
+    "it is a modal card of two faces",
+    "it is not a modal card of two faces"
+  ],
+  adventure: ["it has an adventure", "it has no adventure"],
+  reserved: ["it is on the Reserved List", "it is not on the Reserved List"],
+  gamechanger: ["it is a game changer", "it is not a game changer"]
+};
+
+const listed = (words: string[]): string =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
+
+const named = (bits: number): string =>
+  listed(colourWords.filter((_, bit) => (bits >> bit) & 1));
+
+/** A number against another, as it is said, and as it is said not to be so: `at most 3` not so is `more than 3`. */
+const numbered = (operator: Operator, value: string, not: boolean): string => {
+  const [so, otherwise] = (
+    {
+      ":": ["is", "is not"],
+      "=": ["is", "is not"],
+      "!=": ["is not", "is"],
+      "<": ["is less than", "is at least"],
+      "<=": ["is at most", "is more than"],
+      ">": ["is more than", "is at most"],
+      ">=": ["is at least", "is less than"]
+    } as const
+  )[operator];
+  return `${not ? otherwise : so} ${value}`;
+};
+
+/** Some of a set against those asked for, as it is said: `plural` for a subject that is several (the colours), and not for one that is one (the colour identity). Nothing for what has no plain words of its own, which is "fewer than" and "more than" said not to be so. */
+const among = (
+  operator: Exclude<Operator, ":">,
+  plural: boolean,
+  not: boolean
+): string | undefined => {
+  if (operator === ">=") {
+    return plural
+      ? not
+        ? "do not include"
+        : "include"
+      : not
+        ? "does not include"
+        : "includes";
+  }
+  const be = plural ? "are" : "is";
+  if (operator === "=" || operator === "!=") {
+    return `${be}${not === (operator === "=") ? " not" : ""} exactly`;
+  }
+  if (operator === "<=") {
+    return `${be}${not ? " not" : ""} within`;
+  }
+  if (not) {
+    return undefined;
+  }
+  return operator === "<"
+    ? `${be} within, and fewer than,`
+    : `${plural ? "include" : "includes"}, and ${be} more than,`;
+};
+
+const costWords = ({ generic, symbols }: Cost): string =>
+  [...(generic > 0 ? [String(generic)] : []), ...symbols]
+    .map((symbol) => `{${symbol}}`)
+    .join("");
+
+// Scryfall's keys for the formats whose names are more than the key with a capital.
+const formatNames: Record<string, string> = {
+  standardbrawl: "Standard Brawl",
+  competitivebrawl: "Competitive Brawl",
+  paupercommander: "Pauper Commander",
+  duel: "Duel Commander",
+  oldschool: "Old School",
+  predh: "PreDH",
+  penny: "Penny Dreadful",
+  future: "Future Standard"
+};
+
+/** A format's name, by Scryfall's key for it: `paupercommander` is Pauper Commander. A key not known here is itself with a capital, which is the name of most. */
+export const formatName = (key: string): string =>
+  formatNames[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
+
+/** One term said in words, or nothing where it has none. */
+const said = (query: Query, not: boolean): string | undefined => {
+  const no = not ? " not" : "";
+  if (query.kind === "name") {
+    return query.exact
+      ? `the name is${no} “${query.text}”`
+      : `the name ${not ? "does not include" : "includes"} “${query.text}”`;
+  }
+  if (query.kind === "type" || query.kind === "text") {
+    return `the ${query.kind} ${not ? "does not include" : "includes"} “${query.text}”`;
+  }
+  if (
+    query.kind === "colors" ||
+    query.kind === "identity" ||
+    query.kind === "produces"
+  ) {
+    const subject =
+      query.kind === "colors"
+        ? "the colours"
+        : query.kind === "identity"
+          ? "the colour identity"
+          : "the mana it makes";
+    if (query.bits === 0 && query.kind !== "produces") {
+      return query.kind === "colors"
+        ? `it is${no} colourless`
+        : `the colour identity is${no} colourless`;
+    }
+    const how = among(
+      setOperator(query.kind, query.operator, query.bits),
+      query.kind === "colors",
+      not
+    );
+    return how === undefined
+      ? undefined
+      : `${subject} ${how} ${named(query.bits)}`;
+  }
+  if (query.kind === "many") {
+    const subject = query.of === "colors" ? "it" : "the colour identity";
+    return `${subject} has ${not ? "one colour or none" : "more than one colour"}`;
+  }
+  if (query.kind === "mv") {
+    return `the mana value ${numbered(query.operator, String(query.value), not)}`;
+  }
+  if (query.kind === "year") {
+    return `the year of its first printing ${numbered(query.operator, String(query.value), not)}`;
+  }
+  if (query.kind === "stat") {
+    const value =
+      typeof query.value === "number"
+        ? String(query.value)
+        : `the ${statWords[query.value]}`;
+    return `the ${statWords[query.of]} ${numbered(query.operator, value, not)}`;
+  }
+  if (query.kind === "rarity") {
+    const rarity = rarityWords[query.value] ?? "";
+    const which = (
+      {
+        ":": rarity,
+        "=": rarity,
+        "!=": `a rarity other than ${rarity}`,
+        "<": `a rarity below ${rarity}`,
+        "<=": `${rarity} or below`,
+        ">": `a rarity above ${rarity}`,
+        ">=": `${rarity} or above`
+      } as const
+    )[query.operator];
+    return `it was ${not ? "never" : "once"} printed at ${which}`;
+  }
+  if (query.kind === "legal") {
+    const standing =
+      query.standings === "b"
+        ? "banned"
+        : query.standings === "r"
+          ? "restricted"
+          : "legal";
+    return `it is${no} ${standing} in ${formatName(query.format)}`;
+  }
+  if (query.kind === "keyword") {
+    return `it ${not ? "does not have" : "has"} ${query.text}`;
+  }
+  if (query.kind === "game") {
+    return `it is${no} ${gameWords[query.game] ?? ""}`;
+  }
+  if (query.kind === "set") {
+    return `it was ${not ? "never" : "once"} printed in ${query.code.toUpperCase()}`;
+  }
+  if (query.kind === "cost") {
+    const how = among(
+      query.operator === ":" ? ">=" : query.operator,
+      false,
+      not
+    );
+    return how === undefined
+      ? undefined
+      : `the mana cost ${how} ${costWords(query.cost)}`;
+  }
+  if (query.kind === "is") {
+    return isWords[query.what][not ? 1 : 0];
+  }
+  return undefined;
+};
+
+/**
+ * A search said back in words, as what a card it finds is: `t:dragon mv<=4` is "the type includes “dragon” and the mana value is at most 4". Nothing for a search that asks nothing.
+ */
+export const describeQuery = (query: Query, not = false): string => {
+  if (query.kind === "all") {
+    return "";
+  }
+  if (query.kind === "not") {
+    return describeQuery(query.of, !not);
+  }
+  if (query.kind === "and" || query.kind === "or") {
+    // Each of several said apart, with one that is itself several in parentheses, so that "and" and "or" are never read as one run.
+    const parts = query.of.map((one) => {
+      const words = describeQuery(one, false);
+      return one.kind === "and" || one.kind === "or" ? `(${words})` : words;
+    });
+    const joined = parts.join(query.kind === "and" ? " and " : " or ");
+    return not ? `not (${joined})` : joined;
+  }
+  return said(query, not) ?? `it is not so that ${said(query, false) ?? ""}`;
 };
