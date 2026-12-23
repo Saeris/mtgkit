@@ -140,9 +140,18 @@ export const appHotkeys = defineAppHotkeys({
   }
 });
 
-/** How many copies the key that ran `card.count` asks for: the number on it, or four where a person gave the shortcut a key that is no number. */
-export const copiesAsked = ({ key }: KeyboardEvent): number =>
-  /^[1-9]$/u.test(key) ? Number(key) : 4;
+const NUMBERED = /^(?:Digit|Numpad)(?<number>[1-9])$/u;
+
+/** How many copies the key that ran `card.count` asks for: the number it types, or the number of the key it is where the row of numbers types something else until Shift is held (a French keyboard's 2 types é), since the shortcut is heard for where a key is as well as for what it types; or four where a person gave the shortcut a key that is no number. */
+export const copiesAsked = ({
+  key,
+  code
+}: Pick<KeyboardEvent, "key" | "code">): number => {
+  const number = /^[1-9]$/u.test(key)
+    ? key
+    : NUMBERED.exec(code)?.groups?.["number"];
+  return number === undefined ? 4 : Number(number);
+};
 
 /** The id, on every page, of the list of all of these (src/keys/drawer.tsx). */
 export const SHORTCUTS = "shortcuts";

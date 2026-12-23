@@ -1763,7 +1763,29 @@ describe("keeping decks in your own account", () => {
     expect(parts.filter((address) => address.includes("/more/"))).toHaveLength(
       1
     );
-    await page.keyboard.press("ControlOrMeta+a");
+    // Reading goes from card to card by the arrows, in the one place. Shut from inside it, the card stays shut and the focus is on the card that was being read: the browser sends it back to the one reading began at, which once opened that card again.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("i");
+    const read = page.locator("#reading");
+    const titled = read.locator("h4").first();
+    await titled.waitFor();
+    /** The name of the card being read, without the cost written after it. */
+    const called = async (): Promise<string> =>
+      titled.evaluate((title) => title.firstChild?.textContent ?? "");
+    const began = await called();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(called).not.toBe(began);
+    const second = await called();
+    await read.getByRole("button", { name: "Close" }).click();
+    await read.waitFor({ state: "hidden" });
+    await page.waitForTimeout(500);
+    await expect(read.isVisible()).resolves.toBe(false);
+    await expect(
+      page.evaluate(
+        () => document.activeElement?.closest("li")?.textContent ?? ""
+      )
+    ).resolves.toContain(second);
+    await page.keyboard.press("/");
     await page.keyboard.type("llanowar");
     // Four printings of the card are in the index, and a search finds cards, not printings.
     await page.getByText("1 card", { exact: true }).waitFor();
@@ -2000,6 +2022,21 @@ describe("keeping decks in your own account", () => {
     await white.waitFor();
     await expect
       .poll(async () => white.evaluate((one) => one === document.activeElement))
+      .toBe(true);
+
+    // From behind the deck too, where a narrow window shows one half at a time: each key shows the half it goes to, since the focus cannot go to what is not shown.
+    await page.keyboard.press("d");
+    await white.waitFor({ state: "hidden" });
+    await page.keyboard.press("f");
+    await white.waitFor();
+    await expect
+      .poll(async () => white.evaluate((one) => one === document.activeElement))
+      .toBe(true);
+    await page.keyboard.press("d");
+    await white.waitFor({ state: "hidden" });
+    await page.keyboard.press("/");
+    await expect
+      .poll(async () => field.evaluate((one) => one === document.activeElement))
       .toBe(true);
 
     // Left as it was found: the deck unchanged, and nothing kept that the rest of the run would meet.

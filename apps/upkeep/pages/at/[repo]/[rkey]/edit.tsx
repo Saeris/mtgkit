@@ -701,6 +701,9 @@ const EditDeck = ({
   );
   useFinds(cardFinds);
 
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+
   // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
   const [reading, setReading] = useState<{
     row: number;
@@ -709,6 +712,11 @@ const EditDeck = ({
   }>();
   const read = useCallback(
     (found: Found): void => {
+      // A card shut from inside it (its Close, or Escape after its buttons were pressed) sends the focus back to the picture it was first opened from, which the gallery takes for the next card to read: while the card is drawn and not open, nothing is being asked for.
+      const shut = document.getElementById("reading");
+      if (shut !== null && !shut.matches(":popover-open")) {
+        return;
+      }
       void (async (): Promise<void> => {
         const card = await cardOf(found);
         if (card === undefined) {
@@ -733,6 +741,13 @@ const EditDeck = ({
     const toggled = (event: Event): void => {
       if (event instanceof ToggleEvent && event.newState === "closed") {
         setReading(undefined);
+        // The focus, where the browser sent it back into the gallery, goes to the card that was being read and not to the one reading began at.
+        const tiles = list.current;
+        if (tiles?.contains(document.activeElement) === true) {
+          tiles
+            .querySelector<HTMLElement>(`li[data-row="${reading.row}"] button`)
+            ?.focus();
+        }
       }
     };
     shown.addEventListener("toggle", toggled);
@@ -770,21 +785,24 @@ const EditDeck = ({
       add(readFound, board);
     }
   }, [readFound, add, board]);
+  const readHeld =
+    readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
+  const oneMore = useRef<HTMLButtonElement>(null);
   const readLess = useCallback(() => {
     if (readFound) {
       remove(readFound, board);
+      // The last copy taken leaves this button with nothing to take, and the focus on a button that cannot be pressed is lost: it goes to the one beside it.
+      if (readHeld <= 1 && document.activeElement?.closest("#reading")) {
+        oneMore.current?.focus();
+      }
     }
-  }, [readFound, remove, board]);
-  const readHeld =
-    readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
+  }, [readFound, remove, board, readHeld]);
 
-  const field = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  useFinderKeys(field, list);
   useRoving(deckList);
   const showCards = useCallback(() => {
     setShow("cards");
   }, []);
+  useFinderKeys(field, list, showCards);
   const showDeck = useCallback(() => {
     setShow("deck");
   }, []);
@@ -1102,6 +1120,7 @@ const EditDeck = ({
           reading={reading?.row}
           field={field}
           list={list}
+          reveal={showCards}
         />
         {readingAs && readFound ? (
           <Oracle id="reading" card={readingAs} style={PLACED} wanted>
@@ -1121,6 +1140,7 @@ const EditDeck = ({
               <button
                 type="button"
                 className="button quiet"
+                ref={oneMore}
                 aria-label={`One more ${readFound.name}`}
                 onClick={readMore}
               >

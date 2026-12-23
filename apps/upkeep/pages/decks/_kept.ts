@@ -3,11 +3,17 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 
 // What this page set, for a browser that refused to keep it: the choice still holds until the page is closed.
 const held = new Map<string, string>();
+// The keys the browser last refused to keep, though it has something older under them: what this page set is newer than what the browser has.
+const refused = new Set<string>();
 const listening = new Set<() => void>();
 
 const textOf = (key: string): string | null => {
   try {
-    return localStorage.getItem(key) ?? held.get(key) ?? null;
+    return (
+      (refused.has(key) ? undefined : localStorage.getItem(key)) ??
+      held.get(key) ??
+      null
+    );
   } catch {
     return held.get(key) ?? null;
   }
@@ -43,7 +49,9 @@ export const useKept = <T>(
       held.set(key, written);
       try {
         localStorage.setItem(key, written);
+        refused.delete(key);
       } catch {
+        refused.add(key);
         // Not kept for later; still what this page has.
       }
       for (const changed of listening) {

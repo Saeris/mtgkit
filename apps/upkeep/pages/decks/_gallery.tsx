@@ -9,6 +9,7 @@ import {
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { CircleHelp, Info, Minus, SlidersHorizontal } from "lucide-react";
+import { flushSync } from "react-dom";
 import {
   useCallback,
   useEffect,
@@ -258,6 +259,8 @@ export interface FinderProps {
   /** The search's field and the gallery, for the page to send the focus to. */
   field: React.RefObject<HTMLInputElement | null>;
   list: React.RefObject<HTMLUListElement | null>;
+  /** Shows the search and the cards found, where a narrow window has them behind the deck: the focus cannot go to what is not shown. */
+  reveal?: () => void;
 }
 
 export const Finder = ({
@@ -274,7 +277,8 @@ export const Finder = ({
   reading,
   searches,
   field,
-  list
+  list,
+  reveal
 }: FinderProps): React.JSX.Element => {
   const [text, setText] = useState("");
   // The filters are the deck's, kept by the browser: a deck is built in one format and its colours from one sitting to the next. The searches a card was found by are kept for every deck.
@@ -320,13 +324,15 @@ export const Finder = ({
   );
   // To the filters from anywhere, shown first where a narrow window has them put away.
   useHotkey(appHotkeys["go.filters"], () => {
-    setOpen(true);
-    requestAnimationFrame(() => {
-      document
-        .getElementById("search-filters")
-        ?.querySelector<HTMLElement>("button:enabled, select:enabled")
-        ?.focus();
+    // Drawn before the focus is sent, which cannot go to what is not there yet.
+    flushSync(() => {
+      reveal?.();
+      setOpen(true);
     });
+    document
+      .getElementById("search-filters")
+      ?.querySelector<HTMLElement>("button:enabled, select:enabled")
+      ?.focus();
   });
   useHotkey(appHotkeys["cards.shown"], () => {
     keepShown(shownAs === "list" ? "pictures" : "list");
@@ -344,9 +350,16 @@ export const Finder = ({
     [filters, keepFilters]
   );
   // The order is not a filter: it is kept when the filters are cleared.
-  const cleared = useCallback(() => {
-    keepFilters({ ...NO_FILTERS, sort: filters.sort });
-  }, [filters.sort, keepFilters]);
+  const cleared = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      keepFilters({ ...NO_FILTERS, sort: filters.sort });
+      // The button is gone once there is nothing to clear, and the focus the keys had on it would be nowhere: it goes to the field. A pointer's press is left alone, which on a phone would bring the keyboard up over the cards.
+      if (event.currentTarget.matches(":focus-visible")) {
+        field.current?.focus();
+      }
+    },
+    [filters.sort, keepFilters, field]
+  );
   const shown = useCallback(() => {
     setOpen((before) => !before);
   }, []);
@@ -457,7 +470,7 @@ export const Finder = ({
   // A new search starts at its top.
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
-  }, [query, list]);
+  }, [query, within, filters.sort, list]);
 
   const byRow = useMemo(
     () => new Map(cards.map((card) => [String(card.row), card])),
@@ -638,12 +651,17 @@ export const Finder = ({
             onChange={typed}
             onKeyDown={keyed}
           />
+          {/* Said to whoever has the page read to them, from an element that is always here: one that arrived with its words in it would not be read. */}
+          <output className={styles.heard}>
+            {first === undefined
+              ? ""
+              : `Right arrow finishes it as ${first.term}: ${first.says}`}
+          </output>
           {/* Over what is under the field, and only while the field has the focus: it is of what is being typed. A press on one must not take the focus from the field, which would hide them before the press was done. */}
           {offers.length > 0 ? (
             <fieldset
               className={styles.offers}
               aria-label="Ways to finish the search"
-              aria-live="polite"
             >
               {offers.map(({ text: whole, term, says }, at) => (
                 <button
@@ -961,13 +979,22 @@ export const Finder = ({
 /** Registered by the page for the whole editor: the keys that send the focus to the search or to the cards found, from wherever it is. */
 export const useFinderKeys = (
   field: React.RefObject<HTMLInputElement | null>,
-  list: React.RefObject<HTMLUListElement | null>
+  list: React.RefObject<HTMLUListElement | null>,
+  reveal?: () => void
 ): void => {
+  // Shown first, and drawn, where a narrow window has them behind the deck: the focus cannot go to what is not shown.
+  const shown = useCallback(() => {
+    if (reveal) {
+      flushSync(reveal);
+    }
+  }, [reveal]);
   useHotkey(appHotkeys["go.search"], () => {
+    shown();
     field.current?.focus();
     field.current?.select();
   });
   useHotkey(appHotkeys["go.cards"], () => {
+    shown();
     stopOf(list.current)?.focus();
   });
 };

@@ -360,7 +360,7 @@
   }
 }
 
-/* What the answer chosen looks like, to the side of the palette where the window is wide enough to have that room beside it; nowhere else, where the answers need all there is. */
+/* What the answer chosen looks like, to the side of the palette where the window is wide enough to have that room beside it; nowhere else, where the answers need all there is. The palette draws it only from this width (ROOM in palette.tsx), so the two say the same. */
 [data-palette-preview] {
   display: none;
 
