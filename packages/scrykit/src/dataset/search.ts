@@ -1234,14 +1234,14 @@ export const createCardSearch = (
           (a, b) => shade(colors[a] ?? 0) - shade(colors[b] ?? 0) || a - b
         );
       } else if (sort === "rank" && named.length > 0) {
-        // The card the words spell, before the rest: `opt` is Opt before it is Optimistic Scavenger. No further than that: of the cards whose names start with `bolt`, none is the Lightning Bolt most decks mean.
+        // The card the words spell, before the rest: `opt` is Opt before it is Optimistic Scavenger, and `fire` is Fire // Ice before it is Mossfire Valley, since a card of two faces is called by one of them as often as by both. No further than that: of the cards whose names start with `bolt`, none is the Lightning Bolt most decks mean.
         const spelt = named.join(" ");
         const compared = plainNames();
+        const halves = faceNames();
+        const spells = (row: number): boolean =>
+          compared[row] === spelt || (halves[row]?.includes(spelt) ?? false);
         // A sort keeps the order of those it finds alike, which is the order of their ranks.
-        hits.sort(
-          (a, b) =>
-            Number(compared[b] === spelt) - Number(compared[a] === spelt)
-        );
+        hits.sort((a, b) => Number(spells(b)) - Number(spells(a)));
       }
       if (measured !== undefined) {
         // In the direction asked for and not turned round after: a sort keeps the order of those it finds alike, which is the order of their ranks, and what has nothing to be ordered by is last either way.

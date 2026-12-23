@@ -450,6 +450,20 @@ describe("searching", () => {
     expect(found(reader(), "opt")).toEqual(["Opt", "Optimistic Scavenger"]);
   });
 
+  it("puts the card one of whose faces the words spell before more played cards too, since a card of two faces is called by one of them as often as by both", () => {
+    const split = reader({}, [
+      source({ name: "Mossfire Valley", rank: 1 }),
+      source({ name: "Fire // Ice", faces: ["Fire", "Ice"], rank: 2 }),
+      source({ name: "Fire Diamond", rank: 3 })
+    ]);
+    // By how much each is played, Fire // Ice is between the two: it is first because `fire` is the whole name of its first half, and the others keep their order after it.
+    expect(found(split, "fire")).toEqual([
+      "Fire // Ice",
+      "Mossfire Valley",
+      "Fire Diamond"
+    ]);
+  });
+
   it("finds a name by its letters alone, whatever its accents, apostrophes and case", () => {
     expect(found(reader(), "lim duls")).toEqual(["Lim-Dûl's Vault"]);
   });
