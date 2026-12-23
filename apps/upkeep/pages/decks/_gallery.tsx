@@ -73,6 +73,7 @@ export interface Results {
 
 const NO_FORMATS: readonly string[] = [];
 const NO_OFFERS: readonly Completion[] = [];
+const NO_NAMES: readonly string[] = [];
 
 /**
  * The cards `query` finds in the search file at `parts` among those `within` finds, in the order `sort`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
@@ -81,7 +82,8 @@ export const useCardSearch = (
   parts: SearchPaths | null,
   query: string,
   within = "",
-  sort: Sort = "rank"
+  sort: Sort = "rank",
+  among?: string
 ): Results => {
   // What was found last stays until the next answer replaces it: a gallery emptied for the moment a search takes would flash at every letter.
   const [found, setFound] = useState<{
@@ -116,6 +118,9 @@ export const useCardSearch = (
           parts,
           query,
           within,
+          ...(among === undefined
+            ? {}
+            : { among: among === "" ? [] : among.split("\n") }),
           sort,
           from,
           count: PAGE
@@ -145,7 +150,7 @@ export const useCardSearch = (
         }
       })();
     },
-    [parts, query, within, sort]
+    [parts, query, within, sort, among]
   );
   useEffect(() => {
     ask(0);
@@ -297,11 +302,27 @@ export const Finder = ({
   const query = useSettled(text, 120).trim();
   const within = useMemo(() => withinOf(filters), [filters]);
   const narrowed = narrowing(filters);
+  // Among the deck's cards, the names the search is kept to: the deck's, and those it had since its cards were first shown, so that a card whose last copy is taken away stays where the keys are on it, to be added again, and is not gone from under them.
+  const [since, setSince] = useState(NO_NAMES);
+  const names = useMemo(
+    () =>
+      filters.held
+        ? [...new Set([...since, ...copies.keys()])].toSorted()
+        : NO_NAMES,
+    [filters.held, since, copies]
+  );
+  // More of them as cards are added, and none once every card is searched again.
+  if (names.length !== since.length) {
+    setSince(names);
+  }
+  // One name to a line: the same names are the same search, however often the deck that has them is drawn again.
+  const among = filters.held ? names.join("\n") : undefined;
   const results = useCardSearch(
     search?.parts ?? null,
     query,
     within,
-    filters.sort
+    filters.sort,
+    among
   );
   const { cards, more } = results;
   const titles = useMemo(
@@ -323,6 +344,8 @@ export const Finder = ({
         keepShown(value === "list" ? "list" : "pictures");
       } else if (name === "type" || name === "format" || name === "game") {
         keepFilters({ ...filters, [name]: value });
+      } else if (name === "among") {
+        keepFilters({ ...filters, held: value === "deck" });
       }
     },
     [filters, keepFilters, keepShown]
@@ -342,6 +365,10 @@ export const Finder = ({
   useHotkey(appHotkeys["cards.shown"], () => {
     keepShown(shownAs === "list" ? "pictures" : "list");
   });
+  useHotkey(appHotkeys["cards.held"], () => {
+    reveal?.();
+    keepFilters({ ...filters, held: !filters.held });
+  });
   const coloured = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       keepFilters({
@@ -357,13 +384,24 @@ export const Finder = ({
   // The order is not a filter: it is kept when the filters are cleared.
   const cleared = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
-      keepFilters({ ...NO_FILTERS, sort: filters.sort });
+      // Which cards are searched is not one of the filters, and is left as it is, as the order is.
+      keepFilters({ ...NO_FILTERS, held: filters.held, sort: filters.sort });
       // The button is gone once there is nothing to clear, and the focus the keys had on it would be nowhere: it goes to the field. A pointer's press is left alone, which on a phone would bring the keyboard up over the cards.
       if (event.currentTarget.matches(":focus-visible")) {
         field.current?.focus();
       }
     },
-    [filters.sort, keepFilters, field]
+    [filters.held, filters.sort, keepFilters, field]
+  );
+  // Every card again, from a search the deck's own cards had nothing for.
+  const widened = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      keepFilters({ ...filters, held: false });
+      if (event.currentTarget.matches(":focus-visible")) {
+        field.current?.focus();
+      }
+    },
+    [filters, keepFilters, field]
   );
   const shown = useCallback(() => {
     setOpen((before) => !before);
@@ -811,6 +849,8 @@ export const Finder = ({
                       ? "No cards"
                       : `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`}
                   </b>
+                  {/* Said before what was asked of them, and not as part of it: the deck's cards are what is searched, and not something a card is asked. */}
+                  {filters.held ? " in the deck" : ""}
                   {results.said === "" ? "" : ` where ${results.said}`}
                   {results.problems.map((problem) => (
                     <span key={problem} className={styles.problem}>
@@ -851,21 +891,43 @@ export const Finder = ({
                   : "Clear filters"}
               </button>
             ) : null}
+            {/* A search the deck has nothing for is as often one for a card to add to it. */}
+            {filters.held &&
+            results.status === "found" &&
+            results.total === 0 ? (
+              <button type="button" className={styles.clear} onClick={widened}>
+                Search every card
+              </button>
+            ) : null}
           </span>
           {/* How the cards found are shown is of the cards and not of what is searched for: at the end of the line that says how many there are, where a narrow window has it without opening the filters. */}
-          <select
-            name="shown"
-            className={`${styles.pick} ${styles.view}`}
-            aria-label="Show as"
-            value={shownAs}
-            onChange={picked}
-          >
-            {SHOWN.map(({ key, name }) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <span className={styles.views}>
+            {/* Which cards are looked through is beside how they are shown, and not among the filters: the deck as its pictures is a way of looking at the deck, which a narrow window has here without opening them. */}
+            <select
+              name="among"
+              className={`${styles.pick} ${styles.view}`}
+              aria-label="Search among"
+              disabled={search === null}
+              value={filters.held ? "deck" : ""}
+              onChange={picked}
+            >
+              <option value="">Every card</option>
+              <option value="deck">In the deck</option>
+            </select>
+            <select
+              name="shown"
+              className={`${styles.pick} ${styles.view}`}
+              aria-label="Show as"
+              value={shownAs}
+              onChange={picked}
+            >
+              {SHOWN.map(({ key, name }) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </span>
         </p>
         {text === "" && recent.length > 0 ? (
           <div className={styles.recent}>

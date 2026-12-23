@@ -251,12 +251,21 @@ export interface CardSearch {
   /** A search answered in the order asked for, or the one the search asks for itself (`order:name`, `direction:desc`), which a person typed last. `within` is another search that every card found must answer too, such as what a page's filters ask: read apart from the text, so that an `or` or a quotation mark left open in one does not reach the other. */
   search(
     text: string,
-    options?: { sort?: Sort; descending?: boolean; within?: string }
+    options?: {
+      sort?: Sort;
+      descending?: boolean;
+      within?: string;
+      /** The names of the only cards to find, as a deck's list or a collection's has them: each a card's whole name or the name of its front face, in any case. Not a search to be said back in words, which a hundred names would not be. */
+      among?: Iterable<string>;
+    }
   ): Searched;
   /**
    * A search that finds nothing, written again with the words of its names spelt as the cards spell them, where that finds something: `lightnig bolt` is `lightning bolt`. Undefined for a search that finds cards, that has no name in it, or whose names are near no card's. Only the words typed as part of a name are spelt again, a word of four letters or more by one slip (a letter added, left out or changed, or two side by side swapped) and one of eight or more by two; a word still being typed is finished as the word it was begun as. Of the words as near, one that is a card's whole name is taken first, and then the one the most played card has. The rest of the search is as it was written.
    */
-  respell(text: string, options?: { within?: string }): string | undefined;
+  respell(
+    text: string,
+    options?: { within?: string; among?: Iterable<string> }
+  ): string | undefined;
   card(row: number): Found;
   /** How the card stands in a format: `l` legal, `r` restricted, `b` banned, `n` not legal. */
   standing(row: number, format: string): string;
@@ -576,6 +585,16 @@ export const createCardSearch = (
   const plainNames = (): string[] => {
     plain ??= names.map(normalizeName);
     return plain;
+  };
+
+  // The name of each card's front face as a search compares it, and nothing for a card of one name: what a list names a card of two faces by as often as by both.
+  let fronts: string[] | undefined;
+  const frontNames = (): string[] => {
+    fronts ??= names.map((name) => {
+      const end = name.indexOf(" // ");
+      return end === -1 ? "" : normalizeName(name.slice(0, end));
+    });
+    return fronts;
   };
 
   // Each word of the names of the cards a deck holds, with the place of the most played card that has it: what a word of a search that finds nothing may have been meant as. Made for the first search that needs spelling again.
@@ -906,7 +925,17 @@ export const createCardSearch = (
       if (asked.more && more === undefined) {
         return { query, rows: [], problems, apart: 0, needs: "more" };
       }
-      const found = test(query);
+      const answers = test(query);
+      let found = answers;
+      if (options.among !== undefined) {
+        const among = new Set([...options.among].map(normalizeName));
+        const compared = plainNames();
+        const faces = frontNames();
+        found = (row): boolean =>
+          (among.has(compared[row] ?? "") ||
+            (faces[row] !== "" && among.has(faces[row] ?? ""))) &&
+          answers(row);
+      }
       const order = sort === "rank" ? ranked : undefined;
       // A card no deck holds is found only by a search that says so (`include:extras`) or asks for its type (`t:plane`) by a whole word of it: otherwise every search by colour or mana value would be led by schemes and planes, and so would a type half typed (`t:a`, on the way to `t:artifact`).
       const extras = parsed.extras === true || also.extras === true;

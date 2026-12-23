@@ -2591,6 +2591,38 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     await none.waitFor({ state: "hidden" });
+
+    // The deck is looked at as its pictures where the cards found are, by one key: only the cards it holds, said to be, and searched as every card is.
+    const said = page.locator("#search-said");
+    const told = async (): Promise<string | null> => said.textContent();
+    await page.keyboard.press("o");
+    await expect
+      .poll(told)
+      .toBe("1 card in the deck where the name includes “llanowar”");
+    await expect(
+      page.getByLabel("Search among", { exact: true }).inputValue()
+    ).resolves.toBe("deck");
+    await field.fill("");
+    await expect.poll(told).toBe("1 card in the deck");
+    // A card whose last copy is taken away stays under the keys that took it, to be added again: a slip is one key to mend, and the card is not gone from under the hand.
+    await field.press("Enter");
+    await page.keyboard.press("-");
+    await page.getByText("Took one Llanowar Elves from the deck.").waitFor();
+    await none.waitFor();
+    await expect.poll(told).toBe("1 card in the deck");
+    await page.keyboard.press("+");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    // A search the deck has nothing for says that it is the deck that was searched, and every card is one press away.
+    await field.fill("t:land");
+    await expect
+      .poll(told)
+      .toBe("No cards in the deck where the type includes “land”");
+    await page.getByRole("button", { name: "Search every card" }).click();
+    await expect.poll(told).toBe("1 card where the type includes “land”");
+    await expect(
+      page.getByLabel("Search among", { exact: true }).inputValue()
+    ).resolves.toBe("");
+
     await save();
     await page.getByRole("heading", { name: "From nothing" }).waitFor();
     const kept = (await listDecks(repo, alice.did)).find(

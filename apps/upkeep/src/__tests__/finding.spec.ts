@@ -20,9 +20,12 @@ describe("the filters of a search", () => {
         type: "Instant",
         format: "modern",
         game: "arena",
+        held: false,
         sort: "mv"
       })
     ).toBe("id<=ur t:instant f:modern game:arena");
+    // Nor is the deck's cards alone a search of words: it is which cards are searched, and is asked apart.
+    expect(withinOf({ ...NO_FILTERS, held: true })).toBe("");
     // The order is no search: it changes where a card is, not whether it is found.
     expect(withinOf({ ...NO_FILTERS, sort: "name" })).toBe("");
   });
@@ -38,6 +41,8 @@ describe("the filters of a search", () => {
       narrowing({ ...NO_FILTERS, colours: ["W", "B"], format: "pauper" })
     ).toBe(2);
     expect(narrowing({ ...NO_FILTERS, sort: "color" })).toBe(0);
+    // Nor do the deck's cards alone: which cards are searched is beside the filters, with its own way back.
+    expect(narrowing({ ...NO_FILTERS, held: true, type: "Land" })).toBe(1);
   });
 
   it("presses a colour on and off, in Magic's order whichever was pressed first, with colourless alone or not at all", () => {
@@ -53,10 +58,17 @@ describe("the filters of a search", () => {
       type: "Creature",
       format: "standard",
       game: "",
+      held: true,
       sort: "rank"
     };
 
     expect(readFilters(JSON.stringify(filters))).toEqual(filters);
+    // What a page before this one kept says nothing of the deck's cards alone, and is still the filters it was.
+    const { held: _, ...before } = filters;
+    expect(readFilters(JSON.stringify(before))).toEqual({
+      ...filters,
+      held: false
+    });
     expect(readFilters(null)).toEqual(NO_FILTERS);
     expect(readFilters("{")).toEqual(NO_FILTERS);
     expect(readFilters(JSON.stringify({ ...filters, sort: "price" }))).toEqual(

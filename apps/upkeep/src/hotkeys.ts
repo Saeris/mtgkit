@@ -41,6 +41,15 @@ export const appHotkeys = defineAppHotkeys({
       group: "The cards found"
     }
   },
+  "cards.held": {
+    hotkey: "O",
+    meta: {
+      name: "Only the deck's cards",
+      description:
+        "Shows the cards the deck holds where the cards found are, to look at as their pictures and to search among, or every card again.",
+      group: "The cards found"
+    }
+  },
   "card.add": {
     // Not Enter, which presses whatever has the focus: a card found, which adds it, and a card of the deck, which opens it to be read.
     hotkey: { default: "+", alternates: ["="] },
