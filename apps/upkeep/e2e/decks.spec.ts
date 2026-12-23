@@ -3359,6 +3359,36 @@ describe("keeping decks in your own account", () => {
         ])
     );
     expect(drafts).toEqual([[decodeURIComponent(second), "Half built"]]);
+    // A deck is called "New deck" until it is named, so whoever has started one has a deck of that name, and may have several. The way to start another is above them, the first answer to "new", and not under as many decks as are called what it is called. On the front page, read afresh, which asks for the decks again and has no cards to find first, and by letters nothing was chosen for before, which would be first whatever the order.
+    const third = page.url();
+    await page.goto(origin);
+    await page.getByRole("button", { name: "New deck" }).waitFor();
+    // Asked for until it is there: a page just read listens for its keys a moment after it is drawn.
+    await expect
+      .poll(async () => {
+        if (!(await palette.isVisible())) {
+          await page.keyboard.press("ControlOrMeta+k");
+        }
+        return palette.isVisible();
+      })
+      .toBe(true);
+    await page.keyboard.type("new");
+    await palette
+      .getByRole("group", { name: "Your decks" })
+      .getByRole("option")
+      .filter({ hasText: "New deck" })
+      .first()
+      .waitFor();
+    await expect(
+      palette.getByRole("option", { selected: true }).textContent()
+    ).resolves.toBe("New deck");
+    await expect(
+      palette.getByRole("list", { name: "What the keys do here" }).textContent()
+    ).resolves.toContain("Start a deck with no cards");
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    await page.goto(third);
+    await page.getByText("No cards yet.").waitFor();
 
     // Two cards pressed one straight after the other are both added, though each is looked up first and the page asks its server one thing at a time: the second asking does not end the first unanswered.
     await page.route("**/edit?cards**", async (asked) => {

@@ -1,4 +1,4 @@
-// What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the app's pages and their own decks, by name.
+// What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the ways to start a deck, their own decks and the app's pages, by name.
 import { action, useRouter } from "@void/react";
 import { useMemo } from "react";
 import * as v from "valibot";
@@ -19,11 +19,14 @@ const start = async (): Promise<string | undefined> => {
   return starting;
 };
 
-// Where the palette goes, and the one thing it makes: a deck with no cards, saved and opened in its editor as the button on the front page does it (pages/index.server.ts), whose answer the router follows there.
+// The ways to a deck that is not there yet: one with no cards, saved and opened in its editor as the button on the front page does it (pages/index.server.ts), whose answer the router follows there, and the page a list is pasted into. They are found above a person's decks, and not with the pages, under them: a deck is called "New deck" until it is named, so whoever has started a few has that many answers to "new" that are called what the way to start one is called.
+const STARTS = [
+  { path: "/?start", name: "New deck", does: "Start a deck with no cards" },
+  { path: "/decks/new", name: "Import a deck", does: "Open the page" }
+] as const;
+// Where else the palette goes.
 const PAGES = [
-  { path: "/", name: "Your decks", does: "Open the page" },
-  { path: "/decks/new", name: "Import a deck", does: "Open the page" },
-  { path: "/?start", name: "New deck", does: "Start a deck with no cards" }
+  { path: "/", name: "Your decks", does: "Open the page" }
 ] as const;
 
 const answer = v.object({
@@ -58,15 +61,45 @@ const listed = async (): Promise<Listed> => {
   return asked.decks;
 };
 
-/** Gives the palette the app's pages and the decks of whoever is signed in. Nothing for anyone else, who has one page. */
+/** Gives the palette the ways to start a deck, the decks of whoever is signed in and the app's pages. Nothing for anyone else, who has one page. */
 export const usePlaces = (signedIn: boolean): void => {
   const router = useRouter();
+  const starts = useMemo<Finds | null>(
+    () =>
+      signedIn
+        ? {
+            title: "Start a deck",
+            order: 1,
+            find: (query): Find[] =>
+              ranked(query, STARTS, ({ name }) => name).map(
+                ({ path, name, does }) =>
+                  path === "/?start"
+                    ? {
+                        id: path,
+                        name,
+                        does,
+                        slow: "Starting a deck…",
+                        run: start
+                      }
+                    : {
+                        id: path,
+                        name,
+                        does,
+                        run: (): void => {
+                          void router.visit(path);
+                        }
+                      }
+              )
+          }
+        : null,
+    [signedIn, router]
+  );
   const mine = useMemo<Finds | null>(
     () =>
       signedIn
         ? {
             title: "Your decks",
-            order: 1,
+            order: 2,
             find: async (query): Promise<Find[]> =>
               ranked(query, await listed(), ({ name }) => name)
                 .slice(0, 8)
@@ -91,31 +124,23 @@ export const usePlaces = (signedIn: boolean): void => {
       signedIn
         ? {
             title: "Go to",
-            order: 2,
+            order: 3,
             find: (query): Find[] =>
               ranked(query, PAGES, ({ name }) => name).map(
-                ({ path, name, does }) =>
-                  path === "/?start"
-                    ? {
-                        id: path,
-                        name,
-                        does,
-                        slow: "Starting a deck…",
-                        run: start
-                      }
-                    : {
-                        id: path,
-                        name,
-                        does,
-                        run: (): void => {
-                          void router.visit(path);
-                        }
-                      }
+                ({ path, name, does }) => ({
+                  id: path,
+                  name,
+                  does,
+                  run: (): void => {
+                    void router.visit(path);
+                  }
+                })
               )
           }
         : null,
     [signedIn, router]
   );
+  useFinds(starts);
   useFinds(mine);
   useFinds(pages);
 };
