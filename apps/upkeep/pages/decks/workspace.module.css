@@ -1108,6 +1108,15 @@
     scroll-padding-block: 2rem;
   }
 
+  /* Where the page itself scrolls, in a window too short to hold the workspace (pages/layout.module.css), a list scrolled to its end hands the scroll on to the page: the rest of the page is otherwise reached only from the narrow lines around the lists. */
+  @media (width < 56rem) and (height < 38rem),
+    (width >= 56rem) and (height < 30rem) {
+    .gallery,
+    .deck {
+      overscroll-behavior: auto;
+    }
+  }
+
   /* Which board a card found is added to. */
   .adding {
     position: sticky;
