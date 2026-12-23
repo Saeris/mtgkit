@@ -2535,6 +2535,33 @@ describe("keeping decks in your own account", () => {
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 
+  it("answers a search typed into the field before the page's script has come, and leaves it in the field", async () => {
+    // The server draws the editor with its search field in it, and on a slow connection the field is there to be typed in for seconds before the script that answers a search. React leaves what was typed in the field as it takes the page over and tells nobody, so the next time the field was drawn it was emptied, under the hands of whoever was typing, and the cards shown were every card.
+    const [deck] = await listDecks(repo, alice.did);
+    const scripts = /\.js(?:\?|$)/u;
+    const come = Promise.withResolvers<undefined>();
+    await page.route(scripts, async (asking) => {
+      await come.promise;
+      await asking.fallback();
+    });
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`,
+      { waitUntil: "commit" }
+    );
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await field.fill("elves");
+    come.resolve(undefined);
+
+    await expect
+      .poll(async () => page.locator("#search-said").textContent(), {
+        timeout: 10_000
+      })
+      .toBe("1 card where the name includes “elves”");
+    await expect(field.inputValue()).resolves.toBe("elves");
+    await page.waitForLoadState("networkidle");
+    await page.unroute(scripts);
+  });
+
   it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
     const [deck, another] = await listDecks(repo, alice.did);
     const editorOf = (uri: string | undefined): string =>
