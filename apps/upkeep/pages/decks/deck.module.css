@@ -62,25 +62,6 @@
     gap: 0.5rem 1rem;
   }
 
-  .rename {
-    display: grid;
-    gap: 0.5rem;
-    min-width: min(18rem, calc(100vw - 4rem));
-  }
-
-  .rename label {
-    font-weight: 600;
-  }
-
-  .rename input {
-    min-height: 2.75rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--fg);
-  }
-
   .buttons {
     display: flex;
     flex-wrap: wrap;

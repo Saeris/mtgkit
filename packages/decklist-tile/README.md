@@ -54,8 +54,8 @@ The guide at [mtgkit.dev/guides/decklist-tile](https://mtgkit.dev/guides/decklis
 ## Decks on a PDS
 
 - `saveDeck(account, deck)` writes a new record and returns its `uri` and `cid`. The deck is checked against its schema first, because a PDS that does not know the lexicon stores whatever it is given.
-- `readDeck(handle, uri)` reads one back, and `listDecks(handle, repo)` every deck of a repository, newest first. Reading needs no session: `reader("https://pds.example")` is a `handle` for anyone. A record under the collection that is not a deck is still listed, without a `deck`, so that it can be found and deleted.
-- `updateDeck(account, rkey, change, now)` reads the record and writes what `change` makes of it over the version it read. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over.
+- `readDeck(handle, uri)` reads one back (`readDeckVersion(handle, uri)` gives `{ deck, cid }`, the version read), and `listDecks(handle, repo)` every deck of a repository, newest first. Reading needs no session: `reader("https://pds.example")` is a `handle` for anyone. A record under the collection that is not a deck is still listed, without a `deck`, so that it can be found and deleted.
+- `updateDeck(account, rkey, change, now)` reads the record and writes what `change` makes of it over the version it read. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over. Pass `{ from: cid }` as a fifth argument when the change was made from a version read earlier, such as a deck edited on a page: one changed somewhere else since then is refused the same way, before anything is written, whether or not the PDS checks `swapRecord`.
 - `deleteDeck(account, rkey)` deletes one.
 - A call the PDS refuses throws a `PdsError`, whose `code` is the error the PDS named, such as `RecordNotFound`.
 

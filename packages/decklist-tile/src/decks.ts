@@ -26,6 +26,7 @@ export {
   listDecks,
   PdsError,
   readDeck,
+  readDeckVersion,
   reader,
   saveDeck,
   signIn,
