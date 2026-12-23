@@ -1549,6 +1549,13 @@
       flex: 1 1 calc(100% - 6.5rem);
     }
 
+    /* Where the window is wide enough for it, a phone on its side or a small tablet, the name and all that is done with the deck are one line, as they are beside the deck: a line saved is most of a row of cards in a window as short as a phone on its side. Wide enough is with the buttons a changed deck has, which are the most: narrower, the last of them would go to a line by itself. */
+    @media (width >= 44rem) {
+      .bar h1 {
+        flex: 1 1 12rem;
+      }
+    }
+
     .state {
       position: absolute;
       inline-size: 1px;

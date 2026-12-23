@@ -2590,6 +2590,11 @@ describe("keeping decks in your own account", () => {
     expect(room.list).toBeGreaterThanOrEqual(room.card);
     // What does not fit in the window is scrolled to, as on any page.
     expect(room.under).toBeGreaterThan(0);
+
+    // And the deck's name is on one line with what is done with the deck, where a window is wide enough: on two, as on a phone held upright, the second is most of a row of cards that such a window does not have.
+    const named = await page.getByLabel("Deck name").boundingBox();
+    const done = await page.getByRole("link", { name: "Done" }).boundingBox();
+    expect(done?.y).toBeLessThan((named?.y ?? 0) + (named?.height ?? 0));
   });
 
   it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
