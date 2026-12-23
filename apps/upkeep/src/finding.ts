@@ -1,6 +1,6 @@
 // What the editor's search is asked beside what is typed. The filters a person sets with a press are each written in the syntax they could have typed (@mtgkit/scrykit/dataset) and searched as a second search that every card found must answer too, so that what the page says back of a search says its filters with it. The searches a person found a card by are kept to make again. Both are the browser's to keep (the filters for each deck, since a deck is built in one format and its colours from one sitting to the next), and neither is the account's. Pure: the page reads and writes the storage.
 import type { Row } from "@mtgkit/decklist-tile/view";
-import { GAMES, type Found, type Sort } from "@mtgkit/scrykit/dataset";
+import { FALLING, GAMES, type Found, type Sort } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
 
 /** A card as it is shown when it is opened to be read: its faces, and its page on Scryfall. */
@@ -53,11 +53,30 @@ export const SORTS: ReadonlyArray<{ key: Sort; name: string }> = [
   { key: "toughness", name: "Toughness" }
 ];
 
-/** The games a card may be in, each by what a person calls it. */
+/** What each order begins with: as it runs of itself, and turned round. */
+const WAYS: Record<Sort, readonly [string, string]> = {
+  rank: ["The most played first", "The least played first"],
+  name: ["A to Z", "Z to A"],
+  mv: ["The least mana value first", "The greatest mana value first"],
+  color: ["White first and colourless last", "Colourless first and white last"],
+  released: ["The newest first", "The oldest first"],
+  power: ["The greatest power first", "The least power first"],
+  toughness: ["The greatest toughness first", "The least toughness first"]
+};
+
+/** What comes first in an order that runs this way, in words: an order's name does not say, and three of them run from the greatest down of themselves (`FALLING`). */
+export const wayOf = (sort: Sort, descending: boolean): string =>
+  WAYS[sort][descending === FALLING.includes(sort) ? 0 : 1];
+
+/** Whether an order that is to run this way is turned round from the way it runs of itself, which is what the filters keep of it. */
+export const turnedTo = (sort: Sort, descending: boolean): boolean =>
+  descending !== FALLING.includes(sort);
+
+/** The games a card may be in, each by what a person calls it, in few letters: the filters share a line, and what was chosen is said in full under them ("it is on Magic Online"). */
 export const GAME_NAMES: Record<string, string> = {
   paper: "Paper",
   arena: "Arena",
-  mtgo: "Magic Online"
+  mtgo: "MTGO"
 };
 
 export interface Filters {
@@ -72,6 +91,8 @@ export interface Filters {
   /** Whether only the cards the deck holds are found: the deck looked at as its pictures, and searched as every card is. */
   held: boolean;
   sort: Sort;
+  /** Whether the order runs the other way round than it does of itself: an order chosen anew is not, whatever the last one was. */
+  reversed: boolean;
 }
 
 export const NO_FILTERS: Filters = {
@@ -80,8 +101,13 @@ export const NO_FILTERS: Filters = {
   format: "",
   game: "",
   held: false,
-  sort: "rank"
+  sort: "rank",
+  reversed: false
 };
+
+/** Whether the cards the filters ask for come the greatest first. */
+export const descends = ({ sort, reversed }: Filters): boolean =>
+  FALLING.includes(sort) !== reversed;
 
 /**
  * The filters as a search, for `search`'s `within`. The colours are those a deck is being built in, so a card is found when all its colours are among them: a deck of two colours plays the cards of each, of both, and of neither.
@@ -124,7 +150,8 @@ const kept = v.object({
   game: v.union([v.literal(""), v.picklist(GAMES)]),
   // Not in what a page before this one kept, which is still read.
   held: v.optional(v.boolean(), false),
-  sort: v.picklist(SORTS.map(({ key }) => key))
+  sort: v.picklist(SORTS.map(({ key }) => key)),
+  reversed: v.optional(v.boolean(), false)
 });
 
 /** Where the browser keeps the filters of one deck's search. */

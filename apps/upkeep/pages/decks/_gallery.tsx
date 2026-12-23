@@ -8,7 +8,15 @@ import {
 } from "@mtgkit/scrykit/dataset";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
-import { CircleHelp, Info, Minus, SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowDownNarrowWide,
+  ArrowDownWideNarrow,
+  CircleHelp,
+  Info,
+  Minus,
+  SlidersHorizontal,
+  X
+} from "lucide-react";
 import { flushSync } from "react-dom";
 import {
   useCallback,
@@ -27,6 +35,7 @@ import {
   SHOWN_KEY,
   SORTS,
   TYPES,
+  descends,
   narrowing,
   pictureOf,
   readFilters,
@@ -34,7 +43,9 @@ import {
   readShown,
   remembered,
   toggled,
+  turnedTo,
   unordered,
+  wayOf,
   withinOf
 } from "../../src/finding.ts";
 import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
@@ -69,6 +80,8 @@ export interface Results {
   offers: readonly Completion[];
   /** The order the query asks for itself, where it does: the order these are in, whatever was chosen. */
   sort?: Sort;
+  /** The way the query asks for itself, or the way of the order it asks for: whether these come the greatest first, whatever was chosen. */
+  descending?: boolean;
   /** Whether these were found among a list's cards alone: said of what is shown, which for a moment is not yet what was asked for. */
   among: boolean;
   /** The search the cards are of, where the query found nothing as it was spelt. */
@@ -89,7 +102,8 @@ export const useCardSearch = (
   query: string,
   within = "",
   sort: Sort = "rank",
-  among?: string
+  among?: string,
+  descending?: boolean
 ): Results => {
   // What was found last stays until the next answer replaces it: a gallery emptied for the moment a search takes would flash at every letter.
   const [found, setFound] = useState<{
@@ -103,6 +117,7 @@ export const useCardSearch = (
     among: boolean;
     offers: Completion[];
     sort?: Sort;
+    descending?: boolean;
     respelt?: string;
   }>();
   const [failed, setFailed] = useState(false);
@@ -130,6 +145,7 @@ export const useCardSearch = (
             ? {}
             : { among: among === "" ? [] : among.split("\n") }),
           sort,
+          ...(descending === undefined ? {} : { descending }),
           from,
           count: PAGE
         });
@@ -149,6 +165,9 @@ export const useCardSearch = (
             among: among !== undefined,
             offers: data.offers,
             ...(data.sort === undefined ? {} : { sort: data.sort }),
+            ...(data.descending === undefined
+              ? {}
+              : { descending: data.descending }),
             ...(data.respelt === undefined ? {} : { respelt: data.respelt })
           });
         } else if (mine === next) {
@@ -160,7 +179,7 @@ export const useCardSearch = (
         }
       })();
     },
-    [parts, query, within, sort, among]
+    [parts, query, within, sort, among, descending]
   );
   useEffect(() => {
     ask(0);
@@ -199,6 +218,9 @@ export const useCardSearch = (
       among: found?.among ?? false,
       offers: found?.offers ?? NO_OFFERS,
       ...(found?.sort === undefined ? {} : { sort: found.sort }),
+      ...(found?.descending === undefined
+        ? {}
+        : { descending: found.descending }),
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
       more
     };
@@ -330,9 +352,17 @@ export const Finder = ({
     query,
     within,
     filters.sort,
-    among
+    among,
+    // Said only where it is turned round: an order left as it runs of itself is the search's own to run.
+    filters.reversed ? descends(filters) : undefined
   );
   const { cards, more } = results;
+  // The order the cards are in and the way it runs, which are the ones typed into the search where it types them: of the answer to what is in the field now, whose spaces at its ends are not searched for.
+  const answered = results.of === text.trim();
+  const sortShown = (answered ? results.sort : undefined) ?? filters.sort;
+  const falls =
+    (answered ? results.descending : undefined) ??
+    descends({ ...filters, sort: sortShown });
   const titles = useMemo(
     () => new Map(boards.map(({ key, title }) => [key, title])),
     [boards]
@@ -347,7 +377,8 @@ export const Finder = ({
       const { name, value } = event.target;
       const sort = SORTS.find(({ key }) => key === value)?.key;
       if (name === "sort" && sort !== undefined) {
-        keepFilters({ ...filters, sort });
+        // As that order runs of itself, whichever way the last one was turned: "Power" turned round because "Mana value" was would begin with the weakest.
+        keepFilters({ ...filters, sort, reversed: false });
         // An order typed into the search is the order whatever is chosen here: it is taken out, so that what was chosen is the order.
         setText(unordered);
       } else if (name === "shown") {
@@ -360,6 +391,15 @@ export const Finder = ({
     },
     [filters, keepFilters, keepShown]
   );
+  // The order the cards are in, turned round. What the search types of its order is taken out as it is when an order is chosen, and the order it typed is kept as the one chosen: turning round is not choosing another.
+  const turned = useCallback(() => {
+    keepFilters({
+      ...filters,
+      sort: sortShown,
+      reversed: turnedTo(sortShown, !falls)
+    });
+    setText(unordered);
+  }, [filters, keepFilters, sortShown, falls]);
   // To the filters from anywhere, shown first where a narrow window has them put away.
   useHotkey(appHotkeys["go.filters"], () => {
     // Drawn before the focus is sent, which cannot go to what is not there yet.
@@ -407,13 +447,18 @@ export const Finder = ({
   const cleared = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       // Which cards are searched is not one of the filters, and is left as it is, as the order is.
-      keepFilters({ ...NO_FILTERS, held: filters.held, sort: filters.sort });
+      keepFilters({
+        ...NO_FILTERS,
+        held: filters.held,
+        sort: filters.sort,
+        reversed: filters.reversed
+      });
       // The button is gone once there is nothing to clear, and the focus the keys had on it would be nowhere: it goes to the field. A pointer's press is left alone, which on a phone would bring the keyboard up over the cards.
       if (event.currentTarget.matches(":focus-visible")) {
         field.current?.focus();
       }
     },
-    [filters.held, filters.sort, keepFilters, field]
+    [filters.held, filters.sort, filters.reversed, keepFilters, field]
   );
   // Every card again, from a search the deck's own cards had nothing for.
   const widened = useCallback(
@@ -866,31 +911,47 @@ export const Finder = ({
             value={filters.game}
             onChange={picked}
           >
-            <option value="">Paper or online</option>
+            <option value="">Any game</option>
             {Object.entries(GAME_NAMES).map(([key, name]) => (
               <option key={key} value={key}>
                 {name}
               </option>
             ))}
           </select>
-          <select
-            name="sort"
-            className={styles.pick}
-            aria-label="Order"
-            disabled={search === null}
-            // The order the cards are in, which is the one typed into the search where one is: of the answer to what is in the field now, whose spaces at its ends are not searched for.
-            value={
-              (results.of === text.trim() ? results.sort : undefined) ??
-              filters.sort
-            }
-            onChange={picked}
-          >
-            {SORTS.map(({ key, name }) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
+          {/* The order and which way it runs are one thing chosen in two parts, and go to the next line together where the line is full. */}
+          <span className={styles.order}>
+            <select
+              name="sort"
+              className={styles.pick}
+              aria-label="Order"
+              disabled={search === null}
+              value={sortShown}
+              onChange={picked}
+            >
+              {SORTS.map(({ key, name }) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {/* Which way that order runs, which its name does not say, and what turns it round. Said in words where there is room for them, and to whoever rests on it or hears it where there is not. */}
+            <button
+              type="button"
+              className={styles.way}
+              aria-label="Reverse the order"
+              aria-pressed={turnedTo(sortShown, falls)}
+              title={wayOf(sortShown, falls)}
+              disabled={search === null}
+              onClick={turned}
+            >
+              {falls ? (
+                <ArrowDownWideNarrow aria-hidden />
+              ) : (
+                <ArrowDownNarrowWide aria-hidden />
+              )}
+              <span>{wayOf(sortShown, falls)}</span>
+            </button>
+          </span>
         </div>
         <p className={styles.told}>
           <span className={styles.found}>
