@@ -1198,7 +1198,7 @@ const EditDeck = ({
       >
         <div className={space.adding}>
           <label>
-            Cards are added to
+            Add to
             <select value={board} onChange={chosen}>
               {BOARDS.map(({ key: board_, title }) => (
                 <option key={board_} value={board_}>

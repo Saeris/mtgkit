@@ -163,6 +163,10 @@
       margin-block-start: 0;
       padding-block: 0.3rem;
       font-size: 0.7rem;
+    }
+
+    /* Cut where the line of words is, which is the paragraph: an ellipsis is drawn by the block the words are set in, and not by one around it. */
+    > .foot p {
       white-space: nowrap;
       overflow: clip;
       text-overflow: ellipsis;
