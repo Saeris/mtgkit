@@ -319,6 +319,20 @@ const session = async (): Promise<
 > =>
   (await context.cookies(origin)).find(({ name }) => name === "__Host-session");
 
+/** A colour of the system's, by its name in CSS, as the page it is run in computes it: what a mode that forces colours paints with. */
+const systemColour = (name: string): string => {
+  const { style } = document.documentElement;
+  const before = style.outlineColor;
+  style.outlineColor = name;
+  const { outlineColor } = getComputedStyle(document.documentElement);
+  style.outlineColor = before;
+  return outlineColor;
+};
+
+/** The colour something's ground is painted, as its page computes it. */
+const groundOf = async (one: Locator): Promise<string> =>
+  one.evaluate((box) => getComputedStyle(box).backgroundColor);
+
 /** How wide something is, in the root's ems. */
 const widthOf = async (one: Locator): Promise<number> =>
   one.evaluate(
@@ -3754,6 +3768,100 @@ describe("keeping decks in your own account", () => {
 
     await page.goto(origin);
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
+  });
+
+  it("says which of two is chosen where the colours are the system's and not the page's", async () => {
+    const [deck] = await listDecks(repo, alice.did);
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await field.waitFor();
+    await field.fill("llanowar");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    // Windows' contrast themes, and whatever else forces colours, paint every background the theme's own and draw no shadows. A tint or a fill that says which of two is chosen is painted away there, and the two look alike: each of these says it with the theme's colour for what is selected, or keeps a colour that is not the page's ground.
+    await page.emulateMedia({ forcedColors: "active" });
+    try {
+      const selected = await page.evaluate(systemColour, "Highlight");
+      const ground = await page.evaluate(systemColour, "Canvas");
+
+      // The answer chosen in the field that finds anything, which Enter does.
+      const palette = page.getByRole("dialog", { name: "Find anything" });
+      await expect
+        .poll(async () => {
+          if (!(await palette.isVisible())) {
+            await page.keyboard.press("ControlOrMeta+k");
+          }
+          return palette.isVisible();
+        })
+        .toBe(true);
+      await page.keyboard.type("t:creature");
+      const answer = palette.getByRole("option", { selected: true });
+      await answer.waitFor();
+      await expect(
+        answer.evaluate((row) => {
+          const { outlineStyle, outlineColor } = getComputedStyle(row);
+          return [outlineStyle, outlineColor];
+        })
+      ).resolves.toEqual(["solid", selected]);
+      await expect(
+        palette
+          .getByRole("option", { selected: false })
+          .first()
+          .evaluate((row) => getComputedStyle(row).outlineStyle)
+      ).resolves.toBe("none");
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "hidden" });
+
+      // How the deck's cards are grouped.
+      const grouping = page.locator('[data-region="deck"] fieldset label');
+      await expect(
+        groundOf(grouping.filter({ has: page.locator(":checked") }))
+      ).resolves.toBe(selected);
+      await expect(
+        groundOf(grouping.filter({ hasNot: page.locator(":checked") }))
+      ).resolves.not.toBe(selected);
+
+      // The curve's shape beside the count of cards, which is all bars.
+      await expect(
+        groundOf(
+          page
+            .locator(
+              '[data-region="deck"] summary [aria-hidden="true"] > i[style]'
+            )
+            .first()
+        )
+      ).resolves.not.toBe(ground);
+
+      // Which half of the editor a phone is showing.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(
+        groundOf(
+          page.getByRole("button", {
+            name: "Cards",
+            exact: true,
+            pressed: true
+          })
+        )
+      ).resolves.toBe(selected);
+      await expect(
+        groundOf(
+          page.getByRole("button", { name: /^Deck \d/u, pressed: false })
+        )
+      ).resolves.not.toBe(selected);
+    } finally {
+      await page.emulateMedia({ forcedColors: null });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+
+    // Left as it was found.
+    await field.fill("");
+    await page.getByRole("button", { name: "Forget" }).click();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.getByText("No changes").waitFor();
   });
 
   it("deals a sample hand of the main deck, takes it again as the rule has it, and says the odds of each card", async () => {

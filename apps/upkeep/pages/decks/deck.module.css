@@ -308,6 +308,7 @@
   /* A mode that paints every background its own colour would paint the bars away. */
   @media (forced-colors: active) {
     .plot i,
+    .spark i,
     .key li::before,
     .tip [data-type]::before {
       forced-color-adjust: none;
@@ -536,6 +537,14 @@
     &:has(:checked) {
       border-color: var(--accent);
       color: var(--accent);
+
+      /* A mode that paints every edge and every word its own colour would paint the one chosen as it paints the rest. There it keeps colours of its own, and they are the mode's for what is selected. */
+      @media (forced-colors: active) {
+        forced-color-adjust: none;
+        background: Highlight;
+        border-color: Highlight;
+        color: HighlightText;
+      }
     }
 
     &:has(:focus-visible) {

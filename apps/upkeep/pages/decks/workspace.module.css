@@ -1644,6 +1644,14 @@
           background: var(--accent);
           border-color: var(--accent);
           color: var(--accent-fg);
+
+          /* A mode that paints every background its own colour would paint this half as it paints the other, and nothing would say which is shown. There it keeps colours of its own, and they are the mode's for what is selected. */
+          @media (forced-colors: active) {
+            forced-color-adjust: none;
+            background: Highlight;
+            border-color: Highlight;
+            color: HighlightText;
+          }
         }
       }
     }
