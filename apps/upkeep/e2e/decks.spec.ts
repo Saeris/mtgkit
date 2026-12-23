@@ -3274,6 +3274,16 @@ describe("keeping decks in your own account", () => {
     await expect.poll(figures).toEqual([true, true]);
     await page.keyboard.press("s");
     await expect.poll(figures).toEqual([false, true]);
+    // The key that turns the cards found into a list is about the half that is behind the deck here, and shows it: turned without being shown, they were changed where nobody saw it.
+    const cardsHalf = page.getByRole("button", { name: "Cards", exact: true });
+    const showAs = page.getByLabel("Show as");
+    await showAs.waitFor({ state: "hidden" });
+    await page.keyboard.press("v");
+    await showAs.waitFor();
+    await expect(showAs.inputValue()).resolves.toBe("list");
+    await expect(cardsHalf.getAttribute("aria-pressed")).resolves.toBe("true");
+    await page.keyboard.press("v");
+    await expect.poll(async () => showAs.inputValue()).toBe("pictures");
     await page.keyboard.press("/");
     await expect
       .poll(async () => field.evaluate((one) => one === document.activeElement))

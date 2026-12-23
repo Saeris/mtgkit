@@ -483,6 +483,8 @@ export const Finder = ({
       ?.focus();
   });
   useHotkey(appHotkeys["cards.shown"], () => {
+    // Shown first, where a narrow window has the deck in their place: a change to what is not in sight is one nobody saw made.
+    reveal?.();
     keepShown(shownAs === "list" ? "pictures" : "list");
   });
   // Whether the keys were on a card when the cards shown were changed for others.
