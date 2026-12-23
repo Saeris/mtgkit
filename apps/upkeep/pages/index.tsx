@@ -5,7 +5,9 @@ import { action, Link } from "@void/react";
 import { useActionState, useMemo } from "react";
 import { answered } from "../src/answered.ts";
 import { busy } from "../src/busy.ts";
+import { keyOf, readKept } from "../src/draft.ts";
 import { useBroken } from "./decks/_broken";
+import { useKept } from "./decks/_kept";
 import { Credit } from "./decks/_credit";
 import styles from "./index.module.css";
 import type { Props } from "./index.server";
@@ -34,8 +36,9 @@ const Start = (): React.JSX.Element => {
   );
 };
 
-/** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. */
+/** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. A deck this browser has unsaved changes to says so, since the list is where someone comes back to: after signing in again when a save found them signed out, or days after leaving an editor by the back button, and the changes are otherwise out of sight until that deck is opened. It is the browser's to say, so the server draws nothing. */
 const Tile = ({
+  did,
   rkey,
   path,
   name,
@@ -43,7 +46,10 @@ const Tile = ({
   cover: art,
   colours,
   format
-}: NonNullable<Props["decks"]>[number]): React.JSX.Element => {
+}: NonNullable<Props["decks"]>[number] & {
+  did: string;
+}): React.JSX.Element => {
+  const [draft] = useKept(keyOf(did, rkey), readKept);
   const stripe = useMemo(() => {
     const colour = band(colours ?? []);
     return colour === undefined ? undefined : { borderImage: `${colour} 1` };
@@ -68,7 +74,11 @@ const Tile = ({
       ) : null}
       <div className={styles.plate}>
         <h2>
-          <Link href={path} className={styles.link}>
+          <Link
+            href={path}
+            className={styles.link}
+            aria-describedby={draft ? `unsaved-${rkey}` : undefined}
+          >
             {name ?? "A record this app cannot read"}
           </Link>
         </h2>
@@ -93,6 +103,11 @@ const Tile = ({
               ].join(" · ")}
         </p>
       </div>
+      {draft ? (
+        <p id={`unsaved-${rkey}`} className={styles.unsaved}>
+          Unsaved changes
+        </p>
+      ) : null}
       {cover ? (
         <Credit
           id={`credit-${rkey}`}
@@ -141,7 +156,7 @@ const SignIn = (): React.JSX.Element => (
   </div>
 );
 
-const Home = ({ problem, decks }: Props): React.JSX.Element => (
+const Home = ({ problem, did, decks }: Props): React.JSX.Element => (
   <>
     {problem ? (
       <p className="problem" role="alert">
@@ -157,7 +172,7 @@ const Home = ({ problem, decks }: Props): React.JSX.Element => (
         {decks.length > 0 ? (
           <ul className={styles.decks}>
             {decks.map((deck) => (
-              <Tile key={deck.rkey} {...deck} />
+              <Tile key={deck.rkey} did={did} {...deck} />
             ))}
           </ul>
         ) : (

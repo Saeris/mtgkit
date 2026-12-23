@@ -1316,7 +1316,6 @@ describe("keeping decks in your own account", () => {
   it("saves nothing for someone whose sign-in has ended, and keeps the draft to be saved once they are signed in again", async () => {
     // A sign-in ends while a deck is edited: it runs out, access is taken away at the account, or the person signs out in another tab. A save then sends the browser to the front page, as any page of a signed-out person's does, and the editor took being sent anywhere for the save having gone through: it dropped the draft it kept on the way out, and the changes were gone with nothing said.
     const [before] = await listDecks(repo, alice.did);
-    const rkey = before?.uri.split("/").at(-1) ?? "";
     const drafts = async (): Promise<number> =>
       page.evaluate(
         () =>
@@ -1346,9 +1345,13 @@ describe("keeping decks in your own account", () => {
     const [unsaved] = await listDecks(repo, alice.did);
     expect(unsaved?.cid).toBe(before?.cid);
 
-    // Signed in again, the deck's page says the changes are waiting, and the editor has them to save.
+    // Signed in again, they are at the list of their decks, which says which of them has changes waiting; the deck's page says so too, and the editor has them to save.
     await again();
-    await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+    await page.goto(origin);
+    const waiting = page
+      .getByRole("listitem")
+      .filter({ hasText: "Unsaved changes" });
+    await waiting.getByRole("link", { name: "Phoenix, renamed" }).click();
     await page.getByRole("link", { name: "Go on editing" }).click();
     await page.getByText("58 cards · 16 sideboard").waitFor();
     await save();
@@ -1357,6 +1360,11 @@ describe("keeping decks in your own account", () => {
       "\n2 Opt (XLN) 65\n"
     );
     await expect(drafts()).resolves.toBe(0);
+    // And the list says it of no deck, once there is nothing waiting.
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Phoenix, renamed" }).waitFor();
+    await expect(page.getByText("Unsaved changes").count()).resolves.toBe(0);
+    await page.getByRole("link", { name: "Phoenix, renamed" }).click();
     // The deck as the tests after this one have it.
     await page.getByRole("link", { name: "Edit the deck" }).click();
     await main.getByLabel("One Opt fewer").click();

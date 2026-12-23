@@ -177,6 +177,21 @@
     font-size: 0.78rem;
   }
 
+  /* That the browser has unsaved changes to the deck: in the corner across from the brush, in the page's own colours, which read over any art. A press of it is a press of the tile, whose link is under it. */
+  .unsaved {
+    z-index: 2;
+    place-self: start;
+    margin: 0.5rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 0.75rem;
+    font-weight: 600;
+    pointer-events: none;
+  }
+
   /* Where the brush is on a tile: the corner over the art, and over the link that the rest of the tile is. */
   .credit {
     z-index: 3;
