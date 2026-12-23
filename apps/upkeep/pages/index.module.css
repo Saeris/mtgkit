@@ -1,4 +1,9 @@
 @layer components {
+  /* Why the person was sent back here, over the page and clear of its heading. */
+  .sent {
+    margin-block-end: 1.5rem;
+  }
+
   .intro {
     display: grid;
     gap: 1rem;

@@ -1342,6 +1342,11 @@ describe("keeping decks in your own account", () => {
     // To the front page, to sign in, with nothing saved and the draft still kept, which the page says: a save that ends at a page asking who you are reads as the changes gone.
     await page.getByLabel("Your handle").waitFor();
     await page.getByText(/not saved are kept in this browser/u).waitFor();
+    // And that what was asked was not done: sent to sign in with nothing said, a save reads as saved and a delete as deleted.
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /no longer signed in, so that was not done/u })
+      .waitFor();
     await expect(drafts()).resolves.toBe(1);
     const [unsaved] = await listDecks(repo, alice.did);
     expect(unsaved?.cid).toBe(before?.cid);
@@ -4058,6 +4063,9 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/decks/new`);
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await page.getByLabel("Your handle").waitFor();
+    // A page only asked for is nothing left undone, and nothing is said to have been.
+    expect(new URL(page.url()).search).toBe("");
+    await expect(page.getByRole("alert").count()).resolves.toBe(0);
   });
 
   it("keeps no new picture once the day's budget for keeping them is spent, and sends the browser to Scryfall's own", async () => {

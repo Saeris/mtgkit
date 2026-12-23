@@ -52,10 +52,11 @@ const home = (c: CloudContext, problem?: string): never => {
 };
 
 /**
- * The account this request is from, as the deck functions take it: calls to its PDS go through its Durable Object. A request from nobody is sent to the front page to sign in, and so is one whose grant the account has since taken away.
+ * The account this request is from, as the deck functions take it: calls to its PDS go through its Durable Object. A request from nobody is sent to the front page to sign in, and so is one whose grant the account has since taken away. Where nobody asked for something to be done, and not for a page (an action is a POST, and so is the loader that runs before one), the front page says that it was not: a sign-in ends while a page is open, by running out or in another tab, and a save or a delete that ended at a field for a handle with nothing said would read as done.
  */
 export const signedIn = (c: CloudContext): Session => {
-  const account = c.get("account") ?? home(c);
+  const account =
+    c.get("account") ?? home(c, c.req.method === "POST" ? "undone" : undefined);
   return {
     did: account.did,
     handle: async (pathname, init) => {
