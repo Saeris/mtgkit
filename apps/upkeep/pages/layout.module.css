@@ -157,6 +157,25 @@
       min-block-size: 0;
     }
 
+    /* But for a window too short for it: a phone on its side, or a page zoomed large, has room for the workspace's own lines and nothing between them, and the cards found were a sliver there. In such a window the workspace is as tall as its lines and a row of cards take, and the page scrolls to the rest of it as any page does. */
+    @media (width < 56rem) and (height < 38rem) {
+      block-size: auto;
+
+      /* The window's height less the bar and the foot, where the two meet: the workspace is this tall in a window just tall enough to hold it. */
+      > main {
+        block-size: 33rem;
+      }
+    }
+
+    /* Side by side, the cards and the deck have fewer lines over and under them, and are held to a shorter window than that. */
+    @media (width >= 56rem) and (height < 30rem) {
+      block-size: auto;
+
+      > main {
+        block-size: 25rem;
+      }
+    }
+
     /* On a narrow window the bar stays one line: who is signed in is said on every other page, and here the room is the deck's. */
     @media (width < 56rem) {
       > .bar {

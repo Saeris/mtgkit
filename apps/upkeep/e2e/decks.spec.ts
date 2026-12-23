@@ -2562,6 +2562,36 @@ describe("keeping decks in your own account", () => {
     await page.unroute(scripts);
   });
 
+  it("has room for a row of the cards found in a window too short to hold the editor, where the page scrolls to the rest", async () => {
+    // The editor is one screen, each part scrolling by itself, and its own lines (the bars, the search, the tabs along its foot) are most of 400 pixels of it. A phone on its side has no more than that, and neither has a page zoomed large: the cards found were 20 pixels between the lines there, with nothing to scroll to.
+    const [deck] = await listDecks(repo, alice.did);
+    const size = page.viewportSize();
+    onTestFinished(async () => {
+      if (size) {
+        await page.setViewportSize(size);
+      }
+    });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    const room = await page.evaluate(() => {
+      const list = document.querySelector('ul[aria-label="Cards found"]');
+      return {
+        list: list?.clientHeight ?? 0,
+        card: list?.querySelector("li")?.getBoundingClientRect().height ?? 0,
+        under:
+          document.documentElement.scrollHeight -
+          document.documentElement.clientHeight
+      };
+    });
+    expect(room.card).toBeGreaterThan(100);
+    expect(room.list).toBeGreaterThanOrEqual(room.card);
+    // What does not fit in the window is scrolled to, as on any page.
+    expect(room.under).toBeGreaterThan(0);
+  });
+
   it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
     const [deck, another] = await listDecks(repo, alice.did);
     const editorOf = (uri: string | undefined): string =>
