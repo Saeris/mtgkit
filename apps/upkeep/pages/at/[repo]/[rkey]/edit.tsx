@@ -41,6 +41,7 @@ import { ago } from "../../../../src/ago.ts";
 import { answered } from "../../../../src/answered.ts";
 import { busy } from "../../../../src/busy.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
+import { Ends } from "../../../../src/ends.tsx";
 import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
 import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
@@ -833,6 +834,7 @@ const Editor = ({
                 ...found.cards.map((card) => ({
                   id: String(card.row),
                   name: card.name,
+                  label: <Ends of={card.name} />,
                   // What it is, and how many of it the deck already has, which is what says whether another is wanted.
                   detail: [
                     card.type,

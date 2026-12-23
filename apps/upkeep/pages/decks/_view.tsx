@@ -14,6 +14,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Ends } from "../../src/ends.tsx";
 import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
@@ -564,7 +565,8 @@ const Entry = ({
           onClick={press}
           onFocus={want}
         >
-          {row.name}
+          {/* On the deck's page a name is one line, cut in the middle where the row is short of room. Where the deck is built it is read whole, on as many lines as it needs. */}
+          {edit ? row.name : <Ends of={row.name} />}
         </button>
       ) : (
         // A card nothing is known of has nothing to open, and is still a row the arrow keys reach, to change its count.
@@ -575,7 +577,7 @@ const Entry = ({
           aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
           tabIndex={edit?.editor.roving ? -1 : undefined}
         >
-          {row.name}
+          {edit ? row.name : <Ends of={row.name} />}
         </span>
       )}
       <span className={styles.cost}>

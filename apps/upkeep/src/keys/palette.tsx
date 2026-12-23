@@ -24,6 +24,8 @@ interface Found {
   /** What tells it from the others its source finds, with no spaces in it. */
   id: string;
   name: string;
+  /** Shown for the name, where that is more than its letters set down: the name in parts that a row cuts between, say. What is found by, read out and said of the thing is `name`. */
+  label?: React.ReactNode;
   /** Said after the name, more quietly: what kind of thing it is. */
   detail?: string;
   /** Shown at the row's end, before its keys: something small that tells it from the answers beside it, as a price or a cost does. */
@@ -603,7 +605,7 @@ export const Palette = ({
                       role="option"
                       aria-selected={at === current?.at}
                     >
-                      <span>{find.name}</span>
+                      <span>{find.label ?? find.name}</span>
                       {find.detail === undefined ? null : (
                         <small>{find.detail}</small>
                       )}
