@@ -10,6 +10,8 @@ import {
   nameAt,
   numbered,
   printingOf,
+  keeping,
+  madeFrom,
   readKept,
   redone,
   same,
@@ -189,6 +191,50 @@ describe("a draft the browser keeps", () => {
       ],
       cards: [card(OPT, "Opt")]
     });
+  });
+
+  it("counts as made from the deck as it is when the draft that was being saved while it was made is that deck, and from the older version when the deck is another", () => {
+    // A change made while a save was on its way is made to a version the save then replaces: kept with what was sent, it can be told from a draft the deck was changed under somewhere else, which is the one a person is warned about.
+    const sent = withQuantity(draft, "mainboard", 0, 0);
+    const kept = readKept(
+      JSON.stringify(
+        toKeep(
+          draft,
+          cards,
+          "bafyrei-before",
+          new Date("2026-12-22T10:00:00.000Z"),
+          sent
+        )
+      )
+    );
+    expect(kept?.sent).toEqual({ name: sent.name, slots: sent.slots });
+
+    expect(kept && madeFrom(kept, sent, "bafyrei-saved")).toBe("bafyrei-saved");
+    // The deck is neither what was sent nor what the draft was made from: it was changed somewhere else since.
+    expect(
+      kept && madeFrom(kept, { ...sent, name: "Renamed" }, "bafyrei-other")
+    ).toBe("bafyrei-before");
+    // A draft kept with no save on its way is of the version it says.
+    const plain = toKeep(draft, cards, "bafyrei-before", new Date());
+    expect(plain).not.toHaveProperty("sent");
+    expect(madeFrom(plain, sent, "bafyrei-saved")).toBe("bafyrei-before");
+  });
+
+  it("keeps a draft that differs from the deck, which is the draft last saved once there is one and not the deck the page began with", () => {
+    const at = new Date("2026-12-22T10:00:00.000Z");
+    const more = withQuantity(draft, "mainboard", 0, 0);
+    // Before any save, the deck is the one the page was given.
+    expect(keeping(draft, cards, "bafyrei-before", at, draft)).toBeUndefined();
+    expect(keeping(more, cards, "bafyrei-before", at, draft)).toEqual(
+      toKeep(more, cards, "bafyrei-before", at)
+    );
+    // After `more` was saved, the draft the page began with is a change to it, though nothing on the page differs from where it began: dropped, it would be lost with nothing said.
+    expect(keeping(draft, cards, "bafyrei-before", at, draft, more)).toEqual(
+      toKeep(draft, cards, "bafyrei-before", at, more)
+    );
+    expect(
+      keeping(more, cards, "bafyrei-before", at, draft, more)
+    ).toBeUndefined();
   });
 
   it("is no draft when what is kept is not one, so that a page never shows a deck it cannot read", () => {
