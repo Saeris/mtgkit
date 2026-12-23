@@ -1,5 +1,0 @@
----
-"@mtgkit/scrykit": minor
----
-
-The dataset chooses the printing a bare name or Oracle id resolves to, and whose picture stands for a card in a search, by how plainly it shows the card, before how new it is: not a promo or a variation, borderless, full art, textless, oversized, foil only, in a showcase, extended-art, inverted or etched frame, in the frame of before 2003, or of a set made to be collected or to reprint another printing's face (Secret Lair, The List), where the card has a printing that is none of these. The newest alone chose a Secret Lair drop, a borderless variant or the like for thousands of cards that have a plainer printing. An index built with this version resolves about a sixth of its cards to another printing than before. The dataset's search leaves out the cards no deck holds (planes and phenomena, schemes, vanguards, heroes, dungeons), by their type lines, unless the query says `include:extras` or asks for such a type (`t:plane`); `search` answers how many it left out, as `apart`, and `parseQuery` whether the query asked for them, as `extras`.

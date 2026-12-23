@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/scrykit",
   "description": "Tools for Scryfall's API and card data, in layers. This release has the client, which asks Scryfall's API from a Worker, Node or a browser, one typed function per endpoint, at the pace Scryfall's rate limits ask; and the dataset: build a private, read-only index of Scryfall's card data from its bulk files, publish it to an S3-compatible bucket such as Cloudflare R2, and look cards up in it from a Worker.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "scryfall",
     "scryfall api",
