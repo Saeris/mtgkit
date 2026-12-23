@@ -306,6 +306,16 @@
     }
   }
 
+  /* A card shown whole beside the palette's answers, as large as its place there. */
+  .shown {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: 4.75% / 3.4%;
+    background: var(--surface-2);
+    box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
+  }
+
   /* How a search is written: a panel over the middle of the page, as wide as its columns of terms need and no taller than the window. */
   .how {
     inline-size: min(52rem, calc(100vw - 2rem));

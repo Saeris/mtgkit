@@ -24,6 +24,10 @@ export interface Find {
   name: string;
   /** Said after the name, more quietly: what kind of thing it is. */
   detail?: string;
+  /** Shown at the row's end, before its keys: something small that tells it from the answers beside it, as a price or a cost does. */
+  aside?: React.ReactNode;
+  /** Shown beside the answers while this one is chosen, where the window has room beside the palette: what the thing looks like. It is not read out, so `detail` has to say what matters of it. */
+  preview?: React.ReactNode;
   /** The keys that do the same from the page, each as written on its cap. */
   keys?: readonly string[];
   /** What choosing it does, in a few words. */
@@ -403,6 +407,9 @@ export const Palette = ({
                       {find.detail === undefined ? null : (
                         <small>{find.detail}</small>
                       )}
+                      {find.aside === undefined ? null : (
+                        <span data-aside="">{find.aside}</span>
+                      )}
                       {find.keys === undefined ||
                       find.keys.length === 0 ? null : (
                         <Keys parts={find.keys} />
@@ -445,6 +452,12 @@ export const Palette = ({
               Close
             </li>
           </ul>
+        </div>
+      ) : null}
+      {/* What the answer chosen looks like, beside the palette and not in it, so that the answers stay where they are whichever is chosen. */}
+      {open && current?.find.preview !== undefined ? (
+        <div data-palette-preview="" aria-hidden>
+          {current.find.preview}
         </div>
       ) : null}
     </dialog>

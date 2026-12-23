@@ -2093,6 +2093,48 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await page.getByText("Undone.").waitFor();
 
+    // A card found has its cost on its row, and while it is chosen its picture beside the answers, which is what tells one card from another of nearly its name.
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await open();
+    await page.keyboard.type("t:creature mv<=3");
+    const elves = palette.getByRole("option", { name: /^Llanowar Elves/u });
+    await elves.hover();
+    await expect(elves.locator("[data-aside]").textContent()).resolves.toBe(
+      "Green"
+    );
+    await expect(
+      palette.locator("[data-palette-preview] img").getAttribute("src")
+    ).resolves.toContain("5368ce20-0970-4630-8c46-439db2231a39");
+    // A search that is more than a name finds more than a few rows show: the last row gives it to the gallery, to be looked through there.
+    await palette
+      .getByRole("option", {
+        name: /^Search the cards for “t:creature mv<=3”/u
+      })
+      .click();
+    await palette.waitFor({ state: "hidden" });
+    await expect.poll(async () => field.inputValue()).toBe("t:creature mv<=3");
+    await page.getByText("4 cards", { exact: true }).waitFor();
+    await expect(
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+    ).resolves.toBe("Search the cards");
+
+    // With nothing typed, the searches a card was added from are offered, to make again from any part of the page.
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText(/^Added .+ to the deck\.$/u).waitFor();
+    await field.fill("");
+    await open();
+    await palette
+      .getByRole("option", { name: "t:creature mv<=3 Searched before" })
+      .click();
+    await expect.poll(async () => field.inputValue()).toBe("t:creature mv<=3");
+
+    // Left as it was found.
+    await field.fill("");
+    await page.getByRole("button", { name: "Forget" }).click();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.getByText("No changes").waitFor();
+
     await page.goto(origin);
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
   });

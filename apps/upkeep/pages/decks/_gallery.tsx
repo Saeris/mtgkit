@@ -4,7 +4,14 @@ import { formatName, type Found, type Sort } from "@mtgkit/scrykit/dataset";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { CircleHelp, Info, Minus, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import {
   COLOURS,
   GAME_NAMES,
@@ -157,7 +164,7 @@ export const useCardSearch = (
 };
 
 /** A printing's picture on Scryfall's image host, which is named by the printing's id alone. */
-const pictureOf = (id: string, size: "small" | "normal"): string =>
+export const pictureOf = (id: string, size: "small" | "normal"): string =>
   `https://cards.scryfall.io/${size}/front/${id.charAt(0)}/${id.charAt(1)}/${id}.jpg`;
 
 /** A picture that did not arrive leaves the card's name, cost and type, which are under it, to be read. */
@@ -207,6 +214,8 @@ export interface FinderProps {
   onRead: (card: Found) => void;
   /** The card being read, whose picture the opened card is placed by. */
   reading: number | undefined;
+  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus. */
+  searches: React.RefObject<((text: string) => void) | null>;
   /** The search's field and the gallery, for the page to send the focus to. */
   field: React.RefObject<HTMLInputElement | null>;
   list: React.RefObject<HTMLUListElement | null>;
@@ -223,6 +232,7 @@ export const Finder = ({
   onRemove,
   onRead,
   reading,
+  searches,
   field,
   list
 }: FinderProps): React.JSX.Element => {
@@ -300,6 +310,15 @@ export const Finder = ({
       setText((before) => [before.trim(), term].filter(Boolean).join(" "));
       field.current?.focus();
     },
+    [field]
+  );
+  useImperativeHandle(
+    searches,
+    () =>
+      (asked: string): void => {
+        setText(asked);
+        field.current?.focus();
+      },
     [field]
   );
   // The cards no deck holds are asked for as a person could have typed it.

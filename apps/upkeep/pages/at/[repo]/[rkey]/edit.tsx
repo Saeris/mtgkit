@@ -45,7 +45,7 @@ import {
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
 import { legalityOf } from "../../../../src/legality.ts";
-import { filtersKey } from "../../../../src/finding.ts";
+import { filtersKey, readRecent, RECENT_KEY } from "../../../../src/finding.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
 import {
@@ -54,9 +54,9 @@ import {
   useSettled,
   type Judged
 } from "../../../decks/_arena";
-import { Finder, useFinderKeys } from "../../../decks/_gallery";
+import { Finder, pictureOf, useFinderKeys } from "../../../decks/_gallery";
 import { Hands } from "../../../decks/_hands";
-import { Deck, Oracle, type Editor } from "../../../decks/_view";
+import { Deck, Drawn, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
 import form from "../../../decks/new.module.css";
 import space from "../../../decks/workspace.module.css";
@@ -155,6 +155,15 @@ const joined = (cards: readonly Card[], more: readonly Card[]): Card[] => [
   ...cards,
   ...more.filter((card) => !cards.some(({ id }) => id === card.id))
 ];
+
+/** The searches a card was added from (src/finding.ts), from a browser that may refuse to say. */
+const recentSearches = (): string[] => {
+  try {
+    return readRecent(localStorage.getItem(RECENT_KEY));
+  } catch {
+    return [];
+  }
+};
 
 /** What the browser is asked to keep, which it may refuse: it may have no room left, or keep nothing for this page. */
 const keep = (key: string, kept: Kept | undefined): void => {
@@ -541,6 +550,18 @@ const EditDeck = ({
     [change]
   );
 
+  // On a narrow window, which of the two halves is shown.
+  const [show, setShow] = useState<"cards" | "deck">("cards");
+  // What types a search into the gallery's field, which the gallery gives.
+  const searches = useRef<((text: string) => void) | null>(null);
+  // The gallery searches for it, on a narrow window from behind the deck: the palette's way to a search that finds more than a few rows can show.
+  const inGallery = useCallback((text: string): void => {
+    setShow("cards");
+    requestAnimationFrame(() => {
+      searches.current?.(text);
+    });
+  }, []);
+
   // The palette finds cards while a deck is edited, in the search file the gallery searches, and adds the one chosen: a card whose name is known is in the deck without the gallery being gone to.
   const parts = search?.parts;
   const cardFinds = useMemo<Finds | null>(
@@ -550,32 +571,75 @@ const EditDeck = ({
         : {
             title: "Cards",
             find: async (query): Promise<Find[]> => {
-              if (query.trim() === "") {
+              const written = query.trim();
+              if (written === "") {
+                // With nothing typed, the searches a card was added from, to make again.
+                return recentSearches().map((made, at) => ({
+                  id: `again${at}`,
+                  name: made,
+                  detail: "Searched before",
+                  does: "Search the cards for it",
+                  run: (): void => {
+                    inGallery(made);
+                  }
+                }));
+              }
+              const found = await askCards({ parts, query, from: 0, count: 8 });
+              if ("failed" in found) {
                 return [];
               }
-              const found = await askCards({ parts, query, from: 0, count: 6 });
-              return "failed" in found
-                ? []
-                : found.cards.map((card) => ({
-                    id: String(card.row),
-                    name: card.name,
-                    // What it is, and how many of it the deck already has, which is what says whether another is wanted.
-                    detail: [
-                      card.type,
-                      ...[...(copies(latest.current).get(card.name) ?? [])].map(
-                        ([on, count]) =>
-                          `${count} in the ${titleOf(on).toLowerCase()}`
-                      )
-                    ].join(" · "),
-                    does: `Add to the ${titleOf(board).toLowerCase()}`,
-                    otherwise: `Add to the ${titleOf(other).toLowerCase()}`,
-                    run: ({ other: instead }): void => {
-                      add(card, instead ? other : board);
-                    }
-                  }));
+              return [
+                ...found.cards.map((card) => ({
+                  id: String(card.row),
+                  name: card.name,
+                  // What it is, and how many of it the deck already has, which is what says whether another is wanted.
+                  detail: [
+                    card.type,
+                    ...[...(copies(latest.current).get(card.name) ?? [])].map(
+                      ([on, count]) =>
+                        `${count} in the ${titleOf(on).toLowerCase()}`
+                    )
+                  ].join(" · "),
+                  ...(card.cost === ""
+                    ? {}
+                    : { aside: <Drawn text={card.cost} /> }),
+                  ...(card.id === undefined
+                    ? {}
+                    : {
+                        preview: (
+                          <img
+                            className={space.shown}
+                            src={pictureOf(card.id, "normal")}
+                            alt=""
+                            width={488}
+                            height={680}
+                            referrerPolicy="no-referrer"
+                          />
+                        )
+                      }),
+                  does: `Add to the ${titleOf(board).toLowerCase()}`,
+                  otherwise: `Add to the ${titleOf(other).toLowerCase()}`,
+                  run: ({ other: instead }: { other: boolean }): void => {
+                    add(card, instead ? other : board);
+                  }
+                })),
+                // Always the last, whatever was found: a search that is more than a name (`t:elf mv<=2`) finds more than these rows show, and is looked through in the gallery.
+                {
+                  id: "all",
+                  name: `Search the cards for “${written}”`,
+                  detail:
+                    found.total > found.cards.length
+                      ? `${new Intl.NumberFormat("en").format(found.total)} found`
+                      : "In the gallery",
+                  does: "Show them in the gallery",
+                  run: (): void => {
+                    inGallery(written);
+                  }
+                }
+              ];
             }
           },
-    [parts, board, other, add]
+    [parts, board, other, add, inGallery]
   );
   useFinds(cardFinds);
 
@@ -641,8 +705,6 @@ const EditDeck = ({
   const list = useRef<HTMLUListElement>(null);
   useFinderKeys(field, list);
   useRoving(deckList);
-  // On a narrow window, which of the two halves is shown.
-  const [show, setShow] = useState<"cards" | "deck">("cards");
   const showCards = useCallback(() => {
     setShow("cards");
   }, []);
@@ -940,6 +1002,7 @@ const EditDeck = ({
         <Finder
           search={search}
           filtersAt={filtersKey(did, rkey)}
+          searches={searches}
           copies={held}
           board={board}
           other={other}
