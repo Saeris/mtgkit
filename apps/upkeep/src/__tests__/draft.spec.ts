@@ -3,9 +3,11 @@ import type { Card } from "@mtgkit/scrykit/dataset";
 import { describe, expect, it } from "vitest";
 import {
   added,
+  anyKept,
   begin,
   changed,
   copies,
+  keyOf,
   moved,
   nameAt,
   numbered,
@@ -260,6 +262,33 @@ describe("a draft the browser keeps", () => {
     expect(readKept("not json")).toBeUndefined();
     // As an older page might have kept it.
     expect(readKept(JSON.stringify({ name: "Izzet Phoenix" }))).toBeUndefined();
+  });
+
+  it("is known to be kept by a page that cannot name whose it is, as the one someone signed out is shown, and only when it can be read", () => {
+    // Someone whose save found them signed out is at the front page with nothing saved: that their changes are kept is all the page has to tell them, and it has no account to look by.
+    const kept = JSON.stringify(
+      toKeep(
+        withQuantity(draft, "mainboard", 0, 0),
+        cards,
+        "bafyrei",
+        new Date()
+      )
+    );
+    const browser: Record<string, string> = {
+      "upkeep:filters:did:plc:alice/3kabc": JSON.stringify({
+        format: "modern"
+      }),
+      "upkeep:searches": "[]"
+    };
+    const read = (key: string): string | null => browser[key] ?? null;
+    expect(anyKept(Object.keys(browser), read)).toBe(false);
+
+    browser[keyOf("did:plc:alice", "3kabc")] = kept;
+    expect(anyKept(Object.keys(browser), read)).toBe(true);
+
+    // What an older page kept there, which no editor would bring back, is nothing to promise anybody.
+    browser[keyOf("did:plc:alice", "3kabc")] = JSON.stringify({ name: "Opt" });
+    expect(anyKept(Object.keys(browser), read)).toBe(false);
   });
 });
 
