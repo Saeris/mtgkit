@@ -12,7 +12,7 @@ import { appHotkeys, PALETTE, SHORTCUTS } from "../src/hotkeys.ts";
 import { Shortcuts } from "../src/keys/drawer.tsx";
 import { useKeptHotkeys } from "../src/keys/kept.ts";
 import { Keys, useKeysOf } from "../src/keys/legend.tsx";
-import { useModalOpen } from "../src/keys/modal.ts";
+import { useModalOpen, useTabAfterModal } from "../src/keys/modal.ts";
 import { Palette, togglePalette } from "../src/keys/palette.tsx";
 import { usePlaces } from "./_finds.ts";
 import "./style.css";
@@ -56,6 +56,7 @@ const Layout = ({
   const kept = useKeptHotkeys("upkeep:hotkeys");
   // The shortcuts that are a letter are the page's, and are not heard while a dialog is over it. Those with Control or Command still are: the palette's own shuts it.
   const behind = useModalOpen();
+  useTabAfterModal(behind);
   return (
     <SpriteProvider sprites={sprites}>
       <HotkeysProvider

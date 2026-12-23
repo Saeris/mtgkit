@@ -422,6 +422,10 @@ describe("keeping decks in your own account", () => {
   it("keeps what was pasted, and says why, when it is not a deck", async () => {
     await page.getByRole("link", { name: "Import a deck" }).click();
     const paste = page.getByLabel("A deck exported from MTG Arena");
+    // The page is opened to paste a list into, and a paste goes where the focus is: the list's field has it on arrival.
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.id))
+      .toBe("arena");
     await page.getByLabel("Deck name").fill("Not a deck");
     await paste.fill("Deck\nfour copies of Opt, please");
     await page.getByRole("button", { name: "Save to my account" }).click();
@@ -3445,6 +3449,17 @@ describe("keeping decks in your own account", () => {
     ).resolves.toContain("Start a deck with no cards");
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
+    // Shut with nothing to give the focus back to, since nothing had it on a page just read, the palette leaves Tab to go on from the top of the page, to its first link. Left to itself the place Tab goes on from is inside the palette, which is gone: one engine then takes Tab nowhere at all, and this one spends a press on nothing.
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 100));
+        })
+    );
+    await page.keyboard.press("Tab");
+    await expect(
+      page.evaluate(() => document.activeElement?.textContent)
+    ).resolves.toBe("Upkeep");
     await page.goto(third);
     await page.getByText("No cards yet.").waitFor();
 
