@@ -1,6 +1,6 @@
 import { action, Link, useParams } from "@void/react";
 import { FilePenLine, Trash2 } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useSyncExternalStore } from "react";
 import { ago } from "../../../src/ago.ts";
 import { answered } from "../../../src/answered.ts";
 import { busy } from "../../../src/busy.ts";
@@ -13,11 +13,26 @@ import { Share } from "../../decks/_share";
 import { Banner, Deck } from "../../decks/_view";
 import type { Props } from "./[rkey].server";
 
-const day = new Intl.DateTimeFormat("en", {
+// The day by the server's clock, which is the one the server and the page's script, as it takes over what the server drew, can agree on: their clocks differ.
+const serversDay = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
-  // The same day on the server as in the browser, whose clocks differ.
   timeZone: "UTC"
 });
+// And by the reader's own, which is the day they saved it on.
+const ownDay = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const unchanging = (): (() => void) => () => undefined;
+const taken = (): boolean => true;
+const notYet = (): boolean => false;
+
+/** The day of a moment, as the reader's own clock has it once the page's script has taken over. Until then it is the server's day, which for a deck saved in an evening west of Greenwich, or a morning east of it, is the day after or the day before. */
+const Day = ({ of }: { of: string }): React.JSX.Element => {
+  const own = useSyncExternalStore(unchanging, taken, notYet);
+  return (
+    <time dateTime={of}>
+      {(own ? ownDay : serversDay).format(new Date(of))}
+    </time>
+  );
+};
 
 /** What only the deck's owner is offered: editing it, its name and its list, on a page of its own, and deleting it, behind a popover that asks first. */
 const Manage = ({
@@ -120,13 +135,20 @@ const DeckPage = ({
       <div className={styles.title}>
         <p className="muted">
           {/* Its owner knows whose it is, and is told when it was saved instead. */}
-          {mine
-            ? `Saved ${day.format(new Date(createdAt))}${
-                updatedAt === undefined
-                  ? ""
-                  : ` · changed ${day.format(new Date(updatedAt))}`
-              }`
-            : `A deck by ${handle === undefined ? did : `@${handle}`}`}
+          {mine ? (
+            <>
+              {"Saved "}
+              <Day of={createdAt} />
+              {updatedAt === undefined ? null : (
+                <>
+                  {" · changed "}
+                  <Day of={updatedAt} />
+                </>
+              )}
+            </>
+          ) : (
+            `A deck by ${handle === undefined ? did : `@${handle}`}`
+          )}
         </p>
         <div className={styles.buttons}>
           <Share
