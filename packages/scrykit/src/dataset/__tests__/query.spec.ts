@@ -247,7 +247,18 @@ describe("reading a search", () => {
       what: "commander"
     });
     expect(read("not:spell").query).toEqual(read("-is:spell").query);
-    expect(read("is:fetchland").problems[0]).toContain("permanent, spell");
+    // A printing's finish is not in the search file, which is of cards.
+    expect(read("is:foil").problems[0]).toContain("permanent, spell");
+    // Half typed, it is told what it could be, and not all forty.
+    expect(read("is:fetc").problems).toEqual([
+      "`is:fetc` is not something this search reads, but is how these begin: fetchland."
+    ]);
+    expect(read("not:tri").problems[0]).toContain(
+      "how these begin: tricycleland, triland, triome, trikeland."
+    );
+    // A cycle of lands by another name it goes by is the one cycle.
+    expect(read("is:Triome").query).toEqual(read("is:tricycleland").query);
+    expect(read("not:manland").query).toEqual(read("-is:creatureland").query);
   });
 
   it("takes `order:` and `direction:` as how the search is shown, and asks nothing of a card with them", () => {

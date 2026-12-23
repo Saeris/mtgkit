@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useCallback } from "react";
 import styles from "./workspace.module.css";
 
+// In the order they are read down the panel's columns, which are three where there is room: the two groups of `is:` end it together, and the rest are so ordered that the columns come out near one length.
 const HOW: ReadonlyArray<{
   title: string;
   terms: ReadonlyArray<{ write: string; means: string }>;
@@ -21,7 +22,7 @@ const HOW: ReadonlyArray<{
     title: "Colours and costs",
     terms: [
       { write: "c:rg", means: "at least red and green" },
-      { write: "id<=wu", means: "a deck of white and blue may play it" },
+      { write: "id<=wu", means: "fits a white and blue deck" },
       { write: "c:m", means: "more than one colour" },
       { write: "mv<=2", means: "mana value" },
       { write: "m:{g/u}", means: "a symbol in its cost" },
@@ -49,22 +50,34 @@ const HOW: ReadonlyArray<{
     ]
   },
   {
-    title: "What it is",
-    terms: [
-      { write: "is:commander", means: "can be a commander" },
-      { write: "is:permanent", means: "stays on the battlefield" },
-      { write: "is:historic", means: "legendary, an artifact or a saga" },
-      { write: "is:dfc", means: "has two faces" },
-      { write: "is:gamechanger", means: "one of Commander's game changers" }
-    ]
-  },
-  {
     title: "Putting terms together",
     terms: [
       { write: "-t:land", means: "not that" },
       { write: "(t:elf or t:goblin)", means: "either" },
       { write: "order:cmc", means: "sorted by mana value" },
       { write: "direction:desc", means: "the other way round" }
+    ]
+  },
+  {
+    title: "What it is",
+    terms: [
+      { write: "is:commander", means: "can be a commander" },
+      { write: "is:permanent", means: "stays on the battlefield" },
+      { write: "is:historic", means: "legendary, artifact or saga" },
+      { write: "is:dfc", means: "has two faces" },
+      { write: "is:gamechanger", means: "a Commander game changer" }
+    ]
+  },
+  {
+    title: "Lands, by the names players have for them",
+    terms: [
+      { write: "is:dual", means: "the first lands of two types" },
+      { write: "is:fetchland", means: "searches for a land" },
+      { write: "is:shockland", means: "two types, for 2 life" },
+      { write: "is:checkland", means: "untapped beside its types" },
+      { write: "is:fastland", means: "untapped in the first turns" },
+      { write: "is:triome", means: "three types, with cycling" },
+      { write: "is:creatureland", means: "becomes a creature" }
     ]
   }
 ];

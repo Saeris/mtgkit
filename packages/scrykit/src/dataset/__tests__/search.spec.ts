@@ -670,6 +670,111 @@ describe("searching", () => {
     expect(found(few, "is:commander")).toEqual(["Grist, the Hunger Tide"]);
   });
 
+  // A mana base is searched by the names players have for its lands, which no card has printed on it: a land is of a cycle by what it says, and the lands that differ from one by a word are not of it.
+  it("finds the lands of a cycle by the name players have for it, from what the land says and how many basic land types it has", () => {
+    const land = (name: string, type: string, said: string): SearchSource =>
+      source({ name, type, text: said });
+    const lands = reader({}, [
+      land("Tundra", "Land — Plains Island", "({T}: Add {W} or {U}.)"),
+      land("Island", "Basic Land — Island", "({T}: Add {U}.)"),
+      land(
+        "Hallowed Fountain",
+        "Land — Plains Island",
+        "({T}: Add {W} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
+      ),
+      land(
+        "Flooded Strand",
+        "Land",
+        "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle."
+      ),
+      land(
+        "Prismatic Vista",
+        "Land",
+        "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle."
+      ),
+      land(
+        "Glacial Fortress",
+        "Land",
+        "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}."
+      ),
+      land(
+        "Seachrome Coast",
+        "Land",
+        "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {W} or {U}."
+      ),
+      land(
+        "Deserted Beach",
+        "Land",
+        "This land enters tapped unless you control two or more other lands.\n{T}: Add {W} or {U}."
+      ),
+      land(
+        "Irrigated Farmland",
+        "Land — Plains Island",
+        "({T}: Add {W} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+      ),
+      land(
+        "Raffine's Tower",
+        "Land — Plains Island Swamp",
+        "({T}: Add {W}, {U}, or {B}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)"
+      ),
+      land(
+        "Celestial Colonnade",
+        "Land",
+        "This land enters tapped.\n{T}: Add {W} or {U}.\n{3}{W}{U}: Until end of turn, this land becomes a 4/4 white and blue Elemental creature with flying and vigilance. It's still a land."
+      ),
+      source({
+        name: "Rampant Growth",
+        type: "Sorcery",
+        text: "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+      })
+    ]);
+    const kinds: [string, string[]][] = [
+      // Two basic land types and nothing more to say: a basic has one, and the lands that came after say what they cost.
+      ["dual", ["Tundra"]],
+      ["shockland", ["Hallowed Fountain"]],
+      // The ten that find one of two types, not the one that finds any basic.
+      ["fetchland", ["Flooded Strand"]],
+      ["checkland", ["Glacial Fortress"]],
+      // A word apart: untapped early, and untapped late.
+      ["fastland", ["Seachrome Coast"]],
+      ["slowland", ["Deserted Beach"]],
+      // By how many types the land has, which is what its cycling costs.
+      ["bikeland", ["Irrigated Farmland"]],
+      ["tricycleland", ["Raffine's Tower"]],
+      ["creatureland", ["Celestial Colonnade"]]
+    ];
+    expect(
+      Object.fromEntries(
+        kinds.map(([kind]) => [kind, found(lands, `is:${kind}`)])
+      )
+    ).toEqual(Object.fromEntries(kinds));
+    // By the other names each goes by.
+    expect(found(lands, "is:triome")).toEqual(["Raffine's Tower"]);
+    expect(found(lands, "is:cycleland")).toEqual(["Irrigated Farmland"]);
+    expect(found(lands, "is:manland")).toEqual(["Celestial Colonnade"]);
+    // Either of two, and turned round.
+    expect(found(lands, "is:dual or is:shockland", "name")).toEqual([
+      "Hallowed Fountain",
+      "Tundra"
+    ]);
+    expect(found(lands, "t:plains -is:dual -is:shockland", "name")).toEqual([
+      "Irrigated Farmland",
+      "Raffine's Tower"
+    ]);
+    // Said back as a card is said to be, and asked of what cards say: before that part is read it is not answered as if no land were one.
+    expect(describeQuery(lands.search("is:fetchland").query)).toBe(
+      "it is a fetch land"
+    );
+    expect(describeQuery(lands.search("-is:triome").query)).toBe(
+      "it is not a land of three types with cycling"
+    );
+    expect(
+      reader({ text: true }, [source({ name: "Tundra", type: "Land" })]).search(
+        "is:dual"
+      )
+    ).toMatchObject({ rows: [], needs: "text" });
+  });
+
   it("finds the cards that can be a companion, and the creatures a party is made of, and a mana value by whether it is even", () => {
     const search = reader();
     expect(found(search, "is:companion")).toEqual(["Lutri, the Spellchaser"]);

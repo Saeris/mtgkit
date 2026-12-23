@@ -89,11 +89,44 @@ export const IS = [
   "reserved",
   "gamechanger",
   "companion",
-  "party"
+  "party",
+  "dual",
+  "fetchland",
+  "shockland",
+  "checkland",
+  "fastland",
+  "slowland",
+  "painland",
+  "filterland",
+  "bounceland",
+  "creatureland",
+  "scryland",
+  "gainland",
+  "canopyland",
+  "shadowland",
+  "tangoland",
+  "bikeland",
+  "tricycleland",
+  "triland",
+  "surveilland",
+  "bondland",
+  "storageland"
 ] as const;
 export type Is = (typeof IS)[number];
 
 const isIs = (text: string): text is Is => IS.some((one) => one === text);
+
+/** The other names a cycle of lands goes by, each as the one `IS` has. */
+const IS_ALSO: Readonly<Record<string, Is>> = {
+  cycleland: "bikeland",
+  bicycleland: "bikeland",
+  karoo: "bounceland",
+  canland: "canopyland",
+  manland: "creatureland",
+  battleland: "tangoland",
+  triome: "tricycleland",
+  trikeland: "tricycleland"
+};
 
 /** The colours, each a bit, in the order Magic writes them. */
 export const COLOURS: readonly string[] = ["W", "U", "B", "R", "G"];
@@ -516,10 +549,17 @@ const read = (
       : { kind: "cost", operator, cost };
   }
   if (keyword === "is" || keyword === "not") {
-    if (!isIs(value)) {
-      return `\`${key}:${written}\` is not something this search reads: ${IS.join(", ")}.`;
+    const what = IS_ALSO[value] ?? value;
+    if (!isIs(what)) {
+      // Half typed, it is named by what it could be and not by everything there is: the list is forty long, and whoever is on the way to one of them does not need the other thirty-nine.
+      const begun = [...IS, ...Object.keys(IS_ALSO)].filter((one) =>
+        one.startsWith(value)
+      );
+      return begun.length > 0 && begun.length <= 6
+        ? `\`${key}:${written}\` is not something this search reads, but is how these begin: ${begun.join(", ")}.`
+        : `\`${key}:${written}\` is not something this search reads: ${IS.join(", ")}.`;
     }
-    const is: Query = { kind: "is", what: value };
+    const is: Query = { kind: "is", what };
     return keyword === "is" ? is : { kind: "not", of: is };
   }
   return formats.includes(value)
@@ -706,7 +746,37 @@ const isWords: Record<Is, [string, string]> = {
   party: [
     "it is a creature a party is made of",
     "it is not a creature a party is made of"
-  ]
+  ],
+  dual: ["it is an original dual land", "it is not an original dual land"],
+  fetchland: ["it is a fetch land", "it is not a fetch land"],
+  shockland: ["it is a shock land", "it is not a shock land"],
+  checkland: ["it is a check land", "it is not a check land"],
+  fastland: ["it is a fast land", "it is not a fast land"],
+  slowland: ["it is a slow land", "it is not a slow land"],
+  painland: ["it is a pain land", "it is not a pain land"],
+  filterland: ["it is a filter land", "it is not a filter land"],
+  bounceland: ["it is a bounce land", "it is not a bounce land"],
+  creatureland: [
+    "it is a land that becomes a creature",
+    "it is not a land that becomes a creature"
+  ],
+  scryland: ["it is a scry land", "it is not a scry land"],
+  gainland: ["it is a gain land", "it is not a gain land"],
+  canopyland: ["it is a canopy land", "it is not a canopy land"],
+  shadowland: ["it is a shadow land", "it is not a shadow land"],
+  tangoland: ["it is a battle land", "it is not a battle land"],
+  bikeland: [
+    "it is a land of two types with cycling",
+    "it is not a land of two types with cycling"
+  ],
+  tricycleland: [
+    "it is a land of three types with cycling",
+    "it is not a land of three types with cycling"
+  ],
+  triland: ["it is a tri-land", "it is not a tri-land"],
+  surveilland: ["it is a surveil land", "it is not a surveil land"],
+  bondland: ["it is a bond land", "it is not a bond land"],
+  storageland: ["it is a storage land", "it is not a storage land"]
 };
 
 const listed = (words: string[]): string =>
