@@ -910,9 +910,11 @@ const Editor = ({
   const list = useRef<HTMLUListElement>(null);
   // A deck with no cards is opened to be built, and it is built by searching: the search has the focus, where the page is used with a keyboard. Not where it is used with a finger, whose keyboard would come up over the page that was opened to be seen.
   useEffect(() => {
+    // And not from someone already in a field, who got there before the page's script did and is writing in it, as on the page a list is pasted into (pages/decks/new.tsx).
     if (
       copies(latest.current).size === 0 &&
-      matchMedia("(hover: hover) and (pointer: fine)").matches
+      matchMedia("(hover: hover) and (pointer: fine)").matches &&
+      document.activeElement === document.body
     ) {
       field.current?.focus();
     }
