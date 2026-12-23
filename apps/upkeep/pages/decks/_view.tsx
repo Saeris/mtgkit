@@ -135,6 +135,7 @@ export const Oracle = ({
   style,
   wanted,
   heading: Name = "h4",
+  sameAs,
   children
 }: {
   id: string;
@@ -143,6 +144,8 @@ export const Oracle = ({
   wanted: boolean;
   /** The level of each face's name, which is one under whatever heading the card is opened beneath: on a deck's page that is a group of a board, and in the editor it is the deck's own name. Whoever moves through a page by its headings is told a level was skipped otherwise. */
   heading?: "h2" | "h4";
+  /** What the card is, by anything that is the same for as long as it is that card, where its pictures may change while it is shown: each picture's element is then kept from one address to the next, and goes on showing the picture it has until the next has come, where a new element would be empty until then. The editor shows a card a search found by the picture the cards found show until this app's own copy is known, and names the card here. */
+  sameAs?: string;
   children?: React.ReactNode;
 }): React.JSX.Element => {
   const { broken, ref, onError } = useBroken(url);
@@ -163,7 +166,7 @@ export const Oracle = ({
           {sides.map(({ image }, side) =>
             image === undefined ? null : (
               <Picture
-                key={image}
+                key={sameAs === undefined ? image : `${sameAs} ${side}`}
                 src={image}
                 wanted={wanted}
                 hidden={side !== shown}
@@ -195,9 +198,12 @@ export const Oracle = ({
             {face.stats ? <p className={styles.stats}>{face.stats}</p> : null}
           </section>
         ))}
-        <a href={url} rel="noreferrer">
-          View on Scryfall
-        </a>
+        {/* A card shown before its record is had has no page to go to yet. */}
+        {url === "" ? null : (
+          <a href={url} rel="noreferrer">
+            View on Scryfall
+          </a>
+        )}
         {children}
       </div>
     </div>

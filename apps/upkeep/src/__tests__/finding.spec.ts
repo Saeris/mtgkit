@@ -3,6 +3,7 @@ import {
   counted,
   filtersKey,
   likeOf,
+  sketchOf,
   unordered,
   narrowing,
   NO_FILTERS,
@@ -286,5 +287,42 @@ describe("a search without the order it asks for", () => {
     expect(unordered("border:black")).toBe("border:black");
     // Nothing of an order in it: as it was, to the space a next word is about to follow.
     expect(unordered("lightning  bolt ")).toBe("lightning  bolt ");
+  });
+});
+
+describe("a card opened before its record is had", () => {
+  const uro = {
+    row: 7,
+    id: "a0b6a71e-56cb-4d25-8f2b-7a4f1b60900d",
+    name: "Uro, Titan of Nature's Wrath",
+    cost: "{1}{G}{U}",
+    mv: 3,
+    colors: "UG",
+    identity: "UG",
+    type: "Legendary Creature — Elder Giant",
+    rarities: "m",
+    twoSided: false
+  };
+
+  it("shows what the search knows of it, with the picture the cards found already show, so that a press opens something at once however long the record takes", () => {
+    expect(sketchOf(uro)).toEqual({
+      faces: [
+        {
+          name: "Uro, Titan of Nature's Wrath",
+          cost: ["{1}", "{G}", "{U}"],
+          type: "Legendary Creature — Elder Giant",
+          text: "",
+          stats: "",
+          image:
+            "https://cards.scryfall.io/normal/front/a/0/a0b6a71e-56cb-4d25-8f2b-7a4f1b60900d.jpg"
+        }
+      ],
+      // No page to go to until the record says which printing it is.
+      url: ""
+    });
+    // A card found before the ids of the search file were read has no picture to name.
+    const { id, ...unnamed } = uro;
+    expect(sketchOf(unnamed).faces[0]).not.toHaveProperty("image");
+    expect(id).toBeDefined();
   });
 });

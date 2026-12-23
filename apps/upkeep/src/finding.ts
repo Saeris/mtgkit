@@ -1,6 +1,31 @@
 // What the editor's search is asked beside what is typed. The filters a person sets with a press are each written in the syntax they could have typed (@mtgkit/scrykit/dataset) and searched as a second search that every card found must answer too, so that what the page says back of a search says its filters with it. The searches a person found a card by are kept to make again. Both are the browser's to keep (the filters for each deck, since a deck is built in one format and its colours from one sitting to the next), and neither is the account's. Pure: the page reads and writes the storage.
+import type { Row } from "@mtgkit/decklist-tile/view";
 import { GAMES, type Found, type Sort } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
+
+/** A card as it is shown when it is opened to be read: its faces, and its page on Scryfall. */
+type Opened = NonNullable<Row["card"]>;
+
+/** A printing's picture on Scryfall's image host, which is named by the printing's id alone. */
+export const pictureOf = (id: string, size: "small" | "normal"): string =>
+  `https://cards.scryfall.io/${size}/front/${id.charAt(0)}/${id.charAt(1)}/${id}.jpg`;
+
+/**
+ * A card a search found, as much of it as the search knows, to show while its record is asked for: its picture as the cards found show it, which the browser has by then, its name, its cost and its type. What it says, its page on Scryfall and this app's own copy of its picture are the record's: the first two are empty until it comes, and the picture is that copy from then on, since a page's pictures are not left to Scryfall's image host for longer than they must be. A press on a card opens something at once this way, however long the record takes.
+ */
+export const sketchOf = ({ id, name, cost, type }: Found): Opened => ({
+  faces: [
+    {
+      name,
+      cost: cost.match(/\{[^}]+\}/gu) ?? [],
+      type,
+      text: "",
+      stats: "",
+      ...(id === undefined ? {} : { image: pictureOf(id, "normal") })
+    }
+  ],
+  url: ""
+});
 
 /** The colours a deck may be built in, and `C` for none. */
 export const COLOURS = ["W", "U", "B", "R", "G", "C"] as const;
