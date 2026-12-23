@@ -49,6 +49,7 @@ import { besideOf, checkOf, legalityOf } from "../../../../src/legality.ts";
 import {
   counted,
   filtersKey,
+  likeOf,
   readFilters,
   readRecent,
   RECENT_KEY
@@ -720,12 +721,14 @@ const Editor = ({
   // On a narrow window, which of the two halves is shown.
   const [show, setShow] = useState<"cards" | "deck">("cards");
   // What types a search into the gallery's field, which the gallery gives.
-  const searches = useRef<((text: string) => void) | null>(null);
+  const searches = useRef<((text: string, quietly?: boolean) => void) | null>(
+    null
+  );
   // The gallery searches for it, on a narrow window from behind the deck: the palette's way to a search that finds more than a few rows can show.
-  const inGallery = useCallback((text: string): void => {
+  const inGallery = useCallback((text: string, quietly = false): void => {
     setShow("cards");
     requestAnimationFrame(() => {
-      searches.current?.(text);
+      searches.current?.(text, quietly);
     });
   }, []);
 
@@ -940,6 +943,23 @@ const Editor = ({
       }
     },
     [readFound, setCopies, board]
+  );
+  // The searches the card read opens onto: a card is as often the way to the next search as the end of one.
+  const readLike = useMemo(
+    () => (readFound === undefined ? [] : likeOf(readFound)),
+    [readFound]
+  );
+  const pivot = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      // Shut first, so that the focus the browser gives back as it shuts is given before the search takes it.
+      document.getElementById("reading")?.hidePopover();
+      // With the focus in the search to go on from, where there are keys to go on with: a finger's keyboard would come up over the cards it asked to see.
+      inGallery(
+        event.currentTarget.dataset["term"] ?? "",
+        !matchMedia("(hover: hover) and (pointer: fine)").matches
+      );
+    },
+    [inGallery]
   );
   const readHeld =
     readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
@@ -1324,6 +1344,26 @@ const Editor = ({
                 Close
               </button>
             </div>
+            {/* After what is done with the card, which is what it was opened for: on a phone a card that says much is taller than the screen, and it is these that are scrolled to. */}
+            {readLike.length > 0 ? (
+              <div className={space.like}>
+                <span id="reading-like">More like it</span>
+                <ul aria-labelledby="reading-like">
+                  {readLike.map((term) => (
+                    <li key={term}>
+                      <button
+                        type="button"
+                        data-term={term}
+                        aria-label={`Search for ${term}`}
+                        onClick={pivot}
+                      >
+                        <code>{term}</code>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </Oracle>
         ) : null}
       </section>

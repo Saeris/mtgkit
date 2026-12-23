@@ -269,8 +269,8 @@ export interface FinderProps {
   onRead: (card: Found) => void;
   /** The card being read, whose picture the opened card is placed by. */
   reading: number | undefined;
-  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus. */
-  searches: React.RefObject<((text: string) => void) | null>;
+  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus unless it is asked for `quietly`, as a finger asks, whose keyboard would come up over what was found. */
+  searches: React.RefObject<((text: string, quietly?: boolean) => void) | null>;
   /** The search's field and the gallery, for the page to send the focus to. */
   field: React.RefObject<HTMLInputElement | null>;
   list: React.RefObject<HTMLUListElement | null>;
@@ -445,9 +445,11 @@ export const Finder = ({
   useImperativeHandle(
     searches,
     () =>
-      (asked: string): void => {
+      (asked: string, quietly = false): void => {
         setText(asked);
-        field.current?.focus();
+        if (!quietly) {
+          field.current?.focus();
+        }
       },
     [field]
   );
