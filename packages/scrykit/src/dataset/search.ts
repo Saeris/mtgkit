@@ -1,6 +1,6 @@
 // The search file: what is asked of every card at once, which the index's chunks and shards cannot answer, since each holds a few cards by their key. It has a row for every card a player puts in a deck (not its printings, and not tokens, emblems or art cards), in five parts with their rows in one order, so that a page reads only the parts a search needs (layout.ts, `SEARCH_PARTS`). `writeSearch` lays the parts out, for the builder; `createCardSearch` reads them and answers searches, in a page's worker or anywhere else, since making it over every card takes longer than a Worker's request may spend. Pure, and needing nothing but the parts.
 import type { SearchPart } from "./layout.ts";
-import { normalizeName } from "./names.ts";
+import { normalizeName, slips } from "./names.ts";
 import {
   COLOURS,
   costOf,
@@ -251,10 +251,42 @@ export interface CardSearch {
     text: string,
     options?: { sort?: Sort; descending?: boolean; within?: string }
   ): Searched;
+  /**
+   * A search that finds nothing, written again with the words of its names spelt as the cards spell them, where that finds something: `lightnig bolt` is `lightning bolt`. Undefined for a search that finds cards, that has no name in it, or whose names are near no card's. Only the words typed as part of a name are spelt again, a word of four letters or more by one slip (a letter added, left out or changed, or two side by side swapped) and one of eight or more by two; a word still being typed is finished as the word it was begun as. Of the words as near, one that is a card's whole name is taken first, and then the one the most played card has. The rest of the search is as it was written.
+   */
+  respell(text: string, options?: { within?: string }): string | undefined;
   card(row: number): Found;
   /** How the card stands in a format: `l` legal, `r` restricted, `b` banned, `n` not legal. */
   standing(row: number, format: string): string;
 }
+
+/** How many slips a word may be from a word of a card's name to have been meant as it: none for a word of three letters or fewer, which is a slip from too many, one up to seven letters, and two from eight. */
+const slipsAllowed = (length: number): number =>
+  length <= 3 ? 0 : length <= 7 ? 1 : 2;
+
+/** The fewest letters a word has before it is read as the beginning of a longer one with a slip in it. */
+const BEGUN = 5;
+
+/** How many words one misspelt word is tried as, and how many searches a respelling makes before it gives up: a search that finds nothing is answered in the time of a few that find something. */
+const NEAR = 6;
+const TRIES = 12;
+
+/** The words of a search that are parts of a name it must find, each one word: what a slip may be in. A name asked for exactly, turned away, or one of several it may find, is not put right. */
+const nameWords = (query: Query): string[] => {
+  if (query.kind === "name") {
+    return query.exact || query.text.includes(" ") ? [] : [query.text];
+  }
+  return query.kind === "and" ? query.of.flatMap(nameWords) : [];
+};
+
+/** What a way of spelling a search again comes to, over the words it changes: how many slips, or the places of the cards that have them. */
+const slipsOf = (
+  way: ReadonlyArray<{ away: number; place: number }>,
+  of: "away" | "place"
+): number => way.reduce((total, one) => total + one[of], 0);
+
+/** A word of a search as it stands in what was typed, by itself: not a term with a keyword, a sign before it or a bracket about it. */
+const BARE = /^[^\s:<>=!()"-][^\s:<>=!()"]*$/u;
 
 const lines = (part: string): string[] => {
   const split = part.split("\n");
@@ -511,6 +543,58 @@ export const createCardSearch = (
     return plain;
   };
 
+  // Each word of the names of the cards a deck holds, with the place of the most played card that has it: what a word of a search that finds nothing may have been meant as. Made for the first search that needs spelling again.
+  let inNames: Map<string, number> | undefined;
+  const wordsOfNames = (): Map<string, number> => {
+    if (inNames === undefined) {
+      inNames = new Map();
+      const compared = plainNames();
+      for (let at = 0; at < count; at++) {
+        const row = ranked?.[at] ?? at;
+        if (apart[row] === 0) {
+          const name = compared[row] ?? "";
+          for (const word of name.split(" ")) {
+            // A word that is all of a card's name comes before every other: a basic land is in every deck and in no count of what is played, and the one word typed is likelier the card called that than a part of another's name.
+            if (word === name) {
+              inNames.set(word, -1);
+            } else if (word !== "" && !inNames.has(word)) {
+              inNames.set(word, at);
+            }
+          }
+        }
+      }
+    }
+    return inNames;
+  };
+  /** The words of cards' names that `word` is a slip or two from, the nearest first and then the one the most played card has: a whole word, or, less near, as many letters of a longer one as were typed. */
+  const near = (
+    word: string
+  ): Array<{ to: string; away: number; place: number }> => {
+    const most = slipsAllowed(word.length);
+    if (most === 0) {
+      return [];
+    }
+    const strips = [0, 1, 2].map(() => new Int32Array(word.length + most + 2));
+    const all: Array<{ to: string; away: number; place: number }> = [];
+    for (const [to, place] of wordsOfNames()) {
+      const longer = to.length - word.length;
+      if (to !== word && Math.abs(longer) <= most) {
+        const away = slips(word, to, most, strips);
+        if (away <= most) {
+          all.push({ to, away, place });
+        }
+      } else if (longer > most && word.length >= BEGUN) {
+        const away = slips(word, to.slice(0, word.length), most, strips);
+        if (away > 0 && away <= most) {
+          all.push({ to, away: away + 0.5, place });
+        }
+      }
+    }
+    return all
+      .toSorted((a, b) => a.away - b.away || a.place - b.place)
+      .slice(0, NEAR);
+  };
+
   /** What tells whether a row is found, made once a search and asked of each row. */
   const test = (query: Query): ((row: number) => boolean) => {
     if (query.kind === "all") {
@@ -746,7 +830,7 @@ export const createCardSearch = (
       .map(([word]) => word);
   };
 
-  return {
+  const reads: CardSearch = {
     cards: count,
     formats,
     get types() {
@@ -816,6 +900,59 @@ export const createCardSearch = (
       }
       return { query, rows: hits, problems, apart: left };
     },
+    respell: (written, options = {}) => {
+      const asked = reads.search(written, options);
+      const named = [
+        ...new Set(nameWords(parseQuery(written, formats, normalizeName).query))
+      ];
+      if (
+        asked.rows.length > 0 ||
+        asked.needs !== undefined ||
+        named.length === 0
+      ) {
+        return undefined;
+      }
+      const compared = plainNames();
+      // A word no card's name has is a slip for certain, and is spelt again whatever else is; where every word is in some name and no name has them all, any one of them may be the slip. More than two words no name has is not a name typed in a hurry.
+      const unknown = named.filter(
+        (word) => !compared.some((name) => name.includes(word))
+      );
+      if (unknown.length > 2) {
+        return undefined;
+      }
+      const [first, second] = unknown.map((word) =>
+        near(word).map((one) => ({ ...one, of: word }))
+      );
+      const ways =
+        first === undefined
+          ? named.flatMap((word) =>
+              near(word).map((one) => [{ ...one, of: word }])
+            )
+          : second === undefined
+            ? first.map((one) => [one])
+            : first.flatMap((one) => second.map((other) => [one, other]));
+      for (const way of ways
+        .toSorted(
+          (a, b) =>
+            slipsOf(a, "away") - slipsOf(b, "away") ||
+            slipsOf(a, "place") - slipsOf(b, "place")
+        )
+        .slice(0, TRIES)) {
+        const swaps = new Map(way.map(({ of, to }) => [of, to]));
+        const again = written
+          .split(/(?<gap>\s+)/u)
+          .map((piece) =>
+            BARE.test(piece)
+              ? (swaps.get(normalizeName(piece)) ?? piece)
+              : piece
+          )
+          .join("");
+        if (reads.search(again, options).rows.length > 0) {
+          return again;
+        }
+      }
+      return undefined;
+    },
     card: (row) => {
       if (!Number.isInteger(row) || row < 0 || row >= count) {
         throw new RangeError(`The search file has no row ${row}`);
@@ -857,4 +994,5 @@ export const createCardSearch = (
         ? (legal[row]?.charAt(formats.indexOf(format)) ?? "n")
         : "n"
   };
+  return reads;
 };

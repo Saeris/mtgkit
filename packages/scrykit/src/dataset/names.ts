@@ -109,7 +109,7 @@ const ones = (bits: number): number => {
 const FAR = 1 << 20;
 
 /** The slips (a letter added, left out or changed, or two side by side swapped) that make `a` into `b`, or `most + 1` once it is plain they are more than `most`. Only the band `most` either side of the diagonal is measured. `rows` are three rows longer than `b`, reused from one call to the next. */
-const slips = (
+export const slips = (
   a: string,
   b: string,
   most: number,

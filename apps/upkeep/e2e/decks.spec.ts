@@ -1954,6 +1954,20 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe(true);
     await page.getByText("where it is legal in Modern").waitFor();
 
+    // A name typed with a slip in it finds the card it was meant as, and says that it did: no cards for it would read as there being no such card. What was typed is left as it was typed until the person takes the other spelling.
+    await field.fill("delvre");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "1 card where the name includes “delver”Nothing is spelt that way: these are for delver."
+      );
+    await expect(field.inputValue()).resolves.toBe("delvre");
+    await page.getByRole("button", { name: "Search for that" }).click();
+    await expect(field.inputValue()).resolves.toBe("delver");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “delver”");
+
     // A search that found a card worth adding is one to make again: it is offered while nothing is typed, and a search that added nothing is not.
     await field.fill("delver");
     await page.getByText("1 card", { exact: true }).waitFor();
@@ -2231,6 +2245,14 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await palette.waitFor({ state: "hidden" });
     await page.getByText("4 Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    // A line typed in a hurry has a slip in it as often as not, and still adds the card it names.
+    await open();
+    await page.keyboard.type("2 llanowra elves");
+    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByText("2 Llanowar Elves in the deck.").waitFor();
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
 

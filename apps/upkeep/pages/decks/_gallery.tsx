@@ -65,6 +65,8 @@ export interface Results {
   /** The query these are the results of, and how its last term could be finished. */
   of: string;
   offers: readonly Completion[];
+  /** The search the cards are of, where the query found nothing as it was spelt. */
+  respelt?: string;
   /** Asks for the next cards of the same results, when there are more. */
   more: () => void;
 }
@@ -91,6 +93,7 @@ export const useCardSearch = (
     formats: readonly string[];
     of: string;
     offers: Completion[];
+    respelt?: string;
   }>();
   const [failed, setFailed] = useState(false);
   // The answers still wanted: the one to the query as it is now, and the one to the last call for more of it. Any other is to a query since replaced.
@@ -130,7 +133,8 @@ export const useCardSearch = (
             apart: data.apart,
             formats: data.formats,
             of: query,
-            offers: data.offers
+            offers: data.offers,
+            ...(data.respelt === undefined ? {} : { respelt: data.respelt })
           });
         } else if (mine === next) {
           setFound((before) =>
@@ -178,6 +182,7 @@ export const useCardSearch = (
       formats: found?.formats ?? NO_FORMATS,
       of: found?.of ?? "",
       offers: found?.offers ?? NO_OFFERS,
+      ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
       more
     };
   }, [parts, failed, found, more]);
@@ -433,11 +438,15 @@ export const Finder = ({
   }, [termed]);
   // A search is worth keeping once it found a card that was added.
   const noted = useCallback(() => {
-    const next = remembered(recent, query);
+    // As the search that found it: one spelt again is kept as it was spelt to find the card.
+    const next = remembered(
+      recent,
+      results.of === query ? (results.respelt ?? query) : query
+    );
     if (next.join("\n") !== recent.join("\n")) {
       keepRecent(next);
     }
-  }, [recent, query, keepRecent]);
+  }, [recent, query, results.of, results.respelt, keepRecent]);
   // The formats the cards know, and the one chosen even before they are had, so that what is kept shows as chosen at once.
   const formats = useMemo(
     () =>
@@ -808,6 +817,13 @@ export const Finder = ({
                       {problem}
                     </span>
                   ))}
+                  {/* Said, and not done quietly: the cards are of another search than the one typed. */}
+                  {results.respelt === undefined ? null : (
+                    <span className={styles.respelt}>
+                      Nothing is spelt that way: these are for{" "}
+                      <q>{results.respelt}</q>.
+                    </span>
+                  )}
                 </>
               )}
             </output>
@@ -815,6 +831,16 @@ export const Finder = ({
             {results.status === "found" && results.apart > 0 && query !== "" ? (
               <button type="button" className={styles.clear} onClick={extras}>
                 {`Show ${count.format(results.apart)} more that no deck holds (planes, schemes and the like)`}
+              </button>
+            ) : null}
+            {results.status === "found" && results.respelt !== undefined ? (
+              <button
+                type="button"
+                className={styles.clear}
+                data-search={results.respelt}
+                onClick={again}
+              >
+                Search for that
               </button>
             ) : null}
             {/* Beside the sentence that says what the filters are, and not among them: one more thing in their line is a second line of them on a laptop, taken from the cards. Where they found nothing, it says what pressing it is for. */}
