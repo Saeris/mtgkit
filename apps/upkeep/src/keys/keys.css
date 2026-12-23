@@ -360,6 +360,12 @@
       background: color-mix(in oklch, var(--keys-accent) 16%, transparent);
       box-shadow: inset 0 0 0 1px
         color-mix(in oklch, var(--keys-accent) 55%, transparent);
+
+      /* A mode that paints every background its own colour paints that tint away, and draws no shadow: there the answer that is chosen has a line round it, in the mode's colour for what is selected. */
+      @media (forced-colors: active) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+      }
     }
 
     &:active {
