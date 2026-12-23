@@ -319,6 +319,14 @@ const session = async (): Promise<
 > =>
   (await context.cookies(origin)).find(({ name }) => name === "__Host-session");
 
+/** How wide something is, in the root's ems. */
+const widthOf = async (one: Locator): Promise<number> =>
+  one.evaluate(
+    (measured) =>
+      measured.getBoundingClientRect().width /
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  );
+
 /** Saves the draft on a deck's editing page, and waits for the deck's page that a save goes back to. The editing page has the deck's name in its heading too, in the field that changes it, so a heading with the name says nothing of whether the save is done. */
 const save = async (on: Page = page): Promise<void> => {
   // A page read again after a refused save is at its address with the DID's colons escaped, which is the same address.
@@ -3325,23 +3333,21 @@ describe("keeping decks in your own account", () => {
       .getByRole("button", { name: /^Fire \/\/ Ice/u })
       .click();
     await page.getByText("Added Fire // Ice to the deck.").waitFor();
-    await page.keyboard.press("d");
     await page.setViewportSize({ width: 320, height: 568 });
+    // Among the cards found as a list first, whose rows are their own.
+    await page.getByLabel("Show as").selectOption("list");
+    const listed = page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .locator("b");
+    await expect.poll(async () => widthOf(listed)).toBeGreaterThanOrEqual(4.5);
+    await page.getByLabel("Show as").selectOption("pictures");
+    await page.keyboard.press("d");
     const halves = page
       .locator('[data-region="deck"]')
       .getByRole("button", { name: "Fire // Ice", exact: true });
     await halves.waitFor();
-    await expect
-      .poll(async () =>
-        halves.evaluate(
-          (one) =>
-            one.getBoundingClientRect().width /
-            Number.parseFloat(
-              getComputedStyle(document.documentElement).fontSize
-            )
-        )
-      )
-      .toBeGreaterThanOrEqual(4.5);
+    await expect.poll(async () => widthOf(halves)).toBeGreaterThanOrEqual(4.5);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.keyboard.press("/");
 

@@ -833,9 +833,10 @@
     }
 
     .words {
+      /* A name has the room of a short word whatever its card costs, as in a deck's rows (deck.module.css): the five costs of a card of five parts were one line that left its name none. */
       grid-template:
         "name cost" auto
-        "type type" auto / minmax(0, 1fr) auto;
+        "type type" auto / minmax(4.5rem, 1fr) auto;
       align-items: center;
       gap: 0 0.6rem;
       padding: 0.3rem 0.4rem;
@@ -858,9 +859,12 @@
         grid-area: type;
       }
 
+      /* A cost there is not the room for goes on to another line, and stays at the row's end. */
       > span:last-child {
         grid-area: cost;
         display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 0.1rem;
         font-size: 0.85rem;
       }
