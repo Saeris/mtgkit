@@ -3754,7 +3754,7 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => page.locator("footer > output").textContent())
       .toBe("2 Delver of Secrets // Insectile Aberration in the sideboard.");
-    // In the deck's own rows a name is one line too, written in the two parts that let its middle go where the row is short of room (the palette's rows, above, are where that is measured): beside the cards found the column is narrow, the longest names took five lines of it, and a name cut at its end is one of several (Monastery Swiftspear, Monastery Mentor). A pointer resting on it is shown it whole. The row is one of the board that is listed, which the cards just sent to the other are not in.
+    // In the deck's own rows a name is one line too, written in the two parts that let its middle go where the row is short of room (the palette's rows, above, are where that is measured): beside the cards found the column is narrow, the longest names took five lines of it, and a name cut at its end is one of several (Monastery Swiftspear, Monastery Mentor). A pointer resting on it is shown it whole. The row looked at is one whose name is the card's whole name: the row of a card with two faces is named by its front face alone, so the card just sent to the sideboard has no row under the name it was found by.
     await expect(
       page
         .locator('[data-region="deck"] li [data-ends]')
