@@ -2094,6 +2094,48 @@ describe("keeping decks in your own account", () => {
       .poll(async () => page.locator("#search-said").textContent())
       .toMatch(/^\d+ cards? in the deck$/u);
     await expect(among.inputValue()).resolves.toBe("deck");
+    // The answer to that key comes a moment after it, and the keys are then put on a card again, since the card they were on may be gone. Not where the person has gone to the search's field in that moment: the keys taken from it there would make the next letters typed a card's own keys, one of which takes a copy away.
+    await searched.fill("mv=3 is:spell");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 3 and it is a spell");
+    await searched.press("ArrowDown");
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.tagName))
+      .toBe("BUTTON");
+    // To the field within the press itself, which is before any answer to it can come, and once the key has been heard: by a listener where the keys are listened for, the document, added after theirs.
+    await page.evaluate(() => {
+      document.addEventListener(
+        "keydown",
+        () => {
+          document
+            .querySelector<HTMLElement>('[aria-label="Search the cards"]')
+            ?.focus();
+        },
+        { once: true }
+      );
+    });
+    await page.keyboard.press("o");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("2 cards where the mana value is 3 and it is a spell");
+    // Once the page has drawn the answer and done what it does after.
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(resolve);
+          });
+        })
+    );
+    await expect(
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+    ).resolves.toBe("Search the cards");
+    await among.selectOption("deck");
+    await searched.fill("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? in the deck$/u);
     // Under a finger no pointer shows that a column is pressed, so it is said, in a line a window with a pointer does not show: there on this page, whose columns are, and not on the deck's own.
     await expect(
       page.getByText("Tap a column for its lands or its cards.").count()
