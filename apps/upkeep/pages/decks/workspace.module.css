@@ -699,6 +699,11 @@
     list-style: none;
   }
 
+  /* The cards of the search before, while the one typed since is still being answered: there to look at, and plainly not its answer. */
+  .gallery[aria-busy="true"] {
+    opacity: 0.5;
+  }
+
   .card {
     position: relative;
     /* Offscreen cards are not drawn until they are near: a search shows hundreds. */

@@ -86,9 +86,14 @@ export interface Results {
   among: boolean;
   /** The search the cards are of, where the query found nothing as it was spelt. */
   respelt?: string;
+  /** Whether the search as it is now has gone unanswered for longer than a moment: what is shown is still the answer to the one before. */
+  waiting: boolean;
   /** Asks for the next cards of the same results, when there are more. */
   more: () => void;
 }
+
+/** How long a search goes unanswered before the page says it is searching. Nearly every search is answered in a few milliseconds, and saying so for those would flash at every letter; one that first has a part of the search file to fetch takes as long as the connection does. */
+const SLOW = 400;
 
 const NO_FORMATS: readonly string[] = [];
 const NO_OFFERS: readonly Completion[] = [];
@@ -121,6 +126,7 @@ export const useCardSearch = (
     respelt?: string;
   }>();
   const [failed, setFailed] = useState(false);
+  const [late, setLate] = useState(false);
   // The answers still wanted: the one to the query as it is now, and the one to the last call for more of it. Any other is to a query since replaced.
   const wanted = useRef({ last: 0, first: 0, more: 0, from: -1 });
 
@@ -136,6 +142,15 @@ export const useCardSearch = (
       } else {
         wanted.current = { ...wanted.current, more: mine, from };
       }
+      // Said of the search as it is now, and of no other: a question since replaced is late for nobody.
+      const slow =
+        from === 0
+          ? setTimeout(() => {
+              if (wanted.current.first === mine) {
+                setLate(true);
+              }
+            }, SLOW)
+          : undefined;
       void (async (): Promise<void> => {
         const data = await askCards({
           parts,
@@ -150,6 +165,10 @@ export const useCardSearch = (
           count: PAGE
         });
         const { first, more: next } = wanted.current;
+        clearTimeout(slow);
+        if (mine === first) {
+          setLate(false);
+        }
         if ("failed" in data) {
           setFailed((before) => before || mine === first);
         } else if (mine === first) {
@@ -222,9 +241,10 @@ export const useCardSearch = (
         ? {}
         : { descending: found.descending }),
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
+      waiting: late && status === "found",
       more
     };
-  }, [parts, failed, found, more]);
+  }, [parts, failed, found, late, more]);
 };
 
 /** A press that leaves the focus where it is. */
@@ -368,8 +388,12 @@ export const Finder = ({
     [boards]
   );
 
+  // Whether the keys asked to go to the cards found while the cards shown were still those of the search before.
+  const going = useRef(false);
   const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setText(event.target.value);
+    // To the cards of what was in the field then, which is no longer what is in it.
+    going.current = false;
   }, []);
   // One listener for every filter that is chosen from a list, each named for what it sets.
   const picked = useCallback(
@@ -752,10 +776,20 @@ export const Finder = ({
     ],
     { target: list }
   );
-  // From the field, down or Enter goes to the cards found: type, Enter, Enter adds the first of them.
+  // From the field, down or Enter goes to the cards found: type, Enter, Enter adds the first of them. Of what was typed, that is: keys faster than the answer, which a search that first has a part to fetch can be by seconds, wait for it, where they would have gone to the first card of the search before and added that.
   const toCards = useCallback(() => {
-    stopOf(list.current)?.focus();
-  }, [list]);
+    if (answered) {
+      stopOf(list.current)?.focus();
+    } else {
+      going.current = true;
+    }
+  }, [list, answered]);
+  useEffect(() => {
+    if (going.current && answered) {
+      going.current = false;
+      stopOf(list.current)?.focus();
+    }
+  }, [answered, list]);
   useHotkeys(
     [
       { hotkey: "ArrowDown", callback: toCards },
@@ -962,6 +996,9 @@ export const Finder = ({
                 "The cards could not be loaded. Search again to try once more."
               ) : results.status === "searching" ? (
                 "Loading the cards…"
+              ) : results.waiting ? (
+                // In place of what was found, which is the answer to the search before this one.
+                "Searching…"
               ) : (
                 <>
                   <b>
@@ -1074,6 +1111,7 @@ export const Finder = ({
         className={styles.gallery}
         data-shown={shownAs}
         aria-label="Cards found"
+        aria-busy={results.waiting}
         onPointerOver={over}
         onPointerLeave={left}
       >

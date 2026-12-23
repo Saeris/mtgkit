@@ -2084,6 +2084,74 @@ describe("keeping decks in your own account", () => {
     const said = page.locator("#search-said");
     await page.getByText("6 cards", { exact: true }).waitFor();
 
+    // A search that reads a part of the search file not yet fetched takes as long as the connection does, where every other takes a few milliseconds. The page says it is searching, in place of what the search before found, and the keys wait for the answer: Enter from the field goes to the first card of what was typed, and not of what is still shown, which Enter again would add.
+    const slowParts = /\/cards\/search\/(?:text|more)\//u;
+    const held = {
+      more: Promise.withResolvers<undefined>(),
+      text: Promise.withResolvers<undefined>()
+    };
+    await page.route(slowParts, async (asking) => {
+      await held[asking.request().url().includes("/more/") ? "more" : "text"]
+        .promise;
+      await asking.fallback();
+    });
+    const shown = page.getByRole("list", { name: "Cards found" });
+    const focusOn = async (): Promise<string> =>
+      page.evaluate(
+        () =>
+          document.activeElement?.getAttribute("aria-label") ??
+          document.activeElement?.tagName ??
+          ""
+      );
+    // Typing on takes the Enter back: it asked for the cards of a search that is no longer the one in the field, and going to them would take the field away from someone still writing in it.
+    await field.fill("pow>=6");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await field.press("Enter");
+    await field.fill("pow>=5");
+    held.more.resolve(undefined);
+    await expect
+      .poll(async () => shown.getAttribute("aria-busy"))
+      .toBe("false");
+    await expect.poll(async () => said.textContent()).toMatch(/^2 cards /u);
+    // Once what follows the answer has run, which is when the focus would have gone.
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 100));
+        })
+    );
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    await field.fill('o:"3 damage"');
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await expect.poll(async () => shown.getAttribute("aria-busy")).toBe("true");
+    await field.press("Enter");
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    held.text.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    await expect
+      .poll(async () => shown.getAttribute("aria-busy"))
+      .toBe("false");
+    await expect.poll(focusOn).toMatch(/^Phlage, Titan of Fire's Fury\./u);
+    await page.unroute(slowParts);
+    // And says so of no search answered as fast as nearly all are, where it would flash at every letter.
+    await said.evaluate((one) => {
+      document.body.dataset["heard"] = "";
+      new MutationObserver(() => {
+        document.body.dataset["heard"] += `${one.textContent}|`;
+      }).observe(one, { childList: true, subtree: true, characterData: true });
+    });
+    await field.fill("elves");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “elves”");
+    await expect(
+      page.evaluate(() => document.body.dataset["heard"])
+    ).resolves.not.toContain("Searching");
+    await field.fill("");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
     // An order typed into the search is the order the cards are in, and the choice of order says so, where it would say an order they are not in; an order chosen there is then the order, and what was typed of it is taken out of the search, which it would otherwise go on overruling.
     const order = page.getByLabel("Order", { exact: true });
     // With a space after it, as a term finished from what is offered has, to go on typing.

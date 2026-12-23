@@ -54,8 +54,9 @@ export type Answered =
 /** How many ways to finish a term are offered: what one line under the search's field has room for. */
 const OFFERS = 4;
 
+// Ahead of the pictures of the cards already found, which are many and are asked of the network at the same time: a search waits on this, and nothing waits on a picture.
 const fetched = async (address: string): Promise<Response> => {
-  const response = await fetch(address);
+  const response = await fetch(address, { priority: "high" });
   if (!response.ok) {
     throw new Error(`The search file answered ${response.status}.`);
   }
