@@ -673,6 +673,30 @@
     }
   }
 
+  /* The picture of the card a row of the list is of, beside the row a mouse rests on or the arrows came to: after the row where there is room, before it where there is not, and upward from a row near the foot of the window. A pointer goes through it to what is under it, so it never keeps itself open. Only where the browser can place it by the row: anywhere else it would be over the middle of the list. */
+  .peek {
+    display: none;
+
+    @supports (position-area: inline-end) {
+      position: fixed;
+      position-anchor: --peek;
+      position-area: inline-end span-block-end;
+      position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-inline flip-block;
+      z-index: 3;
+      display: block;
+      inline-size: 15rem;
+      block-size: auto;
+      margin: 0 0.6rem;
+      border-radius: 4.75% / 3.4%;
+      background: var(--surface-2);
+      box-shadow: 0 12px 36px oklch(0 0 none / 0.32);
+      pointer-events: none;
+    }
+  }
+
   /* How many of the card the board has, and after it how many the other boards have. */
   .held {
     position: absolute;

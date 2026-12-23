@@ -1959,7 +1959,11 @@ describe("keeping decks in your own account", () => {
     await expect(
       page.evaluate(() => localStorage.getItem("upkeep:shown"))
     ).resolves.toBe('"list"');
+    // The row the arrows come to, or a mouse rests on, has its card's picture beside it, which is all the card says: the one picture a list asks for.
     await field.press("Enter");
+    const beside = page.locator('img[src*="/normal/front/"]');
+    await beside.waitFor();
+    await expect(beside.count()).resolves.toBe(1);
     await page.keyboard.press("v");
     await expect.poll(async () => foundCards.locator("img").count()).toBe(1);
     await expect(page.getByLabel("Show as").inputValue()).resolves.toBe(
