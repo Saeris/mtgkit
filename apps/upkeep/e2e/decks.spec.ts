@@ -3716,6 +3716,33 @@ describe("keeping decks in your own account", () => {
       chance > 0.995 && chance < 1 ? ">99%" : `${Math.round(chance * 100)}%`
     );
 
+    // In a window with less room than the hand is tall, what is done with the hand stays in sight under it, and the hand scrolls: it was cut off at the window's edge, where nothing could reach it. A card drawn is the last of the hand, and is brought into sight.
+    onTestFinished(async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+    await page.setViewportSize({ width: 800, height: 400 });
+    await draw.focus();
+    await page.keyboard.press("Enter");
+    await holds(8);
+    await expect
+      .poll(async () =>
+        hands.evaluate((over) => {
+          const dealtFrom = over.querySelector('ul[aria-label="The hand"]');
+          const pressed = document.activeElement?.getBoundingClientRect();
+          const drawn = dealtFrom?.lastElementChild?.getBoundingClientRect();
+          const shown = dealtFrom?.getBoundingClientRect();
+          return [
+            pressed !== undefined &&
+              pressed.bottom <= over.getBoundingClientRect().bottom,
+            drawn !== undefined &&
+              shown !== undefined &&
+              drawn.top >= shown.top &&
+              drawn.bottom <= shown.bottom
+          ];
+        })
+      )
+      .toEqual([true, true]);
+
     // A hand is taken again until the next would be of no cards. The button that takes it keeps the keys when it has no more to take, and says so: disabled, it would give them up to the page, and a new hand would be found again from the top.
     const again = hands.getByRole("button", { name: "Mulligan" });
     await again.focus();
@@ -3733,6 +3760,15 @@ describe("keeping decks in your own account", () => {
       )
       .toEqual([true, "true"]);
 
+    await page.keyboard.press("Escape");
+    await hands.waitFor({ state: "hidden" });
+    // Where the cards found and the deck take turns, as in this window, the hand's key deals one whichever is shown: the hand was in the deck's part of the page, which is not there to see while the cards are, and its key from the cards put it over the page with nothing of it in sight.
+    const found = page.getByRole("button", { name: "Cards", exact: true });
+    await found.click();
+    await page.keyboard.press("h");
+    await hands.waitFor();
+    await holds(7);
+    await expect(found.getAttribute("aria-pressed")).resolves.toBe("true");
     await page.keyboard.press("Escape");
     await hands.waitFor({ state: "hidden" });
     await page.goto(origin);
