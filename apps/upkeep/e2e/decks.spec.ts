@@ -1128,6 +1128,22 @@ describe("keeping decks in your own account", () => {
     await page.getByText("56 cards · 18 sideboard").waitFor();
     await page.getByRole("button", { name: "Undo" }).click();
     await page.getByText("59 cards · 15 sideboard").waitFor();
+    // The last change undone leaves nothing to undo, and the keys stay on the button, which says it cannot be pressed: disabled, it would give them up to the page, and the redo beside it would be found again from the top.
+    const undoing = page.getByRole("button", { name: "Undo" });
+    await undoing.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("60 cards · 15 sideboard").waitFor();
+    await expect(
+      undoing.evaluate((button) => [
+        button === document.activeElement,
+        button.ariaDisabled
+      ])
+    ).resolves.toEqual([true, "true"]);
+    // A press of it then is no change, so the one redo is the change that was undone.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.getByText("59 cards · 15 sideboard").waitFor();
     // Nothing is written until the person saves: the record is as it was.
     await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
       { deck: { updatedAt: before?.deck?.updatedAt } }
@@ -3699,6 +3715,23 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe(
       chance > 0.995 && chance < 1 ? ">99%" : `${Math.round(chance * 100)}%`
     );
+
+    // A hand is taken again until the next would be of no cards. The button that takes it keeps the keys when it has no more to take, and says so: disabled, it would give them up to the page, and a new hand would be found again from the top.
+    const again = hands.getByRole("button", { name: "Mulligan" });
+    await again.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(async () =>
+        again.evaluate((button) => [
+          button === document.activeElement,
+          button.ariaDisabled
+        ])
+      )
+      .toEqual([true, "true"]);
 
     await page.keyboard.press("Escape");
     await hands.waitFor({ state: "hidden" });

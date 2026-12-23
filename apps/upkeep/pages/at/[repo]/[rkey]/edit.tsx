@@ -1342,12 +1342,13 @@ const Editor = ({
       <header className={space.bar}>
         {heading}
         <div className={space.buttons}>
+          {/* Not disabled when there is nothing left to undo or redo, which would take the keys off the button the last press was on (src/busy.ts) and leave the other one, a press away, to be found again from the top of the page: each says it cannot be pressed, and is not. */}
           <button
             type="button"
             className="button quiet icon"
             aria-label="Undo"
-            disabled={history.past.length === 0}
-            onClick={undo}
+            aria-disabled={history.past.length === 0 ? true : undefined}
+            onClick={history.past.length === 0 ? undefined : undo}
           >
             <Undo2 aria-hidden />
           </button>
@@ -1355,8 +1356,8 @@ const Editor = ({
             type="button"
             className="button quiet icon"
             aria-label="Redo"
-            disabled={history.future.length === 0}
-            onClick={redo}
+            aria-disabled={history.future.length === 0 ? true : undefined}
+            onClick={history.future.length === 0 ? undefined : redo}
           >
             <Redo2 aria-hidden />
           </button>
