@@ -1906,6 +1906,24 @@ describe("keeping decks in your own account", () => {
         page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
       )
       .toBe("Search the cards");
+    // A deck is built round what its cards do as often as round what they are: a card with keyword abilities offers the search for more cards with each, after what it is and what would take its place. They are read from the card's own record, so reading a card asks for no more of the search file than was had.
+    await searched.fill("uro");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Uro, Titan of Nature's Wrath\./u })
+      .focus();
+    await page.keyboard.press("i");
+    await expect
+      .poll(async () => like.getByRole("button").allInnerTexts())
+      .toEqual(["t=elder", "t=giant", "t=creature c=ug mv=3", "kw:escape"]);
+    await like.getByRole("button", { name: "Search for kw:escape" }).click();
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("2 cards where it has escape");
+    await searched.fill("t=elf");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card where the type has the word “elf”");
     // From the field to the cards, where a key is a key and not a letter typed.
     await page.keyboard.press("Enter");
     // The same key on a row of the deck's list.

@@ -174,6 +174,50 @@ describe("the searches a card opens onto", () => {
     ).toEqual(["t=human", "t=wizard", "t=creature c=wu mv=3"]);
   });
 
+  it("offers a card's keyword abilities as its record names them, since a deck is built round what its cards do, each written as the search reads it, no more than three of them, and after the rest, which are known before the record is", () => {
+    expect(
+      likeOf(
+        {
+          type: "Creature — Angel",
+          colors: "W",
+          identity: "W",
+          mv: 5
+        },
+        ["First strike", "Flying", "Lifelink", "Vigilance"]
+      )
+    ).toEqual([
+      "t=angel",
+      "t=creature c=w mv=5",
+      'kw:"first strike"',
+      "kw:flying",
+      "kw:lifelink"
+    ]);
+    // The abilities every set has say least of what a card is for, and three is all there is room for: its others come first, so that the one a deck would be built round is not the one left out.
+    expect(
+      likeOf(
+        {
+          type: "Legendary Creature — Phyrexian Angel Horror",
+          colors: "WUBG",
+          identity: "WUBG",
+          mv: 4
+        },
+        ["Deathtouch", "Flying", "Lifelink", "Proliferate", "Vigilance"]
+      )
+    ).toEqual([
+      "t=phyrexian",
+      "t=angel",
+      "t=horror",
+      "t=creature c=wubg mv=4",
+      "kw:proliferate",
+      "kw:deathtouch",
+      "kw:flying"
+    ]);
+    // A record made before keywords were kept in it has none, and the card is offered what it was.
+    expect(
+      likeOf({ type: "Instant", colors: "R", identity: "R", mv: 1 }, undefined)
+    ).toEqual(["t=instant c=r mv=1"]);
+  });
+
   it("offers a spell with no subtype its own type, once, in the cards that would take its place, and a card of no colour as colourless", () => {
     expect(
       likeOf({ type: "Instant", colors: "R", identity: "R", mv: 1 })

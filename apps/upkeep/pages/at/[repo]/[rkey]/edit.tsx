@@ -993,8 +993,9 @@ const Editor = ({
   );
   // The searches the card read opens onto: a card is as often the way to the next search as the end of one.
   const readLike = useMemo(
-    () => (readFound === undefined ? [] : likeOf(readFound)),
-    [readFound]
+    () =>
+      readFound === undefined ? [] : likeOf(readFound, reading?.card.keywords),
+    [readFound, reading]
   );
   const pivot = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {

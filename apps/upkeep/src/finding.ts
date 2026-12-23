@@ -194,15 +194,39 @@ const words = (text: string): string[] =>
     .split(" ")
     .filter((word) => /^[a-z]+(?:-[a-z]+)*$/u.test(word));
 
+// The keyword abilities every set has cards with, which say least of what a card is for: a card's others are offered before these. Only the order is read from it, so an ability that joins or leaves them changes no more than that.
+const EVERGREEN = new Set([
+  "deathtouch",
+  "defender",
+  "double strike",
+  "enchant",
+  "equip",
+  "first strike",
+  "flash",
+  "flying",
+  "haste",
+  "hexproof",
+  "indestructible",
+  "lifelink",
+  "menace",
+  "reach",
+  "trample",
+  "vigilance",
+  "ward"
+]);
+
 /**
- * The searches a card opens onto, each as it is typed: one for each thing it is (`t=goblin`), four at most, and one for the cards that would take its place, which are those of its type, its colours and its mana value (`t=creature c=r mv=1`), or for a land, which has no cost to be alike in, the lands of its colours (`t=land id=wr`). A type is asked for by its whole word, which `=` asks where `:` asks for its letters: the letters of an orc are in every sorcery. Read from the front of a card of two, which is what it is while it is cast.
+ * The searches a card opens onto, each as it is typed: one for each thing it is (`t=goblin`), four at most, and one for the cards that would take its place, which are those of its type, its colours and its mana value (`t=creature c=r mv=1`), or for a land, which has no cost to be alike in, the lands of its colours (`t=land id=wr`). A type is asked for by its whole word, which `=` asks where `:` asks for its letters: the letters of an orc are in every sorcery. Read from the front of a card of two, which is what it is while it is cast. After those, since the record that has them may come after the rest is shown and what is shown must not move, one for each keyword ability its record names (`kw:flying`, `kw:"first strike"`), three at most and those that fewer cards have first (`kw:proliferate` before `kw:flying`): a deck is as often built round what its cards do as round what they are.
  */
-export const likeOf = ({
-  type,
-  colors,
-  identity,
-  mv
-}: Pick<Found, "type" | "colors" | "identity" | "mv">): string[] => {
+export const likeOf = (
+  {
+    type,
+    colors,
+    identity,
+    mv
+  }: Pick<Found, "type" | "colors" | "identity" | "mv">,
+  keywords: readonly string[] = []
+): string[] => {
   const [front = ""] = type.split(" // ");
   const [kinds = "", under = ""] = front.split(" — ");
   // The last of its types, which is the one a card is spoken of as: an artifact creature is a creature, and what it is called before its types (legendary, basic, snow) is never last.
@@ -219,6 +243,18 @@ export const likeOf = ({
     ...words(under)
       .slice(0, 4)
       .map((word) => `t=${word}`),
-    ...(alike === undefined ? [] : [alike])
+    ...(alike === undefined ? [] : [alike]),
+    ...keywords
+      .map((keyword) => keyword.toLowerCase())
+      // In the order the record has them, but for those every set has, which go last.
+      .toSorted(
+        (one, other) =>
+          Number(EVERGREEN.has(one)) - Number(EVERGREEN.has(other))
+      )
+      .slice(0, 3)
+      // In quotation marks where it is more than a word, as a search of more than a word is written.
+      .map(
+        (written) => `kw:${written.includes(" ") ? `"${written}"` : written}`
+      )
   ];
 };

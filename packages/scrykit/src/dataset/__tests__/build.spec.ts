@@ -69,6 +69,12 @@ describe("building an index", () => {
     expect(cards.find(({ set }) => set === "isd")).not.toHaveProperty(
       "produced_mana"
     );
+    // So are its keyword abilities, by Scryfall's names for them: a card that is read offers the search for more cards with each, and the card's own record is all that is had of it then.
+    expect(cards.find(({ set }) => set === "isd")?.keywords).toEqual([
+      "Flying",
+      "Transform"
+    ]);
+    expect(elves).not.toHaveProperty("keywords");
   });
 
   it("records each set's Arena code where it is not Scryfall's, and a set with no printings in the file", async () => {
