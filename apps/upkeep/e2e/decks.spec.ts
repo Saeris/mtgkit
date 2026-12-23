@@ -2262,13 +2262,25 @@ describe("keeping decks in your own account", () => {
     // A card read is the way to the next search as often as the end of one: it offers the searches for what it is, and for the cards that would take its place, and a press makes one, with the focus in the search to go on from.
     await page.keyboard.press("i");
     const like = opened.getByRole("list", { name: "More like it" });
+    const searches = async (): Promise<(string | undefined)[]> =>
+      like
+        .getByRole("button")
+        .evaluateAll((offered) =>
+          offered.map((button) => button.dataset["term"])
+        );
     await expect
-      .poll(async () => like.getByRole("button").allInnerTexts())
+      .poll(searches)
       .toEqual(["t=elf", "t=druid", "t=creature c=g mv=1"]);
+    // Each is offered in a player's words and not as the search it makes: whoever wants more cards like this one has not learned how a search is written.
+    await expect(like.getByRole("button").allInnerTexts()).resolves.toEqual([
+      "Elf",
+      "Druid",
+      "Green creatures of mana value 1"
+    ]);
     // Asked for from among the deck's own cards, it is still every card that is searched: more like it are the cards the deck does not have.
     const among = page.getByLabel("Search among");
     await among.selectOption("deck");
-    await like.getByRole("button", { name: "Search for t=elf" }).click();
+    await like.getByRole("button", { name: "Search for Elf" }).click();
     await opened.waitFor({ state: "hidden" });
     const searched = page.getByLabel("Search the cards", { exact: true });
     await expect.poll(async () => searched.inputValue()).toBe("t=elf");
@@ -2289,9 +2301,9 @@ describe("keeping decks in your own account", () => {
       .focus();
     await page.keyboard.press("i");
     await expect
-      .poll(async () => like.getByRole("button").allInnerTexts())
+      .poll(searches)
       .toEqual(["t=elder", "t=giant", "t=creature c=ug mv=3", "kw:escape"]);
-    await like.getByRole("button", { name: "Search for kw:escape" }).click();
+    await like.getByRole("button", { name: "Search for Escape" }).click();
     await expect
       .poll(async () => page.locator("#search-said").textContent())
       .toBe("2 cards where it has escape");

@@ -7,6 +7,7 @@ import {
   copiesSaid,
   spellsAt,
   spellsOf,
+  inWords,
   likeOf,
   sketchOf,
   unordered,
@@ -468,5 +469,43 @@ describe("the search a column of the mana curve opens onto", () => {
   it("asks for every greater mana value too at the last column, which stands for seven or more", () => {
     expect(spellsAt(6)).toBe("mv=6 is:spell");
     expect(spellsAt(7)).toBe("mv>=7 is:spell");
+  });
+  it("says a card's searches in a player's words, since whoever wants more cards like one has not learned the syntax a search is written in", () => {
+    // What a card is, and an ability it has, by their names.
+    expect(inWords("t=dwarf")).toBe("Dwarf");
+    expect(inWords("kw:flying")).toBe("Flying");
+    expect(inWords('kw:"first strike"')).toBe("First strike");
+    // The cards that would take its place: its colours by their names, as many as it has, with its type and what it costs.
+    expect(inWords("t=creature c=r mv=1")).toBe(
+      "Red creatures of mana value 1"
+    );
+    expect(inWords("t=creature c=ug mv=3")).toBe(
+      "Blue and green creatures of mana value 3"
+    );
+    expect(inWords("t=instant c=wub mv=3")).toBe(
+      "White, blue and black instants of mana value 3"
+    );
+    expect(inWords("t=artifact c=c mv=2")).toBe(
+      "Colourless artifacts of mana value 2"
+    );
+    expect(inWords("t=sorcery c=b mv=4")).toBe(
+      "Black sorceries of mana value 4"
+    );
+    // A land's place is taken by lands that make its colours, whatever they cost.
+    expect(inWords("t=land id=wr")).toBe("White and red lands");
+    // Every search likeOf writes has words: what it is given back are searches it made.
+    for (const term of likeOf(
+      {
+        type: "Legendary Creature — Elder Giant",
+        colors: "UG",
+        identity: "UG",
+        mv: 3
+      },
+      ["Escape"]
+    )) {
+      expect(inWords(term)).not.toBe(term);
+    }
+    // A search that is none of these is left as it is written, and not guessed at.
+    expect(inWords("o:draw")).toBe("o:draw");
   });
 });

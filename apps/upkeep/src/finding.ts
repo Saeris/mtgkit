@@ -358,3 +358,45 @@ export const likeOf = (
       )
   ];
 };
+
+const COLOUR_NAMES: Record<string, string> = {
+  w: "white",
+  u: "blue",
+  b: "black",
+  r: "red",
+  g: "green",
+  c: "colourless"
+};
+
+const sentence = (said: string): string =>
+  said.charAt(0).toUpperCase() + said.slice(1);
+
+/**
+ * One of a card's searches (`likeOf`) in the words a player has for it, which is what the card's page offers it by: `t=dwarf` is "Dwarf", `kw:"first strike"` is "First strike", `t=creature c=ur mv=2` is "Blue and red creatures of mana value 2" and `t=land id=wr` is "White and red lands". The search itself is written in Scryfall's syntax, which whoever is new to the cards has not learned, and they are who a way to more cards like this one is for. A search that is none of those is itself.
+ */
+export const inWords = (term: string): string => {
+  const keyword = /^kw:"?(?<named>[^"]+)"?$/u.exec(term)?.groups?.["named"];
+  if (keyword !== undefined) {
+    return sentence(keyword);
+  }
+  const alike =
+    /^t=(?<kind>\S+) (?:c|id)=(?<letters>\S+)(?: mv=(?<mv>\S+))?$/u.exec(
+      term
+    )?.groups;
+  if (alike) {
+    const { kind = "", letters = "", mv } = alike;
+    const colours = letters
+      .split("")
+      .map((letter) => COLOUR_NAMES[letter] ?? letter);
+    const named =
+      colours.length < 2
+        ? colours.join("")
+        : `${colours.slice(0, -1).join(", ")} and ${colours.at(-1)}`;
+    const many = kind === "sorcery" ? "sorceries" : `${kind}s`;
+    return sentence(
+      `${named} ${many}${mv === undefined ? "" : ` of mana value ${mv}`}`
+    );
+  }
+  const type = /^t=(?<type>\S+)$/u.exec(term)?.groups?.["type"];
+  return type === undefined ? term : sentence(type);
+};

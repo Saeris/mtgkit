@@ -55,6 +55,7 @@ import { besideOf, checkOf, legalityOf } from "../../../../src/legality.ts";
 import {
   counted,
   filtersKey,
+  inWords,
   likeOf,
   pictureOf,
   readFilters,
@@ -1492,13 +1493,15 @@ const Editor = ({
                     <ul aria-labelledby="reading-like">
                       {readLike.map((term) => (
                         <li key={term}>
+                          {/* In a player's words, with the search it makes for whoever rests a pointer on it: the search is what the field then has, to be read and changed there. */}
                           <button
                             type="button"
                             data-term={term}
-                            aria-label={`Search for ${term}`}
+                            title={term}
+                            aria-label={`Search for ${inWords(term)}`}
                             onClick={pivot}
                           >
-                            <code>{term}</code>
+                            {inWords(term)}
                           </button>
                         </li>
                       ))}

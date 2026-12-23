@@ -1036,12 +1036,6 @@
           border-color: var(--border-strong);
         }
       }
-
-      > code {
-        font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
-        font-size: 0.9em;
-        font-variant-ligatures: none;
-      }
     }
   }
 
