@@ -2096,6 +2096,32 @@ describe("keeping decks in your own account", () => {
     // Four printings of the card are in the index, and a search finds cards, not printings.
     await page.getByText("1 card", { exact: true }).waitFor();
     await page.keyboard.press("Enter");
+    // The ring round the card the keys are on is drawn whole. A card out of sight is not drawn at all, since the cards found may be hundreds, and what does that also cuts off whatever a card draws outside itself, which the ring is: four specks at its corners were all that said where the keys had gone. The card is given room past its edge to draw in, and the ring needs no more than that.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const tile = document.activeElement;
+          const card = tile?.closest("li");
+          if (!tile || !card) {
+            return [];
+          }
+          const { outlineStyle, outlineWidth, outlineOffset } =
+            getComputedStyle(tile);
+          return [
+            outlineStyle,
+            Number.parseFloat(outlineWidth) +
+              Number.parseFloat(outlineOffset) <=
+              Number.parseFloat(
+                /[\d.]+px/u.exec(
+                  getComputedStyle(card).getPropertyValue(
+                    "overflow-clip-margin"
+                  )
+                )?.[0] ?? "0"
+              )
+          ];
+        })
+      )
+      .toEqual(["solid", true]);
     await page.keyboard.press("Enter");
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     await page.keyboard.press("Shift+Enter");
@@ -2124,6 +2150,33 @@ describe("keeping decks in your own account", () => {
       .click();
     await expect.poll(counted).toBe("2");
     await page.getByText("3 cards · 1 sideboard").waitFor();
+    // How many copies the deck has is said over the card's corner, half outside it, and was cut to the piece inside as the ring was. It comes no further out than the room the card has to draw in, nor than the room the cards leave at their edge: on a card of the last column, a count that came further out than that gave them a way to scroll sideways.
+    await expect(
+      page
+        .locator('[data-region="cards"] li:has(> span[aria-hidden])')
+        .evaluate((card) => {
+          const out =
+            (card
+              .querySelector(":scope > span[aria-hidden]")
+              ?.getBoundingClientRect().right ?? 0) -
+            card.getBoundingClientRect().right;
+          return [
+            out > 0,
+            out <=
+              Number.parseFloat(
+                /[\d.]+px/u.exec(
+                  getComputedStyle(card).getPropertyValue(
+                    "overflow-clip-margin"
+                  )
+                )?.[0] ?? "0"
+              ),
+            out <=
+              Number.parseFloat(
+                getComputedStyle(card.parentElement ?? card).paddingInlineEnd
+              )
+          ];
+        })
+    ).resolves.toEqual([true, true, true]);
     await opened
       .getByRole("button", { name: "Take one Llanowar Elves away" })
       .click();
