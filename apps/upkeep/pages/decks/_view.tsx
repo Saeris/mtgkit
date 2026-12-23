@@ -14,7 +14,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { landsFor, spellsAt } from "../../src/finding.ts";
+import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
@@ -692,8 +692,13 @@ export const Deck = ({
     return symbols.length < 2
       ? []
       : symbols.map(({ colour, count }) => ({
+          colour,
           code: `{${colour}}`,
+          named: resolveSymbol(`{${colour}}`)?.name.toLowerCase() ?? colour,
           count,
+          // What a press on the column does is placed under the column, by name.
+          anchor: { anchorName: `--costs-${colour}` },
+          under: { positionAnchor: `--costs-${colour}` },
           style: {
             height: `${Math.round((count / most) * 100)}%`,
             background: tint(colour)
@@ -736,6 +741,17 @@ export const Deck = ({
     },
     [find, colours]
   );
+  // A colour's column is the deck's own cards of that colour: its bar is the way to them.
+  const shade = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      find?.(
+        spellsOf(event.currentTarget.dataset["colour"] ?? ""),
+        event.currentTarget,
+        true
+      );
+    },
+    [find]
+  );
   // A column of the curve is the deck's own cards of one mana value: its bar is the way to them.
   const show = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -777,19 +793,41 @@ export const Deck = ({
             className={styles.balance}
             aria-label="Mana symbols in the costs of the deck's spells, by colour"
           >
-            {balance.map(({ code, count, style }) => (
-              <li key={code}>
-                <span className={styles.plot}>
-                  <i style={style} />
-                </span>
-                <span className={styles.tick}>
-                  <span className={styles.mark}>
-                    <Glyph code={code} />
-                  </span>
-                  {count}
-                </span>
-              </li>
-            ))}
+            {balance.map(
+              ({ colour, code, named, count, anchor, under, style }) => (
+                <li key={code} style={anchor}>
+                  <Column
+                    {...(find === undefined
+                      ? {}
+                      : {
+                          colour,
+                          says: `${count} ${named} mana ${count === 1 ? "symbol" : "symbols"} in the deck's costs: show ${colour === "C" ? "the spells that cost it" : `its ${named} spells`}`,
+                          onPress: shade
+                        })}
+                  >
+                    <span className={styles.plot}>
+                      <i style={style} />
+                    </span>
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                      </span>
+                      {count}
+                    </span>
+                  </Column>
+                  {/* What a press does, for whoever sees the column, as the other charts say it under what their columns are made of. Read out, it is what the column is called. */}
+                  {find === undefined ? null : (
+                    <span
+                      className={styles.tip}
+                      style={under}
+                      aria-hidden="true"
+                    >
+                      <span>Press to show them</span>
+                    </span>
+                  )}
+                </li>
+              )
+            )}
           </ol>
         </figure>
       ) : null}

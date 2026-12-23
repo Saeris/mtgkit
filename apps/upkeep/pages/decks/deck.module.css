@@ -374,7 +374,7 @@
 
   @media (hover: hover) and (pointer: fine) {
     .curve li:hover .tip,
-    .sources li:hover .tip {
+    .balance li:hover .tip {
       opacity: 1;
     }
 
@@ -384,19 +384,25 @@
 
     /* The key gives way to it: what is over the key says the same of the column, with its numbers. The columns touch, so the key does not come and go as the pointer crosses from one to the next. */
     .curve:has(li:hover) + .key,
-    .sources:has(li:hover) + .key {
+    .sources:has(li:hover) + .key,
+    .charts:has(.balance:not(.sources) li:hover) .sources + .key {
       visibility: hidden;
     }
   }
 
   /* A column reached by its keys says what it is made of as one pointed at does. */
   .curve li:has(:focus-visible) .tip,
-  .sources li:has(:focus-visible) .tip {
+  .balance li:has(:focus-visible) .tip {
     opacity: 1;
   }
 
   .curve:has(:focus-visible) + .key,
   .sources:has(:focus-visible) + .key {
+    visibility: hidden;
+  }
+
+  /* The colours have no key of their own, and what is said under one of their columns is wider than the chart: it runs over the key of the chart beside it, which gives way to it too. */
+  .charts:has(.balance:not(.sources) li:has(:focus-visible)) .sources + .key {
     visibility: hidden;
   }
 

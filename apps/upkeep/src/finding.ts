@@ -274,6 +274,10 @@ export const landsFor = (colour: string, colours: readonly string[]): string =>
     ...(colours.length > 0 ? [`id:${colours.join("").toLowerCase()}`] : [])
   ].join(" ");
 
+/** The search a column of a deck's colours opens onto, as it is typed and made among the deck's own cards: its spells of that colour, which are the cards whose costs have the colour's symbols (a symbol of two colours is of both, as the column counts it). The column for colourless mana (`C`) is the costs that ask for it, and not the cards of no colour, most of which ask for none. */
+export const spellsOf = (colour: string): string =>
+  `${colour === "C" ? "m:c" : `c:${colour.toLowerCase()}`} is:spell`;
+
 /** The search a column of a deck's mana curve opens onto, as it is typed and made among the deck's own cards: its spells of that mana value, which is what the column counts (a land's mana value is none, and the curve has no lands in it). The last column, 7, stands for seven or more. */
 export const spellsAt = (value: number): string =>
   `${value >= 7 ? "mv>=7" : `mv=${value}`} is:spell`;
