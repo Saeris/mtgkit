@@ -1,6 +1,11 @@
 // The cards a search finds, as their pictures, beside the deck they are added to: the search's field and its filters, and under them a gallery that fills what room there is and scrolls by itself, so that the deck beside it stays where it is. The search is the card index's own (@mtgkit/scrykit/dataset), run in a worker of the page (src/search.worker.ts) over a file the page fetches once, so every letter typed is answered here, with nothing asked of the server.
 // The pictures are Scryfall's, loaded from Scryfall's own image host by the id of the printing that stands for each card: a search shows hundreds that nobody adds, and the app's own copy of a picture (src/pictures.ts) is a write to R2 and bytes kept for good, which only a card on a deck's page is worth.
-import { formatName, type Found, type Sort } from "@mtgkit/scrykit/dataset";
+import {
+  formatName,
+  type Completion,
+  type Found,
+  type Sort
+} from "@mtgkit/scrykit/dataset";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { CircleHelp, Info, Minus, SlidersHorizontal } from "lucide-react";
@@ -52,11 +57,15 @@ export interface Results {
   apart: number;
   /** The formats a search may ask for, by Scryfall's keys; none until the cards are had. */
   formats: readonly string[];
+  /** The query these are the results of, and how its last term could be finished. */
+  of: string;
+  offers: readonly Completion[];
   /** Asks for the next cards of the same results, when there are more. */
   more: () => void;
 }
 
 const NO_FORMATS: readonly string[] = [];
+const NO_OFFERS: readonly Completion[] = [];
 
 /**
  * The cards `query` finds in the search file at `parts` among those `within` finds, in the order `sort`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
@@ -75,6 +84,8 @@ export const useCardSearch = (
     problems: string[];
     apart: number;
     formats: readonly string[];
+    of: string;
+    offers: Completion[];
   }>();
   const [failed, setFailed] = useState(false);
   // The answers still wanted: the one to the query as it is now, and the one to the last call for more of it. Any other is to a query since replaced.
@@ -112,7 +123,9 @@ export const useCardSearch = (
             said: data.said,
             problems: data.problems,
             apart: data.apart,
-            formats: data.formats
+            formats: data.formats,
+            of: query,
+            offers: data.offers
           });
         } else if (mine === next) {
           setFound((before) =>
@@ -158,6 +171,8 @@ export const useCardSearch = (
       problems: found?.problems ?? [],
       apart: found?.apart ?? 0,
       formats: found?.formats ?? NO_FORMATS,
+      of: found?.of ?? "",
+      offers: found?.offers ?? NO_OFFERS,
       more
     };
   }, [parts, failed, found, more]);
@@ -166,6 +181,11 @@ export const useCardSearch = (
 /** A printing's picture on Scryfall's image host, which is named by the printing's id alone. */
 export const pictureOf = (id: string, size: "small" | "normal"): string =>
   `https://cards.scryfall.io/${size}/front/${id.charAt(0)}/${id.charAt(1)}/${id}.jpg`;
+
+/** A press that leaves the focus where it is. */
+const kept = (event: React.MouseEvent): void => {
+  event.preventDefault();
+};
 
 /** A picture that did not arrive leaves the card's name, cost and type, which are under it, to be read. */
 const hide = (event: React.SyntheticEvent<HTMLImageElement>): void => {
@@ -323,6 +343,40 @@ export const Finder = ({
         field.current?.focus();
       },
     [field]
+  );
+  // How the term being typed could be finished, once the search of exactly what is in the field has answered: an answer to what was there a letter ago would finish it without that letter.
+  const offers = results.of === text ? results.offers : NO_OFFERS;
+  const finish = useCallback(
+    (whole: string) => {
+      // With a space after it, so that the next term can be typed at once.
+      setText(`${whole} `);
+      field.current?.focus();
+    },
+    [field]
+  );
+  const offered = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      finish(event.currentTarget.dataset["search"] ?? "");
+    },
+    [finish]
+  );
+  // The right arrow at the end of what is typed, where it has nowhere to go, takes the first.
+  const [first] = offers;
+  const keyed = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      const { selectionStart, selectionEnd, value } = event.currentTarget;
+      if (
+        first !== undefined &&
+        event.key === "ArrowRight" &&
+        !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) &&
+        selectionStart === value.length &&
+        selectionEnd === value.length
+      ) {
+        event.preventDefault();
+        finish(first.text);
+      }
+    },
+    [first, finish]
   );
   // The cards no deck holds are asked for as a person could have typed it.
   const extras = useCallback(() => {
@@ -508,7 +562,32 @@ export const Finder = ({
             disabled={search === null}
             value={text}
             onChange={typed}
+            onKeyDown={keyed}
           />
+          {/* Over what is under the field, and only while the field has the focus: it is of what is being typed. A press on one must not take the focus from the field, which would hide them before the press was done. */}
+          {offers.length > 0 ? (
+            <fieldset
+              className={styles.offers}
+              aria-label="Ways to finish the search"
+              aria-live="polite"
+            >
+              {offers.map(({ text: whole, term, says }, at) => (
+                <button
+                  key={term}
+                  type="button"
+                  tabIndex={-1}
+                  data-search={whole}
+                  title={says}
+                  onMouseDown={kept}
+                  onClick={offered}
+                >
+                  {at === 0 ? <kbd aria-label="Right arrow">→</kbd> : null}
+                  <code>{term}</code>
+                  {at === 0 ? <span>{says}</span> : null}
+                </button>
+              ))}
+            </fieldset>
+          ) : null}
           <button
             type="button"
             className={styles.more}

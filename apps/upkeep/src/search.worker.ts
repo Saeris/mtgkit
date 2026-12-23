@@ -1,8 +1,10 @@
 // The editor's page searches the cards here, off its own thread: fetching the parts of the search file (src/search.ts, about 1.2 MB compressed the first time), reading them (about 90 ms on a desktop, more on a phone) and searching every card for each query as it is typed (up to 13 ms) would each hold up the page's typing. The page sends a query and which of its results it wants, and is sent those cards; the rules text, the larger half of the file, and the part with what fewer searches ask, are each fetched the first time a query reads them. The searching is `createCardSearch`'s, from @mtgkit/scrykit/dataset, which has its own tests.
 import {
+  completeQuery,
   createCardSearch,
   describeQuery,
   type CardSearch,
+  type Completion,
   type Found,
   type Sort
 } from "@mtgkit/scrykit/dataset";
@@ -31,8 +33,13 @@ export type Answered =
       /** How many more it would have found among the cards no deck holds, which a search leaves out unless it asks for them. */
       apart: number;
       formats: readonly string[];
+      /** How the last term of the query, as it was sent, could be finished. */
+      offers: Completion[];
     }
   | { id: number; failed: true };
+
+/** How many ways to finish a term are offered: what one line under the search's field has room for. */
+const OFFERS = 4;
 
 const fetched = async (address: string): Promise<Response> => {
   const response = await fetch(address);
@@ -88,6 +95,7 @@ let last:
       said: string;
       problems: string[];
       apart: number;
+      offers: Completion[];
     }
   | undefined;
 
@@ -139,10 +147,12 @@ const answer = async ({
         rows: found.rows,
         said: describeQuery(found.query),
         problems: found.problems,
-        apart: found.apart
+        apart: found.apart,
+        // Of what was typed alone: the filters are whole terms already.
+        offers: completeQuery(query, search, OFFERS)
       };
     }
-    const { search, rows, said, problems, apart } = last;
+    const { search, rows, said, problems, apart, offers } = last;
     return {
       id,
       total: rows.length,
@@ -151,7 +161,8 @@ const answer = async ({
       said,
       problems,
       apart,
-      formats: search.formats
+      formats: search.formats,
+      offers
     };
   } catch {
     // Whatever was being fetched is fetched again for the next query.

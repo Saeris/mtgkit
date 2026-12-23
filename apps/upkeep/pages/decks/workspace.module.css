@@ -92,9 +92,86 @@
   }
 
   .ask {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.4rem;
+  }
+
+  /* How the term being typed could be finished: one line under the field, over what is under it and not pushing it down, since it comes and goes with every letter. Shown only while the field has the focus. The first is the one the right arrow takes, and says what it asks; the rest say so to a pointer that rests on them. */
+  .offers {
+    position: absolute;
+    inset-block-start: calc(100% + 0.25rem);
+    inset-inline-start: 0;
+    z-index: 2;
+    display: none;
+    gap: 0.3rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0.3rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 6px 20px oklch(0 0 none / 0.18);
+    font-size: 0.8rem;
+    white-space: nowrap;
+
+    .ask:has(.field:focus) > & {
+      display: flex;
+    }
+
+    > button {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 0.45rem;
+      min-block-size: 1.9rem;
+      padding: 0 0.55rem;
+      border: 0;
+      border-radius: 6px;
+      background: color-mix(in oklch, var(--fg) 6%, transparent);
+      color: var(--fg-muted);
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: color-mix(in oklch, var(--fg) 12%, transparent);
+        }
+      }
+
+      &:active {
+        background: color-mix(in oklch, var(--fg) 16%, transparent);
+      }
+
+      @media (pointer: coarse) {
+        min-block-size: 2.5rem;
+      }
+    }
+
+    & code {
+      color: var(--fg);
+      font-variant-ligatures: none;
+    }
+
+    /* On a narrow window the line is for the ways themselves: what one asks is said under the field once it is taken. */
+    @media (width < 40rem) {
+      > button > span {
+        display: none;
+      }
+    }
+
+    & kbd {
+      font: inherit;
+      color: var(--fg-muted);
+
+      /* Where there is no keyboard, there is no arrow to say. */
+      @media (hover: none) and (pointer: coarse) {
+        display: none;
+      }
+    }
   }
 
   .field {

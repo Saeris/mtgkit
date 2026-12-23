@@ -1903,6 +1903,30 @@ describe("keeping decks in your own account", () => {
       .waitFor();
     await page.getByText("1 card", { exact: true }).waitFor();
 
+    // A term being typed is finished from what it could be: the ways are under the field, the first with what it asks, and the right arrow, which has nowhere to go at the end of what is typed, takes it. The field keeps the focus and a space after the term, to go on typing.
+    const ways = page.getByRole("group", { name: "Ways to finish the search" });
+    await field.fill("uro t:cre");
+    await ways
+      .getByRole("button", { name: "t:creature the type includes “creature”" })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("uro t:creature ");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "1 card where the name includes “uro” and the type includes “creature”"
+      );
+    // A term that is whole has nothing to be finished with.
+    await ways.waitFor({ state: "hidden" });
+    // A word typed by itself is offered as the term it may have been meant as, which is how the syntax is met by someone who does not know it. A press takes any of the ways, and leaves the focus where the typing is.
+    await field.fill("modern");
+    await ways.getByRole("button", { name: /f:modern/u }).click();
+    await expect(field.inputValue()).resolves.toBe("f:modern ");
+    await expect(
+      field.evaluate((input) => input === document.activeElement)
+    ).resolves.toBe(true);
+    await page.getByText("where it is legal in Modern").waitFor();
+
     // A search that found a card worth adding is one to make again: it is offered while nothing is typed, and a search that added nothing is not.
     await field.fill("delver");
     await page.getByText("1 card", { exact: true }).waitFor();
