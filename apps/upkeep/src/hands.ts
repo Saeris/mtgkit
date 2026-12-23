@@ -39,6 +39,57 @@ export const atLeastOne = (
   seen: number
 ): number => 1 - (spread(size, copies, seen)[0] ?? 0);
 
+/** The chance of at least one of some cards of the deck, by each number of cards seen that was asked for. */
+export interface Chance {
+  name: string;
+  /** How many of the deck's cards they are. */
+  quantity: number;
+  by: number[];
+}
+
+/** How many cards of one copy are each given a row of their own: more than this say the same thing that many times, and are said once. */
+const SAID_APART = 8;
+
+/**
+ * The odds a deck is read by, of a pile of its cards, each with the kind it is listed under: at least one of each kind (the kind there is most of first), and at least one copy of each card (the most copies first, then by name). A card is the card of its name, however many printings of it the pile has. Where the pile has more than a few cards of one copy, they are left out of `cards` and said once as `singles`: how many they are, and the chance of any one of them.
+ * @param seen how many cards have been looked at, for each chance: seven for an opening hand.
+ */
+export const oddsOf = (
+  pile: ReadonlyArray<{ name: string; group: string }>,
+  seen: readonly number[]
+): {
+  kinds: Chance[];
+  cards: Chance[];
+  singles?: { count: number; by: number[] };
+} => {
+  const counted = (of: "name" | "group"): Chance[] => {
+    const counts = new Map<string, number>();
+    for (const card of pile) {
+      counts.set(card[of], (counts.get(card[of]) ?? 0) + 1);
+    }
+    return [...counts]
+      .toSorted(
+        ([one, some], [other, others]) =>
+          others - some || one.localeCompare(other)
+      )
+      .map(([name, quantity]) => ({
+        name,
+        quantity,
+        by: seen.map((cards) => atLeastOne(pile.length, quantity, cards))
+      }));
+  };
+  const cards = counted("name");
+  const alone = cards.filter(({ quantity }) => quantity === 1);
+  const [first] = alone;
+  return first === undefined || alone.length <= SAID_APART
+    ? { kinds: counted("group"), cards }
+    : {
+        kinds: counted("group"),
+        cards: cards.filter(({ quantity }) => quantity > 1),
+        singles: { count: alone.length, by: first.by }
+      };
+};
+
 /** How many cards an opening hand is. */
 export const HAND = 7;
 

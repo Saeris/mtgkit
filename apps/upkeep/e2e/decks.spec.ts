@@ -2453,8 +2453,17 @@ describe("keeping decks in your own account", () => {
     await holds(7);
     await hands.getByText(/^Drew .+: 7 cards on turn 2\.$/u).waitFor();
 
-    // The odds are of this deck as it is: a row a card of the main deck, and for each the chance that an opening hand has it, which is a count of hands and not a guess.
-    const rows = hands.getByRole("row");
+    // The odds are of this deck as it is. Of each kind of card first, which is what is asked of a hand: every card is of one kind, so the kinds' cards are the deck's.
+    const kinds = await hands
+      .getByRole("table", { name: "At least one of a kind, on the play" })
+      .locator("tbody td:first-of-type")
+      .allTextContents();
+    const counted = kinds.reduce((sum, count) => sum + Number(count), 0);
+    expect(counted).toBe(size);
+    // Then a row a card of the main deck, and for each the chance that an opening hand has it, which is a count of hands and not a guess.
+    const rows = hands
+      .getByRole("table", { name: "At least one copy of a card" })
+      .getByRole("row");
     await expect(rows.count()).resolves.toBe(cards.size + 1);
     // The card the deck has most of, among those of one name, which the page writes as the record does.
     const [most] = main
