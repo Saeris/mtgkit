@@ -1220,6 +1220,11 @@ const Editor = ({
       NO_ROWS,
     [view]
   );
+  // The button that deals one is with the deck, and the hand is over the whole page (pages/decks/_hands.tsx).
+  const deal = useRef<() => void>(null);
+  const dealHand = useCallback(() => {
+    deal.current?.();
+  }, []);
 
   // A list read from text: its cards are the draft's, each kept where it was keeping what another app wrote of it, and its name, when it has one, the deck's.
   const read_ = useCallback(
@@ -1519,7 +1524,14 @@ const Editor = ({
               ))}
             </select>
           </label>
-          <Hands rows={main} />
+          <button
+            type="button"
+            className="button quiet"
+            disabled={main.length === 0}
+            onClick={dealHand}
+          >
+            Sample hand
+          </button>
         </div>
         <Deck
           view={view}
@@ -1549,6 +1561,7 @@ const Editor = ({
           {`Deck ${total.get("mainboard") ?? 0}${total.has("sideboard") ? ` + ${total.get("sideboard")}` : ""}`}
         </button>
       </div>
+      <Hands rows={main} deal={deal} />
     </div>
   );
 };

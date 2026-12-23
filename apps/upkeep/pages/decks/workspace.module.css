@@ -1255,7 +1255,10 @@
     border-radius: 14px;
     background: var(--surface);
     color: var(--fg);
-    overflow: clip;
+    /* The size of what is beside the button that deals it, which it was written in. */
+    font-size: 0.9rem;
+    /* The hand and the odds each scroll in the room there is. In a window with room for neither, zoomed as far as a browser zooms, all of it scrolls: cut off, what is done with the hand could not be reached. */
+    overflow: clip auto;
 
     &[open] {
       display: flex;
@@ -1286,17 +1289,21 @@
     }
   }
 
-  /* The cards of the hand, side by side while there is room for seven, and in rows of fewer where there is not. Each is a button: while a card is owed to the bottom of the deck, the one pressed is the one put there. */
+  /* The cards of the hand, side by side while there is room for seven, and in rows of fewer where there is not. Each is a button: while a card is owed to the bottom of the deck, the one pressed is the one put there. A hand taller than the window has room for, as one in a short window is and any is after enough draws, scrolls, once the odds under it have given up all the room they can: what is done with the hand stays in sight under it. */
   .hand {
     display: grid;
-    flex: none;
+    flex: 0 1 auto;
     grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 22%), 1fr));
     gap: 0.5rem;
+    min-block-size: 5rem;
     margin: 0;
     padding: 0.75rem 1rem;
     list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 
-    @media (width >= 60rem) {
+    /* Seven in a row in a short window too, where it is wide enough for them to be told apart: the hand dealt is then seen whole, which a second row there would not be. */
+    @media (width >= 60rem), (width >= 40rem) and (height < 38rem) {
       grid-template-columns: repeat(7, minmax(0, 1fr));
     }
 
@@ -1361,6 +1368,11 @@
       flex: 1 1 14rem;
       color: var(--fg-muted);
       font-size: 0.9rem;
+
+      /* A line to itself where the three buttons do not fit beside it: one of them beside it and two under is three buttons that do not look like three of a kind. */
+      @media (width < 40rem) {
+        flex-basis: 100%;
+      }
     }
 
     > button {
@@ -1376,7 +1388,8 @@
 
   .odds {
     display: grid;
-    flex: 0 1 auto;
+    /* The first to give up room, down to enough to show that they are there: the hand is what was asked for. */
+    flex: 0 1000 auto;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 1rem 2.5rem;
@@ -1386,6 +1399,11 @@
     font-size: 0.875rem;
     overflow-y: auto;
     overscroll-behavior: contain;
+
+    /* Their heading alone in a short window, which the hand needs the rest of. */
+    @media (height < 30rem) {
+      min-block-size: 3.5rem;
+    }
 
     /* The lands beside the cards where there is room for both, the cards having the more of it: their names are what is long. */
     @media (width >= 48rem) {
