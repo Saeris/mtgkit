@@ -38,9 +38,21 @@
     font: inherit;
     line-height: inherit;
 
+    /* Under a pointer the name reads as the page's heading, which it is, its words in line with the page's edge, and is a field once the pointer is on it or the keys are in it. Under a finger nothing would say it can be changed, so it keeps its edge. */
     @media (hover: hover) and (pointer: fine) {
+      margin-inline-start: calc(-0.4rem - 1px);
+      border-color: transparent;
+
       &:hover {
         border-color: var(--border-strong);
+      }
+
+      &:focus-visible {
+        border-color: color-mix(
+          in oklch,
+          var(--border-strong) 55%,
+          transparent
+        );
       }
     }
   }
@@ -267,24 +279,34 @@
     border: 0;
   }
 
-  /* A colour of the deck being built: plain until it is chosen. */
+  /* A colour of the deck being built: its symbol in a quiet ring until it is chosen, and in a ring and a ground of the page's accent once it is. Faded until chosen, as it was, it read as something that could not be pressed, which is how one that cannot be is drawn. */
   .colour {
     display: grid;
     place-items: center;
     inline-size: 2.25rem;
     block-size: 2.25rem;
     padding: 0;
-    border: 1px solid transparent;
+    border: 1px solid var(--border);
     border-radius: 50%;
     background: none;
     font-size: 1.15rem;
-    opacity: 0.45;
     cursor: pointer;
 
     &[aria-pressed="true"] {
-      border-color: var(--border-strong);
-      background: var(--surface-2);
-      opacity: 1;
+      border: 2px solid var(--accent);
+      background: color-mix(in oklch, var(--accent) 16%, transparent);
+
+      /* A mode that paints every edge its own colour would paint the chosen as it paints the rest. */
+      @media (forced-colors: active) {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background: Highlight;
+      }
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
 
     &:active {
@@ -292,8 +314,12 @@
     }
 
     @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        opacity: 1;
+      &:hover:not(:disabled) {
+        border-color: var(--border-strong);
+      }
+
+      &[aria-pressed="true"]:hover {
+        border-color: var(--accent);
       }
     }
   }
@@ -301,10 +327,10 @@
   .pick {
     min-block-size: 2.25rem;
     max-inline-size: 100%;
-    padding-inline: 0.5rem;
+    padding-inline-start: 0.5rem;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
-    background: var(--surface);
+    background-color: var(--surface);
     color: var(--fg);
     font: inherit;
     font-size: 0.9rem;
@@ -1036,12 +1062,6 @@
           border-color: var(--border-strong);
         }
       }
-
-      > code {
-        font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
-        font-size: 0.9em;
-        font-variant-ligatures: none;
-      }
     }
   }
 
@@ -1157,10 +1177,10 @@
 
     select {
       min-block-size: 2.25rem;
-      padding-inline: 0.5rem;
+      padding-inline-start: 0.5rem;
       border: 1px solid var(--border-strong);
       border-radius: var(--radius);
-      background: var(--surface);
+      background-color: var(--surface);
       color: var(--fg);
       font: inherit;
     }

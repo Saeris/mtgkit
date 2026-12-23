@@ -597,6 +597,10 @@ describe("keeping decks in your own account", () => {
     ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
     await expect(curveRead.getByRole("button").count()).resolves.toBe(0);
     await expect(page.getByText(/^Tap a column/u).count()).resolves.toBe(0);
+    // On the deck's own page the charts have the page's width, and the curve takes what the other two leave: each of its columns is wider than the least it can be, which is what it is beside a search. A column is measured and not the chart, which is as wide as its room whether or not its columns fill it.
+    await expect(
+      widthOf(curveRead.getByRole("listitem").first())
+    ).resolves.toBeGreaterThan(1.75 + 1);
     const phoenix = page
       .getByRole("listitem")
       .filter({ hasText: "Arclight Phoenix" });
@@ -2262,13 +2266,25 @@ describe("keeping decks in your own account", () => {
     // A card read is the way to the next search as often as the end of one: it offers the searches for what it is, and for the cards that would take its place, and a press makes one, with the focus in the search to go on from.
     await page.keyboard.press("i");
     const like = opened.getByRole("list", { name: "More like it" });
+    const searches = async (): Promise<(string | undefined)[]> =>
+      like
+        .getByRole("button")
+        .evaluateAll((offered) =>
+          offered.map((button) => button.dataset["term"])
+        );
     await expect
-      .poll(async () => like.getByRole("button").allInnerTexts())
+      .poll(searches)
       .toEqual(["t=elf", "t=druid", "t=creature c=g mv=1"]);
+    // Each is offered in a player's words and not as the search it makes: whoever wants more cards like this one has not learned how a search is written.
+    await expect(like.getByRole("button").allInnerTexts()).resolves.toEqual([
+      "Elf",
+      "Druid",
+      "Green creatures of mana value 1"
+    ]);
     // Asked for from among the deck's own cards, it is still every card that is searched: more like it are the cards the deck does not have.
     const among = page.getByLabel("Search among");
     await among.selectOption("deck");
-    await like.getByRole("button", { name: "Search for t=elf" }).click();
+    await like.getByRole("button", { name: "Search for Elf" }).click();
     await opened.waitFor({ state: "hidden" });
     const searched = page.getByLabel("Search the cards", { exact: true });
     await expect.poll(async () => searched.inputValue()).toBe("t=elf");
@@ -2289,9 +2305,9 @@ describe("keeping decks in your own account", () => {
       .focus();
     await page.keyboard.press("i");
     await expect
-      .poll(async () => like.getByRole("button").allInnerTexts())
+      .poll(searches)
       .toEqual(["t=elder", "t=giant", "t=creature c=ug mv=3", "kw:escape"]);
-    await like.getByRole("button", { name: "Search for kw:escape" }).click();
+    await like.getByRole("button", { name: "Search for Escape" }).click();
     await expect
       .poll(async () => page.locator("#search-said").textContent())
       .toBe("2 cards where it has escape");
@@ -2736,6 +2752,66 @@ describe("keeping decks in your own account", () => {
     const named = await page.getByLabel("Deck name").boundingBox();
     const done = await page.getByRole("link", { name: "Done" }).boundingBox();
     expect(done?.y).toBeLessThan((named?.y ?? 0) + (named?.height ?? 0));
+  });
+
+  it("keeps the editor's own lines few and plain, so that the room is the cards': the deck's name as a title, the grouping chosen on the first group's line, and a dropdown's words clear of its mark", async () => {
+    const [deck] = await listDecks(repo, alice.did);
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    const pane = page.locator('[data-region="deck"]');
+    await pane.locator("h3").first().waitFor();
+
+    // The deck's column is as tall as the window leaves it, and every line over the list is a card not in sight. Its first board has no line of its own (how many cards it has is in the line over it): how its cards are grouped is chosen at the end of the first group's line, beside the group's name and not over it. The board is still named to whoever has the page read out.
+    const line = await pane.evaluate((within) => {
+      const choice = within.querySelector("fieldset")?.getBoundingClientRect();
+      const group = within.querySelector("h3");
+      const board = within.querySelector("h2")?.getBoundingClientRect();
+      if (!choice || !group || !board) {
+        return null;
+      }
+      const words = document.createRange();
+      words.selectNodeContents(group);
+      const said = words.getBoundingClientRect();
+      return {
+        sameLine: choice.top < said.bottom && choice.bottom > said.top,
+        beside: choice.left >= said.right,
+        boardDrawn: board.width > 1 || board.height > 1
+      };
+    });
+    expect(line).toEqual({ sameLine: true, beside: true, boardDrawn: false });
+    await expect(
+      page.getByRole("region", { name: /^Deck \d+$/u }).count()
+    ).resolves.toBe(1);
+
+    // The name is the page's title, and reads as one: the edge that makes it a field is drawn when it is pointed at or has the focus, which is when it matters that it can be typed in.
+    const name = page.getByLabel("Deck name");
+    const edge = async (): Promise<string> =>
+      name.evaluate((field) => getComputedStyle(field).borderTopColor);
+    await page.mouse.move(0, 0);
+    await page.getByLabel("Search the cards", { exact: true }).focus();
+    await expect.poll(edge).toBe("rgba(0, 0, 0, 0)");
+    await name.focus();
+    await expect.poll(edge).not.toBe("rgba(0, 0, 0, 0)");
+
+    // A dropdown is drawn as the page's own, with a mark at its end that says it opens, and what it says stops short of that mark: a rule for one dropdown that sets all its padding at once puts its words under it.
+    const dropdowns = await page.locator("select").evaluateAll((every) =>
+      every
+        .filter((one) => one.getClientRects().length > 0)
+        .map((one) => {
+          const drawn = getComputedStyle(one);
+          return (
+            drawn.backgroundImage !== "none" &&
+            Number.parseFloat(drawn.paddingInlineEnd) >=
+              1.5 *
+                Number.parseFloat(
+                  getComputedStyle(document.documentElement).fontSize
+                )
+          );
+        })
+    );
+    expect(dropdowns.length).toBeGreaterThan(3);
+    expect(dropdowns).not.toContain(false);
   });
 
   it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
@@ -3952,7 +4028,7 @@ describe("keeping decks in your own account", () => {
         groundOf(
           page
             .locator(
-              '[data-region="deck"] summary [aria-hidden="true"] > i[style]'
+              '[data-region="deck"] summary [aria-hidden="true"] i[style]'
             )
             .first()
         )
