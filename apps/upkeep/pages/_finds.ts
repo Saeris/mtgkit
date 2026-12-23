@@ -2,24 +2,21 @@
 import { action, useRouter } from "@void/react";
 import { useMemo } from "react";
 import * as v from "valibot";
+import { answered } from "../src/answered.ts";
 import { ranked } from "../src/keys/match.ts";
 import { useFinds, type Find, type Finds } from "../src/keys/palette.tsx";
 
 // A deck is being started: chosen again before the first is answered, it would be a second deck saved, of which the page shows one.
-let starting = false;
-/** Starts a deck with no cards, once at a time. Where it cannot be, the list of decks is gone to, whose own button says what went wrong. */
-const start = async (failed: () => void): Promise<void> => {
-  if (starting) {
-    return;
-  }
-  starting = true;
-  try {
-    await action("/?start");
-  } catch {
-    failed();
-  } finally {
-    starting = false;
-  }
+let starting: Promise<string | undefined> | undefined;
+const started = async (): Promise<string | undefined> => {
+  const result = await answered(action("/?start"));
+  starting = undefined;
+  return result.ok ? undefined : result.error.message;
+};
+/** Starts a deck with no cards, once at a time: answers with what went wrong, where it could not be, for the palette to say. */
+const start = async (): Promise<string | undefined> => {
+  starting ??= started();
+  return starting;
 };
 
 // Where the palette goes, and the one thing it makes: a deck with no cards, saved and opened in its editor as the button on the front page does it (pages/index.server.ts), whose answer the router follows there.
@@ -97,18 +94,23 @@ export const usePlaces = (signedIn: boolean): void => {
             order: 2,
             find: (query): Find[] =>
               ranked(query, PAGES, ({ name }) => name).map(
-                ({ path, name, does }) => ({
-                  id: path,
-                  name,
-                  does,
-                  run: (): void => {
-                    void (path === "/?start"
-                      ? start(() => {
-                          void router.visit("/");
-                        })
-                      : router.visit(path));
-                  }
-                })
+                ({ path, name, does }) =>
+                  path === "/?start"
+                    ? {
+                        id: path,
+                        name,
+                        does,
+                        slow: "Starting a deck…",
+                        run: start
+                      }
+                    : {
+                        id: path,
+                        name,
+                        does,
+                        run: (): void => {
+                          void router.visit(path);
+                        }
+                      }
               )
           }
         : null,
