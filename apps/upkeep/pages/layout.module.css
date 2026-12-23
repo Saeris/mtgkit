@@ -1,4 +1,14 @@
 @layer components {
+  /* Heard and not seen: the name of the page the app has gone to. */
+  .heard {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .page {
     max-width: 46rem;
     margin-inline: auto;
