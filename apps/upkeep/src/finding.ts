@@ -155,3 +155,15 @@ export const remembered = (
     ...recent.filter((one) => one.toLowerCase() !== written.toLowerCase())
   ].slice(0, RECENT);
 };
+
+const COUNTED = /^(?<count>[1-9]\d?)x?\s+(?<rest>\S.*)$/iu;
+
+/**
+ * A search with a number before it, as a line of a decklist is written (`4 lightning bolt`, `4x bolt`): how many copies are meant, and the search without the number. A number alone is a search for the number, and so is one of three figures or more, which is a card's name and not a count (1996 World Champion).
+ */
+export const counted = (written: string): { count?: number; rest: string } => {
+  const { count, rest } = COUNTED.exec(written.trim())?.groups ?? {};
+  return count === undefined || rest === undefined
+    ? { rest: written.trim() }
+    : { count: Number(count), rest };
+};

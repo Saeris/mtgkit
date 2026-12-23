@@ -46,7 +46,12 @@ import {
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
 import { legalityOf } from "../../../../src/legality.ts";
-import { filtersKey, readRecent, RECENT_KEY } from "../../../../src/finding.ts";
+import {
+  counted,
+  filtersKey,
+  readRecent,
+  RECENT_KEY
+} from "../../../../src/finding.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
 import {
@@ -621,10 +626,21 @@ const EditDeck = ({
                   }
                 }));
               }
-              const found = await askCards({ parts, query, from: 0, count: 8 });
+              // A number first is how many are meant, as a line of a decklist is written: `4 lightning bolt` leaves the board with four, as the key 4 does on a card found.
+              const { count: many, rest } = counted(written);
+              const found = await askCards({
+                parts,
+                query: rest,
+                from: 0,
+                count: 8
+              });
               if ("failed" in found) {
                 return [];
               }
+              const have = (on: string): string =>
+                many === undefined
+                  ? `Add to the ${titleOf(on).toLowerCase()}`
+                  : `Have ${many} in the ${titleOf(on).toLowerCase()}`;
               return [
                 ...found.cards.map((card) => ({
                   id: String(card.row),
@@ -654,29 +670,34 @@ const EditDeck = ({
                           />
                         )
                       }),
-                  does: `Add to the ${titleOf(board).toLowerCase()}`,
-                  otherwise: `Add to the ${titleOf(other).toLowerCase()}`,
+                  does: have(board),
+                  otherwise: have(other),
                   run: ({ other: instead }: { other: boolean }): void => {
-                    add(card, instead ? other : board);
+                    const to = instead ? other : board;
+                    if (many === undefined) {
+                      add(card, to);
+                    } else {
+                      setCopies(card, to, many);
+                    }
                   }
                 })),
                 // Always the last, whatever was found: a search that is more than a name (`t:elf mv<=2`) finds more than these rows show, and is looked through in the gallery.
                 {
                   id: "all",
-                  name: `Search the cards for “${written}”`,
+                  name: `Search the cards for “${rest}”`,
                   detail:
                     found.total > found.cards.length
                       ? `${new Intl.NumberFormat("en").format(found.total)} found`
                       : "In the gallery",
                   does: "Show them in the gallery",
                   run: (): void => {
-                    inGallery(written);
+                    inGallery(rest);
                   }
                 }
               ];
             }
           },
-    [parts, board, other, add, inGallery]
+    [parts, board, other, add, setCopies, inGallery]
   );
   useFinds(cardFinds);
 

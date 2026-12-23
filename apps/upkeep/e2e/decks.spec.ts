@@ -2174,6 +2174,17 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await page.getByText("Undone.").waitFor();
 
+    // A number first is how many are meant, as a line of a decklist is written: the board is left with that many, in one step to undo, and the row says so before Enter does it.
+    await open();
+    await page.keyboard.type("4 llanowar");
+    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
+    await palette.getByText("Have 4 in the deck").waitFor();
+    await page.keyboard.press("Enter");
+    await palette.waitFor({ state: "hidden" });
+    await page.getByText("4 Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+
     // A card found has its cost on its row, and while it is chosen its picture beside the answers, which is what tells one card from another of nearly its name.
     const field = page.getByLabel("Search the cards", { exact: true });
     await open();
