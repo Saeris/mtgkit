@@ -636,6 +636,49 @@ describe("searching", () => {
     expect(found(few, "is:commander")).toEqual(["Grist, the Hunger Tide"]);
   });
 
+  it("finds the cards that can be a companion, and the creatures a party is made of, and a mana value by whether it is even", () => {
+    const search = reader();
+    expect(found(search, "is:companion")).toEqual(["Lutri, the Spellchaser"]);
+    expect(found(search, "is:party")).toEqual([
+      "Delver of Secrets // Insectile Aberration"
+    ]);
+    // By the ability itself and by the face a card comes into play as: flash is not companion, a land that names a wizard is no creature, and what a card turns into does not join.
+    const few = reader({}, [
+      source({
+        name: "Yorion, Sky Nomad",
+        type: "Legendary Creature — Bird Serpent",
+        keywords: ["Flying", "Companion"]
+      }),
+      source({
+        name: "Brazen Borrower",
+        type: "Creature — Faerie Rogue",
+        keywords: ["Flash", "Flying"]
+      }),
+      source({
+        name: "Docent of Perfection // Final Iteration",
+        type: "Creature — Insect Horror // Creature — Eldrazi Insect Wizard"
+      }),
+      source({ name: "Wizards' School", type: "Land — Wizard" })
+    ]);
+    expect(found(few, "is:companion")).toEqual(["Yorion, Sky Nomad"]);
+    expect(found(few, "is:party")).toEqual(["Brazen Borrower"]);
+    const even = cards
+      .filter(({ mv }) => mv % 2 === 0)
+      .map(({ name }) => name)
+      .toSorted();
+    const odd = cards
+      .filter(({ mv }) => mv % 2 === 1)
+      .map(({ name }) => name)
+      .toSorted();
+    expect(found(search, "mv:even", "name")).toEqual(even);
+    expect(found(search, "mv:odd", "name")).toEqual(odd);
+    expect(even.length).toBeGreaterThan(0);
+    expect(odd.length).toBeGreaterThan(0);
+    expect(found(search, "id:izzet t:otter")).toEqual([
+      "Lutri, the Spellchaser"
+    ]);
+  });
+
   it("says it needs the part fewer searches read, and finds nothing, when asked of it before it is read, and the rules text first when it needs both", () => {
     expect(reader({ more: true }).search("pow>3 t:creature")).toMatchObject({
       rows: [],

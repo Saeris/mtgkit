@@ -1995,6 +1995,24 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => said.textContent())
       .toBe("2 cards where it has escape");
+    // Colours are finished by the name they go by together, which is how a deck's colours are said, and a regular expression is said not to be read: searched for as words it would find nothing, and read as there being no such card.
+    await field.fill("id:iz");
+    await ways
+      .getByRole("button", {
+        name: "id:izzet the colour identity is within blue and red"
+      })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("id:izzet ");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("2 cards where the colour identity is within blue and red");
+    await field.fill("id:izzet o:/deals? \\d/");
+    await page
+      .getByText(
+        "`o:/deals? \\d/` is a regular expression, which this search does not read: write the words it should find."
+      )
+      .waitFor();
     // A word typed by itself is offered as the term it may have been meant as, which is how the syntax is met by someone who does not know it. A press takes any of the ways, and leaves the focus where the typing is.
     await field.fill("modern");
     await ways.getByRole("button", { name: /f:modern/u }).click();

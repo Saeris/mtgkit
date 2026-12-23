@@ -20,6 +20,8 @@ export type Query =
   | { kind: "identity"; operator: Operator; bits: number }
   | { kind: "many"; of: "colors" | "identity" }
   | { kind: "mv"; operator: Operator; value: number }
+  /** A mana value that is even, or odd. */
+  | { kind: "parity"; odd: boolean }
   /** A rarity by its place in `RARITIES`. */
   | { kind: "rarity"; operator: Operator; value: number }
   /** A format by Scryfall's key for it, and the letters of the standings wanted (`l` legal, `r` restricted, `b` banned). */
@@ -85,7 +87,9 @@ export const IS = [
   "mdfc",
   "adventure",
   "reserved",
-  "gamechanger"
+  "gamechanger",
+  "companion",
+  "party"
 ] as const;
 export type Is = (typeof IS)[number];
 
@@ -122,6 +126,40 @@ const colourNames: Record<string, string> = table({
   black: "b",
   red: "r",
   green: "g"
+});
+
+/** Colours by the names players call them together, which is how a deck's colours are said: the guilds of two, the shards and wedges of three, the colleges, and four by the name of what they are without. Read after a keyword, as the colours' own names are. */
+const together: Record<string, string | undefined> = table({
+  azorius: "wu",
+  dimir: "ub",
+  rakdos: "br",
+  gruul: "rg",
+  selesnya: "gw",
+  orzhov: "wb",
+  izzet: "ur",
+  golgari: "bg",
+  boros: "rw",
+  simic: "gu",
+  bant: "gwu",
+  esper: "wub",
+  grixis: "ubr",
+  jund: "brg",
+  naya: "rgw",
+  abzan: "wbg",
+  jeskai: "urw",
+  sultai: "bgu",
+  mardu: "rwb",
+  temur: "gur",
+  silverquill: "wb",
+  prismari: "ur",
+  witherbloom: "bg",
+  lorehold: "rw",
+  quandrix: "gu",
+  chaos: "ubrg",
+  aggression: "brgw",
+  altruism: "rgwu",
+  growth: "gwub",
+  artifice: "wubr"
 });
 
 /** What a term can ask about. */
@@ -226,7 +264,7 @@ const bitsOf = (value: string): number | undefined => {
     return 0;
   }
   let bits = 0;
-  for (const letter of colourNames[value] ?? value) {
+  for (const letter of colourNames[value] ?? together[value] ?? value) {
     const at = COLOURS.indexOf(letter.toUpperCase());
     if (at === -1) {
       return undefined;
@@ -242,7 +280,7 @@ const manaBits = (value: string): number | undefined => {
     return 1 << MANA.indexOf("C");
   }
   let bits = 0;
-  for (const letter of colourNames[value] ?? value) {
+  for (const letter of colourNames[value] ?? together[value] ?? value) {
     const at = MANA.indexOf(letter.toUpperCase());
     if (at === -1) {
       return undefined;
@@ -296,11 +334,13 @@ interface Token {
   exact: boolean;
   /** The term as it was written, to say back. */
   written: string;
+  /** Whether its value was written as a regular expression, between slashes after a keyword. */
+  pattern?: boolean;
 }
 
-// A term: `-` to turn it round, `!` for a whole name, a keyword with how it compares, and a value, in quotation marks where it has spaces. A group may be turned round too.
+// A term: `-` to turn it round, `!` for a whole name, a keyword with how it compares, and a value, in quotation marks where it has spaces. A group may be turned round too. A value between slashes straight after a keyword is a regular expression, read whole, spaces and brackets and all, so that it can be said to be one and is not searched for in pieces.
 const term =
-  /\s*(?<not>-)?(?<open>\()|\s*(?<close>\))|\s*(?<negated>-)?(?<exact>!)?(?:(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>]))?(?:"(?<quoted>[^"]*)"?|(?<bare>[^\s()"]+))/giuy;
+  /\s*(?<not>-)?(?<open>\()|\s*(?<close>\))|\s*(?<negated>-)?(?<exact>!)?(?:(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>]))?(?:"(?<quoted>[^"]*)"?|(?<=[:=<>])\/(?<pattern>(?:\\.|[^/\\])+)\/|(?<bare>[^\s()"]+))/giuy;
 
 const UNFINISHED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])$/iu;
 
@@ -313,8 +353,18 @@ const tokens = (text: string): Token[] => {
     if (match === null) {
       break;
     }
-    const { not, open, close, negated, exact, key, operator, quoted, bare } =
-      match.groups ?? {};
+    const {
+      not,
+      open,
+      close,
+      negated,
+      exact,
+      key,
+      operator,
+      quoted,
+      pattern,
+      bare
+    } = match.groups ?? {};
     const written = text.slice(at, term.lastIndex).trim();
     const plain = { negated: false, value: "", exact: false, written };
     if (open !== undefined) {
@@ -338,8 +388,9 @@ const tokens = (text: string): Token[] => {
         kind: "term",
         negated: negated !== undefined,
         exact: exact !== undefined,
-        value: unfinished ? "" : (quoted ?? bare ?? ""),
+        value: unfinished ? "" : (quoted ?? pattern ?? bare ?? ""),
         written,
+        ...(pattern === undefined ? {} : { pattern: true }),
         ...(keyed !== undefined &&
         compared !== undefined &&
         isOperator(compared)
@@ -353,11 +404,22 @@ const tokens = (text: string): Token[] => {
 
 /** One term, read: what it asks, or why it cannot be searched for. */
 const read = (
-  { key, operator = ":", value: written, exact }: Token,
+  {
+    key,
+    operator = ":",
+    value: written,
+    exact,
+    pattern,
+    written: whole
+  }: Token,
   formats: readonly string[],
   normalize: (name: string) => string
 ): Query | string => {
   const value = written.toLowerCase();
+  if (pattern) {
+    // Searched for as words it would find nothing, which reads as there being no such card.
+    return `\`${whole}\` is a regular expression, which this search does not read: write the words it should find.`;
+  }
   if (key === undefined) {
     return { kind: "name", text: normalize(written), exact };
   }
@@ -384,10 +446,13 @@ const read = (
       : { kind: keyword, operator, bits };
   }
   if (keyword === "mv") {
+    if (value === "even" || value === "odd") {
+      return { kind: "parity", odd: value === "odd" };
+    }
     const number = Number(value);
     return Number.isFinite(number)
       ? { kind: "mv", operator, value: number }
-      : `\`${written}\` is not a number, which a mana value is compared with.`;
+      : `\`${written}\` is not a number, which a mana value is compared with, nor \`even\` or \`odd\`.`;
   }
   if (keyword === "rarity") {
     const at = RARITIES.indexOf(rarityNames[value] ?? value);
@@ -624,7 +689,12 @@ const isWords: Record<Is, [string, string]> = {
   ],
   adventure: ["it has an adventure", "it has no adventure"],
   reserved: ["it is on the Reserved List", "it is not on the Reserved List"],
-  gamechanger: ["it is a game changer", "it is not a game changer"]
+  gamechanger: ["it is a game changer", "it is not a game changer"],
+  companion: ["it can be a companion", "it cannot be a companion"],
+  party: [
+    "it is a creature a party is made of",
+    "it is not a creature a party is made of"
+  ]
 };
 
 const listed = (words: string[]): string =>
@@ -744,6 +814,9 @@ const said = (query: Query, not: boolean): string | undefined => {
   }
   if (query.kind === "mv") {
     return `the mana value ${numbered(query.operator, String(query.value), not)}`;
+  }
+  if (query.kind === "parity") {
+    return `the mana value is${no} ${query.odd ? "odd" : "even"}`;
   }
   if (query.kind === "year") {
     return `the year of its first printing ${numbered(query.operator, String(query.value), not)}`;
@@ -870,8 +943,12 @@ export interface Vocabulary {
   keywords?: readonly string[];
 }
 
-/** The colours as a search writes them, with none of them last. */
-const colourValues = [...Object.keys(colourNames), "colorless"];
+/** The colours as a search writes them: each, then none of them, then the names of several together. */
+const colourValues = [
+  ...Object.keys(colourNames),
+  "colorless",
+  ...Object.keys(together)
+];
 
 /** The formats most decks are built for, which are offered before the rest: the file lists its formats by their letters, and few people are after Alchemy first. */
 const played = [
@@ -977,7 +1054,8 @@ export const completeQuery = (
   const begun = rest.toLowerCase();
   const terms = meant.flatMap(([short, of]) =>
     valuesOf(of, vocabulary)
-      .filter((one) => one.startsWith(begun))
+      // The names of several colours together are as often words of a card's name (Boros Charm, Rampant Growth), so a word by itself is not taken for one.
+      .filter((one) => one.startsWith(begun) && together[one] === undefined)
       .map((one) => ({ as: `${short}:${one}`, whole: one === begun }))
   );
   // The word itself before the words it begins: `red` is the colour before it is a redcap.
