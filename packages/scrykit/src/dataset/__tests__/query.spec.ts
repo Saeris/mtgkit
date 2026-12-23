@@ -274,6 +274,17 @@ describe("reading a search", () => {
     );
     // An order alone is still a search of every card.
     expect(read("order:name").query).toEqual({ kind: "all" });
+    // Half typed, as each is on its way to being written, it is told what it could be and not everything there is, and one with nothing after it yet is told only that.
+    expect(read("order:rel").problems).toEqual([
+      "`order:rel` is not an order this search has, but is how these begin: released."
+    ]);
+    expect(read("order:").problems).toEqual(["`order:` has nothing after it."]);
+    expect(read("direction:").problems).toEqual([
+      "`direction:` has nothing after it."
+    ]);
+    expect(read("include:").problems).toEqual([
+      "`include:` has nothing after it."
+    ]);
   });
 });
 
@@ -514,5 +525,49 @@ describe("finishing a search being typed", () => {
 
   it("offers no more than it is asked for, since they are shown in the one line under the search", () => {
     expect(terms("t:", 2)).toEqual(["t:creature", "t:instant"]);
+  });
+
+  it("finishes how a search is shown as it finishes what it asks, and says each in words of its own, since a term that asks nothing of a card has no question to be said by", () => {
+    expect(completeQuery("t:elf order:rel", { formats, types })).toEqual([
+      {
+        text: "t:elf order:released",
+        term: "order:released",
+        says: "the newest come first"
+      }
+    ]);
+    // Every order there is, each once: `cmc` and `colour` are read, and are offered only to a person who began to write them.
+    expect(terms("order:", 9)).toEqual([
+      "order:edhrec",
+      "order:name",
+      "order:mv",
+      "order:color",
+      "order:released",
+      "order:power",
+      "order:toughness"
+    ]);
+    expect(terms("order:cm")).toEqual(["order:cmc"]);
+    expect(terms("order:colou")).toEqual(["order:colour"]);
+    expect(terms("order:c")).toEqual(["order:color", "order:cmc"]);
+    expect(
+      completeQuery("direction:", { formats, types }).map(({ says }) => says)
+    ).toEqual(["the least comes first", "the most comes first"]);
+    expect(terms("include:e")).toEqual(["include:extras"]);
+    // A name players have for a kind of land is finished as the kind's own name is, after those: the search says such a name is how it begins, and what it says can be finished.
+    expect(
+      completeQuery("is:trio", { formats, types }).map(({ term, says }) => [
+        term,
+        says
+      ])
+    ).toEqual([["is:triome", "it is a land of three types with cycling"]]);
+    expect(terms("is:tri")).toEqual([
+      "is:tricycleland",
+      "is:triland",
+      "is:triome",
+      "is:trikeland"
+    ]);
+    expect(terms("not:man")).toEqual(["not:manland"]);
+    // Whole already, and turned round, which an order cannot be.
+    expect(terms("order:name")).toEqual([]);
+    expect(terms("-order:na")).toEqual([]);
   });
 });

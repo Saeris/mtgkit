@@ -17,6 +17,7 @@ export { createNameMatcher, normalizeName } from "./names.ts";
 export {
   completeQuery,
   describeQuery,
+  FALLING,
   formatName,
   GAMES,
   IS,
