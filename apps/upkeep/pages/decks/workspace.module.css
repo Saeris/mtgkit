@@ -721,12 +721,8 @@
     /* Offscreen cards are not drawn until they are near: a search shows hundreds. */
     content-visibility: auto;
     contain-intrinsic-size: auto 9.5rem auto 13.2rem;
-  }
-
-  /* But the card that has the focus, and a card the deck has copies of, are drawn whole. What leaves a card out of sight undrawn also cuts off whatever a card draws outside itself, and the ring round the focus and the count over a card's corner are drawn there: four specks at a card's corners were all that said where the keys had gone, and the count was a piece of itself. */
-  .card:has(:focus-visible),
-  .card:has(> .held) {
-    content-visibility: visible;
+    /* The room a card may draw in past its own edge. What leaves a card out of sight undrawn also cuts off whatever a card draws outside itself, and two things are drawn there: the ring round the card that has the focus, of which four specks at the card's corners were all that said where the keys had gone, and the count over a card's corner, which was a piece of itself. Those cards are not drawn whole in place of this (`content-visibility: visible`): a card that changes how it is drawn as the focus leaves it moves what is anchored to it for a moment, and a press on the Close of a card being read, which takes the focus from the card, was let go over something else. */
+    overflow-clip-margin: 0.35rem;
   }
 
   /* A window as short as a laptop's has room for one row of pictures at that size and part of a second. Smaller, two whole rows are in sight, which is twice the cards before anything is scrolled; a list is one key away for more. */
