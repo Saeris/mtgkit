@@ -172,6 +172,19 @@ const nearTo = (word: string, known: readonly string[]): string[] => {
   );
 };
 
+/** What a value that is none of `known` points at, as the end of a sentence about it: half typed, the ones it begins, however many; misspelt, the ones it is near. Nothing where it is neither. */
+const pointsAt = (
+  value: string,
+  known: readonly string[]
+): string | undefined => {
+  const begun = known.filter((one) => one.startsWith(value));
+  if (begun.length > 0) {
+    return `is how these begin: ${begun.join(", ")}`;
+  }
+  const near = nearTo(value, known);
+  return near.length > 0 ? `is near to: ${near.join(", ")}` : undefined;
+};
+
 /** The colours, each a bit, in the order Magic writes them. */
 export const COLOURS: readonly string[] = ["W", "U", "B", "R", "G"];
 
@@ -609,22 +622,23 @@ const read = (
   if (keyword === "is" || keyword === "not") {
     const what = IS_ALSO[value] ?? value;
     if (!isIs(what)) {
-      // Half typed, it is named by what it could be, and misspelt, by what it is near; and never by everything there is: the list is over forty long, which is a wall of words to whoever is on the way to one of them, and no help to whoever asked for something Scryfall reads and this does not (`is:foil`).
-      const known = [...IS, ...Object.keys(IS_ALSO)];
-      const begun = known.filter((one) => one.startsWith(value));
-      const near = begun.length > 0 ? [] : nearTo(value, known);
-      return begun.length > 0
-        ? `\`${key}:${written}\` is not something this search reads, but is how these begin: ${begun.join(", ")}.`
-        : near.length > 0
-          ? `\`${key}:${written}\` is not something this search reads, but is near to: ${near.join(", ")}.`
-          : `\`${key}:${written}\` is not something this search reads.`;
+      // Named by what it points at and never by everything there is: the list is over forty long, which is a wall of words to whoever is on the way to one of them, and no help to whoever asked for something Scryfall reads and this does not (`is:foil`).
+      const points = pointsAt(value, [...IS, ...Object.keys(IS_ALSO)]);
+      return points === undefined
+        ? `\`${key}:${written}\` is not something this search reads.`
+        : `\`${key}:${written}\` is not something this search reads, but ${points}.`;
     }
     const is: Query = { kind: "is", what };
     return keyword === "is" ? is : { kind: "not", of: is };
   }
-  return formats.includes(value)
-    ? { kind: "legal", format: value, standings: standings[keyword] }
-    : `\`${written}\` is not a format: ${formats.join(", ")}.`;
+  if (formats.includes(value)) {
+    return { kind: "legal", format: value, standings: standings[keyword] };
+  }
+  // By what it points at, as above, and by all of them only where it points at none: the formats are over twenty, said again at every letter typed on the way to one.
+  const points = pointsAt(value, formats);
+  return points === undefined
+    ? `\`${written}\` is not a format: ${formats.join(", ")}.`
+    : `\`${written}\` is not a format, but ${points}.`;
 };
 
 /** What `order:`, `direction:` and `include:` ask, which is how a search is shown and nothing a card is: the order, which way it runs, or that the cards no deck holds are wanted too; or why it could not be read; nothing for any other term. */

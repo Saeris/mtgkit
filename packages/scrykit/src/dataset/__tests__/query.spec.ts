@@ -179,6 +179,16 @@ describe("reading a search", () => {
     expect(read("f:tiny").problems).toEqual([
       "`tiny` is not a format: commander, standard, vintage."
     ]);
+    // A format half typed or misspelt is told the ones it points at, and not all of them: the file's own formats are over twenty, which is three lines of them under the search at every letter typed on the way to one.
+    expect(read("f:vin").problems).toEqual([
+      "`vin` is not a format, but is how these begin: vintage."
+    ]);
+    expect(read("f:comander").problems).toEqual([
+      "`comander` is not a format, but is near to: commander."
+    ]);
+    expect(read("banned:standrad").problems).toEqual([
+      "`standrad` is not a format, but is near to: standard."
+    ]);
     expect(read("t:").problems).toEqual(["`t:` has nothing after it."]);
   });
 
