@@ -1,4 +1,5 @@
 // Who is signed in to this browser: a cookie that names an account and holds a key its Durable Object knows. The cookie carries no token and proves nothing by itself: the object decides (durable-objects/account.ts).
+import type { HotkeyPlatform } from "@tanstack/react-hotkeys";
 import type { Session } from "@mtgkit/decklist-tile/decks";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
@@ -16,7 +17,7 @@ declare module "void" {
   interface CloudContextVariables {
     /** Who this request is from, when they are signed in (middleware/01.account.ts). */
     account: SignedIn | undefined;
-    shared: { account: Who | null };
+    shared: { account: Who | null; platform: HotkeyPlatform };
   }
 }
 

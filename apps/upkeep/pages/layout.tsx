@@ -4,7 +4,10 @@ import keyrune from "@mtgkit/keyrune/sprite.svg?url";
 import "@mtgkit/mana/css";
 import mana from "@mtgkit/mana/sprite.svg?url";
 import { SpriteProvider } from "@mtgkit/react";
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { Link, useShared } from "@void/react";
+import { useMemo } from "react";
+import { appHotkeys } from "../src/hotkeys.ts";
 import "./style.css";
 import styles from "./layout.module.css";
 
@@ -15,48 +18,51 @@ const Layout = ({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element => {
-  const { account } = useShared();
+  const { account, platform } = useShared();
+  const keys = useMemo(() => ({ platform }), [platform]);
   return (
     <SpriteProvider sprites={sprites}>
-      <div className={styles.page}>
-        <header className={styles.bar}>
-          <div className={styles.lead}>
-            <Link href="/" className={styles.name}>
-              Upkeep
-            </Link>
-            {/* The way back to the decks from any page, for whoever has decks here. Link marks the one for the page that is open. */}
+      <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={keys}>
+        <div className={styles.page}>
+          <header className={styles.bar}>
+            <div className={styles.lead}>
+              <Link href="/" className={styles.name}>
+                Upkeep
+              </Link>
+              {/* The way back to the decks from any page, for whoever has decks here. Link marks the one for the page that is open. */}
+              {account ? (
+                <nav aria-label="Main" className={styles.nav}>
+                  <Link href="/">Your decks</Link>
+                </nav>
+              ) : null}
+            </div>
             {account ? (
-              <nav aria-label="Main" className={styles.nav}>
-                <Link href="/">Your decks</Link>
-              </nav>
+              // An ordinary form, so signing out works without the page's script.
+              <form method="post" action="/oauth/logout" className={styles.who}>
+                <span>
+                  Signed in as <strong>@{account.handle}</strong>
+                </span>
+                <button type="submit" className="button quiet">
+                  Sign out
+                </button>
+              </form>
             ) : null}
-          </div>
-          {account ? (
-            // An ordinary form, so signing out works without the page's script.
-            <form method="post" action="/oauth/logout" className={styles.who}>
-              <span>
-                Signed in as <strong>@{account.handle}</strong>
-              </span>
-              <button type="submit" className="button quiet">
-                Sign out
-              </button>
-            </form>
-          ) : null}
-        </header>
-        <main>{children}</main>
-        <footer className={styles.foot}>
-          <p>
-            Card pictures, art and card text come from{" "}
-            <a href="https://scryfall.com" rel="noreferrer">
-              Scryfall
-            </a>
-            . Upkeep is unofficial Fan Content permitted under the Fan Content
-            Policy. Not approved/endorsed by Wizards. Portions of the materials
-            used are property of Wizards of the Coast. ©Wizards of the Coast
-            LLC.
-          </p>
-        </footer>
-      </div>
+          </header>
+          <main>{children}</main>
+          <footer className={styles.foot}>
+            <p>
+              Card pictures, art and card text come from{" "}
+              <a href="https://scryfall.com" rel="noreferrer">
+                Scryfall
+              </a>
+              . Upkeep is unofficial Fan Content permitted under the Fan Content
+              Policy. Not approved/endorsed by Wizards. Portions of the
+              materials used are property of Wizards of the Coast. ©Wizards of
+              the Coast LLC.
+            </p>
+          </footer>
+        </div>
+      </HotkeysProvider>
     </SpriteProvider>
   );
 };

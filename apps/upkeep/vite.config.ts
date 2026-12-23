@@ -47,6 +47,8 @@ export default defineConfig({
       build: { command: "vp build", cache: false },
       // The dev server, inside a Terrarium sandbox unless .env says the app is somewhere else (scripts/setup.ts).
       dev: { command: "vpx scripts/setup.ts && vp dev", cache: false },
+      // Puts a card index built on this machine in the dev server's own CARDS bucket, for the editor's search and for lookups that ask Scryfall nothing (scripts/cards.ts).
+      cards: { command: "vpx scripts/cards.ts", cache: false },
       // Writes .env: the address the app is reached at, and its signing key (scripts/setup.ts).
       setup: { command: "vpx scripts/setup.ts", cache: false },
       // Pages with a deck's Discord embed, served on port 4319 for a tunnel, to try the embed in Discord itself (scripts/discord-embed-page.ts). Not part of any check.

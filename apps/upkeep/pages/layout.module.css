@@ -77,4 +77,43 @@
     min-height: 2.25rem;
     padding: 0 0.75rem;
   }
+
+  /* A page that is a workspace (the deck's editor) has the whole window, as tall as it is and no taller: what is in it scrolls, and the page does not. */
+  .page:has([data-workspace]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-width: none;
+    block-size: 100dvh;
+    padding-block-end: 0;
+
+    > .bar {
+      margin-bottom: 0;
+      padding-block: 0.4rem;
+    }
+
+    > main {
+      min-block-size: 0;
+    }
+
+    /* On a narrow window the bar stays one line: who is signed in is said on every other page, and here the room is the deck's. */
+    @media (width < 56rem) {
+      > .bar {
+        flex-wrap: nowrap;
+      }
+
+      .who > span {
+        display: none;
+      }
+    }
+
+    /* Whose the cards are, on one line: all of it is there to be read by pointing at it, or by a screen reader. */
+    > .foot {
+      margin-block-start: 0;
+      padding-block: 0.3rem;
+      font-size: 0.7rem;
+      white-space: nowrap;
+      overflow: clip;
+      text-overflow: ellipsis;
+    }
+  }
 }

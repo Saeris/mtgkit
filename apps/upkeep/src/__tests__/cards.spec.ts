@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -59,7 +60,7 @@ const ancientTomb = (): Record<string, unknown> => {
   return found;
 };
 
-let objects: Map<string, string>;
+let objects: Map<string, string | Uint8Array>;
 let cards: Record<string, unknown>[];
 let sets: unknown;
 
@@ -104,7 +105,7 @@ const scryfallWith = (): {
 // R2 as the index's reader sees it, with every read noted in order alongside what the budget was charged, so that a test can say which came first.
 const stored = (
   events: string[],
-  objectsIn: Map<string, string> = objects
+  objectsIn: Map<string, string | Uint8Array> = objects
 ): Storage => ({
   get: async (key) => {
     events.push(`read ${key}`);
@@ -295,6 +296,37 @@ describe("where a deck's cards come from", () => {
         "charge 1",
         "read g/20261212T100627Z/names.tsv"
       ]);
+    });
+
+    // The search file is the index's too: the editor's page is given its parts' addresses and fetches each once, and both are reads of R2, charged before they are made.
+    it("charges the reads of the search file before it reads them, and gives a part as the bytes its SHA-256 names", async () => {
+      const events: string[] = [];
+      const index = cardsFrom({
+        index: createCardIndex(stored(events)),
+        budget: budgetOf(events),
+        scryfall: async () => []
+      });
+
+      const search = await index.search();
+      const ids = await index.searchPart("ids", search?.parts.ids.sha256 ?? "");
+
+      expect(search?.cards).toBe(6);
+      // Bytes, sixteen a card: as text they would not be the ids.
+      expect(
+        createHash("sha256")
+          .update(ids ?? "")
+          .digest("hex")
+      ).toBe(search?.parts.ids.sha256);
+      expect(ids).toHaveLength(6 * 16);
+      // The pointer and the manifest are held from the first read, so the part is the one read made of the five charged.
+      expect(events).toEqual([
+        "charge 2",
+        "read current.json",
+        "read g/20261212T100627Z/manifest.json",
+        "charge 5",
+        "read g/20261212T100627Z/s/ids.bin"
+      ]);
+      await expect(index.searchPart("ids", "0".repeat(64))).resolves.toBeNull();
     });
 
     // When a publish lands while a lookup reads, the reader looks everything up again in the new generation: the most a lookup can read is twice what one pass reads.

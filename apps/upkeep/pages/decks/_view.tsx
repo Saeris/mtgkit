@@ -128,8 +128,8 @@ const sidesOf = (
       )
     }));
 
-/** A card, opened from its row: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
-const Oracle = ({
+/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
+export const Oracle = ({
   id,
   card: { faces, url },
   style,
@@ -374,6 +374,8 @@ export interface Editor {
   move: (board: string, nth: number, to: string) => void;
   /** The boards a card can be moved to, in the order a deck is read. */
   boards: ReadonlyArray<{ key: string; title: string }>;
+  /** Whether the list is one stop for Tab, with the arrow keys moving between its rows (src/keys/roving.ts): a row's controls are then reached by their keys and by a pointer, and not each by Tab, which a deck of sixty cards would make two hundred presses of. */
+  roving?: boolean;
 }
 
 /** A row's controls on the editing page: its count between a button that takes a copy away and one that adds one, and at the row's end a button that opens the boards it can be moved to. */
@@ -415,6 +417,8 @@ const Entry = ({
 }): React.JSX.Element => {
   const { near, want, enter, leave, press, hush } = useResting(id);
   const { less, more, move } = useRowEdit(row, edit);
+  // Where the arrow keys move between the rows, a row's controls are not each a stop for Tab.
+  const held = edit?.editor.roving ? -1 : undefined;
   // The card is placed by its row, by name: a card opened for a resting mouse has no button that opened it to be placed by.
   const anchor = useMemo(
     () => ({
@@ -424,12 +428,19 @@ const Entry = ({
     [id]
   );
   return (
-    <li style={anchor.row} onPointerEnter={enter} onPointerLeave={leave}>
+    <li
+      style={anchor.row}
+      data-row=""
+      onPointerEnter={enter}
+      onPointerLeave={leave}
+    >
       {edit ? (
         <span className={styles.stepper} onPointerDown={hush}>
           <button
             type="button"
             className={styles.tool}
+            data-act="less"
+            tabIndex={held}
             aria-label={
               row.quantity === 1
                 ? `Take ${row.name} out`
@@ -443,6 +454,8 @@ const Entry = ({
           <button
             type="button"
             className={styles.tool}
+            data-act="more"
+            tabIndex={held}
             aria-label={`One more ${row.name}`}
             onClick={more}
           >
@@ -456,6 +469,7 @@ const Entry = ({
         <button
           type="button"
           className={styles.name}
+          data-nav=""
           popoverTarget={id}
           onClick={press}
           onFocus={want}
@@ -463,7 +477,14 @@ const Entry = ({
           {row.name}
         </button>
       ) : (
-        <span className={styles.name}>{row.name}</span>
+        // A card nothing is known of has nothing to open, and is still a row the arrow keys reach, to change its count.
+        <span
+          className={styles.name}
+          data-nav=""
+          tabIndex={edit?.editor.roving ? -1 : undefined}
+        >
+          {row.name}
+        </span>
       )}
       <span className={styles.cost}>
         {/* A split card has a cost for each half. */}
@@ -486,6 +507,8 @@ const Entry = ({
           <button
             type="button"
             className={styles.tool}
+            data-act="move"
+            tabIndex={held}
             aria-label={`Move ${row.name}`}
             popoverTarget={`${id}-move`}
             onPointerDown={hush}
@@ -573,101 +596,121 @@ export const Deck = ({
           }
         }));
   }, [symbols]);
+  const facts = (
+    <>
+      <span className={styles.pips}>
+        <Symbols codes={pips} />
+      </span>
+      {summary}
+    </>
+  );
+  const charts = (
+    <div className={styles.charts}>
+      {balance.length > 0 ? (
+        <figure className={styles.chart}>
+          <figcaption>Colours</figcaption>
+          <ol
+            className={styles.balance}
+            aria-label="Mana symbols in the costs of the deck's spells, by colour"
+          >
+            {balance.map(({ code, count, style }) => (
+              <li key={code}>
+                <span className={styles.plot}>
+                  <i style={style} />
+                </span>
+                <span className={styles.tick}>
+                  <span className={styles.mark}>
+                    <Glyph code={code} />
+                  </span>
+                  {count}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </figure>
+      ) : null}
+      <figure className={styles.chart}>
+        <figcaption>Mana curve</figcaption>
+        <ol
+          className={styles.curve}
+          aria-label="Mana curve of the deck's spells"
+        >
+          {columns.map(
+            ({ value, count, code, anchor, under, style, parts }) => (
+              <li key={value} style={anchor}>
+                <span className={styles.plot}>
+                  <span className={styles.stack} style={style}>
+                    {parts.map((part) => (
+                      <i
+                        key={part.type}
+                        data-type={part.type}
+                        style={part.style}
+                      />
+                    ))}
+                  </span>
+                </span>
+                <span className={styles.tick}>
+                  <span className={styles.mark}>
+                    <Glyph code={code} />
+                    {value === 7 ? <span>+</span> : null}
+                  </span>
+                  {count}
+                </span>
+                {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
+                <span className={styles.tip} style={under}>
+                  <span>
+                    Mana value {value}
+                    {value === 7 ? " or more" : ""} <b>{count}</b>
+                  </span>
+                  {parts.map((part) => (
+                    <span key={part.type} data-type={part.type}>
+                      {part.type} <b>{part.count}</b>
+                    </span>
+                  ))}
+                </span>
+              </li>
+            )
+          )}
+        </ol>
+        {/* Which colour is which type, for a curve of more than one. */}
+        {curveByType.length > 1 ? (
+          <ul className={styles.key} aria-label="Card types in the curve">
+            {curveByType.map(({ type }) => (
+              <li key={type} data-type={type}>
+                {type}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </figure>
+    </div>
+  );
   return (
     <div
       className={editor ? `${styles.deck} ${styles.editing}` : styles.deck}
       style={stripe}
     >
-      <div className={styles.summary}>
-        <div className={styles.facts}>
-          <p className={styles.meta}>
-            <span className={styles.pips}>
-              <Symbols codes={pips} />
-            </span>
-            {summary}
-          </p>
-          <Formats formats={formats} />
+      {editor ? (
+        // Beside a search, in a column that does not scroll with the page, the list is what the room is for: what the deck is stays in one line, and what it is legal in and its charts are under that line when it is opened.
+        <details className={styles.stats}>
+          <summary className={styles.meta}>
+            {facts}
+            <span>Statistics</span>
+          </summary>
+          <div className={styles.summary}>
+            <Formats formats={formats} />
+            {charts}
+          </div>
+        </details>
+      ) : (
+        <div className={styles.summary}>
+          <div className={styles.facts}>
+            <p className={styles.meta}>{facts}</p>
+            <Formats formats={formats} />
+          </div>
+          {charts}
         </div>
-        <div className={styles.charts}>
-          {balance.length > 0 ? (
-            <figure className={styles.chart}>
-              <figcaption>Colours</figcaption>
-              <ol
-                className={styles.balance}
-                aria-label="Mana symbols in the costs of the deck's spells, by colour"
-              >
-                {balance.map(({ code, count, style }) => (
-                  <li key={code}>
-                    <span className={styles.plot}>
-                      <i style={style} />
-                    </span>
-                    <span className={styles.tick}>
-                      <span className={styles.mark}>
-                        <Glyph code={code} />
-                      </span>
-                      {count}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </figure>
-          ) : null}
-          <figure className={styles.chart}>
-            <figcaption>Mana curve</figcaption>
-            <ol
-              className={styles.curve}
-              aria-label="Mana curve of the deck's spells"
-            >
-              {columns.map(
-                ({ value, count, code, anchor, under, style, parts }) => (
-                  <li key={value} style={anchor}>
-                    <span className={styles.plot}>
-                      <span className={styles.stack} style={style}>
-                        {parts.map((part) => (
-                          <i
-                            key={part.type}
-                            data-type={part.type}
-                            style={part.style}
-                          />
-                        ))}
-                      </span>
-                    </span>
-                    <span className={styles.tick}>
-                      <span className={styles.mark}>
-                        <Glyph code={code} />
-                        {value === 7 ? <span>+</span> : null}
-                      </span>
-                      {count}
-                    </span>
-                    {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
-                    <span className={styles.tip} style={under}>
-                      <span>
-                        Mana value {value}
-                        {value === 7 ? " or more" : ""} <b>{count}</b>
-                      </span>
-                      {parts.map((part) => (
-                        <span key={part.type} data-type={part.type}>
-                          {part.type} <b>{part.count}</b>
-                        </span>
-                      ))}
-                    </span>
-                  </li>
-                )
-              )}
-            </ol>
-            {/* Which colour is which type, for a curve of more than one. */}
-            {curveByType.length > 1 ? (
-              <ul className={styles.key} aria-label="Card types in the curve">
-                {curveByType.map(({ type }) => (
-                  <li key={type} data-type={type}>
-                    {type}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </figure>
-        </div>
-      </div>
+      )}
       {boards.map(({ key, title, rows }, index) => (
         <section key={key} aria-labelledby={`board-${key}`}>
           <div className={styles.board}>

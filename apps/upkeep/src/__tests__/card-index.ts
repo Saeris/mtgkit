@@ -51,23 +51,25 @@ export const buildIndex = async (
   return out;
 };
 
-/** Every object of an index in a folder, by its key in a bucket. */
+/** Every object of an index in a folder, by its key in a bucket: as text, but for the one that is not (the ids of the search file), which is its bytes. */
 export const objectsOf = async (
   folder: string
-): Promise<Map<string, string>> => {
+): Promise<Map<string, string | Uint8Array>> => {
   const files = await readdir(folder, { recursive: true, withFileTypes: true });
   return new Map(
     await Promise.all(
       files
         .filter((entry) => entry.isFile())
-        .map(async (file): Promise<[string, string]> => {
+        .map(async (file): Promise<[string, string | Uint8Array]> => {
           const path = join(file.parentPath, file.name);
           return [
             path
               .slice(folder.length + 1)
               .split(sep)
               .join("/"),
-            await readFile(path, "utf8")
+            file.name.endsWith(".bin")
+              ? new Uint8Array(await readFile(path))
+              : await readFile(path, "utf8")
           ];
         })
     )

@@ -47,5 +47,7 @@ coverage/
 .void/
 .cloudflare/
 .void-wrangler.jsonc
+# A card index built on this machine for the dev server (apps/upkeep/scripts/cards.ts): Scryfall's bulk file and what is built from it
+.cards/
 # The Figma plugin's release bundle (.github/workflows/figma-release.yml)
 plugin.zip

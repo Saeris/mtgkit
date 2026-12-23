@@ -40,7 +40,11 @@ import {
 } from "vitest";
 import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
 import { budgets, type BudgetName } from "../src/budgets.ts";
-import { buildIndex, objectsOf } from "../src/__tests__/card-index.ts";
+import {
+  buildIndex,
+  objectsOf,
+  scryfallCards
+} from "../src/__tests__/card-index.ts";
 
 const origin = "https://upkeep.internal";
 const scryfall = "https://scryfall.test";
@@ -153,7 +157,7 @@ const fakeImageHost = async (request: Request): Promise<Response> => {
     : new Response("Not found", { status: 404 });
 };
 
-// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network.
+// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. The one exception is the editor's gallery of the cards a search found, whose pictures are Scryfall's for now, and whose test takes its own out of this. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network.
 const askedOfScryfallByBrowsers: string[] = [];
 const noScryfall = async (browsing: BrowserContext): Promise<void> => {
   await browsing.route("https://cards.scryfall.io/**", async (asked) => {
@@ -1703,6 +1707,86 @@ describe("keeping decks in your own account", () => {
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 
+  it("finds cards in the browser, in the index's search file, and adds one to a deck by the keys alone", async () => {
+    await page.getByRole("link", { name: "Import a deck" }).click();
+    await page.getByLabel("Deck name").fill("Built by the keys");
+    await page
+      .getByLabel("A deck exported from MTG Arena")
+      .fill(["Deck", "1 Uro, Titan of Nature's Wrath (THB) 229"].join("\n"));
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Built by the keys" }).waitFor();
+
+    // The editor fetches the search file's parts and searches them itself, so that no search is a request. A part is the app's, for building decks with, and not a copy of Scryfall's data for anyone to take: it is kept by the browser for good, at an address that names its bytes, and given to nobody who is not signed in.
+    const part = page.waitForResponse((response) =>
+      response.url().includes("/cards/search/cards/")
+    );
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    const served = await part;
+    expect(served.headers()["cache-control"]).toContain("immutable");
+    await expect(
+      page.evaluate(
+        async (address) =>
+          (await fetch(address, { credentials: "omit", cache: "no-store" }))
+            .status,
+        served.url()
+      )
+    ).resolves.toBe(401);
+
+    // Every step by the keyboard, as someone who cannot use a pointer takes it, and as someone who can goes faster: to the search, to what it found, and the card into the deck, onto the sideboard and out again.
+    const asked = askedOfScryfall.length;
+    await page.getByLabel("Search the cards").waitFor();
+    await page.keyboard.press("/");
+    await page.keyboard.type("llanowar");
+    // Four printings of the card are in the index, and a search finds cards, not printings.
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    await page.keyboard.press("Shift+Enter");
+    await page.getByText("Added Llanowar Elves to the sideboard.").waitFor();
+    await page.keyboard.press("-");
+    await page.getByText("Took one Llanowar Elves from the deck.").waitFor();
+    await page.keyboard.press("+");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    // The deck beside the search is the deck as it now is.
+    await page.getByText("2 cards · 1 sideboard").waitFor();
+    await page.keyboard.press("ControlOrMeta+s");
+    await page.getByRole("link", { name: "Edit the deck" }).waitFor();
+
+    // The card was looked up in the index, and written as a printing, which is what lets any other app show it.
+    expect(askedOfScryfall.slice(asked)).toEqual([]);
+    const built = (await listDecks(repo, alice.did)).find(
+      ({ deck }) => deck?.name === "Built by the keys"
+    );
+    const elves = (built?.deck?.slots ?? []).filter(
+      ({ card }) => card["name"] === "Llanowar Elves"
+    );
+    expect(
+      elves.map(({ quantity, section }) => `${quantity} ${section}`).toSorted()
+    ).toEqual(["1 mainboard", "1 sideboard"]);
+    const printings = (await scryfallCards())
+      .filter(({ name }) => name === "Llanowar Elves")
+      .map(({ id }) => id);
+    expect(printings).toContain(elves[0]?.card["scryfallId"]);
+
+    // The pictures of the cards found are Scryfall's own, for now: the one place a page asks its host for anything. They are taken out of what the run's last test looks at, which is everything else.
+    const pictures = askedOfScryfallByBrowsers.splice(0);
+    expect(pictures).not.toEqual([]);
+    expect(
+      pictures.filter(
+        (address) =>
+          !/^https:\/\/cards\.scryfall\.io\/(?:small|normal)\/front\//u.test(
+            address
+          )
+      )
+    ).toEqual([]);
+
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
     const held = await session();
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -1791,7 +1875,7 @@ describe("keeping decks in your own account", () => {
   });
 
   it("has a browser load no picture from Scryfall's own host", () => {
-    // Every page of this run named its pictures at the app's copy. One named at Scryfall's host would be one that breaks when the host is down.
+    // Every page of this run named its pictures at the app's copy, but for the editor's gallery, whose test took its own out. One named at Scryfall's host would be one that breaks when the host is down.
     expect(askedOfScryfallByBrowsers).toEqual([]);
   });
 });

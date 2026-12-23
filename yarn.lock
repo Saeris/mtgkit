@@ -2624,11 +2624,13 @@ __metadata:
     "@saeris/terrarium": "npm:^0.16.1"
     "@takumi-rs/helpers": "npm:^2.22.1"
     "@takumi-rs/wasm": "npm:^2.22.1"
+    "@tanstack/react-hotkeys": "npm:1.0.0"
     "@types/react": "catalog:"
     "@types/react-dom": "catalog:"
     "@void/react": "npm:1.14.0"
     hono: "npm:^4.13.19"
     lucide-react: "npm:^1.89.0"
+    miniflare: "npm:^5.20261207.0"
     msw: "npm:^3.0.0"
     playwright-core: "npm:^1.48.0"
     react: "catalog:"
@@ -3656,6 +3658,25 @@ __metadata:
     csstype:
       optional: true
   checksum: 10/1c0f21908a71ee2937f7dc9a0f8ab4eda2f5e95f80a2d06d9f4a5fd0cfb9e888788f9bdc6166514868fc129bbf559de88c5efcdb4961b029c52629ceb337ed72
+  languageName: node
+  linkType: hard
+
+"@tanstack/hotkeys@npm:1.0.0":
+  version: 1.0.0
+  resolution: "@tanstack/hotkeys@npm:1.0.0"
+  checksum: 10/30d733c08ae72b9a2df7020fab271b62bbceec087d41c28ceb7e7bafced8630f48af95fda8960e2d1258d7e32113e5036e37bb52b63a124810b108c28893eae3
+  languageName: node
+  linkType: hard
+
+"@tanstack/react-hotkeys@npm:1.0.0":
+  version: 1.0.0
+  resolution: "@tanstack/react-hotkeys@npm:1.0.0"
+  dependencies:
+    "@tanstack/hotkeys": "npm:1.0.0"
+  peerDependencies:
+    react: ">=18.0.0"
+    react-dom: ">=18.0.0"
+  checksum: 10/7d21ed0bff3dda8d1359aa01070870d32beb63d3bb88e8bf69c12057605992b282ed5a8f4db1a5cff1f28364b1c9c9af52a8d8c38dbae04996e38fa2e4d0cf76
   languageName: node
   linkType: hard
 
