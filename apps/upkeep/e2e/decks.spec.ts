@@ -2070,6 +2070,13 @@ describe("keeping decks in your own account", () => {
     );
     // Reading goes from card to card by the arrows, in the one place. Shut from inside it, the card stays shut and the focus is on the card that was being read: the browser sends it back to the one reading began at, which once opened that card again.
     await page.keyboard.press("Enter");
+    // The card the keys are on is drawn whole, with the ring round it that says so. A card out of sight is not drawn at all, since the cards found may be hundreds, and what does that also cuts off whatever a card draws outside itself, which the ring is: four specks at its corners were all that said where the keys had gone.
+    await expect(
+      page.evaluate(() => {
+        const card = document.activeElement?.closest("li");
+        return card ? getComputedStyle(card).contentVisibility : "";
+      })
+    ).resolves.toBe("visible");
     await page.keyboard.press("i");
     const read = page.locator("#reading");
     // The card's name is the heading next under the deck's own, which is the only one over it here: whoever moves through the page by its headings comes to it from the deck's name without being told a level was skipped.
@@ -2124,6 +2131,15 @@ describe("keeping decks in your own account", () => {
       .click();
     await expect.poll(counted).toBe("2");
     await page.getByText("3 cards · 1 sideboard").waitFor();
+    // A card the deck has copies of is drawn whole too, wherever the focus is, which here is on what is read: how many is said over its corner, half outside it, and was cut to the piece inside.
+    await expect(
+      page
+        .locator('[data-region="cards"] li:has(> span[aria-hidden])')
+        .evaluate((card) => [
+          card.contains(document.activeElement),
+          getComputedStyle(card).contentVisibility
+        ])
+    ).resolves.toEqual([false, "visible"]);
     await opened
       .getByRole("button", { name: "Take one Llanowar Elves away" })
       .click();
