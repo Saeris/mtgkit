@@ -134,12 +134,15 @@ export const Oracle = ({
   card: { faces, url },
   style,
   wanted,
+  heading: Name = "h4",
   children
 }: {
   id: string;
   card: NonNullable<Row["card"]>;
   style: React.CSSProperties;
   wanted: boolean;
+  /** The level of each face's name, which is one under whatever heading the card is opened beneath: on a deck's page that is a group of a board, and in the editor it is the deck's own name. Whoever moves through a page by its headings is told a level was skipped otherwise. */
+  heading?: "h2" | "h4";
   children?: React.ReactNode;
 }): React.JSX.Element => {
   const { broken, ref, onError } = useBroken(url);
@@ -179,14 +182,14 @@ export const Oracle = ({
       <div className={styles.says}>
         {(sides[shown]?.faces ?? faces).map((face) => (
           <section key={face.name}>
-            <h4>
+            <Name>
               {face.name}
               {face.cost.length > 0 ? (
                 <span className={styles.cost}>
                   <Symbols codes={face.cost} />
                 </span>
               ) : null}
-            </h4>
+            </Name>
             {face.type ? <p className={styles.type}>{face.type}</p> : null}
             {face.text ? <Rules text={face.text} /> : null}
             {face.stats ? <p className={styles.stats}>{face.stats}</p> : null}

@@ -1372,7 +1372,13 @@ const Editor = ({
           reveal={showCards}
         />
         {readingAs && readFound ? (
-          <Oracle id="reading" card={readingAs} style={PLACED} wanted>
+          <Oracle
+            id="reading"
+            card={readingAs}
+            style={PLACED}
+            wanted
+            heading="h2"
+          >
             <div className={space.counted}>
               <span>In the {titleOf(board).toLowerCase()}</span>
               <button
