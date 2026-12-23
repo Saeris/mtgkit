@@ -41,6 +41,8 @@ export interface Results {
   said: string;
   /** What of the query could not be read, as sentences. */
   problems: readonly string[];
+  /** How many more it would have found among the cards no deck holds (planes, schemes and the like). */
+  apart: number;
   /** The formats a search may ask for, by Scryfall's keys; none until the cards are had. */
   formats: readonly string[];
   /** Asks for the next cards of the same results, when there are more. */
@@ -64,6 +66,7 @@ export const useCardSearch = (
     cards: Found[];
     said: string;
     problems: string[];
+    apart: number;
     formats: readonly string[];
   }>();
   const [failed, setFailed] = useState(false);
@@ -101,6 +104,7 @@ export const useCardSearch = (
             cards: data.cards,
             said: data.said,
             problems: data.problems,
+            apart: data.apart,
             formats: data.formats
           });
         } else if (mine === next) {
@@ -145,6 +149,7 @@ export const useCardSearch = (
       cards: found?.cards ?? [],
       said: found?.said ?? "",
       problems: found?.problems ?? [],
+      apart: found?.apart ?? 0,
       formats: found?.formats ?? NO_FORMATS,
       more
     };
@@ -297,6 +302,10 @@ export const Finder = ({
     },
     [field]
   );
+  // The cards no deck holds are asked for as a person could have typed it.
+  const extras = useCallback(() => {
+    termed("include:extras");
+  }, [termed]);
   // A search is worth keeping once it found a card that was added.
   const noted = useCallback(() => {
     const next = remembered(recent, query);
@@ -603,6 +612,12 @@ export const Finder = ({
               </>
             )}
           </output>
+          {/* Only of something typed: with nothing typed they are every plane and scheme there is, which nobody asked after. */}
+          {results.status === "found" && results.apart > 0 && query !== "" ? (
+            <button type="button" className={styles.clear} onClick={extras}>
+              {`Show ${count.format(results.apart)} more that no deck holds (planes, schemes and the like)`}
+            </button>
+          ) : null}
           {results.status === "found" && results.total === 0 && narrowed > 0 ? (
             <button type="button" className={styles.clear} onClick={cleared}>
               Search without the filters

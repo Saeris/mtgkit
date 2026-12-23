@@ -28,6 +28,8 @@ export type Answered =
       cards: Found[];
       said: string;
       problems: string[];
+      /** How many more it would have found among the cards no deck holds, which a search leaves out unless it asks for them. */
+      apart: number;
       formats: readonly string[];
     }
   | { id: number; failed: true };
@@ -85,6 +87,7 @@ let last:
       rows: number[];
       said: string;
       problems: string[];
+      apart: number;
     }
   | undefined;
 
@@ -116,6 +119,7 @@ const answer = async ({
           found = {
             query: found.query,
             rows: [],
+            apart: 0,
             problems: [
               ...found.problems,
               "The cards kept here cannot yet be searched by that: they will be once they are next brought up to date."
@@ -134,10 +138,11 @@ const answer = async ({
         search,
         rows: found.rows,
         said: describeQuery(found.query),
-        problems: found.problems
+        problems: found.problems,
+        apart: found.apart
       };
     }
-    const { search, rows, said, problems } = last;
+    const { search, rows, said, problems, apart } = last;
     return {
       id,
       total: rows.length,
@@ -145,6 +150,7 @@ const answer = async ({
       cards: rows.slice(from, from + count).map((row) => search.card(row)),
       said,
       problems,
+      apart,
       formats: search.formats
     };
   } catch {

@@ -51,6 +51,8 @@ export interface Parsed {
   sort?: Sort;
   /** Whether it asks for that order turned round (`direction:desc`). */
   descending?: boolean;
+  /** Whether it asks for the cards no deck holds too (`include:extras`), which a search otherwise leaves out. */
+  extras?: boolean;
 }
 
 /** The numbers a face may have. */
@@ -447,12 +449,22 @@ const read = (
     : `\`${written}\` is not a format: ${formats.join(", ")}.`;
 };
 
-/** What `order:` and `direction:` ask, which is how a search is shown and nothing a card is: the order, or which way it runs, or why it could not be read; nothing for any other term. */
+/** What `order:`, `direction:` and `include:` ask, which is how a search is shown and nothing a card is: the order, which way it runs, or that the cards no deck holds are wanted too; or why it could not be read; nothing for any other term. */
 const shown = ({
   key,
   value: written
-}: Token): { sort: Sort } | { descending: boolean } | string | undefined => {
+}: Token):
+  | { sort: Sort }
+  | { descending: boolean }
+  | { extras: boolean }
+  | string
+  | undefined => {
   const value = written.toLowerCase();
+  if (key === "include") {
+    return value === "extras"
+      ? { extras: true }
+      : `\`include:${written}\` is not something this search reads: extras.`;
+  }
   if (key === "order") {
     const sort = orders[value];
     return sort === undefined
@@ -478,7 +490,7 @@ export const parseQuery = (
   normalize: (name: string) => string
 ): Parsed => {
   const problems: string[] = [];
-  const display: { sort?: Sort; descending?: boolean } = {};
+  const display: { sort?: Sort; descending?: boolean; extras?: boolean } = {};
   const list = tokens(text);
   let at = 0;
 

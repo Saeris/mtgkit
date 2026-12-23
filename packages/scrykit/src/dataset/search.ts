@@ -233,6 +233,8 @@ export interface Searched {
   rows: number[];
   /** What of the search could not be read, and was left out of it. */
   problems: string[];
+  /** How many more it would have found among the cards no deck holds (planes, schemes and the like), which were left out because the search did not ask for them. */
+  apart: number;
   /** A part the search needs and the reader was not given: nothing is found until it is. */
   needs?: SearchPart;
 }
@@ -359,6 +361,22 @@ const shade = (bits: number): number => {
   return (bits & (bits - 1)) === 0 ? Math.log2(bits) : COLOURS.length;
 };
 
+// The card types of what is played beside a deck and not from it: a plane or a phenomenon of a planar deck, a scheme, a vanguard, a hero, a dungeon, and the card that stands in for another. Scryfall calls these extras and leaves them out of a search that does not ask for them, and so does this one.
+const APART =
+  /(?:^|\s)(?:Plane|Phenomenon|Scheme|Vanguard|Hero|Dungeon|Card)(?:\s|$)/u;
+
+/** Whether a type line is of a card no deck holds: by its types, which are before the dash, of any of its faces. */
+const isApart = (type: string): boolean =>
+  type.split(" // ").some((face) => APART.test(face.split(" — ")[0] ?? ""));
+
+/** The types a search asks for outright, which is every `t:` not turned round by a `-`: a search for planes means the planes. */
+const typesAsked = (query: Query): string[] =>
+  query.kind === "type"
+    ? [query.text]
+    : query.kind === "and" || query.kind === "or"
+      ? query.of.flatMap(typesAsked)
+      : [];
+
 /**
  * A reader of a search file. `cards` is needed; a search that sorts by rank reads `rank`, a result's `id` reads `ids`, a search of what cards say reads `text`, and one of their power, keywords or printings reads `more`, and answers that it `needs` the part when it has not been given.
  */
@@ -384,6 +402,7 @@ export const createCardSearch = (
   const rarities: string[] = [];
   const legal: string[] = [];
   const sides = new Uint8Array(count);
+  const apart = new Uint8Array(count);
   for (const [row, line] of rows.entries()) {
     const [
       name = "",
@@ -406,6 +425,7 @@ export const createCardSearch = (
     rarities.push(rarity);
     legal.push(standings);
     sides[row] = side === "2" ? 2 : 1;
+    apart[row] = isApart(type) ? 1 : 0;
   }
 
   const sized = <T extends { length: number }>(
@@ -724,18 +744,30 @@ export const createCardSearch = (
       const { named } = asks(parsed.query);
       const problems = [...parsed.problems, ...also.problems, ...asked.unknown];
       if (asked.text && text === undefined) {
-        return { query, rows: [], problems, needs: "text" };
+        return { query, rows: [], problems, apart: 0, needs: "text" };
       }
       if (asked.more && more === undefined) {
-        return { query, rows: [], problems, needs: "more" };
+        return { query, rows: [], problems, apart: 0, needs: "more" };
       }
       const found = test(query);
       const order = sort === "rank" ? ranked : undefined;
+      // A card no deck holds is found only by a search that says so (`include:extras`) or asks for its type (`t:plane`): otherwise every search by colour or mana value would be led by schemes and planes.
+      const extras = parsed.extras === true || also.extras === true;
+      const wanted = typesAsked(query);
       const hits: number[] = [];
+      let left = 0;
       for (let at = 0; at < count; at++) {
         const row = order?.[at] ?? at;
         if (found(row)) {
-          hits.push(row);
+          if (
+            apart[row] === 0 ||
+            extras ||
+            wanted.some((type) => typed[row]?.includes(type))
+          ) {
+            hits.push(row);
+          } else {
+            left += 1;
+          }
         }
       }
       if (sort === "mv") {
@@ -757,7 +789,7 @@ export const createCardSearch = (
       if (descending) {
         hits.reverse();
       }
-      return { query, rows: hits, problems };
+      return { query, rows: hits, problems, apart: left };
     },
     card: (row) => {
       if (!Number.isInteger(row) || row < 0 || row >= count) {
