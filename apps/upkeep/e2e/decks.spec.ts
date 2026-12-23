@@ -3829,14 +3829,22 @@ describe("keeping decks in your own account", () => {
         })
         .toBe(true);
       await page.keyboard.type("t:creature");
-      const answer = palette.getByRole("option", { selected: true });
-      await answer.waitFor();
-      await expect(
-        answer.evaluate((row) => {
-          const { outlineStyle, outlineColor } = getComputedStyle(row);
-          return [outlineStyle, outlineColor];
-        })
-      ).resolves.toEqual(["solid", selected]);
+      await palette.getByRole("option", { name: /^Llanowar Elves/u }).waitFor();
+      // Asked in the page and in one step: which answer is chosen changes as the answers arrive, and one found chosen may be chosen no longer by the time it is asked about.
+      await expect
+        .poll(async () =>
+          palette.evaluate((box) => {
+            const row = box.querySelector(
+              '[role="option"][aria-selected="true"]'
+            );
+            if (!row) {
+              return [];
+            }
+            const { outlineStyle, outlineColor } = getComputedStyle(row);
+            return [outlineStyle, outlineColor];
+          })
+        )
+        .toEqual(["solid", selected]);
       await expect(
         palette
           .getByRole("option", { selected: false })
