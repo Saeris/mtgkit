@@ -568,6 +568,218 @@
     font-size: 0.9rem;
   }
 
+  /* The editing page's rows: the count between a button that takes a copy away and one that adds one, and at the row's end a button that moves the card. The list's columns are wider by what those take, so that a name has about the room it has on the deck's page. */
+  .editing .groups {
+    columns: 21rem;
+  }
+
+  .editing .cards li {
+    grid-template-columns: auto 1fr auto 1.1rem auto;
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .stepper .quantity {
+    min-inline-size: 2ch;
+    color: var(--fg);
+    text-align: center;
+  }
+
+  /* A row's buttons: small, since every row has three, and with nothing drawn around them until a pointer is on one, so that the list still reads as a list. A finger gets more room. */
+  .tool {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.6rem;
+    block-size: 1.6rem;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in oklch, var(--fg) 9%, transparent);
+        color: var(--fg);
+      }
+    }
+
+    &:active {
+      background: color-mix(in oklch, var(--fg) 15%, transparent);
+    }
+
+    @media (pointer: coarse) {
+      inline-size: 2.25rem;
+      block-size: 2.25rem;
+    }
+
+    & svg {
+      inline-size: 0.95rem;
+      block-size: 0.95rem;
+    }
+  }
+
+  /* The boards a card can be moved to, under the button that opened them where the browser can place it there, and in the middle of the window where it cannot. */
+  .moves {
+    min-inline-size: 10rem;
+    margin: auto;
+    padding: 0.3rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow:
+      0 1px 2px oklch(0 0 none / 0.12),
+      0 12px 32px oklch(0 0 none / 0.24);
+
+    @supports (position-area: block-end) {
+      inset: auto;
+      margin: 0.25rem 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block;
+    }
+
+    & p {
+      margin: 0.2rem 0.55rem 0.3rem;
+      color: var(--fg-muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    & button {
+      display: block;
+      inline-size: 100%;
+      padding: 0.45rem 0.55rem;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      color: inherit;
+      text-align: start;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: color-mix(in oklch, var(--fg) 8%, transparent);
+        }
+      }
+
+      &:active {
+        background: color-mix(in oklch, var(--fg) 14%, transparent);
+      }
+    }
+  }
+
+  /* The deck's name on its editing page, where its name is: a field drawn as the name, with a faint edge that says it can be changed. */
+  .head h1 .rename {
+    inline-size: calc(100% + 0.8rem);
+    margin-inline: -0.4rem;
+    padding: 0 0.4rem;
+    border: 1px solid color-mix(in oklch, var(--border-strong) 55%, transparent);
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: var(--border-strong);
+      }
+    }
+
+    &:focus-visible {
+      border-color: var(--border-strong);
+      background: color-mix(in oklch, var(--bg) 75%, transparent);
+    }
+  }
+
+  /* A draft the browser kept, brought back, said in the toolbar until it is dismissed. */
+  .notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.4rem 0.4rem 0.4rem 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    font-size: 0.9rem;
+
+    /* Beside its button where there is room, above it where there is not. */
+    > output {
+      flex: 1 1 18rem;
+    }
+  }
+
+  /* What the editing page does with the draft, at the foot of the window wherever the list is scrolled to: undo and redo, the list as text, and saving the draft or throwing it away. */
+  .toolbar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-block-start: 2rem;
+    margin-inline: -1rem;
+    padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--border);
+    background: color-mix(in oklch, var(--bg) 90%, transparent);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Undo, redo and the list as text at its start; what the draft is, and saving or discarding it, at its end, or under the rest where the window is too narrow for both. */
+  .toolbar .end {
+    align-items: center;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
+
+  .toolbar .state {
+    color: var(--fg-muted);
+    font-size: 0.85rem;
+
+    /* Where the window is too narrow for it beside the buttons, which say as much, it is said only to whoever has the page read to them. */
+    @media (width < 30rem) {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  .whole {
+    flex-basis: 100%;
+  }
+
+  /* The deck's list as text, over the page. */
+  .text {
+    inline-size: min(40rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    padding: 1.25rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--fg);
+    overscroll-behavior: contain;
+
+    &::backdrop {
+      background: oklch(0 0 none / 0.4);
+    }
+
+    & h2 {
+      margin-block-end: 0.75rem;
+    }
+  }
+
   /* A card, opened, is a popover of its row, in one of two shapes: wide, its picture beside what it says, or tall, its picture over that. Each shape is a width said here, so a card is one or the other and never something between, whatever room there is, and it is as tall as it is before its picture arrives.
 
   Where the browser can place a popover by another element, and the page is wide enough to have room beside a row, the card is beside its row and level with it, as far as the window lets it be: it is slid along to stay inside the window, and scrolls within itself if it is taller than the window. It is on the side of its row that has more of the window, which for a row in one column of the list is the side the other column is on: the card lies over the list, and the pointer has less far to go to it than to the edge of the window. There it is wide if the wide shape fits, and tall if not.
