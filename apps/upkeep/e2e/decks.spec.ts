@@ -1533,6 +1533,27 @@ describe("keeping decks in your own account", () => {
       localStorage.setItem(`upkeep:filters:${deck}`, "{}");
     }, ofDeck);
     await expect(keptFor()).resolves.toHaveLength(2);
+
+    // Someone whose sign-in ended since the page opened presses it first. They are sent to sign in and told nothing was done, the deck is where it was, and so is what the browser kept for it: the answer to a delete that was not done is the front page, as the answer to one that was, and taken for the second it dropped the changes of a deck that is still there.
+    const held = await session();
+    const again = async (): Promise<void> => {
+      if (held) {
+        await context.addCookies([held]);
+      }
+    };
+    onTestFinished(again);
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /no longer signed in, so that was not done/u })
+      .waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
+    await expect(keptFor()).resolves.toHaveLength(2);
+    await again();
+    await page.goto(`${origin}/at/${ofDeck}`);
+
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
