@@ -699,8 +699,9 @@
     list-style: none;
   }
 
-  /* The cards of the search before, while the one typed since is still being answered: there to look at, and plainly not its answer. */
-  .gallery[aria-busy="true"] {
+  /* The cards of the search before, while the one typed since is still being answered, or could not be: there to look at, and plainly not its answer. */
+  .gallery[aria-busy="true"],
+  .gallery[data-stale] {
     opacity: 0.5;
   }
 

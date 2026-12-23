@@ -2152,6 +2152,43 @@ describe("keeping decks in your own account", () => {
     await field.fill("");
     await page.getByText("6 cards", { exact: true }).waitFor();
 
+    // A part that could not be fetched is said, with a press that asks the same search again, since a field that has not changed asks nothing of itself. And it costs nothing that was fetched: the parts the search has are megabytes, on the connection that has just dropped one.
+    await page.reload();
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    const anyPart = /\/cards\/search\/(?<part>[a-z]+)\//u;
+    const partsAsked: string[] = [];
+    await page.route(anyPart, async (asking) => {
+      const part = anyPart.exec(asking.request().url())?.groups?.["part"] ?? "";
+      partsAsked.push(part);
+      await (part === "text" && partsAsked.length <= 2
+        ? asking.abort()
+        : asking.fallback());
+    });
+    await field.fill('o:"3 damage"');
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    // The cards still shown are of the search before, and are not left looking like the answer.
+    const stale = page.locator('[aria-label="Cards found"][data-stale]');
+    await stale.waitFor();
+    // Enter in the field, which asks for the cards found, asks for them again; so does the press after what is said.
+    await field.press("Enter");
+    await expect.poll(() => partsAsked).toEqual(["text", "text"]);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    await page.getByRole("button", { name: "Try again" }).press("Enter");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    expect(partsAsked).toEqual(["text", "text", "text"]);
+    await stale.waitFor({ state: "detached" });
+    // The press is gone with what it was for, and the keys that pressed it are in the field.
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    await page.unroute(anyPart);
+    await field.fill("");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
     // An order typed into the search is the order the cards are in, and the choice of order says so, where it would say an order they are not in; an order chosen there is then the order, and what was typed of it is taken out of the search, which it would otherwise go on overruling.
     const order = page.getByLabel("Order", { exact: true });
     // With a space after it, as a term finished from what is offered has, to go on typing.

@@ -90,6 +90,8 @@ export interface Results {
   waiting: boolean;
   /** Asks for the next cards of the same results, when there are more. */
   more: () => void;
+  /** Asks the search as it is now once more, after it could not be had. */
+  anew: () => void;
 }
 
 /** How long a search goes unanswered before the page says it is searching. Nearly every search is answered in a few milliseconds, and saying so for those would flash at every letter; one that first has a part of the search file to fetch takes as long as the connection does. */
@@ -215,6 +217,12 @@ export const useCardSearch = (
       ask(found.cards.length);
     }
   }, [found, ask]);
+  // Said to be searching from the press, and not once it has been slow: the press is answered by that, where the sentence that it failed would stay as it was until the cards came.
+  const anew = useCallback(() => {
+    setFailed(false);
+    setLate(true);
+    ask(0);
+  }, [ask]);
 
   return useMemo<Results>(() => {
     const status =
@@ -242,9 +250,10 @@ export const useCardSearch = (
         : { descending: found.descending }),
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
       waiting: late && status === "found",
-      more
+      more,
+      anew
     };
-  }, [parts, failed, found, late, more]);
+  }, [parts, failed, found, late, more, anew]);
 };
 
 /** A press that leaves the focus where it is. */
@@ -493,6 +502,17 @@ export const Finder = ({
       }
     },
     [filters, keepFilters, field]
+  );
+  const { anew } = results;
+  const retried = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      anew();
+      // Gone once it is pressed, as what clears the filters is.
+      if (event.currentTarget.matches(":focus-visible")) {
+        field.current?.focus();
+      }
+    },
+    [anew, field]
   );
   const shown = useCallback(() => {
     setOpen((before) => !before);
@@ -778,12 +798,15 @@ export const Finder = ({
   );
   // From the field, down or Enter goes to the cards found: type, Enter, Enter adds the first of them. Of what was typed, that is: keys faster than the answer, which a search that first has a part to fetch can be by seconds, wait for it, where they would have gone to the first card of the search before and added that.
   const toCards = useCallback(() => {
-    if (answered) {
+    if (results.status === "failed") {
+      // A search that could not be had is asked again by the key that asks for its cards: the press that says so is a dozen stops of the Tab key from here.
+      anew();
+    } else if (answered) {
       stopOf(list.current)?.focus();
     } else {
       going.current = true;
     }
-  }, [list, answered]);
+  }, [list, answered, results.status, anew]);
   useEffect(() => {
     if (going.current && answered) {
       going.current = false;
@@ -993,7 +1016,7 @@ export const Finder = ({
               {results.status === "none" ? (
                 "There are no cards to search here just now. The deck can still be changed as text."
               ) : results.status === "failed" ? (
-                "The cards could not be loaded. Search again to try once more."
+                "The cards could not be loaded."
               ) : results.status === "searching" ? (
                 "Loading the cards…"
               ) : results.waiting ? (
@@ -1024,6 +1047,12 @@ export const Finder = ({
                 </>
               )}
             </output>
+            {/* The same search once more: the field has not changed, and so asks nothing again of itself. */}
+            {results.status === "failed" ? (
+              <button type="button" className={styles.clear} onClick={retried}>
+                Try again
+              </button>
+            ) : null}
             {/* Only of something typed: with nothing typed they are every plane and scheme there is, which nobody asked after. */}
             {results.status === "found" && results.apart > 0 && query !== "" ? (
               <button type="button" className={styles.clear} onClick={extras}>
@@ -1112,6 +1141,7 @@ export const Finder = ({
         data-shown={shownAs}
         aria-label="Cards found"
         aria-busy={results.waiting}
+        data-stale={results.status === "failed" ? "" : undefined}
         onPointerOver={over}
         onPointerLeave={left}
       >

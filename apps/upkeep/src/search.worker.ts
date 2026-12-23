@@ -100,6 +100,16 @@ const read = async (parts: SearchPaths): Promise<CardSearch> => {
 const textOf = async (address: string): Promise<string> =>
   (await fetched(address)).text();
 
+/** Whether a part asked for could not be had. */
+const lost = async (part: Promise<unknown> | undefined): Promise<boolean> => {
+  try {
+    await part;
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 // The rows the last query found, so that more of the same results are not searched for again.
 let last:
   | {
@@ -212,11 +222,22 @@ const answer = async ({
       offers
     };
   } catch {
-    // Whatever was being fetched is fetched again for the next query.
-    basis = undefined;
+    // What could not be fetched is fetched again for the next query, and what was fetched is kept: the parts are megabytes between them, and the connection that has just dropped one is the one to spare the others.
     reader = undefined;
-    delete extra.text;
-    delete extra.more;
+    const [noBasis, noText, noMore] = await Promise.all([
+      lost(basis),
+      lost(extra.text),
+      lost(extra.more)
+    ]);
+    if (noBasis) {
+      basis = undefined;
+    }
+    if (noText) {
+      delete extra.text;
+    }
+    if (noMore) {
+      delete extra.more;
+    }
     return { id, failed: true };
   }
 };
