@@ -1092,8 +1092,9 @@ const Editor = ({
   useHotkey(appHotkeys["deck.stats"], () => {
     const stats = deckList.current?.querySelector("details");
     if (stats) {
+      // Shown or put away where the deck is in sight. From behind the cards, where a narrow window shows one half at a time, shown, however they were left: the key asked to see them, and putting away what was not in sight is the opposite.
+      stats.open = stats.offsetParent === null || !stats.open;
       setShow("deck");
-      stats.open = !stats.open;
     }
   });
   useHotkey(appHotkeys["board.switch"], () => {
