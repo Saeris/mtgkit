@@ -19,12 +19,16 @@ import {
   namesKey,
   POINTER,
   printingKey,
+  searchKey,
   shardKey,
   type IndexedSet,
   type Kind,
-  type Manifest
+  type Manifest,
+  type SearchObject,
+  type SearchPart
 } from "./layout.ts";
 import { asBulkData, SOURCE } from "./scryfall.ts";
+import { createCardSearch, writeSearch, type SearchSource } from "./search.ts";
 
 export interface BuildOptions {
   /** The size, in bytes, a chunk of printings or a shard of an index is made close to. Smaller chunks make a lookup read fewer bytes, and a generation more objects, each of which is a write when it is published. */
@@ -97,6 +101,49 @@ const prefer = (
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((one): one is string => typeof one === "string")
+    : [];
+
+/** A printing as the search file has its card (search.ts). Its colours are not among what the index keeps of a card, so they are read from Scryfall's line: the card's own, or its faces' together where only they have any, as a card with a back has. */
+const searched = (
+  output: Card,
+  raw: Record<string, unknown>
+): Omit<SearchSource, "rarities"> => {
+  const faces = output.card_faces ?? [];
+  const sides: unknown[] = Array.isArray(raw["card_faces"])
+    ? raw["card_faces"]
+    : [];
+  return {
+    name: output.name,
+    faces: faces.map(({ name }) => name),
+    cost:
+      output.mana_cost ??
+      faces
+        .map((face) => face.mana_cost ?? "")
+        .filter((cost) => cost !== "")
+        .join(" // "),
+    mv: output.cmc,
+    colors: Array.isArray(raw["colors"])
+      ? strings(raw["colors"])
+      : sides.flatMap((side) =>
+          isRecord(side) ? strings(side["colors"]) : []
+        ),
+    identity: output.color_identity,
+    type: output.type_line,
+    legalities: output.legalities ?? {},
+    id: output.id.toLowerCase(),
+    twoSided:
+      output.image_uris === undefined &&
+      faces.filter((face) => face.image_uris !== undefined).length > 1,
+    text:
+      output.oracle_text ??
+      faces.map((face) => face.oracle_text ?? "").join("\n"),
+    rank: output.edhrec_rank
+  };
+};
 
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
@@ -223,6 +270,15 @@ export const build = async (
   const names = new Map<string, Ranked>();
   // Every card's whole name, for the list of names, which leaves the extras out: a token's name is no card a deck can name.
   const cardNames = new Set<string>();
+  // The same cards, for the search file, each by its Oracle id: the printing that stands for it, as a bare Oracle id resolves to one, and every rarity it has been printed at.
+  const searchable = new Map<
+    string,
+    {
+      ranked: Ranked;
+      card: Omit<SearchSource, "rarities">;
+      rarities: Set<string>;
+    }
+  >();
   const sample: Sampled[] = [];
   let lines = 0;
   let refused = 0;
@@ -275,6 +331,22 @@ export const build = async (
     prefer(names, nameKey(output.name), ranked);
     if (!extras.has(String(raw["layout"]))) {
       cardNames.add(output.name);
+      if (oracle !== undefined) {
+        const held = searchable.get(oracle);
+        if (held === undefined) {
+          searchable.set(oracle, {
+            ranked,
+            card: searched(output, raw),
+            rarities: new Set([output.rarity ?? ""])
+          });
+        } else {
+          held.rarities.add(output.rarity ?? "");
+          if (isBetter(ranked, held.ranked)) {
+            held.ranked = ranked;
+            held.card = searched(output, raw);
+          }
+        }
+      }
     }
     // About 300 printings, spread through the file, to read back once it is written.
     if (lines % 401 === 1) {
@@ -342,7 +414,7 @@ export const build = async (
   await mkdir(out, { recursive: true });
   const written: string[] = [];
   let bytes = 0;
-  const put = async (key: string, body: string): Promise<void> => {
+  const put = async (key: string, body: string | Uint8Array): Promise<void> => {
     const path = join(out, ...key.split("/"));
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, body);
@@ -422,6 +494,35 @@ export const build = async (
   // One object, read whole: a name as a person wrote it is matched against every card's.
   const listed = [...cardNames].toSorted();
   await put(namesKey(generation), `${listed.join("\n")}\n`);
+  // The search file, whose parts are read whole as the list of names is. It is read back before it is written: parts that did not have a row for every card would answer a search with other cards than it found.
+  const parts = writeSearch(
+    [...searchable.values()].map(({ card: found, rarities }) => ({
+      ...found,
+      rarities
+    }))
+  );
+  if (
+    createCardSearch({ ...parts, cards: String(parts.cards) }).cards !==
+    searchable.size
+  ) {
+    throw new Error(
+      `The search file does not read back with the ${searchable.size} cards it was written with`
+    );
+  }
+  const stored = async (part: SearchPart): Promise<SearchObject> => {
+    const body = parts[part];
+    await put(searchKey(generation, part), body);
+    return {
+      bytes: Buffer.byteLength(body),
+      sha256: createHash("sha256").update(body).digest("hex")
+    };
+  };
+  const search = {
+    cards: await stored("cards"),
+    ids: await stored("ids"),
+    text: await stored("text"),
+    rank: await stored("rank")
+  };
 
   written.sort();
   const manifest: Manifest = {
@@ -438,6 +539,7 @@ export const build = async (
     shards,
     sets,
     names: listed.length,
+    search: { cards: searchable.size, parts: search },
     objects: {
       count: written.length,
       bytes,

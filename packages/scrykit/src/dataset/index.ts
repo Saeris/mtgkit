@@ -11,5 +11,11 @@ export type {
   Storage
 } from "./client.ts";
 export type { IndexedSet, Manifest, Pointer } from "./layout.ts";
+export { SEARCH_PARTS } from "./layout.ts";
+export type { SearchObject, SearchPart } from "./layout.ts";
 export { createNameMatcher, normalizeName } from "./names.ts";
+export { parseQuery } from "./query.ts";
+export type { Operator, Parsed, Query } from "./query.ts";
+export { createCardSearch } from "./search.ts";
+export type { CardSearch, Found, Searched, Sort } from "./search.ts";
 export type { NameMatch, NameMatcher } from "./names.ts";

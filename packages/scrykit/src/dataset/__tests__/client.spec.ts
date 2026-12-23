@@ -1,4 +1,5 @@
-import { readdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createCardIndex, type Storage } from "../client.ts";
@@ -183,6 +184,80 @@ describe("looking cards up", () => {
         get: async (key) => objects.get(key) ?? null
       }).generation()
     ).resolves.toEqual({ generation });
+  });
+
+  it("gives a part of the search file by the SHA-256 the manifest names it by, and nothing for bytes it does not have", async () => {
+    const index = createCardIndex(fromDirectory(folder));
+    const search = await index.search();
+    const ids = await index.searchPart("ids", search?.parts.ids.sha256 ?? "");
+
+    expect(search?.cards).toBe(6);
+    // Sixteen bytes a card, as they were written: read as text they would not be.
+    expect(ids).toHaveLength(6 * 16);
+    expect(
+      createHash("sha256")
+        .update(ids ?? "")
+        .digest("hex")
+    ).toBe(search?.parts.ids.sha256);
+    // The cards' SHA-256 is not the ids'.
+    await expect(
+      index.searchPart("ids", search?.parts.cards.sha256 ?? "")
+    ).resolves.toBeNull();
+  });
+
+  it("still gives a part of the generation before the live one, which a page that was given its addresses before a publish may yet ask for", async () => {
+    // A day later Scryfall's file has no Uro: every part of the search file is other bytes.
+    const lines = (await fixtureLines()).filter(
+      (line) => !line.includes('"set":"thb"')
+    );
+    const next = await builtIndex({
+      lines,
+      updatedAt: "2026-12-13T10:06:27.281+00:00"
+    });
+    const before = await createCardIndex(fromDirectory(folder)).search();
+    const { generation: previous } = JSON.parse(
+      await readFile(join(folder, "current.json"), "utf8")
+    ) as { generation: string };
+    const { generation } = JSON.parse(
+      await readFile(join(next, "current.json"), "utf8")
+    ) as { generation: string };
+    await cp(join(folder, "g", previous), join(next, "g", previous), {
+      recursive: true
+    });
+    await writeFile(
+      join(next, "current.json"),
+      JSON.stringify({ generation, previous })
+    );
+    const index = createCardIndex(fromDirectory(next));
+    const now = await index.search();
+
+    expect(now?.cards).toBe(5);
+    expect(now?.parts.cards.sha256).not.toBe(before?.parts.cards.sha256);
+    const old = await index.searchPart(
+      "cards",
+      before?.parts.cards.sha256 ?? ""
+    );
+    expect(new TextDecoder().decode(old ?? new Uint8Array())).toContain(
+      "Uro, Titan of Nature's Wrath"
+    );
+    await expect(
+      index.searchPart("cards", now?.parts.cards.sha256 ?? "")
+    ).resolves.not.toBeNull();
+  });
+
+  it("says a generation built before the search file was written has none, so that a page does not ask for it", async () => {
+    const store = await inMemory(folder);
+    const key = [...store.keys()].find((one) => one.endsWith("manifest.json"));
+    const { search: _, ...manifest } = JSON.parse(
+      store.get(key ?? "") ?? "{}"
+    ) as Record<string, unknown>;
+    store.set(key ?? "", JSON.stringify(manifest));
+    const index = createCardIndex({
+      get: async (wanted) => store.get(wanted) ?? null
+    });
+
+    await expect(index.search()).resolves.toBeUndefined();
+    await expect(index.searchPart("cards", "")).resolves.toBeNull();
   });
 
   it("finishes a lookup when the generation it started with is removed while it reads, by reading the one the pointer names now", async () => {
