@@ -133,7 +133,7 @@ export const added = (
 };
 
 /**
- * The draft with `count` copies of the card called `name` on a board, however many it had, and without it there at none: what a number pressed on a card asks, which is a playset in one press. Nothing when the deck has the card nowhere and no printing was given, as `added`.
+ * The draft with `count` copies of the card called `name` on a board, however many it had and in however many printings, and without it there at none: what a number pressed on a card asks, which is a playset in one press. Nothing when the deck has the card nowhere and no printing was given, as `added`.
  */
 export const numbered = (
   draft: Draft,
@@ -142,18 +142,29 @@ export const numbered = (
   count: number,
   printing?: Slot["card"]
 ): Draft | undefined => {
-  const at = draft.slots.findIndex(
-    (one) => one.section === section && nameOf(one) === name
-  );
-  const there = draft.slots[at];
-  if (there !== undefined) {
-    return {
-      ...draft,
-      slots:
-        count > 0
-          ? draft.slots.with(at, { ...there, quantity: count })
-          : draft.slots.toSpliced(at, 1)
-    };
+  const held = (one: Slot): boolean =>
+    one.section === section && nameOf(one) === name;
+  const has = draft.slots
+    .filter(held)
+    .reduce((sum, { quantity }) => sum + quantity, 0);
+  if (has > 0) {
+    // A board can have a card in more than one printing, and the number is of them all, as the count on the card's picture is: copies wanting go to the first printing, and copies over come off the last.
+    let more = Math.max(0, count - has);
+    let left = count;
+    const slots: Slot[] = [];
+    for (const one of draft.slots) {
+      if (held(one)) {
+        const quantity = Math.min(one.quantity + more, left);
+        more = 0;
+        left -= quantity;
+        if (quantity > 0) {
+          slots.push({ ...one, quantity });
+        }
+      } else {
+        slots.push(one);
+      }
+    }
+    return { ...draft, slots };
   }
   if (count <= 0) {
     return draft;

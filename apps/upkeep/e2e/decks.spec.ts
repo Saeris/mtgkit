@@ -2271,6 +2271,18 @@ describe("keeping decks in your own account", () => {
 
     // Seven cards, each one of the main deck's: the sideboard is not drawn from.
     await holds(7);
+    // A letter pressed over the hand is not the page's shortcut behind it: V, which turns the cards found into a list, changes nothing a person cannot see or reach.
+    const shownAs = async (): Promise<string | null> =>
+      page.evaluate(() => localStorage.getItem("upkeep:shown"));
+    const shownBefore = await shownAs();
+    await page.keyboard.press("v");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        })
+    );
+    await expect(shownAs()).resolves.toBe(shownBefore);
     // A card of two faces is in the record by both names, and on the page by its front's where it turns over and by both where it is two halves: either is the card.
     const cards = new Set(main.map(({ card }) => String(card["name"])));
     const names = new Set(
