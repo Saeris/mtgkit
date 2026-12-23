@@ -1,8 +1,11 @@
 import { action, Link, useParams } from "@void/react";
 import { FilePenLine, Trash2 } from "lucide-react";
 import { useActionState } from "react";
+import { ago } from "../../../src/ago.ts";
 import { answered } from "../../../src/answered.ts";
+import { keyOf, readKept } from "../../../src/draft.ts";
 import styles from "../../decks/deck.module.css";
+import { useKept } from "../../decks/_kept";
 import { Share } from "../../decks/_share";
 import { Banner, Deck } from "../../decks/_view";
 import type { Props } from "./[rkey].server";
@@ -72,6 +75,20 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
   );
 };
 
+/** What the deck's owner is told when this browser has changes to the deck that were never saved: the page shows the deck as it is saved, and the changes are in the editor only, which says so once it is opened. Left unsaid here, a card added just as a save went off, or an editor left by the back button, is out of sight until then. It is the browser's to say, so the server draws nothing. */
+const Unsaved = ({ did }: { did: string }): React.JSX.Element | null => {
+  const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
+  const [draft] = useKept(keyOf(did, rkey), readKept);
+  return draft === undefined ? null : (
+    <div className={styles.notice}>
+      <output>Your changes from {ago(draft.at)} are not saved.</output>
+      <Link href={`/at/${repo}/${rkey}/edit`} className="button quiet">
+        Go on editing
+      </Link>
+    </div>
+  );
+};
+
 const DeckPage = ({
   did,
   handle,
@@ -106,6 +123,7 @@ const DeckPage = ({
           {mine ? <Manage name={view.name} /> : null}
         </div>
       </div>
+      {mine ? <Unsaved did={did} /> : null}
     </Banner>
     <Deck view={view} formats={formats} />
     {/* The record itself, for whoever is working on the app: the dev server shows where it is. */}

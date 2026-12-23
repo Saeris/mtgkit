@@ -1269,8 +1269,10 @@ describe("keeping decks in your own account", () => {
     expect(sent?.deck && exportArena(sent.deck, catalogue)).toContain(
       "\n2 Opt (XLN) 65\n"
     );
-    // And the change made since is not lost: the editor has it back, unsaved, to be saved as any draft is.
-    await page.getByRole("link", { name: "Edit the deck" }).click();
+    // And the change made since is not lost. The deck's page shows the deck as saved, so it says that this browser has more, and where: without that the change is out of sight until the editor happens to be opened.
+    await page.getByText(/^Your changes from .+ are not saved\.$/u).waitFor();
+    // The editor has it back, unsaved, to be saved as any draft is.
+    await page.getByRole("link", { name: "Go on editing" }).click();
     // With no word of a change made somewhere else: the deck is the one this page saved.
     await page
       .getByText(/^Your changes from .+ are back, unsaved\.$/u)
@@ -1281,7 +1283,11 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
       "\n1 Opt (XLN) 65\n"
     );
-    // Nothing is kept once the deck is the draft.
+    // Nothing is kept once the deck is the draft, and the deck's page has nothing to say of it.
+    await page.getByRole("link", { name: "Edit the deck" }).waitFor();
+    await expect(
+      page.getByRole("link", { name: "Go on editing" }).count()
+    ).resolves.toBe(0);
     await expect(
       page.evaluate(() =>
         Object.keys(localStorage).filter((key) =>
