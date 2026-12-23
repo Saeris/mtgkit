@@ -1445,9 +1445,22 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/at/${alice.did}/${rkey}`);
   });
 
-  it("deletes a deck from the repository, once the person confirms", async () => {
+  it("deletes a deck from the repository, once the person confirms, and what the browser kept for it with it", async () => {
     await page.getByRole("link", { name: "Your decks" }).click();
     await page.getByRole("link", { name: /Phoenix, renamed/u }).click();
+    // Changes never saved to the deck, and the filters of its search, as its editor leaves them in the browser.
+    const [doomed] = await listDecks(repo, alice.did);
+    const ofDeck = `${alice.did}/${doomed?.uri.split("/").at(-1) ?? ""}`;
+    const keptFor = async (): Promise<string[]> =>
+      page.evaluate(
+        (deck) => Object.keys(localStorage).filter((key) => key.endsWith(deck)),
+        ofDeck
+      );
+    await page.evaluate((deck) => {
+      localStorage.setItem(`upkeep:draft:${deck}`, "{}");
+      localStorage.setItem(`upkeep:filters:${deck}`, "{}");
+    }, ofDeck);
+    await expect(keptFor()).resolves.toHaveLength(2);
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
@@ -1455,6 +1468,8 @@ describe("keeping decks in your own account", () => {
 
     await page.getByText("No decks yet").waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
+    // Nothing is left of it here either: unsaved changes kept for a deck that is gone would be promised to whoever is signed out, with no deck to go on with.
+    await expect.poll(keptFor).toEqual([]);
   });
 
   it("calls a deck what the person called it, whatever its export says", async () => {
@@ -3933,11 +3948,19 @@ describe("keeping decks in your own account", () => {
 
     // Deleting one: what asks whether to is still open, with its button.
     await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+    const filtersOf = `upkeep:filters:${alice.did}/${rkey}`;
+    await page.evaluate((key) => {
+      localStorage.setItem(key, "{}");
+    }, filtersOf);
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await unanswered.waitFor();
     await page.getByRole("button", { name: "Delete this deck" }).waitFor();
     await expect.poll(keysOn).toBe("Delete this deck");
+    // And so is what the browser kept for the deck, which goes only with the deck.
+    await expect(
+      page.evaluate((key) => localStorage.getItem(key), filtersOf)
+    ).resolves.toBe("{}");
 
     // Saving one: the draft is kept, and still to be saved.
     await page.getByRole("link", { name: "Edit the deck" }).click();
