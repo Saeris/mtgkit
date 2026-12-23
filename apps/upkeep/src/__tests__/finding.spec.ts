@@ -3,6 +3,7 @@ import {
   counted,
   filtersKey,
   landsFor,
+  spellsAt,
   likeOf,
   sketchOf,
   unordered,
@@ -376,5 +377,18 @@ describe("the search a colour's sources open onto", () => {
 
   it("asks nothing of the deck's colours where it has none, which is every land that makes the mana", () => {
     expect(landsFor("C", [])).toBe("t:land produces:c");
+  });
+});
+
+// A column of the curve is read to see where a deck's costs are heaped, and the next thing asked is which cards those are.
+describe("the search a column of the mana curve opens onto", () => {
+  it("asks for the spells of that mana value, as the curve counts them: a land's mana value is none, and it is in no column", () => {
+    expect(spellsAt(0)).toBe("mv=0 is:spell");
+    expect(spellsAt(3)).toBe("mv=3 is:spell");
+  });
+
+  it("asks for every greater mana value too at the last column, which stands for seven or more", () => {
+    expect(spellsAt(6)).toBe("mv=6 is:spell");
+    expect(spellsAt(7)).toBe("mv>=7 is:spell");
   });
 });

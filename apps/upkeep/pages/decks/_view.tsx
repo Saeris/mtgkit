@@ -14,7 +14,7 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { landsFor } from "../../src/finding.ts";
+import { landsFor, spellsAt } from "../../src/finding.ts";
 import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
@@ -57,11 +57,13 @@ const Symbols = ({
 /** A column of a chart: its bar over its mark and its count. Given something to do, it is all one thing to press, as tall as the chart, since a mark by itself is a small thing to hit. */
 const Column = ({
   colour,
+  value,
   says,
   onPress,
   children
 }: {
   colour?: string;
+  value?: number;
   says?: string;
   onPress?: React.MouseEventHandler<HTMLButtonElement>;
   children: React.ReactNode;
@@ -73,6 +75,7 @@ const Column = ({
       type="button"
       className={styles.press}
       data-colour={colour}
+      data-value={value}
       aria-label={says}
       onClick={onPress}
     >
@@ -649,8 +652,8 @@ export const Deck = ({
   check?: Check | undefined;
   /** On the deck's editing page, what its rows can do to it. */
   editor?: Editor;
-  /** On the deck's editing page, searches the cards for what a figure of the deck's leads to, from what was pressed: a colour's sources are then a press that looks for lands that make it. */
-  find?: (search: string, pressed: HTMLElement) => void;
+  /** On the deck's editing page, searches the cards for what a figure of the deck's leads to, from what was pressed: a colour's sources are then a press that looks for lands that make it, and a column of the curve one that shows the deck's cards it counts, which are searched for among the deck's own (`held`). */
+  find?: (search: string, pressed: HTMLElement, held?: boolean) => void;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -732,6 +735,17 @@ export const Deck = ({
       );
     },
     [find, colours]
+  );
+  // A column of the curve is the deck's own cards of one mana value: its bar is the way to them.
+  const show = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      find?.(
+        spellsAt(Number(event.currentTarget.dataset["value"])),
+        event.currentTarget,
+        true
+      );
+    },
+    [find]
   );
   const facts = (
     <>
@@ -841,24 +855,35 @@ export const Deck = ({
             {columns.map(
               ({ value, count, code, anchor, under, style, parts }) => (
                 <li key={value} style={anchor}>
-                  <span className={styles.plot}>
-                    <span className={styles.stack} style={style}>
-                      {parts.map((part) => (
-                        <i
-                          key={part.type}
-                          data-type={part.type}
-                          style={part.style}
-                        />
-                      ))}
+                  {/* A column of none has nothing to show, and is only read. */}
+                  <Column
+                    {...(find === undefined || count === 0
+                      ? {}
+                      : {
+                          value,
+                          says: `${count} ${count === 1 ? "spell" : "spells"} of mana value ${value}${value === 7 ? " or more" : ""}: show ${count === 1 ? "it" : "them"}`,
+                          onPress: show
+                        })}
+                  >
+                    <span className={styles.plot}>
+                      <span className={styles.stack} style={style}>
+                        {parts.map((part) => (
+                          <i
+                            key={part.type}
+                            data-type={part.type}
+                            style={part.style}
+                          />
+                        ))}
+                      </span>
                     </span>
-                  </span>
-                  <span className={styles.tick}>
-                    <span className={styles.mark}>
-                      <Glyph code={code} />
-                      {value === 7 ? <span>+</span> : null}
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                        {value === 7 ? <span>+</span> : null}
+                      </span>
+                      {count}
                     </span>
-                    {count}
-                  </span>
+                  </Column>
                   {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
                   <span className={styles.tip} style={under}>
                     <span>
@@ -870,6 +895,11 @@ export const Deck = ({
                         {part.type} <b>{part.count}</b>
                       </span>
                     ))}
+                    {find === undefined || count === 0 ? null : (
+                      <span className={styles.does} aria-hidden="true">
+                        Press to show {count === 1 ? "it" : "them"}
+                      </span>
+                    )}
                   </span>
                 </li>
               )

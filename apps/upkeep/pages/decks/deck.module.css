@@ -377,10 +377,12 @@
   }
 
   /* A column reached by its keys says what it is made of as one pointed at does. */
+  .curve li:has(:focus-visible) .tip,
   .sources li:has(:focus-visible) .tip {
     opacity: 1;
   }
 
+  .curve:has(:focus-visible) + .key,
   .sources:has(:focus-visible) + .key {
     visibility: hidden;
   }

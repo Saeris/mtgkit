@@ -328,8 +328,10 @@ export interface FinderProps {
   onRead: (card: Found) => void;
   /** The card being read, whose picture the opened card is placed by. */
   reading: number | undefined;
-  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus unless it is asked for `quietly`, as a finger asks, whose keyboard would come up over what was found. Every card is searched, whichever were being looked through: what is asked for from elsewhere is asked of the cards, and among the deck's own it would find only what the deck has. */
-  searches: React.RefObject<((text: string, quietly?: boolean) => void) | null>;
+  /** Given what searches for something from elsewhere on the page, as the palette does: it is typed into the field, which gets the focus unless it is asked for `quietly`, as a finger asks, whose keyboard would come up over what was found. Every card is searched, whichever were being looked through: what is asked for from elsewhere is asked of the cards, and among the deck's own it would find only what the deck has. Unless that is what is asked (`held`), as a column of the deck's curve asks for the deck's cards it counts. */
+  searches: React.RefObject<
+    ((text: string, quietly?: boolean, held?: boolean) => void) | null
+  >;
   /** The search's field and the gallery, for the page to send the focus to. */
   field: React.RefObject<HTMLInputElement | null>;
   list: React.RefObject<HTMLUListElement | null>;
@@ -544,10 +546,11 @@ export const Finder = ({
   useImperativeHandle(
     searches,
     () =>
-      (asked: string, quietly = false): void => {
+      (asked: string, quietly = false, held = false): void => {
         setText(asked);
-        if (filters.held) {
-          keepFilters({ ...filters, held: false });
+        // Among every card, as a search from elsewhere is of every card, unless it is one of the deck's own, as a column of its curve is.
+        if (filters.held !== held) {
+          keepFilters({ ...filters, held });
         }
         if (!quietly) {
           field.current?.focus();
