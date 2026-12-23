@@ -285,6 +285,26 @@ describe("saying a search back", () => {
     ).toBe("it is banned in Pauper Commander");
   });
 
+  it("says several words of a name, a type or a text once, with the words after: a card's name typed as its words is three terms, and read back as three sentences it is longer than what was typed", () => {
+    expect(said("sol ring")).toBe("the name includes “sol” and “ring”");
+    expect(said("atraxa praetors voice mv=4")).toBe(
+      "the name includes “atraxa”, “praetors” and “voice” and the mana value is 4"
+    );
+    expect(said("t:legendary t:creature o:draw o:card")).toBe(
+      "the type includes “legendary” and “creature” and the text includes “draw” and “card”"
+    );
+    // Only those that come one after another, and ask the same way: a word turned round, a whole name, and a word after another kind of term are each said apart.
+    expect(said("sol -ring")).toBe(
+      "the name includes “sol” and the name does not include “ring”"
+    );
+    expect(said("sol t:artifact ring")).toBe(
+      "the name includes “sol” and the type includes “artifact” and the name includes “ring”"
+    );
+    expect(said("sol or ring")).toBe(
+      "the name includes “sol” or the name includes “ring”"
+    );
+  });
+
   it("says a bare `:` as it is searched: a colour as at least those, and a colour identity as no more than them", () => {
     expect(said("c:rg")).toBe("the colours include red and green");
     expect(said("id:rg")).toBe("the colour identity is within red and green");

@@ -816,10 +816,39 @@ export const describeQuery = (query: Query, not = false): string => {
   }
   if (query.kind === "and" || query.kind === "or") {
     // Each of several said apart, with one that is itself several in parentheses, so that "and" and "or" are never read as one run.
-    const parts = query.of.map((one) => {
-      const words = describeQuery(one, false);
-      return one.kind === "and" || one.kind === "or" ? `(${words})` : words;
-    });
+    const parts: string[] = [];
+    // The words a name, a type or a text must all include, one after another, are said once with the words after: three words of a card's name are one thing asked, not three.
+    let run: { kind: string; words: string[] } | undefined;
+    const close = (): void => {
+      if (run !== undefined) {
+        const [last = "", ...before] = run.words.toReversed();
+        parts.push(
+          `the ${run.kind} includes ${[before.toReversed().join(", "), last].filter(Boolean).join(" and ")}`
+        );
+        run = undefined;
+      }
+    };
+    for (const one of query.of) {
+      const includes =
+        query.kind === "and" &&
+        ((one.kind === "name" && !one.exact) ||
+          one.kind === "type" ||
+          one.kind === "text");
+      if (includes) {
+        if (run?.kind !== one.kind) {
+          close();
+          run = { kind: one.kind, words: [] };
+        }
+        run.words.push(`“${one.text}”`);
+      } else {
+        close();
+        const words = describeQuery(one, false);
+        parts.push(
+          one.kind === "and" || one.kind === "or" ? `(${words})` : words
+        );
+      }
+    }
+    close();
     const joined = parts.join(query.kind === "and" ? " and " : " or ");
     return not ? `not (${joined})` : joined;
   }
