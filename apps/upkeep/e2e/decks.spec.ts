@@ -2342,6 +2342,38 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
 
+    // A list is entered a line at a time: with Ctrl held the card is added and the palette stays, its field emptied for the next line, and says what was done itself, being over where the page says it.
+    await open();
+    const typing = palette.getByRole("combobox");
+    const done = palette.locator("[data-palette-said]");
+    await page.keyboard.type("3 llanowar");
+    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
+    await palette.getByText("Then find another").waitFor();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect
+      .poll(async () => done.textContent())
+      .toBe("3 Llanowar Elves in the deck.");
+    await expect(typing.inputValue()).resolves.toBe("");
+    await page.keyboard.type("2 delver");
+    await chosen.filter({ hasText: "Delver of Secrets" }).waitFor();
+    // With Shift too, to the other board, as Enter alone has it.
+    await page.keyboard.press("ControlOrMeta+Shift+Enter");
+    await expect
+      .poll(async () => done.textContent())
+      .toBe("2 Delver of Secrets // Insectile Aberration in the sideboard.");
+    await expect(palette.isVisible()).resolves.toBe(true);
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    // Each line was a change of its own, to undo one at a time.
+    await page
+      .getByText(
+        "2 Delver of Secrets // Insectile Aberration in the sideboard."
+      )
+      .waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+
     // What was chosen for some typing is the first answer to the same typing again, under a heading that says why, so that a few letters and Enter come to mean what a person means by them. "cards" finds two commands: whichever is not first is chosen, and is first the next time.
     await open();
     await page.keyboard.type("cards");
@@ -2548,6 +2580,10 @@ describe("keeping decks in your own account", () => {
     await expect(name.inputValue()).resolves.toBe("New deck");
     const none = page.getByText("No cards yet.");
     await none.waitFor();
+    // A deck with no cards was opened to be built by searching, so the search has the focus and the first card is typed at once.
+    const focused = async (): Promise<string | null | undefined> =>
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await expect.poll(focused).toBe("Search the cards");
     await name.fill("From nothing");
     await field.fill("llanowar");
     await page.getByText("1 card", { exact: true }).waitFor();
@@ -2585,6 +2621,8 @@ describe("keeping decks in your own account", () => {
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
       before.length + 2
     );
+    // Begun from one deck's editor, the next one's search has the focus too.
+    await expect.poll(focused).toBe("Search the cards");
     // The list of decks as it was, for what follows: neither deck is wanted by it.
     await remove("New deck");
     await remove("From nothing");

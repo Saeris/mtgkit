@@ -237,6 +237,20 @@
     outline: none;
   }
 
+  /* What was just done with the palette left open, under the field it was typed in; nothing, and no room taken, until something was. */
+  > [data-palette-said] {
+    flex: none;
+    padding: 0.45rem 1rem;
+    border-block-end: 1px solid
+      color-mix(in oklch, var(--keys-border) 55%, transparent);
+    color: var(--keys-muted);
+    font-size: 0.85rem;
+
+    &:empty {
+      display: none;
+    }
+  }
+
   /* The field always has the focus, which what is chosen shows. */
   > input:focus-visible {
     outline: none;
