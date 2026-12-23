@@ -597,6 +597,10 @@ describe("keeping decks in your own account", () => {
     ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
     await expect(curveRead.getByRole("button").count()).resolves.toBe(0);
     await expect(page.getByText(/^Tap a column/u).count()).resolves.toBe(0);
+    // On the deck's own page the charts have the page's width, and the curve takes what the other two leave: each of its columns is wider than the least it can be, which is what it is beside a search. A column is measured and not the chart, which is as wide as its room whether or not its columns fill it.
+    await expect(
+      widthOf(curveRead.getByRole("listitem").first())
+    ).resolves.toBeGreaterThan(1.75 + 1);
     const phoenix = page
       .getByRole("listitem")
       .filter({ hasText: "Arclight Phoenix" });

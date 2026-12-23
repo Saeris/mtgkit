@@ -109,6 +109,22 @@
     gap: 0.75rem 1.75rem;
   }
 
+  /* On the deck's own page the charts have the page's width, and the curve, which has the most to show, takes what the other two leave: its columns widen to it. Where the deck is built the charts are beside a search and stay as narrow as they can be. */
+  .deck:not(.editing) {
+    .charts {
+      flex: 1 1 100%;
+    }
+
+    .chart:has(.curve) {
+      flex: 1 1 14rem;
+      max-inline-size: 30rem;
+    }
+
+    .curve {
+      grid-auto-columns: minmax(1.75rem, 1fr);
+    }
+  }
+
   /* What a tap on a column does, over the charts, for whoever has no pointer to show it. */
   .taps {
     display: none;
