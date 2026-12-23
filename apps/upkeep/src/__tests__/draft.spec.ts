@@ -15,6 +15,7 @@ import {
   readKept,
   redone,
   same,
+  savedAt,
   taken,
   toKeep,
   undone,
@@ -235,6 +236,23 @@ describe("a draft the browser keeps", () => {
     expect(
       keeping(more, cards, "bafyrei-before", at, draft, more)
     ).toBeUndefined();
+  });
+
+  it("counts a save as gone through only where its answer is the deck's own page, since the draft is dropped on the strength of it", () => {
+    const did = "did:plc:alice";
+    expect(savedAt(`/at/${did}/3kabc`, did, "3kabc")).toBe(true);
+    // The same address, as a browser may write it.
+    expect(
+      savedAt("https://upkeep.example/at/did%3Aplc%3Aalice/3kabc", did, "3kabc")
+    ).toBe(true);
+    // Someone whose sign-in ended is sent to the front page to sign in: nothing was saved, and the draft is all there is of their changes.
+    expect(savedAt("/", did, "3kabc")).toBe(false);
+    expect(savedAt("/?problem=ended", did, "3kabc")).toBe(false);
+    // Nor is the editor's own page, another deck's, or no page at all.
+    expect(savedAt(`/at/${did}/3kabc/edit`, did, "3kabc")).toBe(false);
+    expect(savedAt(`/at/${did}/3kxyz`, did, "3kabc")).toBe(false);
+    expect(savedAt(undefined, did, "3kabc")).toBe(false);
+    expect(savedAt("/at/%E0%A4%A/3kabc", did, "3kabc")).toBe(false);
   });
 
   it("is no draft when what is kept is not one, so that a page never shows a deck it cannot read", () => {

@@ -281,6 +281,26 @@ export type Kept = v.InferOutput<typeof kept>;
 export const keyOf = (did: string, rkey: string): string =>
   `upkeep:draft:${did}/${rkey}`;
 
+/** Whether the page a save's answer ended on is the deck's own, which is where the server sends a save that went through. Anywhere else it sent the browser, the front page above all, for someone whose sign-in has ended, is not the deck saved, and neither is an answer that names no page: what is not known to be saved is still a draft. */
+export const savedAt = (
+  url: string | undefined,
+  did: string,
+  rkey: string
+): boolean => {
+  if (url === undefined) {
+    return false;
+  }
+  try {
+    // An address is the same with the DID's colons escaped.
+    return (
+      decodeURIComponent(new URL(url, "https://upkeep.invalid").pathname) ===
+      `/at/${did}/${rkey}`
+    );
+  } catch {
+    return false;
+  }
+};
+
 /** What the browser kept, when it is a draft this page can read. Anything else, written by an older page or not at all, is no draft. */
 export const readKept = (text: string | null): Kept | undefined => {
   if (text === null) {
