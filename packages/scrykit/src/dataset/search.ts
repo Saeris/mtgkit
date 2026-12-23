@@ -502,14 +502,56 @@ const lands: Partial<Record<Is, { basics?: number; says: RegExp }>> = {
   storageland: { says: /storage counter/u }
 };
 
+/** The keyword abilities by which a card says it may be one of two commanders. */
+const PAIRED: readonly string[] = [
+  "partner",
+  "partner with",
+  "friends forever",
+  "choose a background",
+  "doctor's companion"
+];
+
+/** A card with modes says how many are chosen and then lists them, or has a keyword that lists them: `choose two —`, `an opponent chooses one —`, `choose up to five {p} worth of modes`, spree and tiered. A card that chooses between two names as it comes into play (`choose khans or dragons`) has no modes: it is one thing or the other from then on. */
+const MODAL =
+  /\bchooses? (?:one|two|three|four|five|x|both|any number|up to \w+)\b[^|]*\|(?:•|\{p\})|(?:^|\|)(?:spree|tiered)\|/u;
+
+/** Whether all a card says is keyword abilities, from what it says as it is searched and the keywords it has. A paragraph is a keyword with its cost in words (`ward—pay 2 life.`, `escape—{3}{r}{g}, exile three other cards from your graveyard.`), or keywords and what each takes, which no sentence ends (`flying, protection from black`, `cycling {2}`, `prototype {2}{r} — 3/2`). An ability word (`landfall — whenever a land you control enters, …`) is among a card's keywords too, and begins a sentence. */
+const onlyKeywords = (
+  written: string,
+  keywords: readonly string[]
+): boolean => {
+  const paragraphs = written.split("|").filter((one) => one !== "");
+  const begins = (piece: string): boolean =>
+    keywords.some((one) => piece === one || piece.startsWith(`${one} `));
+  return (
+    paragraphs.length > 0 &&
+    paragraphs.every(
+      (paragraph) =>
+        keywords.some((one) => paragraph.startsWith(`${one}—`)) ||
+        (!paragraph.includes(".") && paragraph.split(/[,;] /u).every(begins))
+    )
+  );
+};
+
+/** The first of a card's sizes as the `more` part writes them, a face each: its front's, where its front has one. */
+const ofFront = (sizes: string | undefined): string =>
+  sizes?.split("|")[0] ?? "";
+
 /** What `is:` asks that only the rules text answers, and that only the `more` part does. */
 const readsText = (what: Is): boolean =>
-  what === "commander" || what === "vanilla" || lands[what] !== undefined;
+  what === "commander" ||
+  what === "vanilla" ||
+  what === "frenchvanilla" ||
+  what === "modal" ||
+  lands[what] !== undefined;
 const readsMore = (what: Is): boolean =>
   layouts[what] !== undefined ||
   what === "reserved" ||
   what === "gamechanger" ||
-  what === "companion";
+  what === "companion" ||
+  what === "bear" ||
+  what === "frenchvanilla" ||
+  what === "partner";
 
 /** Where a card of these colours comes when cards are sorted by colour: the five in Magic's order, then cards of several, then of none. */
 const shade = (bits: number): number => {
@@ -877,6 +919,39 @@ export const createCardSearch = (
         // A party is a cleric, a rogue, a warrior and a wizard, each as it comes into play: what a card turns into is not what joins.
         return (row) =>
           /\bcreature\b.*\b(?:cleric|rogue|warrior|wizard)\b/u.test(front(row));
+      }
+      if (what === "bear") {
+        // As it is cast: where the face it comes into play as is a creature, the first size written is that face's.
+        return (row) =>
+          /\bcreature\b/u.test(front(row)) &&
+          mvs[row] === 2 &&
+          ofFront(more?.power[row]) === "2" &&
+          ofFront(more?.toughness[row]) === "2";
+      }
+      if (what === "frenchvanilla") {
+        return (row) =>
+          /\bcreature\b/u.test(front(row)) &&
+          onlyKeywords(
+            text?.[row] ?? "",
+            more?.keywords[row]?.split(",") ?? []
+          );
+      }
+      if (what === "modal") {
+        return (row) => MODAL.test(text?.[row] ?? "");
+      }
+      if (what === "partner") {
+        // A legend that says it may have another beside it, and the Background or the Doctor that another says it may have.
+        return (row) => {
+          const type = front(row);
+          return (
+            /\blegendary\b/u.test(type) &&
+            (/\bbackground\b|\btime lord doctor\b/u.test(type) ||
+              (more?.keywords[row]
+                ?.split(",")
+                .some((one) => PAIRED.includes(one)) ??
+                false))
+          );
+        };
       }
       if (what === "permanent") {
         return (row) => !/\b(?:instant|sorcery)\b/u.test(front(row));

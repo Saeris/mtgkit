@@ -63,9 +63,12 @@ const HOW: ReadonlyArray<{
     title: "What it is",
     terms: [
       { write: "is:commander", means: "can be a commander" },
+      { write: "is:partner", means: "one of two commanders" },
       { write: "is:permanent", means: "stays on the battlefield" },
       { write: "is:historic", means: "legendary, artifact or saga" },
       { write: "is:dfc", means: "has two faces" },
+      { write: "is:modal", means: "has modes to choose from" },
+      { write: "is:frenchvanilla", means: "a creature of keywords only" },
       { write: "is:gamechanger", means: "a Commander game changer" }
     ]
   },

@@ -898,6 +898,226 @@ describe("searching", () => {
     ]);
   });
 
+  // Players have names for kinds of card that no card has printed on it, and Scryfall finds four more of them than this did. Each is told here from the cards that come nearest it, since that is where a looser reading would find too much.
+  it("finds a bear, which is a 2/2 creature for two as it is cast, and a creature that has keyword abilities and nothing else", () => {
+    const creature = (
+      name: string,
+      size: [string, string],
+      said: string,
+      keywords: string[] = []
+    ): SearchSource =>
+      source({
+        name,
+        type: "Creature — Bear",
+        mv: 2,
+        power: [size[0]],
+        toughness: [size[1]],
+        text: said,
+        keywords
+      });
+    const few = reader({}, [
+      creature("Grizzly Bears", ["2", "2"], ""),
+      creature(
+        "White Knight",
+        ["2", "2"],
+        "First strike, protection from black (This creature can't be blocked, targeted, dealt damage, or enchanted by anything black.)",
+        ["First strike", "Protection"]
+      ),
+      creature("Watchwolf", ["3", "3"], ""),
+      // What crews it is a creature and it is not, and what it turns into is not what was cast.
+      source({
+        name: "Shadowed Caravel",
+        type: "Artifact — Vehicle",
+        mv: 2,
+        power: ["2"],
+        toughness: ["2"],
+        text: "Whenever a creature you control explores, put a +1/+1 counter on this Vehicle.\nCrew 2",
+        keywords: ["Crew", "Explore"]
+      }),
+      source({
+        name: "Malevolent Hermit // Benevolent Geist",
+        faces: ["Malevolent Hermit", "Benevolent Geist"],
+        type: "Creature — Human Wizard // Creature — Spirit Wizard",
+        mv: 2,
+        power: ["2", "2"],
+        toughness: ["1", "2"],
+        text: "{U}, Sacrifice Malevolent Hermit: Counter target noncreature spell unless its controller pays {3}.\nDisturb {2}{U}\nFlying",
+        keywords: ["Disturb", "Flying"]
+      }),
+      source({
+        name: "Sky Skiff",
+        type: "Artifact — Vehicle",
+        mv: 2,
+        power: ["2"],
+        toughness: ["3"],
+        text: "Flying\nCrew 1",
+        keywords: ["Crew", "Flying"]
+      }),
+      // A cost of Phyrexian mana is explained in a paragraph of its own, which is left empty once the reminder is taken out.
+      creature(
+        "Vault Skirge",
+        ["1", "1"],
+        "({B/P} can be paid with either {B} or 2 life.)\nFlying\nLifelink",
+        ["Flying", "Lifelink"]
+      ),
+      // A keyword's cost in words has commas and a full stop, and one of a card that is cast small has a dash and its size.
+      creature(
+        "Bloodbraid Challenger",
+        ["4", "3"],
+        "Cascade\nHaste\nEscape—{3}{R}{G}, Exile three other cards from your graveyard.",
+        ["Cascade", "Escape", "Haste"]
+      ),
+      creature(
+        "Rust Goliath",
+        ["10", "10"],
+        "Prototype {3}{G}{G} — 3/5 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nReach, trample",
+        ["Prototype", "Reach", "Trample"]
+      ),
+      // An ability word names an ability the card then spells out, and a keyword beside one that is spelt out is not all the card says.
+      creature(
+        "Fledgling Griffin",
+        ["2", "2"],
+        "Landfall — Whenever a land you control enters, this creature gains flying until end of turn.",
+        ["Landfall"]
+      ),
+      // What it is at each level is written a line each, with no full stop and no keyword to begin it.
+      creature(
+        "Knight of Cliffhaven",
+        ["2", "2"],
+        "Level up {3} ({3}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 1-3\n2/3\nFlying\nLEVEL 4+\n4/4\nFlying, vigilance",
+        ["Flying", "Level Up", "Vigilance"]
+      ),
+      source({
+        name: "Snapsail Glider",
+        type: "Artifact Creature — Construct",
+        mv: 3,
+        power: ["2"],
+        toughness: ["2"],
+        text: "Metalcraft — This creature has flying as long as you control three or more artifacts.",
+        keywords: ["Metalcraft"]
+      }),
+      creature(
+        "Stormfist Crusader",
+        ["2", "2"],
+        "Menace\nAt the beginning of your upkeep, each player draws a card and loses 1 life.",
+        ["Menace"]
+      )
+    ]);
+    expect(found(few, "is:bear", "name")).toEqual([
+      "Fledgling Griffin",
+      "Grizzly Bears",
+      "Knight of Cliffhaven",
+      "Stormfist Crusader",
+      "White Knight"
+    ]);
+    expect(found(few, "is:frenchvanilla", "name")).toEqual([
+      "Bloodbraid Challenger",
+      "Rust Goliath",
+      "Vault Skirge",
+      "White Knight"
+    ]);
+    expect(found(few, "is:bear -is:frenchvanilla is:vanilla")).toEqual([
+      "Grizzly Bears"
+    ]);
+  });
+
+  it("finds a card that has modes to choose from, however it words the choosing, and one that can be one of two commanders", () => {
+    const modes = reader({}, [
+      source({
+        name: "Kolaghan's Command",
+        type: "Instant",
+        text: "Choose two —\n• Return target creature card from your graveyard to your hand.\n• Target player discards a card.\n• Destroy target artifact.\n• Kolaghan's Command deals 2 damage to any target."
+      }),
+      source({
+        name: "Fatal Lore",
+        type: "Sorcery",
+        text: "An opponent chooses one —\n• You draw three cards.\n• You destroy up to two target creatures that player controls. They can't be regenerated. That player draws up to three cards."
+      }),
+      source({
+        name: "Three Steps Ahead",
+        type: "Instant",
+        text: "Spree (Choose one or more additional costs.)\n+ {1}{U} — Counter target spell.\n+ {3} — Create a token that's a copy of target artifact or creature you control.\n+ {2} — Draw two cards, then discard a card.",
+        keywords: ["Spree"]
+      }),
+      source({
+        name: "Fire Magic",
+        type: "Instant",
+        text: "Tiered (Choose one additional cost.)\n• Fire — {0} — Fire Magic deals 1 damage to each creature.\n• Fira — {2} — Fire Magic deals 2 damage to each creature.",
+        keywords: ["Fira", "Fire", "Tiered"]
+      }),
+      source({
+        name: "Season of Gathering",
+        type: "Sorcery",
+        text: "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.\n{P}{P} — Choose artifact or enchantment. Destroy all permanents of the chosen type."
+      }),
+      // A choice made once, as it comes into play, between two things it then is: not a mode of a spell.
+      source({
+        name: "Outpost Siege",
+        type: "Enchantment",
+        text: "As this enchantment enters, choose Khans or Dragons.\n• Khans — At the beginning of your upkeep, exile the top card of your library. Until end of turn, you may play that card.\n• Dragons — Whenever a creature you control leaves the battlefield, this enchantment deals 1 damage to any target."
+      }),
+      source({
+        name: "Diabolic Edict",
+        type: "Instant",
+        text: "Target player sacrifices a creature of their choice."
+      })
+    ]);
+    expect(found(modes, "is:modal", "name")).toEqual([
+      "Fatal Lore",
+      "Fire Magic",
+      "Kolaghan's Command",
+      "Season of Gathering",
+      "Three Steps Ahead"
+    ]);
+    // Two commanders are a legend that says it may have another, and what it may have: a Background, or the Doctor a companion goes with. A pair that are no legends lead no deck.
+    const legend = (
+      name: string,
+      type: string,
+      keywords: string[] = []
+    ): SearchSource => source({ name, type: `Legendary ${type}`, keywords });
+    const pairs = reader({}, [
+      legend("Thrasios, Triton Hero", "Creature — Merfolk Wizard", [
+        "Partner",
+        "Scry"
+      ]),
+      legend("Pir, Imaginative Rascal", "Creature — Human", [
+        "Partner",
+        "Partner with"
+      ]),
+      legend("Wilson, Refined Grizzly", "Creature — Bear Warrior", [
+        "Choose a Background",
+        "Reach",
+        "Trample",
+        "Ward"
+      ]),
+      legend("Raised by Giants", "Enchantment — Background"),
+      legend("Clara Oswald", "Creature — Human Advisor", [
+        "Doctor's companion"
+      ]),
+      legend("The Tenth Doctor", "Creature — Time Lord Doctor"),
+      legend("Atraxa, Praetors' Voice", "Creature — Phyrexian Angel Horror", [
+        "Deathtouch",
+        "Flying",
+        "Lifelink",
+        "Proliferate",
+        "Vigilance"
+      ]),
+      source({
+        name: "Blaring Captain",
+        type: "Creature — Azra Warrior",
+        keywords: ["Partner", "Partner with"]
+      })
+    ]);
+    expect(found(pairs, "is:partner", "name")).toEqual([
+      "Clara Oswald",
+      "Pir, Imaginative Rascal",
+      "Raised by Giants",
+      "The Tenth Doctor",
+      "Thrasios, Triton Hero",
+      "Wilson, Refined Grizzly"
+    ]);
+  });
+
   it("says it needs the part fewer searches read, and finds nothing, when asked of it before it is read, and the rules text first when it needs both", () => {
     expect(reader({ more: true }).search("pow>3 t:creature")).toMatchObject({
       rows: [],
@@ -907,6 +1127,23 @@ describe("searching", () => {
     expect(
       reader({ more: true, text: true }).search("is:commander kw:flash")
     ).toMatchObject({ rows: [], problems: [], needs: "text" });
+    // A creature of keywords only is known by what it says and by which of its words are keywords, and a spell's modes by what it says alone.
+    expect(reader({ more: true }).search("is:bear")).toMatchObject({
+      rows: [],
+      needs: "more"
+    });
+    expect(
+      reader({ more: true, text: true }).search("is:frenchvanilla")
+    ).toMatchObject({ rows: [], needs: "text" });
+    expect(reader({ text: true }).search("is:frenchvanilla")).toMatchObject({
+      rows: [],
+      needs: "text"
+    });
+    expect(reader({ text: true }).search("is:modal")).toMatchObject({
+      rows: [],
+      needs: "text"
+    });
+    expect(reader({ more: true }).search("is:modal").needs).toBeUndefined();
     // What only the cost answers is answered without it.
     expect(found(reader({ more: true }), "is:hybrid")).toEqual([
       "Lutri, the Spellchaser"
