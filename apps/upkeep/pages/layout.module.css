@@ -185,6 +185,13 @@
       .who > span {
         display: none;
       }
+
+      /* And on a window narrower than most phones, with one way back to the decks and not two: the app's name goes where the link beside it goes. With both, the bar took a second line from the cards, broke the words of the button that signs out in two, and left what opens the search narrower than a finger. */
+      @media (width < 22.5rem) {
+        .name:has(+ .nav) {
+          display: none;
+        }
+      }
     }
 
     /* Whose the cards are, on one line: all of it is there to be read by pointing at it, or by a screen reader. */

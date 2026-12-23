@@ -3334,6 +3334,20 @@ describe("keeping decks in your own account", () => {
       .click();
     await page.getByText("Added Fire // Ice to the deck.").waitFor();
     await page.setViewportSize({ width: 320, height: 568 });
+    // The app's bar is one line over the editor in a window this narrow too, as it is in a wider one: it took a second from the cards, and broke the words of the button that signs out in two.
+    await expect
+      .poll(async () =>
+        page
+          .getByRole("banner")
+          .evaluate(
+            (bar) =>
+              bar.getBoundingClientRect().height /
+              Number.parseFloat(
+                getComputedStyle(document.documentElement).fontSize
+              )
+          )
+      )
+      .toBeLessThan(4);
     // Among the cards found as a list first, whose rows are their own.
     await page.getByLabel("Show as").selectOption("list");
     const listed = page
