@@ -3314,6 +3314,7 @@ describe("keeping decks in your own account", () => {
       )
       .toBeGreaterThanOrEqual(4.5);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.press("/");
 
     // Left as it was found: the deck unchanged, and nothing kept that the rest of the run would meet.
     await field.fill("");
