@@ -51,6 +51,8 @@ export type Answered =
       respelt?: string;
       /** The search sent with the slips in its terms' values put right, where it found cards as it was and finds some so written too: offered, and not searched in its place. */
       meant?: string;
+      /** Whether the query, as it was sent, has a term this search has no word for, which Scryfall's own search may read. */
+      foreign?: true;
     }
   | { id: number; failed: true };
 
@@ -169,6 +171,7 @@ let last:
       offers: Completion[];
       respelt?: string;
       meant?: string;
+      foreign: boolean;
       /** The order what was typed asks for, where it asks for one. */
       typed: Sort | undefined;
       /** The way what was typed asks for, or the way of the order it asks for. */
@@ -270,6 +273,7 @@ const answer = async ({
         search,
         ...(respelt === undefined ? {} : { respelt }),
         ...(meant === undefined ? {} : { meant }),
+        foreign: typed.foreign === true,
         rows: found.rows,
         said: describeQuery(found.query),
         problems: found.problems,
@@ -291,6 +295,7 @@ const answer = async ({
       offers,
       respelt,
       meant,
+      foreign,
       typed,
       way
     } = last;
@@ -298,6 +303,7 @@ const answer = async ({
       id,
       ...(respelt === undefined ? {} : { respelt }),
       ...(meant === undefined ? {} : { meant }),
+      ...(foreign ? { foreign } : {}),
       ...(typed === undefined ? {} : { sort: typed }),
       ...(way === undefined ? {} : { descending: way }),
       total: rows.length,
