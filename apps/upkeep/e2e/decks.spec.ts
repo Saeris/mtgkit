@@ -3257,6 +3257,23 @@ describe("keeping decks in your own account", () => {
       .toBe(true);
     await page.keyboard.press("d");
     await white.waitFor({ state: "hidden" });
+    // The statistics' key shows them or puts them away where the deck is in sight, and from behind the cards it shows them, however they were left: left shown, they were put away by the key that asked to see them.
+    const stats = page.locator('[data-region="deck"] details');
+    /** Whether the statistics are shown, and in sight. */
+    const figures = async (): Promise<boolean[]> =>
+      stats.evaluate((one: HTMLDetailsElement) => [
+        one.open,
+        one.checkVisibility()
+      ]);
+    await expect(figures()).resolves.toEqual([false, true]);
+    await page.keyboard.press("s");
+    await expect.poll(figures).toEqual([true, true]);
+    await page.getByRole("button", { name: "Cards", exact: true }).click();
+    await expect.poll(figures).toEqual([true, false]);
+    await page.keyboard.press("s");
+    await expect.poll(figures).toEqual([true, true]);
+    await page.keyboard.press("s");
+    await expect.poll(figures).toEqual([false, true]);
     await page.keyboard.press("/");
     await expect
       .poll(async () => field.evaluate((one) => one === document.activeElement))
