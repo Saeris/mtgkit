@@ -1,6 +1,6 @@
 import { exportArena, type SetCode } from "@mtgkit/arena/deck";
 import type { Card } from "@mtgkit/decklist-tile/decks";
-import { viewDeck } from "@mtgkit/decklist-tile/view";
+import { viewDeck, type Row } from "@mtgkit/decklist-tile/view";
 import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
@@ -54,6 +54,7 @@ import {
   type Judged
 } from "../../../decks/_arena";
 import { Finder, useFinderKeys } from "../../../decks/_gallery";
+import { Hands } from "../../../decks/_hands";
 import { Deck, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
 import form from "../../../decks/new.module.css";
@@ -79,6 +80,8 @@ const BOARDS = [
   { key: "sideboard", title: "Sideboard" },
   { key: "maybeboard", title: "Maybeboard" }
 ] as const;
+
+const NO_ROWS: readonly Row[] = [];
 
 /** What a board is called, by its key. */
 const titleOf = (key: string): string =>
@@ -108,6 +111,7 @@ const hintsFor = (
       { id: "card.remove", does: "One fewer" },
       { id: "card.move", does: "Move" },
       { id: "deck.stats", does: "Statistics" },
+      { id: "deck.hand", does: "Sample hand" },
       { id: "go.cards", does: "Cards" },
       { id: "go.search", does: "Search" }
     ];
@@ -760,6 +764,13 @@ const EditDeck = ({
     [record, codes, cards]
   );
   const formats = useMemo(() => legalityOf(record, cards), [record, cards]);
+  // What a hand is dealt from: the main deck, and not what is beside it.
+  const main = useMemo(
+    () =>
+      view.boards.find(({ key: board_ }) => board_ === "mainboard")?.rows ??
+      NO_ROWS,
+    [view]
+  );
 
   // A list read from text: its cards are the draft's, each kept where it was keeping what another app wrote of it, and its name, when it has one, the deck's.
   const read_ = useCallback(
@@ -948,16 +959,19 @@ const EditDeck = ({
         data-region="deck"
         aria-label="The deck"
       >
-        <label className={space.adding}>
-          Cards are added to
-          <select value={board} onChange={chosen}>
-            {BOARDS.map(({ key: board_, title }) => (
-              <option key={board_} value={board_}>
-                {title}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={space.adding}>
+          <label>
+            Cards are added to
+            <select value={board} onChange={chosen}>
+              {BOARDS.map(({ key: board_, title }) => (
+                <option key={board_} value={board_}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Hands rows={main} />
+        </div>
         <Deck view={view} formats={formats} editor={editor} />
       </section>
       <footer className={space.foot}>

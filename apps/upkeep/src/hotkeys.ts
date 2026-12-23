@@ -74,6 +74,15 @@ export const appHotkeys = defineAppHotkeys({
       group: "The deck"
     }
   },
+  "deck.hand": {
+    hotkey: "H",
+    meta: {
+      name: "Deal a sample hand",
+      description:
+        "Seven cards off the top of the deck, shuffled, and how likely each card is to be drawn.",
+      group: "The deck"
+    }
+  },
   "deck.undo": {
     hotkey: "Mod+Z",
     meta: { name: "Undo", group: "The deck" },
