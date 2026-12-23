@@ -4,6 +4,7 @@ import { Mana } from "@mtgkit/react";
 import { action, Link } from "@void/react";
 import { useActionState, useMemo } from "react";
 import { answered } from "../src/answered.ts";
+import { busy } from "../src/busy.ts";
 import { useBroken } from "./decks/_broken";
 import { Credit } from "./decks/_credit";
 import styles from "./index.module.css";
@@ -23,7 +24,7 @@ const Start = (): React.JSX.Element => {
           {problem}
         </p>
       ) : null}
-      <button type="submit" className="button" disabled={starting}>
+      <button type="submit" className="button" {...busy(starting)}>
         {starting ? "Starting…" : "New deck"}
       </button>
       <Link href="/decks/new" className="button quiet">

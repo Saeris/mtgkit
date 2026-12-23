@@ -3,6 +3,7 @@ import { FilePenLine, Trash2 } from "lucide-react";
 import { useActionState } from "react";
 import { ago } from "../../../src/ago.ts";
 import { answered } from "../../../src/answered.ts";
+import { busy } from "../../../src/busy.ts";
 import { keyOf, readKept } from "../../../src/draft.ts";
 import styles from "../../decks/deck.module.css";
 import { useKept } from "../../decks/_kept";
@@ -58,7 +59,7 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
           </p>
         ) : null}
         <form action={remove} className={styles.actions}>
-          <button type="submit" className="button danger" disabled={deleting}>
+          <button type="submit" className="button danger" {...busy(deleting)}>
             {deleting ? "Deleting…" : "Delete this deck"}
           </button>
           <button
