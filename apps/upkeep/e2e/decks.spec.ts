@@ -1899,6 +1899,68 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
   });
 
+  it("finds a deck, a card and a command by typing into one field, and does each by Enter", async () => {
+    const listed = (await listDecks(repo, alice.did)).find(
+      ({ deck }) => deck?.name !== undefined
+    );
+    const name = listed?.deck?.name ?? "";
+    const rkey = listed?.uri.split("/").at(-1) ?? "";
+    const palette = page.getByRole("dialog", { name: "Find anything" });
+    const chosen = palette.getByRole("option", { selected: true });
+    /** Opens the field by its keys, pressed again until the page's script, which may still be starting, has heard them. */
+    const open = async (): Promise<void> => {
+      await expect
+        .poll(async () => {
+          if (!(await palette.isVisible())) {
+            await page.keyboard.press("ControlOrMeta+k");
+          }
+          return palette.isVisible();
+        })
+        .toBe(true);
+    };
+
+    // A person's decks are asked for when the field is opened, and not sent with every page; they are theirs, and nobody who is not signed in is told them.
+    const decks = page.waitForResponse((response) =>
+      response.url().endsWith("/decks.json")
+    );
+    await open();
+    const told = await decks;
+    expect(told.headers()["cache-control"]).toContain("no-store");
+    await expect(
+      page.evaluate(
+        async (address) =>
+          (await fetch(address, { credentials: "omit", cache: "no-store" }))
+            .status,
+        told.url()
+      )
+    ).resolves.toBe(401);
+
+    // From any page to a deck's editor: the keys that open the field, the deck's name, and Enter with Shift, which edits where Enter alone opens.
+    await page.keyboard.type(name);
+    await chosen.filter({ hasText: name }).waitFor();
+    await page.keyboard.press("Shift+Enter");
+    await page.waitForURL(`**/${rkey}/edit`);
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
+
+    // In the editor the field finds cards too, in the search file the gallery searches, and Enter adds the one found: a card whose name is known is in the deck without the gallery being gone to.
+    // Enter at once, as someone who knows the name presses it, before the search has answered the last letter: it does the first answer to the whole name, and not what the letters before it found.
+    await open();
+    await page.keyboard.type("llanowar elves");
+    await page.keyboard.press("Enter");
+    await palette.waitFor({ state: "hidden" });
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+
+    // A command is one of the page's own shortcuts, found by its name and run as its keys would run it: here the one that takes the card out again, which leaves the deck as it was.
+    await open();
+    await page.keyboard.type("undo");
+    await chosen.filter({ hasText: "Undo" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByText("Undone.").waitFor();
+
+    await page.goto(origin);
+    await page.getByRole("link", { name: "Import a deck" }).waitFor();
+  });
+
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
     const held = await session();
     await page.getByRole("button", { name: "Sign out" }).click();

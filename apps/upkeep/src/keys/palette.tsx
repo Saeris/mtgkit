@@ -1,0 +1,452 @@
+// One field that finds anything by typing, over the page, as Spotlight is over a desktop: what the page's shortcuts do, by their names, and whatever else the app says can be found (its pages, a person's own things, what the page in hand works on). The first answer is chosen, so the way to anything is the keys that open this, a few letters, and Enter.
+// The commands are the app's declared shortcuts that something on the page is listening for, run as their keys would run them (`trigger`), so a page that registers a shortcut has a command by doing so, and a person who has turned single keys off still has every one of them here. Everything else is given by the app (`useFinds`), and nothing here knows what any of it is.
+import {
+  useAppHotkeyList,
+  useAppHotkeys,
+  useHotkey,
+  type AppHotkeyId
+} from "@tanstack/react-hotkeys";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from "react";
+import { Keys, useKeysOf } from "./legend.tsx";
+import { ranked } from "./match.ts";
+
+/** One thing found. */
+export interface Find {
+  /** What tells it from the others its source finds, with no spaces in it. */
+  id: string;
+  name: string;
+  /** Said after the name, more quietly: what kind of thing it is. */
+  detail?: string;
+  /** The keys that do the same from the page, each as written on its cap. */
+  keys?: readonly string[];
+  /** What choosing it does, in a few words. */
+  does: string;
+  /** What choosing it with Shift held does instead, where that is something else. */
+  otherwise?: string;
+  /** Does it. The palette has shut, and the focus is back where it was. */
+  run: (how: { other: boolean }) => void;
+}
+
+/** Something of the app's that can be searched: a group of the palette's answers. */
+export interface Finds {
+  title: string;
+  /** Where its group is among the others, the lower the nearer the top; the commands are always first. Groups of one order are in the order they were given. */
+  order?: number;
+  /** What `query` finds, the best answer first; with nothing typed, what is worth showing before anything is. */
+  find: (query: string) => readonly Find[] | Promise<readonly Find[]>;
+}
+
+// What the app has given to be searched, for every palette on the page.
+const given = new Set<Finds>();
+const NONE: readonly Finds[] = [];
+let sources: readonly Finds[] = NONE;
+const watching = new Set<() => void>();
+const changed = (): void => {
+  sources = [...given].toSorted(
+    (one, other) => (one.order ?? 0) - (other.order ?? 0)
+  );
+  for (const tell of watching) {
+    tell();
+  }
+};
+const watch = (tell: () => void): (() => void) => {
+  watching.add(tell);
+  return (): void => {
+    watching.delete(tell);
+  };
+};
+const sourcesNow = (): readonly Finds[] => sources;
+const noSources = (): readonly Finds[] => NONE;
+
+/** Gives the palette something to search, for as long as the component that has it is on the page. It has to be the same object from one render to the next (`useMemo`), or it is given again each time. */
+export const useFinds = (finds: Finds | null): void => {
+  useEffect(() => {
+    if (finds === null) {
+      return undefined;
+    }
+    given.add(finds);
+    changed();
+    return (): void => {
+      given.delete(finds);
+      changed();
+    };
+  }, [finds]);
+};
+
+// What opens each palette on the page, by its id.
+const openers = new Map<string, () => void>();
+
+/** Opens the palette `id` names, or shuts it. */
+export const togglePalette = (id: string): void => {
+  openers.get(id)?.();
+};
+
+interface Answer {
+  query: string;
+  finds: readonly Find[];
+}
+const NO_ANSWERS: ReadonlyMap<Finds, Answer> = new Map();
+
+interface Group {
+  key: string;
+  title: string;
+  finds: readonly Find[];
+  /** Whether what it shows, and what every group above it shows, answers what is typed now: until then the first answer may still change, and Enter waits. */
+  ready: boolean;
+}
+
+/** The id of the answer a pointer is on, if it is on one. */
+const optionAt = (target: EventTarget): string | undefined =>
+  target instanceof Element ? target.closest("[role=option]")?.id : undefined;
+
+const ENTER = ["↵"];
+const SHIFT_ENTER = ["⇧", "↵"];
+const ARROWS = ["↑", "↓"];
+const ESCAPE = ["Esc"];
+
+/**
+ * The palette. Drawn once, anywhere inside the `HotkeysProvider` that has the app's shortcuts; shut until `togglePalette(id)` or the shortcut `opens` opens it.
+ * @param id the palette's id on the page.
+ * @param opens the declared shortcut that opens and shuts it.
+ * @param label what it is, for whoever has the page read to them.
+ * @param placeholder what the field says can be typed.
+ */
+export const Palette = ({
+  id,
+  opens,
+  label,
+  placeholder
+}: {
+  id: string;
+  opens: AppHotkeyId;
+  label: string;
+  placeholder: string;
+}): React.JSX.Element => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  // The answer the arrows or a pointer chose, by its id on the page; until one is, the first.
+  const [chosen, setChosen] = useState<string>();
+  const [answers, setAnswers] = useState(NO_ANSWERS);
+  // Enter pressed before every answer to what is typed had come: kept, and done when they have.
+  const [held, setHeld] = useState<{ other: boolean }>();
+  const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
+
+  const toggle = useCallback(() => {
+    const box = dialog.current;
+    if (!box) {
+      return;
+    }
+    if (box.open) {
+      box.close();
+      return;
+    }
+    setQuery("");
+    setChosen(undefined);
+    setAnswers(NO_ANSWERS);
+    setHeld(undefined);
+    setOpen(true);
+    box.showModal();
+  }, []);
+  useEffect(() => {
+    openers.set(id, toggle);
+    return (): void => {
+      openers.delete(id);
+    };
+  }, [id, toggle]);
+  const declared = useAppHotkeys();
+  useHotkey(declared[opens], toggle);
+  const shut = useCallback(() => {
+    setOpen(false);
+  }, []);
+
+  // A press beside the palette shuts it, as Escape does. The palette fills its box, so a press on the box itself is one on what is behind it.
+  useEffect(() => {
+    const box = dialog.current;
+    const beside = (event: MouseEvent): void => {
+      if (event.target === box) {
+        box?.close();
+      }
+    };
+    box?.addEventListener("click", beside);
+    return (): void => {
+      box?.removeEventListener("click", beside);
+    };
+  }, []);
+
+  // Each thing the app gave is asked what the typing finds. An answer to typing since replaced is dropped.
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    const asking = { replaced: false };
+    const ask = async (source: Finds): Promise<void> => {
+      let finds: readonly Find[] = [];
+      try {
+        finds = await source.find(query);
+      } catch {
+        // A source that cannot answer finds nothing, and the others are still shown.
+      }
+      if (!asking.replaced) {
+        setAnswers((before) => new Map(before).set(source, { query, finds }));
+      }
+    };
+    for (const source of given_) {
+      void ask(source);
+    }
+    return (): void => {
+      asking.replaced = true;
+    };
+  }, [open, query, given_]);
+
+  // The commands: every declared shortcut that something on the page is listening for at the document. One that listens inside a list is the list's own, for whatever has the focus there, which from here is nothing.
+  const listed = useAppHotkeyList();
+  const keysOf = useKeysOf();
+  const commands = useMemo<readonly Find[]>(() => {
+    if (!open) {
+      return [];
+    }
+    const here = listed.flatMap(({ appHotkey, status, registrations }) => {
+      const live = registrations.find(
+        ({ target, options }) =>
+          target === document && options.enabled !== false
+      );
+      return live === undefined || appHotkey.id === opens
+        ? []
+        : [{ appHotkey, status, live }];
+    });
+    return ranked(
+      query,
+      here,
+      ({ appHotkey }) => appHotkey.meta?.name ?? appHotkey.id
+    ).map(({ appHotkey, status, live }) => ({
+      id: appHotkey.id,
+      name: appHotkey.meta?.name ?? appHotkey.id,
+      ...(appHotkey.meta?.description === undefined
+        ? {}
+        : { detail: appHotkey.meta.description }),
+      // Keys that are turned off, as single keys are when a person has turned them off, are not keys to say.
+      keys: status === "suspended" ? [] : keysOf(appHotkey.hotkey),
+      does: "Run it",
+      run: (): void => {
+        live.trigger();
+      }
+    }));
+  }, [open, listed, opens, query, keysOf]);
+
+  const groups = useMemo(() => {
+    let ready = true;
+    const all: Group[] = [
+      { key: "commands", title: "Commands", finds: commands, ready }
+    ];
+    for (const [at, source] of given_.entries()) {
+      const answer = answers.get(source);
+      ready &&= answer?.query === query;
+      all.push({
+        key: `found${at}`,
+        title: source.title,
+        finds: answer?.finds ?? [],
+        ready
+      });
+    }
+    return all.filter(({ finds }) => finds.length > 0);
+  }, [commands, given_, answers, query]);
+  // Every answer in the order shown, for the arrows to go through.
+  const shown = useMemo(
+    () =>
+      groups.flatMap(({ key, finds, ready }) =>
+        finds.map((find) => ({ at: `${id}-${key}-${find.id}`, find, ready }))
+      ),
+    [groups, id]
+  );
+  const current = shown.find(({ at }) => at === chosen) ?? shown[0];
+  // Whatever the typing or the answers left chosen is in sight.
+  useEffect(() => {
+    if (current !== undefined) {
+      document.getElementById(current.at)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [current]);
+
+  const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    setQuery(event.target.value);
+    setChosen(undefined);
+    setHeld(undefined);
+  }, []);
+  const run = useCallback(
+    (answer: (typeof shown)[number] | undefined, other: boolean): void => {
+      // Not while the first answer may still change: Enter pressed the moment the typing stops would do what the typing before it found. It is kept instead, and done when the answers to what is typed now have come.
+      if (answer?.ready !== true) {
+        setHeld({ other });
+        return;
+      }
+      // Shut first, so that the focus is back where it was for whatever is done there.
+      dialog.current?.close();
+      answer.find.run({ other });
+    },
+    []
+  );
+  // The Enter that was kept, done once the answer chosen is an answer to what is typed. A palette that has shut has done it.
+  useEffect(() => {
+    if (
+      held !== undefined &&
+      current?.ready === true &&
+      dialog.current?.open === true
+    ) {
+      run(current, held.other);
+    }
+  }, [held, current, run]);
+  const keyed = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      // Keys that are choosing a letter are the keyboard's own.
+      if (event.nativeEvent.isComposing) {
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (shown.length > 0) {
+          const from = current === undefined ? 0 : shown.indexOf(current);
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          setChosen(shown[(from + step + shown.length) % shown.length]?.at);
+        }
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        run(current, event.shiftKey);
+      }
+    },
+    [shown, current, run]
+  );
+  const pointed = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const at = optionAt(event.target);
+    if (at !== undefined) {
+      setChosen(at);
+    }
+  }, []);
+  const pressed = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      const at = optionAt(event.target);
+      // A press on an answer to what was typed before does nothing: it is not what is being pointed at for long.
+      const answer = shown.find((one) => one.at === at);
+      if (answer?.ready === true) {
+        run(answer, event.shiftKey);
+      }
+    },
+    [shown, run]
+  );
+
+  return (
+    <dialog
+      ref={dialog}
+      id={id}
+      data-palette=""
+      aria-label={label}
+      onClose={shut}
+    >
+      {/* Nothing of it is drawn while it is shut: what it lists is of the page as it is when it opens. */}
+      {open ? (
+        <div data-palette-box="">
+          <input
+            role="combobox"
+            aria-label={label}
+            aria-expanded
+            aria-controls={`${id}-found`}
+            aria-activedescendant={current?.at}
+            aria-autocomplete="list"
+            placeholder={placeholder}
+            value={query}
+            onChange={typed}
+            onKeyDown={keyed}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- it is what the palette was opened for, and the dialog gives the focus back when it shuts.
+            autoFocus
+          />
+          {/* The keys are the field's, which keeps the focus: the arrows choose an answer and Enter does it. */}
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
+          <div
+            id={`${id}-found`}
+            role="listbox"
+            aria-label="What was found"
+            tabIndex={-1}
+            onPointerMove={pointed}
+            onClick={pressed}
+          >
+            {groups.map(({ key, title, finds, ready }) => (
+              <div
+                key={key}
+                role="group"
+                aria-labelledby={`${id}-${key}`}
+                aria-busy={!ready}
+              >
+                <div id={`${id}-${key}`} role="presentation">
+                  {title}
+                </div>
+                {finds.map((find) => {
+                  const at = `${id}-${key}-${find.id}`;
+                  return (
+                    <div
+                      key={find.id}
+                      id={at}
+                      role="option"
+                      aria-selected={at === current?.at}
+                    >
+                      <span>{find.name}</span>
+                      {find.detail === undefined ? null : (
+                        <small>{find.detail}</small>
+                      )}
+                      {find.keys === undefined ||
+                      find.keys.length === 0 ? null : (
+                        <Keys parts={find.keys} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            {shown.length === 0 ? (
+              <p>
+                {query.trim() === ""
+                  ? "There is nothing to find here yet."
+                  : `Nothing found for “${query.trim()}”.`}
+              </p>
+            ) : null}
+          </div>
+          {/* What the keys do to the answer chosen, as the legend along a page's foot says what they do there. */}
+          <ul data-legend="" aria-label="What the keys do here">
+            {current === undefined ? null : (
+              <>
+                <li>
+                  <Keys parts={ENTER} />
+                  {current.find.does}
+                </li>
+                {current.find.otherwise === undefined ? null : (
+                  <li>
+                    <Keys parts={SHIFT_ENTER} />
+                    {current.find.otherwise}
+                  </li>
+                )}
+                <li>
+                  <Keys parts={ARROWS} />
+                  Choose
+                </li>
+              </>
+            )}
+            <li>
+              <Keys parts={ESCAPE} />
+              Close
+            </li>
+          </ul>
+        </div>
+      ) : null}
+    </dialog>
+  );
+};
