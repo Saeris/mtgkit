@@ -169,6 +169,15 @@ const recentSearches = (): string[] => {
   }
 };
 
+/** The draft the browser kept under `key`, from a browser that may refuse to say, as it may refuse to keep: then there is no draft, and the page is the deck. */
+const keptAt = (key: string): Kept | undefined => {
+  try {
+    return readKept(localStorage.getItem(key));
+  } catch {
+    return undefined;
+  }
+};
+
 /** What the browser is asked to keep, which it may refuse: it may have no room left, or keep nothing for this page. */
 const keep = (key: string, kept: Kept | undefined): void => {
   try {
@@ -525,7 +534,7 @@ const Editor = ({
     if (asked) {
       return;
     }
-    const kept = readKept(localStorage.getItem(key));
+    const kept = keptAt(key);
     const typed = nameField.current?.value;
     dispatch({
       type: "asked",
