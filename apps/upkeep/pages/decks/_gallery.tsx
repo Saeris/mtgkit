@@ -37,6 +37,7 @@ import {
   TYPES,
   descends,
   lookedAt,
+  copiesSaid,
   narrowing,
   pictureOf,
   readFilters,
@@ -868,6 +869,14 @@ export const Finder = ({
   );
 
   const count = new Intl.NumberFormat("en");
+  const heldCopies =
+    results.among && results.cards.length === results.total
+      ? copiesSaid(
+          results.cards.map(({ name }) => name),
+          copies,
+          !filters.held
+        )
+      : undefined;
   return (
     <>
       <search className={styles.search}>
@@ -1076,6 +1085,8 @@ export const Finder = ({
                       : `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`}
                   </b>
                   {/* Said before what was asked of them, and not as part of it: the deck's cards are what is searched, and not something a card is asked. */}
+                  {/* And how many copies they are, where every one of them is here to be counted: what a column of the curve counted, which is why its eight spells are two cards. */}
+                  {heldCopies === undefined ? "" : ` (${heldCopies})`}
                   {results.among ? " in the deck" : ""}
                   {results.said === "" ? "" : ` where ${results.said}`}
                   {results.problems.map((problem) => (

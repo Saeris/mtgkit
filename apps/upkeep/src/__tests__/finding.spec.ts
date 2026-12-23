@@ -4,6 +4,7 @@ import {
   filtersKey,
   landsFor,
   lookedAt,
+  copiesSaid,
   spellsAt,
   spellsOf,
   likeOf,
@@ -399,6 +400,49 @@ describe("the cards a look at a column of the deck is through", () => {
     ]);
 
     expect(lookedAt(copies)).toEqual(["Llanowar Elves", "Counterspell"]);
+  });
+});
+
+// A column of the curve says how many spells it stands for, and counts each copy; the search it opens counts cards, each once. Eight spells that are two cards read as six gone missing unless the copies are said beside the cards.
+describe("the copies of the cards a search of the deck finds", () => {
+  const copies = new Map([
+    [
+      "Llanowar Elves",
+      new Map([
+        ["mainboard", 4],
+        ["sideboard", 1]
+      ])
+    ],
+    ["Thoughtseize", new Map([["mainboard", 4]])],
+    ["Uro, Titan of Nature's Wrath", new Map([["mainboard", 1]])],
+    ["Negate", new Map([["sideboard", 2]])]
+  ]);
+
+  it("says how many copies the cards found are, where that is not how many cards: of every board, as the search is", () => {
+    expect(copiesSaid(["Llanowar Elves", "Thoughtseize"], copies, false)).toBe(
+      "9 copies"
+    );
+  });
+
+  it("counts the main deck's copies alone where a column is looked at, which is what the column counted", () => {
+    expect(copiesSaid(["Llanowar Elves", "Thoughtseize"], copies, true)).toBe(
+      "8 copies"
+    );
+  });
+
+  it("says nothing where each card found is one copy, which the number of cards has said already", () => {
+    expect(
+      copiesSaid(["Uro, Titan of Nature's Wrath"], copies, false)
+    ).toBeUndefined();
+    expect(copiesSaid([], copies, false)).toBeUndefined();
+  });
+
+  it("says so where a card is still shown with its last copy taken away, so that the cards said to be in the deck are not more than it has", () => {
+    expect(copiesSaid(["Negate"], copies, true)).toBe("no copies");
+    expect(
+      copiesSaid(["Negate", "Uro, Titan of Nature's Wrath"], copies, true)
+    ).toBe("1 copy");
+    expect(copiesSaid(["Opt"], copies, false)).toBe("no copies");
   });
 });
 

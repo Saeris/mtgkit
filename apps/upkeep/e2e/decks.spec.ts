@@ -2037,6 +2037,10 @@ describe("keeping decks in your own account", () => {
       .click();
     await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
     await expect.poll(async () => among.inputValue()).toBe("deck");
+    // The column counted one spell, the one copy in the main deck, and the copy in the sideboard is not one of the look's: one card that is one copy has said how many already.
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 1 and it is a spell");
     // A look is of the page as it is open, and is not one of the deck's filters, which the browser keeps and every tab the deck is open in shares: kept, it would still be on when the page was next opened, with no column's search in the field to empty, and would turn another tab to the deck's cards.
     await expect(
       page.evaluate(() =>
@@ -2057,10 +2061,16 @@ describe("keeping decks in your own account", () => {
       .getByRole("button", { name: "1 spell of mana value 1: show it" })
       .click();
     await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
+    // The deck's cards by the person's choice are every board's, and so are the copies said beside them: a search counts a card once, and how many of it the deck holds is what a count of cards alone leaves out.
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe(
+        "1 card (2 copies) in the deck where the mana value is 1 and it is a spell"
+      );
     await searched.press("Escape");
     await expect
       .poll(async () => page.locator("#search-said").textContent())
-      .toMatch(/^\d+ cards? in the deck$/u);
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
     await expect(among.inputValue()).resolves.toBe("deck");
     // Nor once it has been chosen since the column was pressed: every card and then the deck's again is the person's own choice of the deck's.
     await among.selectOption("");
@@ -2073,7 +2083,7 @@ describe("keeping decks in your own account", () => {
     await searched.press("Escape");
     await expect
       .poll(async () => page.locator("#search-said").textContent())
-      .toMatch(/^\d+ cards? in the deck$/u);
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
     await expect(among.inputValue()).resolves.toBe("deck");
     // The same choice by its key, from a card.
     await among.selectOption("");
@@ -2092,7 +2102,7 @@ describe("keeping decks in your own account", () => {
     await searched.fill("");
     await expect
       .poll(async () => page.locator("#search-said").textContent())
-      .toMatch(/^\d+ cards? in the deck$/u);
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
     await expect(among.inputValue()).resolves.toBe("deck");
     // The answer to that key comes a moment after it, and the keys are then put on a card again, since the card they were on may be gone. Not where the person has gone to the search's field in that moment: the keys taken from it there would make the next letters typed a card's own keys, one of which takes a copy away.
     await searched.fill("mv=3 is:spell");
@@ -2135,7 +2145,7 @@ describe("keeping decks in your own account", () => {
     await searched.fill("");
     await expect
       .poll(async () => page.locator("#search-said").textContent())
-      .toMatch(/^\d+ cards? in the deck$/u);
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
     // Under a finger no pointer shows that a column is pressed, so it is said, in a line a window with a pointer does not show: there on this page, whose columns are, and not on the deck's own.
     await expect(
       page.getByText("Tap a column for its lands or its cards.").count()
@@ -3505,7 +3515,8 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("-");
     await page.getByText("Took one Llanowar Elves from the deck.").waitFor();
     await none.waitFor();
-    await expect.poll(told).toBe("1 card in the deck");
+    // And is said to be a card the deck has no copy of, so that the deck is not said to hold what it does not.
+    await expect.poll(told).toBe("1 card (no copies) in the deck");
     await page.keyboard.press("+");
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     // A search the deck has nothing for says that it is the deck that was searched, and every card is one press away.

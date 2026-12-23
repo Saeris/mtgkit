@@ -282,6 +282,31 @@ export const lookedAt = (
     .filter(([, boards]) => (boards.get("mainboard") ?? 0) > 0)
     .map(([name]) => name);
 
+/**
+ * How many copies the cards a search of the deck found are, as it is said beside how many cards: a column of the curve counts each copy and the search each card once, and eight spells that are two cards read as six gone missing. Nothing where the two are the same number, which has been said.
+ * @param mainOnly whether the search is a look at a column, which is through the main deck and counts its copies alone.
+ */
+export const copiesSaid = (
+  found: readonly string[],
+  copies: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  mainOnly: boolean
+): string | undefined => {
+  let all = 0;
+  for (const name of found) {
+    const boards = copies.get(name);
+    if (boards !== undefined) {
+      for (const [board, held] of boards) {
+        all += mainOnly && board !== "mainboard" ? 0 : held;
+      }
+    }
+  }
+  return all === found.length
+    ? undefined
+    : all === 0
+      ? "no copies"
+      : `${all} ${all === 1 ? "copy" : "copies"}`;
+};
+
 /** The search a column of a deck's colours opens onto, as it is typed and made among the deck's own cards: its spells of that colour, which are the cards whose costs have the colour's symbols (a symbol of two colours is of both, as the column counts it). The column for colourless mana (`C`) is the costs that ask for it, and not the cards of no colour, most of which ask for none. */
 export const spellsOf = (colour: string): string =>
   `${colour === "C" ? "m:c" : `c:${colour.toLowerCase()}`} is:spell`;
