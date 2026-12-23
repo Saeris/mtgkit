@@ -3,6 +3,7 @@ import {
   counted,
   filtersKey,
   landsFor,
+  lookedAt,
   spellsAt,
   spellsOf,
   likeOf,
@@ -378,6 +379,26 @@ describe("the search a colour's sources open onto", () => {
 
   it("asks nothing of the deck's colours where it has none, which is every land that makes the mana", () => {
     expect(landsFor("C", [])).toBe("t:land produces:c");
+  });
+});
+
+// A column of a deck's charts counts the main deck, and a press on it shows the column's cards: looked for among every board, the cards shown would be more than the column says, by a sideboard's and a commander's of the same cost.
+describe("the cards a look at a column of the deck is through", () => {
+  it("is through the main deck's, whatever other boards have, and a card on both is one of them", () => {
+    const copies = new Map([
+      [
+        "Llanowar Elves",
+        new Map([
+          ["mainboard", 4],
+          ["sideboard", 1]
+        ])
+      ],
+      ["Delver of Secrets", new Map([["sideboard", 2]])],
+      ["Uro, Titan of Nature's Wrath", new Map([["commander", 1]])],
+      ["Counterspell", new Map([["mainboard", 4]])]
+    ]);
+
+    expect(lookedAt(copies)).toEqual(["Llanowar Elves", "Counterspell"]);
   });
 });
 
