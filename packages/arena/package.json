@@ -1,7 +1,7 @@
 {
   "name": "@mtgkit/arena",
   "description": "MTG Arena's decklist text, read, checked and written with Valibot, and translated to and from dev.mtgkit.test.deck records.",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "keywords": [
     "mtg arena",
     "mtga",
