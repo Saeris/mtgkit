@@ -605,7 +605,8 @@
   /* A row whose card is open, or that a mouse is on, is marked: it is the one the card is of. The mark reaches a little past the row's words on both sides. */
   .cards li {
     display: grid;
-    grid-template-columns: 1.5rem 1fr auto 1.1rem;
+    /* What a card costs is as wide as it is, while that leaves its name the room of a short word: a card of five parts has five costs, which as one line left its name a letter's width. */
+    grid-template-columns: 1.5rem minmax(4.5rem, 1fr) auto 1.1rem;
     align-items: center;
     gap: 0.35rem;
     margin-inline: -0.4rem;
@@ -660,6 +661,12 @@
     margin-inline: 0.15rem;
     color: var(--fg-muted);
     font-weight: 400;
+  }
+
+  /* A cost there is not the room for goes on to another line, between the parts of a card of several first, and stays at the row's end. */
+  .cards li .cost {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .set {
@@ -745,7 +752,7 @@
   }
 
   .editing .cards li {
-    grid-template-columns: auto 1fr auto 1.1rem auto;
+    grid-template-columns: auto minmax(4.5rem, 1fr) auto 1.1rem auto;
   }
 
   .none {

@@ -3289,6 +3289,33 @@ describe("keeping decks in your own account", () => {
       .poll(async () => field.evaluate((one) => one === document.activeElement))
       .toBe(true);
 
+    // A card of two halves has a cost for each, and its name is beside them. In the narrowest window a phone has, the name still has the room of a short word: the costs as one line took what they needed first, which left this name less than that and the name of a card of five parts a letter's width.
+    await field.fill("fire");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .click();
+    await page.getByText("Added Fire // Ice to the deck.").waitFor();
+    await page.keyboard.press("d");
+    await page.setViewportSize({ width: 320, height: 568 });
+    const halves = page
+      .locator('[data-region="deck"]')
+      .getByRole("button", { name: "Fire // Ice", exact: true });
+    await halves.waitFor();
+    await expect
+      .poll(async () =>
+        halves.evaluate(
+          (one) =>
+            one.getBoundingClientRect().width /
+            Number.parseFloat(
+              getComputedStyle(document.documentElement).fontSize
+            )
+        )
+      )
+      .toBeGreaterThanOrEqual(4.5);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.press("/");
+
     // Left as it was found: the deck unchanged, and nothing kept that the rest of the run would meet.
     await field.fill("");
     await page.getByRole("button", { name: "Forget" }).click();
