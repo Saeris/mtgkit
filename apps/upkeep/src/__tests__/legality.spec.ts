@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vite-plus/test";
+import { checkOf } from "../legality.ts";
+import { catalogue, commanderDeck } from "./commander-deck.ts";
+
+// Scryfall's word on each card, which the fixture's cards are without: legal in Commander, and in nothing else.
+const cards = catalogue.cards.map((card) => ({
+  ...card,
+  legalities: { commander: "legal", modern: "not_legal" }
+}));
+
+// A deck being built is not legal in anything until its last card is in, so "not legal" says nothing while it is built: what is said is how far along it is, and what would still be wrong with every card in.
+describe("a deck checked against the format it is built for", () => {
+  it("is counted as the format counts it, its commander among the hundred, and has nothing wrong when it is legal", () => {
+    expect(checkOf(commanderDeck, cards, "commander")).toEqual({
+      format: "commander",
+      name: "Commander",
+      legal: true,
+      count: 100,
+      size: 100,
+      problems: [],
+      wrong: new Map()
+    });
+  });
+
+  it("says what is wrong by the card it is wrong with, and leaves how many cards there are to the count", () => {
+    const [commander] = commanderDeck.slots;
+    const doubled = {
+      ...commanderDeck,
+      slots: [
+        ...commanderDeck.slots.map((slot) =>
+          slot.card["name"] === "Counterspell" ? { ...slot, quantity: 2 } : slot
+        ),
+        // The commander found by a search and added again, as the deck's first card.
+        ...(commander === undefined
+          ? []
+          : [{ ...commander, section: "mainboard" }])
+      ]
+    };
+    const check = checkOf(doubled, cards, "commander");
+    expect(check?.legal).toBe(false);
+    expect(check?.count).toBe(102);
+    expect(check?.problems).toEqual([
+      "A Commander deck can have 1 of Atraxa, Praetors' Voice, and this one has 2.",
+      "A Commander deck can have 1 of Counterspell, and this one has 2."
+    ]);
+    expect(check?.wrong.get("Counterspell")).toBe(
+      "A Commander deck can have 1 of Counterspell, and this one has 2."
+    );
+    expect(check?.wrong.has("Forest")).toBe(false);
+  });
+
+  it("is short of a format that asks for at least so many, and not legal with only that wrong", () => {
+    const check = checkOf(
+      {
+        ...commanderDeck,
+        slots: commanderDeck.slots.filter(
+          (slot) => slot.card["name"] === "Forest"
+        )
+      },
+      cards.map((card) => ({ ...card, legalities: { modern: "legal" } })),
+      "modern"
+    );
+    expect(check).toMatchObject({
+      name: "Modern",
+      legal: false,
+      count: 5,
+      size: 60,
+      problems: []
+    });
+  });
+
+  it("is no check where there is nothing to check by: no format chosen, one whose deck-building rules are not known here, and before Scryfall's cards are had, when every card would be called unknown", () => {
+    expect(checkOf(commanderDeck, cards, "")).toBeUndefined();
+    expect(checkOf(commanderDeck, cards, "oathbreaker")).toBeUndefined();
+    expect(checkOf(commanderDeck, [], "commander")).toBeUndefined();
+  });
+});

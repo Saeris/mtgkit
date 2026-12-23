@@ -1891,6 +1891,32 @@ describe("keeping decks in your own account", () => {
       .filter({ hasText: /^Clear filters$/u })
       .waitFor();
 
+    // The format the search is kept to is the one the deck is being built for, and the deck is counted against it over its list: "not legal" says nothing of a deck half built, and how far along it is does.
+    await page.getByText(/^Modern \d+(?: of 60)? cards$/u).waitFor();
+    // What the format has against a card is said as the card is added, marked on its row, and counted where the reasons are a press away: a fifth copy is a slip nine times in ten.
+    await field.press("Enter");
+    await page.keyboard.press("5");
+    await page
+      .getByText(
+        "5 Llanowar Elves in the deck. A Modern deck can have 4 of Llanowar Elves, and this one has 5."
+      )
+      .waitFor();
+    const marked = page
+      .locator("li[data-wrong]")
+      .filter({ hasText: "Llanowar Elves" });
+    await expect.poll(async () => marked.count()).toBe(1);
+    await page.getByRole("button", { name: /^\d+ to put right$/u }).click();
+    await page
+      .locator("#check-why")
+      .getByText(
+        "A Modern deck can have 4 of Llanowar Elves, and this one has 5."
+      )
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await expect.poll(async () => marked.count()).toBe(0);
+
     // A deck is built in one format and its colours from one sitting to the next: the filters are the deck's, kept by the browser, and no other deck's.
     await page.reload();
     await expect.poll(async () => said.textContent()).toBe(filtered);
@@ -1901,6 +1927,8 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe("true");
     await page.goto(editorOf(another?.uri));
     await page.getByText("6 cards", { exact: true }).waitFor();
+    // No format chosen for that deck: nothing to count it against.
+    await expect(page.getByText(/^Modern \d+/u).count()).resolves.toBe(0);
     await page.goto(editorOf(deck?.uri));
     await expect.poll(async () => said.textContent()).toBe(filtered);
 
