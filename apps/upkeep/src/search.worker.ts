@@ -70,7 +70,10 @@ interface Basis {
   rank: string;
 }
 let basis: Promise<Basis> | undefined;
+/** The reader being made, of every part asked for so far. */
 let reader: Promise<CardSearch> | undefined;
+/** The reader last made, of the parts that were here then: what answers a search that asks for no more than those while a part another asked for is on its way, which on a poor connection is many seconds. */
+let ready: CardSearch | undefined;
 /** The parts a query has asked for so far, as text once each is fetched. */
 const extra: { text?: Promise<string>; more?: Promise<string> } = {};
 
@@ -99,6 +102,23 @@ const read = async (parts: SearchPaths): Promise<CardSearch> => {
 
 const textOf = async (address: string): Promise<string> =>
   (await fetched(address)).text();
+
+/** How many readers have been asked for, and which of them `ready` is: one asked for later has every part an earlier one has, and may be made first. */
+const readers = { asked: 0, ready: 0 };
+
+/** A reader of every part asked for so far, which is the one to search with once it is made, unless one asked for since was made first. */
+const made = async (parts: SearchPaths): Promise<CardSearch> => {
+  readers.asked += 1;
+  const mine = readers.asked;
+  const making = read(parts);
+  reader = making;
+  const search = await making;
+  if (mine > readers.ready) {
+    readers.ready = mine;
+    ready = search;
+  }
+  return search;
+};
 
 /** Whether a part asked for could not be had. */
 const lost = async (part: Promise<unknown> | undefined): Promise<boolean> => {
@@ -142,8 +162,7 @@ const answer = async ({
   try {
     const key = JSON.stringify([sort, within, query, among, descending]);
     if (last?.key !== key) {
-      reader ??= read(parts);
-      let search = await reader;
+      let search = ready ?? (await (reader ?? made(parts)));
       // The order as what was typed asks for it: the page's turning round is of the order chosen beside the search, and an order typed runs its own way unless it says which.
       const typed = parseQuery(query, search.formats, normalizeName);
       const how = {
@@ -155,11 +174,8 @@ const answer = async ({
           : { descending })
       };
       let found = search.search(query, how);
-      // A query may read both of the parts fetched when asked for, one after the other; a part already fetched and still needed could not be read, and the search has nothing to find.
-      while (
-        (found.needs === "text" || found.needs === "more") &&
-        extra[found.needs] === undefined
-      ) {
+      // A query may read both of the parts fetched when asked for, one after the other.
+      while (found.needs === "text" || found.needs === "more") {
         const { needs } = found;
         const address = parts[needs];
         if (address === undefined) {
@@ -173,13 +189,23 @@ const answer = async ({
               "The cards kept here cannot yet be searched by that: they will be once they are next brought up to date."
             ]
           };
-        } else {
-          extra[needs] = textOf(address);
-          reader = read(parts);
-          // oxlint-disable-next-line no-await-in-loop -- one part after another, twice at most.
-          search = await reader;
-          found = search.search(query, how);
+          break;
         }
+        const before = search;
+        if (extra[needs] === undefined) {
+          extra[needs] = textOf(address);
+          // oxlint-disable-next-line no-await-in-loop -- one part after another, twice at most.
+          search = await made(parts);
+        } else {
+          // Asked for by a search before this one, and here or on its way: the reader being made has it, where the one this search began with did not.
+          // oxlint-disable-next-line no-await-in-loop -- as above.
+          search = await (reader ?? made(parts));
+        }
+        if (search === before) {
+          // A part fetched and still needed could not be read, and the search has nothing to find.
+          break;
+        }
+        found = search.search(query, how);
       }
       // A name typed with a slip in it finds nothing, which reads as there being no such card: what it finds spelt as the cards spell it is answered in its place, and said to be.
       const respelt =
@@ -242,12 +268,11 @@ const answer = async ({
   }
 };
 
-// One query at a time, in the order asked: each reads what the one before it left.
-let turn: Promise<void> = Promise.resolve();
-const after = async (before: Promise<void>, asked: Asked): Promise<void> => {
-  await before;
+// Each as soon as it can be: a search that waits for a part of the file does not hold up the ones asked after it, which are answered with the parts that are here. The page takes the answer to the search as it is now, by its number, and no other.
+const told = async (asked: Asked): Promise<void> => {
   globalThis.postMessage(await answer(asked));
 };
 globalThis.addEventListener("message", (event: MessageEvent<Asked>) => {
-  turn = after(turn, event.data);
+  // Nothing to catch: a search that could not be answered is answered with that.
+  void told(event.data);
 });
