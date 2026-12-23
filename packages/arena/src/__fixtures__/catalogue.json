@@ -634,6 +634,7 @@
         "tlr": "legal"
       },
       "rarity": "common",
+      "produced_mana": ["U"],
       "oracle_text": "({T}: Add {U}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/0/c/0ce67a27-aa80-46ac-955a-8fea336995d9.webp?1783934944",
@@ -679,6 +680,7 @@
         "tlr": "legal"
       },
       "rarity": "common",
+      "produced_mana": ["U"],
       "oracle_text": "({T}: Add {U}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/a/4/a45827e8-d4b9-4a42-8516-22560568e678.webp?1783939041",
@@ -818,6 +820,7 @@
         "tlr": "legal"
       },
       "rarity": "common",
+      "produced_mana": ["R"],
       "oracle_text": "({T}: Add {R}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/9/d/9dd6bb74-b58b-4019-bfa4-7325d70a2fc2.webp?1783934940",
@@ -863,6 +866,7 @@
         "tlr": "legal"
       },
       "rarity": "common",
+      "produced_mana": ["R"],
       "oracle_text": "({T}: Add {R}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/4/f/4f45c7ed-cf98-455b-b665-81103fdc9331.webp?1783939039",
@@ -1048,6 +1052,7 @@
       },
       "rarity": "rare",
       "edhrec_rank": 90,
+      "produced_mana": ["U"],
       "oracle_text": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/4/8/486d7edc-d983-41f0-8b78-c99aecd72996.webp?1783923816",
@@ -1205,6 +1210,7 @@
       "rarity": "rare",
       "edhrec_rank": 881,
       "artist": "Kieran Yanner",
+      "produced_mana": ["R", "U"],
       "card_faces": [
         {
           "name": "Riverglide Pathway",
@@ -1315,6 +1321,7 @@
       },
       "rarity": "rare",
       "edhrec_rank": 1550,
+      "produced_mana": ["R", "U"],
       "oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/5/9/59a04e16-a767-4112-ab01-6ca1b09c286c.webp?1783911772",
@@ -1361,6 +1368,7 @@
       },
       "rarity": "rare",
       "edhrec_rank": 62,
+      "produced_mana": ["R", "U"],
       "oracle_text": "({T}: Add {U} or {R}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/b/8/b8ebe3cf-7143-453a-b0ef-2f5bdaac3185.webp?1783934098",
@@ -1407,6 +1415,7 @@
       },
       "rarity": "rare",
       "edhrec_rank": 181,
+      "produced_mana": ["R", "U"],
       "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {R}.",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/2/9/299f1dee-b3d7-472b-aa0b-2f9b46a96da5.webp?1783924780",
@@ -1452,6 +1461,7 @@
         "tlr": "legal"
       },
       "rarity": "common",
+      "produced_mana": ["B"],
       "oracle_text": "({T}: Add {B}.)",
       "image_uris": {
         "grid": "https://cards.scryfall.io/grid/front/0/2/02dc1392-7701-4f3e-b5af-d8756bef6d07.webp?1783934941",

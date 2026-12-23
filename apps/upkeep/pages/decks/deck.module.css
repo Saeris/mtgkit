@@ -202,6 +202,34 @@
     }
   }
 
+  /* What makes a colour's mana: the lands in the colour, and over them the other permanents that make it, hatched in it. Told apart without a second colour, which five colours side by side already are; the key under the chart, which is of no one colour, has the page's own. */
+  .sources .stack i:not(:last-child) {
+    border-radius: 0;
+  }
+
+  .key [data-made] {
+    --paint: var(--fg-muted);
+  }
+
+  .tip [data-made]::before {
+    content: "";
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 2px;
+    background: var(--paint);
+    box-shadow: inset 0 0 0 1px oklch(0 0 none / 0.2);
+  }
+
+  .sources .stack i[data-made="others"],
+  .key [data-made="others"]::before,
+  .tip [data-made="others"]::before {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--paint) 0 2px,
+      transparent 2px 4px
+    );
+  }
+
   /* The colour of each card type, in the curve and its key. A bar leaves out the types its column has none of, so any two types can touch: the seven are chosen to be told apart pair by pair, by people who see colour fully and by people who do not. Measured as distance in OKLab × 100 over all pairs, on this page's own light and dark: 15.5 at the least seen in full colour, and 8.3 as protanopia and deuteranopia see them (simulated after Machado et al., 2009); each is at least 3:1 against the page. Instants and sorceries share a hue, as two kinds of one thing. A card of none of these types has the page's neutral. Change one and all of them are to be measured again. */
   .deck [data-type] {
     --paint: var(--border-strong);
@@ -296,7 +324,8 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .curve li:hover .tip {
+    .curve li:hover .tip,
+    .sources li:hover .tip {
       opacity: 1;
     }
 

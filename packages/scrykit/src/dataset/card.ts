@@ -36,6 +36,8 @@ export const card = v.pipe(
     rarity: v.optional(v.string()),
     // Where the card stands among those Commander decks on EDHREC play most, 1 the most played. The card's own, the same on every printing of it; none for a card EDHREC has no count of.
     edhrec_rank: v.optional(v.number()),
+    // The mana the card can make, by Scryfall's letters for it (`W`, `U`, `B`, `R`, `G`, and `C` for colourless), where it makes any: what a deck's costs are weighed against.
+    produced_mana: v.optional(v.array(v.string())),
     ...rules,
     ...pictures,
     card_faces: v.optional(

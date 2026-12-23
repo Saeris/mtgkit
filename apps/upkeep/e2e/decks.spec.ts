@@ -495,6 +495,15 @@ describe("keeping decks in your own account", () => {
         .getByRole("listitem")
         .allInnerTexts()
     ).resolves.toEqual(["35", "19"]);
+    // And what pays for them, beside it: the cards that make each of those colours, which here are all lands. Twenty make blue for 35 blue symbols and sixteen make red for 19, so the deck's lands lean as its costs do.
+    const sources = page
+      .getByRole("list", {
+        name: "Cards of the deck that make mana, by colour"
+      })
+      .getByRole("listitem");
+    await expect(sources.nth(0).textContent()).resolves.toBe("Blue20Lands 20");
+    await expect(sources.nth(1).textContent()).resolves.toBe("Red16Lands 16");
+    await expect(sources.count()).resolves.toBe(2);
     // And what it can do when: its curve, each bar in the card types that make it up.
     await expect(
       page

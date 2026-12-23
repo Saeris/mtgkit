@@ -33,6 +33,26 @@ const deck = importArena(
   "2026-12-10T22:00:00.000Z"
 );
 
+// A card as the catalogue has one, with only what the mana it makes is counted from.
+const made = (
+  name: string,
+  type: string,
+  cost: string,
+  makes: string[]
+): Catalogue["cards"][number] => ({
+  id: name,
+  name,
+  set: "tst",
+  collector_number: "1",
+  lang: "en",
+  layout: "normal",
+  mana_cost: cost,
+  cmc: 1,
+  type_line: type,
+  color_identity: [],
+  produced_mana: makes
+});
+
 describe("a view of a deck", () => {
   const view = viewDeck(deck, catalogue);
   const main = view.boards.find(({ key }) => key === "mainboard")?.rows ?? [];
@@ -97,6 +117,55 @@ describe("a view of a deck", () => {
       { colour: "U", count: 35 },
       { colour: "R", count: 19 }
     ]);
+  });
+
+  // What the costs ask for is half of a deck's mana, and what makes it is the other half: a deck whose blue costs outnumber its red ones two to one wants its lands to lean the same way. Counted as the symbols are, copy by copy, a land of two colours for both.
+  it("counts the cards that make mana of each colour the costs have, copy by copy", () => {
+    expect(view.sources).toEqual([
+      { colour: "U", lands: 20, others: 0 },
+      { colour: "R", lands: 16, others: 0 }
+    ]);
+  });
+
+  // A land is there every game it is drawn; a creature or an artifact that makes mana has to be cast and to live, so it is counted apart, and a spell that makes mana once is no source at all. Only the deck itself is counted, and only the colours its costs have: a Command Tower makes white for a deck that has nothing white to cast.
+  it("counts lands apart from the other permanents that make mana, and leaves out spells that make it once, the sideboard, and colours no cost has", () => {
+    const few: Catalogue = {
+      sets: [],
+      cards: [
+        made("Llanowar Elves", "Creature — Elf Druid", "{G}", ["G"]),
+        made("Dark Ritual", "Instant", "{B}", ["B"]),
+        made("Arcane Signet", "Artifact", "{2}", ["B", "G", "R", "U", "W"]),
+        made("Forest", "Basic Land — Forest", "", ["G"]),
+        made("Swamp", "Basic Land — Swamp", "", ["B"]),
+        made("Command Tower", "Land", "", ["B", "G", "R", "U", "W"])
+      ]
+    };
+    const built = importArena(
+      [
+        "Deck",
+        "4 Llanowar Elves",
+        "2 Dark Ritual",
+        "1 Arcane Signet",
+        "3 Forest",
+        "1 Swamp",
+        "1 Command Tower",
+        "",
+        "Sideboard",
+        "2 Swamp"
+      ].join("\n"),
+      few,
+      "2026-12-21T22:00:00.000Z"
+    );
+    expect(viewDeck(built, few).sources).toEqual([
+      { colour: "B", lands: 2, others: 1 },
+      { colour: "G", lands: 4, others: 5 }
+    ]);
+    // Card data from before the mana a card makes was kept says nothing of it, and a count of no sources would be a wrong one.
+    const before: Catalogue = {
+      sets: [],
+      cards: few.cards.map(({ produced_mana: _, ...card }) => card)
+    };
+    expect(viewDeck(built, before).sources).toEqual([]);
   });
 
   // Scryfall is not always there to ask. The deck is the person's own record, and it still names every card and its printing's set.
