@@ -258,24 +258,30 @@
     color: var(--fg-muted);
   }
 
-  /* A name in two parts (src/ends.tsx), on a line that does not wrap: where there is not the room for it the first part is cut, with an ellipsis, and the second, its last word, stays. The second gives way not at all, and is cut only where the row is narrower than that word alone: were it to give way by the hundredth of a pixel that a share of the shortfall comes to, the browser would cut it too. The space the second begins with is kept, since it is the space between the two. */
-  [data-ends] {
-    display: flex;
-    white-space: pre;
+  /* A name whose last word is marked (src/ends.tsx), on a line that does not wrap: where there is not the room for it, what comes before that word is cut, with an ellipsis, and the word stays. The word in the text is given no size, so that the text is still the whole name, and it is drawn after the text from `data-end`, in a box that gives way not at all: were it to give way by the hundredth of a pixel that a share of the shortfall comes to, the browser would cut it too. It is cut only where the row is narrower than the word alone. What is drawn is said to be nothing to read out, or the word would be heard twice; a browser that cannot be told that draws none of this, and the name is cut at its end by what holds it, as any text is. The space the word begins with is kept, since it is the space before it. */
+  @supports (content: "x" / "") {
+    [data-ends] {
+      display: flex;
+      white-space: pre;
 
-    > * {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+      > span {
+        flex: 0 1 auto;
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
 
-    > :first-child {
-      flex: 0 1 auto;
-      min-inline-size: 0;
-    }
+        > span {
+          font-size: 0;
+        }
+      }
 
-    > :last-child {
-      flex: none;
-      max-inline-size: 100%;
+      &::after {
+        content: attr(data-end) / "";
+        flex: none;
+        max-inline-size: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
   }
 

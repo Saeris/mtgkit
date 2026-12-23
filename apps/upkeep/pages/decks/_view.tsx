@@ -565,8 +565,8 @@ const Entry = ({
           onClick={press}
           onFocus={want}
         >
-          {/* On the deck's page a name is one line, cut in the middle where the row is short of room. Where the deck is built it is read whole, on as many lines as it needs. */}
-          {edit ? row.name : <Ends of={row.name} />}
+          {/* A name is one line, cut in the middle where the row is short of room, on the deck's page and where the deck is built: a row a card, however long its name. */}
+          <Ends of={row.name} title={wrong} />
         </button>
       ) : (
         // A card nothing is known of has nothing to open, and is still a row the arrow keys reach, to change its count.
@@ -577,7 +577,7 @@ const Entry = ({
           aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
           tabIndex={edit?.editor.roving ? -1 : undefined}
         >
-          {edit ? row.name : <Ends of={row.name} />}
+          <Ends of={row.name} title={wrong} />
         </span>
       )}
       <span className={styles.cost}>

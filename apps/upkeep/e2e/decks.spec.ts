@@ -3654,24 +3654,41 @@ describe("keeping decks in your own account", () => {
             0)
       )
     ).resolves.toBeGreaterThan(0);
-    // Where it is cut is its middle: the name's last word is whole and before the cost, and what went is from the words before it. Cut at its end, this card and every other printed with "Delver of Secrets" on its front would read the same in a narrow row, and the back face's name, which is what tells them apart, is what would be gone.
+    // Where it is cut is its middle: the name's last word is drawn whole, before the cost, and what went is from the words before it. Cut at its end, this card and every other printed with "Delver of Secrets" on its front would read the same in a narrow row, and the back face's name, which is what tells them apart, is what would be gone.
+    // And the row's text is still the name, on one line: drawn as two boxes side by side, which is how a cut in the middle is usually made, it was written with a line break between them, so that the name copied from a row was two lines and a search of the page for it found nothing.
     await expect(
       chosen.evaluate((row) => {
-        const [start, end] = row.querySelector("[data-ends]")?.children ?? [];
+        const parts = row.querySelector<HTMLElement>("[data-ends]");
+        const start = parts?.firstElementChild;
         const cost = row.querySelector("[data-aside]");
-        return start instanceof HTMLElement &&
-          end instanceof HTMLElement &&
-          cost !== null
-          ? [
-              end.textContent,
-              end.scrollWidth <= end.clientWidth,
-              end.getBoundingClientRect().right <=
-                cost.getBoundingClientRect().left,
-              start.scrollWidth > start.clientWidth
-            ]
-          : [];
+        if (
+          !(row instanceof HTMLElement) ||
+          !parts ||
+          !(start instanceof HTMLElement) ||
+          cost === null
+        ) {
+          return [];
+        }
+        const drawn = getComputedStyle(parts, "::after");
+        const pen = document.createElement("canvas").getContext("2d");
+        if (pen) {
+          pen.font = drawn.font;
+        }
+        return [
+          parts.dataset["end"],
+          drawn.content.includes(" Aberration"),
+          // The word has the room it asks for: what holds the two does not overflow, and what is left beside the cut part is as wide as the word is when it is measured by itself.
+          parts.scrollWidth <= parts.clientWidth,
+          parts.getBoundingClientRect().width -
+            start.getBoundingClientRect().width >=
+            (pen?.measureText(" Aberration").width ?? Infinity) - 1,
+          parts.getBoundingClientRect().right <=
+            cost.getBoundingClientRect().left,
+          start.scrollWidth > start.clientWidth,
+          row.innerText.includes("Delver of Secrets // Insectile Aberration")
+        ];
       })
-    ).resolves.toEqual([" Aberration", true, true, true]);
+    ).resolves.toEqual([" Aberration", true, true, true, true, true, true]);
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -3737,6 +3754,34 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => page.locator("footer > output").textContent())
       .toBe("2 Delver of Secrets // Insectile Aberration in the sideboard.");
+    // In the deck's own rows a name is one line too, written in the two parts that let its middle go where the row is short of room (the palette's rows, above, are where that is measured): beside the cards found the column is narrow, the longest names took five lines of it, and a name cut at its end is one of several (Monastery Swiftspear, Monastery Mentor). A pointer resting on it is shown it whole. The row looked at is one whose name is the card's whole name: the row of a card with two faces is named by its front face alone, so the card just sent to the sideboard has no row under the name it was found by.
+    await expect(
+      page
+        .locator('[data-region="deck"] li [data-ends]')
+        .filter({ hasText: "Llanowar Elves" })
+        .evaluate((parts) => {
+          const row = parts.parentElement;
+          const within = parts.querySelector(":scope > span > span");
+          return parts instanceof HTMLElement && row !== null && within !== null
+            ? [
+                row.tagName,
+                parts.title,
+                parts.dataset["end"],
+                // The word in the text takes no room: it is drawn once, by what draws it after the text.
+                within.getBoundingClientRect().width,
+                row.getBoundingClientRect().height <
+                  2 * Number.parseFloat(getComputedStyle(row).fontSize)
+              ]
+            : [];
+        })
+    ).resolves.toEqual(["BUTTON", "Llanowar Elves", " Elves", 0, true]);
+    // And it is one name to whoever has it read out, not the name and its last word again.
+    await expect(
+      page
+        .locator('[data-region="deck"]')
+        .getByRole("button", { name: "Llanowar Elves", exact: true })
+        .count()
+    ).resolves.toBe(1);
     await page.keyboard.press("ControlOrMeta+z");
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Undone.").waitFor();
