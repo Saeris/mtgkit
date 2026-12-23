@@ -2140,6 +2140,34 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => said.textContent())
       .toBe("1 card where the name includes “elves”");
+    // Once what follows an answer has run, which is when the focus would have gone.
+    const afterAnswer = async (): Promise<void> =>
+      page.evaluate(
+        async () =>
+          new Promise((resolve) => {
+            requestAnimationFrame(() => setTimeout(resolve, 100));
+          })
+      );
+    // So does anything else that changes what is in the field, which more than typing does. Escape empties it, and every card there is, which is what an empty search finds at once, was asked for by nobody: the next Enter would add the first of them.
+    await field.fill("pow>=6");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await field.press("Enter");
+    await field.press("Escape");
+    await expect.poll(async () => said.textContent()).toBe("6 cards");
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    // Nor are the cards shown the ones asked for while a filter's search is on its way, though what is in the field is as it was: Enter waits for those too, where it would have gone to the cards of the search before, for the next Enter to add one of.
+    const game = page.getByLabel("Game", { exact: true });
+    await game.selectOption("arena");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await field.press("Enter");
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    await field.fill("elves");
+    await game.selectOption("");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “elves”");
     await field.fill("pow>=6");
     await expect.poll(async () => said.textContent()).toBe("Searching…");
     await field.press("Enter");
@@ -2149,13 +2177,7 @@ describe("keeping decks in your own account", () => {
       .poll(async () => shown.getAttribute("aria-busy"))
       .toBe("false");
     await expect.poll(async () => said.textContent()).toMatch(/^2 cards /u);
-    // Once what follows the answer has run, which is when the focus would have gone.
-    await page.evaluate(
-      async () =>
-        new Promise((resolve) => {
-          requestAnimationFrame(() => setTimeout(resolve, 100));
-        })
-    );
+    await afterAnswer();
     await expect(focusOn()).resolves.toBe("Search the cards");
     await field.fill('o:"3 damage"');
     await expect.poll(async () => said.textContent()).toBe("Searching…");
@@ -2222,8 +2244,102 @@ describe("keeping decks in your own account", () => {
     // The press is gone with what it was for, and the keys that pressed it are in the field.
     await expect(focusOn()).resolves.toBe("Search the cards");
     await page.unroute(anyPart);
+
+    // A part that could not be fetched fails the search that reads it, and no other. Two parts are asked for at once by two searches made one after the other, and the reader is made of both: the search that reads the part still on its way is answered when it comes, though the other part was lost meanwhile.
+    interface Parted {
+      asked: string[];
+      /** How many of those the browser has had its answer to, or has given up on. */
+      over: number;
+      text: PromiseWithResolvers<undefined>;
+      more: PromiseWithResolvers<undefined>;
+      heard: (one: { url: () => string }) => void;
+    }
+    const twoParts = async (): Promise<Parted> => {
+      // With nothing on its way: a picture asked for as the page goes is answered once it has gone.
+      await field.fill("");
+      await page.getByText("6 cards", { exact: true }).waitFor();
+      await page.waitForLoadState("networkidle");
+      await page.reload();
+      await page.getByText("6 cards", { exact: true }).waitFor();
+      const parted: Parted = {
+        asked: [],
+        over: 0,
+        text: Promise.withResolvers<undefined>(),
+        more: Promise.withResolvers<undefined>(),
+        heard: (one) => {
+          if (anyPart.test(one.url())) {
+            parted.over += 1;
+          }
+        }
+      };
+      page.on("requestfinished", parted.heard);
+      page.on("requestfailed", parted.heard);
+      // The rules text comes late, and what fewer searches ask is lost.
+      await page.route(anyPart, async (asking) => {
+        const part =
+          anyPart.exec(asking.request().url())?.groups?.["part"] ?? "";
+        parted.asked.push(part);
+        if (part === "text") {
+          await parted.text.promise;
+          await asking.fallback();
+        } else if (part === "more") {
+          await parted.more.promise;
+          await asking.abort();
+        } else {
+          await asking.fallback();
+        }
+      });
+      return parted;
+    };
+    // Every request it held has its answer before the route is taken away: one let go as its route goes is answered twice, by whatever answers it next and by the browser, which no longer has a route for it.
+    const letGo = async (routed: Parted): Promise<void> => {
+      await expect.poll(() => routed.over).toBe(routed.asked.length);
+      page.off("requestfinished", routed.heard);
+      page.off("requestfailed", routed.heard);
+      await page.unroute(anyPart);
+    };
+    const first = await twoParts();
+    await field.fill("pow>=6");
+    await expect.poll(() => first.asked).toEqual(["more"]);
+    await field.fill('o:"3 damage"');
+    await expect.poll(() => first.asked).toEqual(["more", "text"]);
+    first.more.resolve(undefined);
+    first.text.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    await letGo(first);
+    // And the search whose own part was lost says so then, and not once the other part has come, which on the connection that lost one may be a long while.
+    const second = await twoParts();
+    await field.fill('o:"3 damage"');
+    await expect.poll(() => second.asked).toEqual(["text"]);
+    await field.fill("pow>=6");
+    await expect.poll(() => second.asked).toEqual(["text", "more"]);
+    second.more.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    second.text.resolve(undefined);
+    await letGo(second);
     await field.fill("");
     await page.getByText("6 cards", { exact: true }).waitFor();
+    // The three parts every search reads are asked for together as the editor opens. One of them lost is no search at all, and the press that tries again asks for them again, where a worker that kept what failed would say for good that the cards could not be loaded.
+    await page.waitForLoadState("networkidle");
+    const basisAsked: string[] = [];
+    await page.route(anyPart, async (asking) => {
+      const part = anyPart.exec(asking.request().url())?.groups?.["part"] ?? "";
+      const again = basisAsked.includes(part);
+      basisAsked.push(part);
+      await (part === "rank" && !again ? asking.abort() : asking.fallback());
+    });
+    await page.reload();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    expect(basisAsked.filter((part) => part === "rank")).toHaveLength(2);
+    await page.unroute(anyPart);
 
     // An order typed into the search is the order the cards are in, and the choice of order says so, where it would say an order they are not in; an order chosen there is then the order, and what was typed of it is taken out of the search, which it would otherwise go on overruling.
     const order = page.getByLabel("Order", { exact: true });
@@ -3360,8 +3476,8 @@ describe("keeping decks in your own account", () => {
     await spendAll("r2-reads");
     const kept = `${origin}${ours(phoenixId, phoenixVersion)}`;
 
-    // The instance took its reads from the count a block at a time: it reads what is left of what it holds, and then no more. That is less than a block and a lookup's charge: a lookup of cards is charged the most it could read, from a block taken for it when what the instance held was short, and gives back what it did not read, which can leave the instance holding more than a block. This suite's largest deck, of 25 lines, is charged at most 54 (`mostReads`), so three blocks are more than an instance can hold here, and far fewer than a reader that was never stopped would read.
-    const most = budgets["r2-reads"].block * 3;
+    // The instance took its reads from the count a block at a time: it reads what is left of what it holds, and then no more. What it holds is a block for each charge that found it short, less what was read: charges that come together each take one (a page asks for the three parts of the search file and its deck's cards at once, and a deck's page for a picture for every card), so how much is left depends on how many reads came before this, and on how they fell. A lookup of cards, charged the most it could read, gives back what it did not. Thirty blocks are more than the largest page here could have taken at once, and far fewer than a reader that was never stopped would read.
+    const most = budgets["r2-reads"].block * 30;
     let reads = 0;
     let answer = await terrarium.fetch(
       new Request(kept, { redirect: "manual" })

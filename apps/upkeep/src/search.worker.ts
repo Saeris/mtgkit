@@ -66,7 +66,7 @@ const fetched = async (address: string): Promise<Response> => {
   return response;
 };
 
-// The parts every search reads, fetched once, and the reader made of them: again with the rules text or with what fewer searches ask, once a query has asked for either. A part that could not be had is asked for again by the next query.
+// The parts every search reads, fetched once, and the reader made of them: again with the rules text or with what fewer searches ask, once a query has asked for either. A part that could not be had forgets itself as it fails, and so is asked for again by the next query that reads it, and fails no search that does not.
 interface Basis {
   cards: string;
   ids: Uint8Array;
@@ -77,8 +77,9 @@ let basis: Promise<Basis> | undefined;
 let reader: Promise<CardSearch> | undefined;
 /** The reader last made, of the parts that were here then: what answers a search that asks for no more than those while a part another asked for is on its way, which on a poor connection is many seconds. */
 let ready: CardSearch | undefined;
-/** The parts a query has asked for so far, as text once each is fetched. */
-const extra: { text?: Promise<string>; more?: Promise<string> } = {};
+/** The parts a query has asked for so far, as text once each is fetched, or as nothing where it could not be. */
+const extra: Record<"text" | "more", Promise<string | undefined> | undefined> =
+  { text: undefined, more: undefined };
 
 const fetchBasis = async (parts: SearchPaths): Promise<Basis> => {
   const [cards, ids, rank] = await Promise.all([
@@ -93,18 +94,41 @@ const fetchBasis = async (parts: SearchPaths): Promise<Basis> => {
   };
 };
 
+/** The parts every search reads, forgotten where they could not be had, with the reader that was waiting for them: the next search asks for them again. */
+const basisOf = async (parts: SearchPaths): Promise<Basis> => {
+  try {
+    return await fetchBasis(parts);
+  } catch (error) {
+    basis = undefined;
+    reader = undefined;
+    throw error;
+  }
+};
+
 const read = async (parts: SearchPaths): Promise<CardSearch> => {
-  basis ??= fetchBasis(parts);
+  basis ??= basisOf(parts);
+  // Its own, to the end: one that could not be had is forgotten while this waits, and is then no longer `basis`.
+  const fetching = basis;
   const [text, more] = await Promise.all([extra.text, extra.more]);
   return createCardSearch({
-    ...(await basis),
+    ...(await fetching),
     ...(text === undefined ? {} : { text }),
     ...(more === undefined ? {} : { more })
   });
 };
 
-const textOf = async (address: string): Promise<string> =>
-  (await fetched(address)).text();
+/** A part asked for, as text, or nothing where it could not be fetched, which it never fails for: a reader is made of every part asked for, and a search that reads one of them is not to be failed by another's connection. It is then forgotten, to be asked for again. */
+const partOf = async (
+  needs: "text" | "more",
+  address: string
+): Promise<string | undefined> => {
+  try {
+    return await (await fetched(address)).text();
+  } catch {
+    extra[needs] = undefined;
+    return undefined;
+  }
+};
 
 /** How many readers have been asked for, and which of them `ready` is: one asked for later has every part an earlier one has, and may be made first. */
 const readers = { asked: 0, ready: 0 };
@@ -123,7 +147,7 @@ const made = async (parts: SearchPaths): Promise<CardSearch> => {
   return search;
 };
 
-/** Whether a part asked for could not be had. */
+/** Whether something waited for could not be had. */
 const lost = async (part: Promise<unknown> | undefined): Promise<boolean> => {
   try {
     await part;
@@ -196,15 +220,25 @@ const answer = async ({
           break;
         }
         const before = search;
-        if (extra[needs] === undefined) {
-          extra[needs] = textOf(address);
-          // oxlint-disable-next-line no-await-in-loop -- one part after another, twice at most.
-          search = await made(parts);
+        let part = extra[needs];
+        let making: Promise<CardSearch>;
+        if (part === undefined) {
+          part = partOf(needs, address);
+          extra[needs] = part;
+          making = made(parts);
         } else {
           // Asked for by a search before this one, and here or on its way: the reader being made has it, where the one this search began with did not.
-          // oxlint-disable-next-line no-await-in-loop -- as above.
-          search = await (reader ?? made(parts));
+          making = reader ?? made(parts);
         }
+        // The part before the reader, which waits for every part asked for: a search whose own part could not be had says so now, and not once another's has come.
+        // oxlint-disable-next-line no-await-in-loop -- one part after another, twice at most.
+        if ((await part) === undefined) {
+          // Nobody else waits for that reader, and whatever becomes of it is not this search's to say.
+          void lost(making);
+          throw new Error(`The ${needs} part could not be had.`);
+        }
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        search = await making;
         if (search === before) {
           // A part fetched and still needed could not be read, and the search has nothing to find.
           break;
@@ -276,22 +310,7 @@ const answer = async ({
       offers
     };
   } catch {
-    // What could not be fetched is fetched again for the next query, and what was fetched is kept: the parts are megabytes between them, and the connection that has just dropped one is the one to spare the others.
-    reader = undefined;
-    const [noBasis, noText, noMore] = await Promise.all([
-      lost(basis),
-      lost(extra.text),
-      lost(extra.more)
-    ]);
-    if (noBasis) {
-      basis = undefined;
-    }
-    if (noText) {
-      delete extra.text;
-    }
-    if (noMore) {
-      delete extra.more;
-    }
+    // What could not be fetched has forgotten itself, and is fetched again for the next query that reads it; what was fetched is kept: the parts are megabytes between them, and the connection that has just dropped one is the one to spare the others.
     return { id, failed: true };
   }
 };

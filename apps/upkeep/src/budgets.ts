@@ -110,7 +110,7 @@ export interface Spender {
 /**
  * The instance's half: spends from blocks taken from the count (`ask`), and asks for another when a block runs out.
  *
- * The count is never lower than what was spent: every unit is taken from it before it is spent. It is higher by what instances took and never spent, at most a block less one of a budget for each instance that stopped while it held one (and a block taken before a day ended and not spent by its end). A refusal is remembered until the budget's period turns over, so an instance asks the count once a day at most after it, and says so in the Worker's log once. When the count cannot be asked, nothing is spent.
+ * The count is never lower than what was spent: every unit is taken from it before it is spent. It is higher by what instances took and never spent. An instance takes a block for each charge that finds it holding too little, and charges that come together, as the requests of one page do, each find that and each take one: they are not made to wait for the first, because a request in a Worker cannot wait on what another began, which is never finished if that one is cancelled. So an instance may hold several blocks, and what it held when it stopped is counted as spent (as is a block taken before a day ended and not spent by its end). A refusal is remembered until the budget's period turns over, so an instance asks the count once a day at most after it, and says so in the Worker's log once. When the count cannot be asked, nothing is spent.
  */
 export const spender = (
   ask: (charges: Charges) => Promise<Answer>,

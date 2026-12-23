@@ -394,7 +394,7 @@ export const Finder = ({
   // The search to make in place of the one typed, where there is one: the one the cards are already of, or the one that may have been meant.
   const better = results.respelt ?? results.meant;
   // The order the cards are in and the way it runs, which are the ones typed into the search where it types them: of the answer to what is in the field now, whose spaces at its ends are not searched for.
-  const answered = results.of === text.trim();
+  const answered = results.of === text.trim() && !results.waiting;
   const sortShown = (answered ? results.sort : undefined) ?? filters.sort;
   const falls =
     (answered ? results.descending : undefined) ??
@@ -404,12 +404,10 @@ export const Finder = ({
     [boards]
   );
 
-  // Whether the keys asked to go to the cards found while the cards shown were still those of the search before.
-  const going = useRef(false);
+  // The search whose cards the keys asked to go to while the cards shown were still those of the search before. Kept as what was in the field then, and not as that they were asked for: the field is changed by more than typing (Escape empties it, a search made before is put in it), and the cards of what it holds next were asked for by nobody.
+  const going = useRef<string>(undefined);
   const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setText(event.target.value);
-    // To the cards of what was in the field then, which is no longer what is in it.
-    going.current = false;
   }, []);
   // One listener for every filter that is chosen from a list, each named for what it sets.
   const picked = useCallback(
@@ -811,15 +809,20 @@ export const Finder = ({
     } else if (answered) {
       stopOf(list.current)?.focus();
     } else {
-      going.current = true;
+      going.current = text.trim();
     }
-  }, [list, answered, results.status, anew]);
+  }, [list, answered, results.status, anew, text]);
   useEffect(() => {
-    if (going.current && answered) {
-      going.current = false;
+    if (going.current === undefined) {
+      return;
+    }
+    if (going.current !== text.trim()) {
+      going.current = undefined;
+    } else if (answered) {
+      going.current = undefined;
       stopOf(list.current)?.focus();
     }
-  }, [answered, list]);
+  }, [answered, list, text]);
   useHotkeys(
     [
       { hotkey: "ArrowDown", callback: toCards },
