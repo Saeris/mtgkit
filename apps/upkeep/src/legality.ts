@@ -76,7 +76,7 @@ export interface Check {
   size: number;
   /** What is wrong other than how many cards there are, which the count says: every reason, as a sentence, in the order of the list. */
   problems: string[];
-  /** What is wrong with a card, by its name as Scryfall has it. */
+  /** What is wrong with a card, by its name as Scryfall has it, and by its front face's where it has two. */
   wrong: ReadonlyMap<string, string>;
 }
 
@@ -99,7 +99,13 @@ export const checkOf = (
   const wrong = new Map<string, string>();
   for (const { card, message } of rest) {
     if (card !== undefined) {
-      wrong.set(card, [wrong.get(card), message].filter(Boolean).join(" "));
+      // By the name of its front face too, which is what the list calls a card that turns over or has an adventure.
+      for (const called of new Set([card, card.split(" // ")[0] ?? card])) {
+        wrong.set(
+          called,
+          [wrong.get(called), message].filter(Boolean).join(" ")
+        );
+      }
     }
   }
   return {

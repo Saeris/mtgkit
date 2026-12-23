@@ -160,6 +160,9 @@ export const Palette = ({
   remembers?: string;
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDialogElement>(null);
+  const typing = useRef<HTMLInputElement>(null);
+  // Which thing done with the palette left open is the last, whose answer is the one to say.
+  const doing = useRef(0);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // The answer the arrows or a pointer chose, by its id on the page; until one is, the first.
@@ -188,6 +191,8 @@ export const Palette = ({
     setAnswers(NO_ANSWERS);
     setHeld(undefined);
     setDone("");
+    // Whatever is still being done was for a palette since shut, and is not said in this one.
+    doing.current += 1;
     setChoices(
       remembers === undefined ? NO_CHOICES : readChosen(read(remembers))
     );
@@ -382,8 +387,21 @@ export const Palette = ({
         setQuery("");
         setChosen(undefined);
         setHeld(undefined);
+        // A press on the answer took the focus from the field, which the next line is typed in.
+        typing.current?.focus();
+        doing.current += 1;
+        const mine = doing.current;
         void (async (): Promise<void> => {
-          setDone(await next.run({ other }));
+          let told = "That could not be done just now.";
+          try {
+            told = await next.run({ other });
+          } catch {
+            // Said as it is: nothing was done.
+          }
+          // Only of the last thing done: an answer that comes late is not said over a later one.
+          if (mine === doing.current) {
+            setDone(told);
+          }
         })();
         return;
       }
@@ -453,6 +471,7 @@ export const Palette = ({
       {open ? (
         <div data-palette-box="">
           <input
+            ref={typing}
             role="combobox"
             aria-label={label}
             aria-expanded

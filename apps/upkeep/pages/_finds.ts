@@ -5,6 +5,23 @@ import * as v from "valibot";
 import { ranked } from "../src/keys/match.ts";
 import { useFinds, type Find, type Finds } from "../src/keys/palette.tsx";
 
+// A deck is being started: chosen again before the first is answered, it would be a second deck saved, of which the page shows one.
+let starting = false;
+/** Starts a deck with no cards, once at a time. Where it cannot be, the list of decks is gone to, whose own button says what went wrong. */
+const start = async (failed: () => void): Promise<void> => {
+  if (starting) {
+    return;
+  }
+  starting = true;
+  try {
+    await action("/?start");
+  } catch {
+    failed();
+  } finally {
+    starting = false;
+  }
+};
+
 // Where the palette goes, and the one thing it makes: a deck with no cards, saved and opened in its editor as the button on the front page does it (pages/index.server.ts), whose answer the router follows there.
 const PAGES = [
   { path: "/", name: "Your decks", does: "Open the page" },
@@ -86,7 +103,9 @@ export const usePlaces = (signedIn: boolean): void => {
                   does,
                   run: (): void => {
                     void (path === "/?start"
-                      ? action(path)
+                      ? start(() => {
+                          void router.visit("/");
+                        })
                       : router.visit(path));
                   }
                 })

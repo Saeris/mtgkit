@@ -330,7 +330,7 @@ const save = async (on: Page = page): Promise<void> => {
 /** Deletes the deck of that name from the list of decks, and waits for the list to be back. */
 const remove = async (called: string): Promise<void> => {
   await page.goto(origin);
-  await page.getByRole("link", { name: called, exact: true }).click();
+  await page.getByRole("link", { name: called, exact: true }).first().click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Delete this deck" }).click();
   await page.getByRole("link", { name: "Import a deck" }).waitFor();
@@ -2604,6 +2604,16 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe("deck");
     await field.fill("");
     await expect.poll(told).toBe("1 card in the deck");
+    // The key pressed on a card that is then not among the cards shown leaves the keys on a card still, the first of those that are, and not on nothing.
+    await field.press("Enter");
+    await page.keyboard.press("o");
+    await expect.poll(told).toBe("6 cards");
+    await expect.poll(focused).toMatch(/^Llanowar Elves\./u);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(focused).not.toMatch(/^Llanowar Elves\./u);
+    await page.keyboard.press("o");
+    await expect.poll(told).toBe("1 card in the deck");
+    await expect.poll(focused).toMatch(/^Llanowar Elves\./u);
     // A card whose last copy is taken away stays under the keys that took it, to be added again: a slip is one key to mend, and the card is not gone from under the hand.
     await field.press("Enter");
     await page.keyboard.press("-");
@@ -2653,8 +2663,74 @@ describe("keeping decks in your own account", () => {
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
       before.length + 2
     );
-    // Begun from one deck's editor, the next one's search has the focus too.
     await expect.poll(focused).toBe("Search the cards");
+
+    // From one deck's editor to another's, the page is the other deck's: what was being changed stays the first deck's draft, kept as its own, and is neither shown nor kept as the new deck's, which would save one deck over the other.
+    const second = new URL(page.url()).pathname;
+    await name.fill("Half built");
+    await page.getByText("Unsaved changes").waitFor();
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.waitFor();
+    await page.keyboard.type("new deck");
+    await palette
+      .getByRole("option", { selected: true })
+      .filter({ hasText: "New deck" })
+      .waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(
+      (address) =>
+        address.pathname.endsWith("/edit") && address.pathname !== second
+    );
+    await expect.poll(async () => name.inputValue()).toBe("New deck");
+    await page.getByText("No cards yet.").waitFor();
+    await expect.poll(focused).toBe("Search the cards");
+    await expect(page.getByText("Unsaved changes").count()).resolves.toBe(0);
+    const drafts = await page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([under]) => under.startsWith("upkeep:draft:"))
+        .map(([under, draft]) => [
+          `/at/${under.slice("upkeep:draft:".length)}/edit`,
+          (JSON.parse(draft) as { name: string }).name
+        ])
+    );
+    expect(drafts).toEqual([[decodeURIComponent(second), "Half built"]]);
+
+    // Two cards pressed one straight after the other are both added, though each is looked up first and the page asks its server one thing at a time: the second asking does not end the first unanswered.
+    await page.route("**/edit?cards**", async (asked) => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+      await asked.fallback();
+    });
+    await field.fill("");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    const tile = (called: RegExp): Locator =>
+      page
+        .locator('[data-region="cards"]')
+        .getByRole("button", { name: called });
+    await tile(/^Llanowar Elves\./u).click();
+    await tile(/^Uro,/u).click();
+    await expect
+      .poll(async () => {
+        const built = await page.locator('[data-region="deck"]').innerText();
+        return ["Llanowar Elves", "Uro, Titan of Nature's Wrath"].filter(
+          (called) => built.includes(called)
+        );
+      })
+      .toEqual(["Llanowar Elves", "Uro, Titan of Nature's Wrath"]);
+    await page.unroute("**/edit?cards**");
+    await page.evaluate(() => {
+      for (const under of Object.keys(localStorage)) {
+        if (under.startsWith("upkeep:draft:")) {
+          localStorage.removeItem(under);
+        }
+      }
+    });
+    await page.goto(origin);
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length + 3
+    );
+    await remove("New deck");
     // The list of decks as it was, for what follows: neither deck is wanted by it.
     await remove("New deck");
     await remove("From nothing");

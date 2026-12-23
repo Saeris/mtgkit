@@ -338,9 +338,12 @@ interface Token {
   pattern?: boolean;
 }
 
-// A term: `-` to turn it round, `!` for a whole name, a keyword with how it compares, and a value, in quotation marks where it has spaces. A group may be turned round too. A value between slashes straight after a keyword is a regular expression, read whole, spaces and brackets and all, so that it can be said to be one and is not searched for in pieces.
+// A term: `-` to turn it round, `!` for a whole name, a keyword with how it compares, and a value, in quotation marks where it has spaces. A group may be turned round too. A value between slashes straight after a keyword is a regular expression, read whole, spaces and brackets and all, so that it can be said to be one and is not searched for in pieces: one that starts at its first slash and ends at a slash with nothing after it but the letters that say how it is read, so that a slash typed and not yet closed does not take the terms after it with it, as far as the slash of a hybrid cost.
 const term =
-  /\s*(?<not>-)?(?<open>\()|\s*(?<close>\))|\s*(?<negated>-)?(?<exact>!)?(?:(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>]))?(?:"(?<quoted>[^"]*)"?|(?<=[:=<>])\/(?<pattern>(?:\\.|[^/\\])+)\/|(?<bare>[^\s()"]+))/giuy;
+  /\s*(?<not>-)?(?<open>\()|\s*(?<close>\))|\s*(?<negated>-)?(?<exact>!)?(?:(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>]))?(?:"(?<quoted>[^"]*)"?|(?<=[:=<>])\/(?!\s)(?<pattern>(?:\\.|[^/\\])+)\/[a-z]*(?=[\s)]|$)|(?<bare>[^\s()"]+))/giuy;
+
+/** How many characters of a search are read. */
+const LONGEST = 1000;
 
 const UNFINISHED = /^(?<key>[a-z]+)(?<operator>!=|<=|>=|[:=<>])$/iu;
 
@@ -447,7 +450,10 @@ const read = (
   }
   if (keyword === "mv") {
     if (value === "even" || value === "odd") {
-      return { kind: "parity", odd: value === "odd" };
+      // Not even is odd; more or less than either is nothing a number is.
+      return operator === ":" || operator === "=" || operator === "!="
+        ? { kind: "parity", odd: (value === "odd") === (operator !== "!=") }
+        : `\`${key}${operator}${written}\` asks for more or less than even or odd, which a mana value only is or is not: write \`${key}:${value}\`.`;
     }
     const number = Number(value);
     return Number.isFinite(number)
@@ -563,7 +569,13 @@ export const parseQuery = (
 ): Parsed => {
   const problems: string[] = [];
   const display: { sort?: Sort; descending?: boolean; extras?: boolean } = {};
-  const list = tokens(text);
+  // As far as Scryfall takes a search, which is further than a person types one: what is pasted by mistake may be thousands of brackets deep.
+  const list = tokens(text.slice(0, LONGEST));
+  if (text.length > LONGEST) {
+    problems.push(
+      `The search is longer than ${new Intl.NumberFormat("en").format(LONGEST)} characters, and was read no further than that.`
+    );
+  }
   let at = 0;
 
   /** `of` as one query: nothing when it is empty, the one it holds, or all of them joined. */
@@ -963,8 +975,10 @@ const played = [
 
 /** Whether what is typed after a keyword is already a whole value of it, though longer ones begin with it: a colour's letter, or letters together, are those colours (`b` is black, `gr` green and red), and to finish one as a name would be to change the search. */
 const isWhole = (keyword: Keyword, begun: string): boolean =>
-  (keyword === "colors" || keyword === "identity" || keyword === "produces") &&
-  /^[wubrgc]+$/u.test(begun);
+  ((keyword === "colors" || keyword === "identity" || keyword === "produces") &&
+    /^[wubrgc]+$/u.test(begun)) ||
+  // The cards of more than one colour, which is not the start of a name colours go by together.
+  ((keyword === "colors" || keyword === "identity") && begun === "m");
 
 /** What a keyword's value may be, where that is one of a list: in the order to offer them, each as it is written. */
 const valuesOf = (
@@ -1020,7 +1034,12 @@ export const completeQuery = (
   if (written.split('"').length % 2 === 0) {
     return [];
   }
-  const last = /[^\s()]*$/u.exec(written)?.[0] ?? "";
+  // The last term, from the last space or bracket: looked for from the end, since a pattern anchored there is tried from every place before it.
+  let from = written.length;
+  while (from > 0 && !/[\s()]/u.test(written[from - 1] ?? "")) {
+    from -= 1;
+  }
+  const last = written.slice(from);
   const sign = last.startsWith("-") ? "-" : "";
   const rest = last.slice(sign.length);
   const before = written.slice(0, written.length - last.length);

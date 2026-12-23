@@ -336,6 +336,31 @@ describe("saying a search back", () => {
       "`o:/draw (a|two)/` is a regular expression, which this search does not read: write the words it should find."
     ]);
     expect(read("name:/^a/").query).toEqual({ kind: "all" });
+    // Not even is odd, and a mana value is not more or less than either.
+    expect(said("mv!=even")).toBe("the mana value is odd");
+    expect(said("mv!=odd")).toBe("the mana value is even");
+    expect(read("mv>even").problems).toEqual([
+      "`mv>even` asks for more or less than even or odd, which a mana value only is or is not: write `mv:even`."
+    ]);
+    // A slash that opens nothing does not take the terms after it with it, up to the next slash anywhere: a hybrid cost and a counter have one each.
+    expect(said("o:/ t:creature m:{g/u}")).toContain(
+      "the type includes “creature”"
+    );
+    expect(
+      read("o:/draw t:creature o:+1/+1").problems.filter((problem) =>
+        problem.includes("regular expression")
+      )
+    ).toEqual([]);
+    // One with letters after it, as they are written to say how it is read, is still one.
+    expect(read("o:/draw/i t:instant").problems).toEqual([
+      "`o:/draw/i` is a regular expression, which this search does not read: write the words it should find."
+    ]);
+    expect(said("o:/draw/i t:instant")).toBe("the type includes “instant”");
+    // A search longer than any a person types is read as far as Scryfall would take it, and says so: one of thousands of brackets is not followed to the bottom.
+    const long = read(`${"(".repeat(20_000)}bolt`);
+    expect(long.problems).toEqual([
+      "The search is longer than 1,000 characters, and was read no further than that."
+    ]);
     // A slash in what is searched for is not one: a split card is named with two.
     expect(read('o:"+1/+1"').problems).toEqual([]);
   });
@@ -411,6 +436,11 @@ describe("finishing a search being typed", () => {
   });
 
   it("offers a word typed by itself as the term it may have been meant as, so that a person who does not know the syntax is shown it, with the word itself before the words it only begins", () => {
+    // `m` is a whole value by itself, the cards of more than one colour, and is not the start of a name of colours.
+    expect(completeQuery("c:m", { formats, types })).toEqual([]);
+    expect(
+      completeQuery("id:ma", { formats, types }).map(({ term }) => term)
+    ).toEqual(["id:mardu"]);
     expect(completeQuery("vintage", { formats, types })).toEqual([
       { text: "f:vintage", term: "f:vintage", says: "it is legal in Vintage" }
     ]);

@@ -343,6 +343,40 @@ describe("a search that finds nothing as it is spelt", () => {
     expect(search.respell("lightnig mv>=5")).toBeUndefined();
   });
 
+  it("leaves alone a word that is spelt as a card spells it, when the search found nothing for another reason: a card of another colour, or one the list searched does not hold, is not a slip of the hand", () => {
+    const search = reader();
+    // Sol Ring has the word, and is no creature: it is not the King that was meant.
+    expect(search.respell("ring t:creature")).toBeUndefined();
+    // Nor where the ring is not in the deck being looked through, though a king is.
+    expect(
+      search.respell("ring", { among: ["Kenrith, the Returned King", "Opt"] })
+    ).toBeUndefined();
+    // A word no name has is still a slip, and is still spelt again among the list's cards.
+    expect(
+      search.respell("kign", { among: ["Kenrith, the Returned King", "Opt"] })
+    ).toBe("king");
+    // A list given as something read once is read once, however many spellings are tried.
+    expect(
+      search.respell("lightnig", {
+        among: new Set(["Lightning Bolt"]).values()
+      })
+    ).toBe("lightning");
+  });
+
+  it("finds no card for a name of a list that has no letters to compare, which a card named with a blank would otherwise be", () => {
+    const blank = reader({}, [
+      source({ name: "_____", type: "Creature" }),
+      source({ name: "Opt", type: "Instant" })
+    ]);
+    const named = (names: string[]): string[] =>
+      blank
+        .search("", { among: names, sort: "name" })
+        .rows.map((row) => blank.card(row).name);
+    expect(named(["", "???", "稲妻"])).toEqual([]);
+    // By its own name it is still found.
+    expect(named(["_____"])).toEqual(["_____"]);
+  });
+
   it("offers nothing where there is nothing to put right: a search that finds cards, one with no name in it, a word near no card's, and a word too short to be near only a few", () => {
     const search = reader();
     expect(search.respell("bolt")).toBeUndefined();
@@ -792,6 +826,22 @@ describe("searching", () => {
     expect(search.search("t:instant", { among: deck }).query).toEqual(
       search.search("t:instant").query
     );
+    // A name a card has to the letter is that card alone: a playtest card differs from Rampant Growth by a comma, which a search by words does not read, and a deck of one is not a deck of both.
+    const alike = reader({}, [
+      source({ name: "Rampant Growth", type: "Sorcery" }),
+      source({ name: "Rampant, Growth", type: "Sorcery" })
+    ]);
+    const namedBy = (names: string[]): string[] =>
+      alike
+        .search("", { among: names, sort: "name" })
+        .rows.map((row) => alike.card(row).name);
+    expect(namedBy(["Rampant Growth"])).toEqual(["Rampant Growth"]);
+    expect(namedBy(["Rampant, Growth"])).toEqual(["Rampant, Growth"]);
+    // Written as no card has it, it is whichever it may be.
+    expect(namedBy(["rampant growth"])).toEqual([
+      "Rampant Growth",
+      "Rampant, Growth"
+    ]);
     // A slip is spelt again within the list, and not as a card the list does not hold.
     expect(search.respell("lightnig", { among: deck })).toBe("lightning");
     expect(search.respell("lightnig", { among: ["Opt"] })).toBeUndefined();

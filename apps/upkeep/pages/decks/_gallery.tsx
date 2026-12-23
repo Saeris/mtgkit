@@ -65,6 +65,8 @@ export interface Results {
   /** The query these are the results of, and how its last term could be finished. */
   of: string;
   offers: readonly Completion[];
+  /** Whether these were found among a list's cards alone: said of what is shown, which for a moment is not yet what was asked for. */
+  among: boolean;
   /** The search the cards are of, where the query found nothing as it was spelt. */
   respelt?: string;
   /** Asks for the next cards of the same results, when there are more. */
@@ -94,6 +96,7 @@ export const useCardSearch = (
     apart: number;
     formats: readonly string[];
     of: string;
+    among: boolean;
     offers: Completion[];
     respelt?: string;
   }>();
@@ -138,6 +141,7 @@ export const useCardSearch = (
             apart: data.apart,
             formats: data.formats,
             of: query,
+            among: among !== undefined,
             offers: data.offers,
             ...(data.respelt === undefined ? {} : { respelt: data.respelt })
           });
@@ -186,6 +190,7 @@ export const useCardSearch = (
       apart: found?.apart ?? 0,
       formats: found?.formats ?? NO_FORMATS,
       of: found?.of ?? "",
+      among: found?.among ?? false,
       offers: found?.offers ?? NO_OFFERS,
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
       more
@@ -365,10 +370,22 @@ export const Finder = ({
   useHotkey(appHotkeys["cards.shown"], () => {
     keepShown(shownAs === "list" ? "pictures" : "list");
   });
+  // Whether the keys were on a card when the cards shown were changed for others.
+  const onCard = useRef(false);
   useHotkey(appHotkeys["cards.held"], () => {
+    onCard.current = list.current?.contains(document.activeElement) ?? false;
     reveal?.();
     keepFilters({ ...filters, held: !filters.held });
   });
+  // Once the other cards are shown, the keys are on a card still: the one they were on where it is among them, and the first of them where it is not, since a card no longer drawn leaves the keys on nothing.
+  useEffect(() => {
+    if (onCard.current && results.among === filters.held) {
+      onCard.current = false;
+      if (list.current?.contains(document.activeElement) !== true) {
+        (stopOf(list.current) ?? field.current)?.focus();
+      }
+    }
+  }, [results, filters.held, list, field]);
   const coloured = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       keepFilters({
@@ -517,7 +534,7 @@ export const Finder = ({
   // A new search starts at its top.
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
-  }, [query, within, filters.sort, list]);
+  }, [query, within, filters.held, filters.sort, list]);
 
   const byRow = useMemo(
     () => new Map(cards.map((card) => [String(card.row), card])),
@@ -850,7 +867,7 @@ export const Finder = ({
                       : `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`}
                   </b>
                   {/* Said before what was asked of them, and not as part of it: the deck's cards are what is searched, and not something a card is asked. */}
-                  {filters.held ? " in the deck" : ""}
+                  {results.among ? " in the deck" : ""}
                   {results.said === "" ? "" : ` where ${results.said}`}
                   {results.problems.map((problem) => (
                     <span key={problem} className={styles.problem}>
@@ -892,7 +909,7 @@ export const Finder = ({
               </button>
             ) : null}
             {/* A search the deck has nothing for is as often one for a card to add to it. */}
-            {filters.held &&
+            {results.among &&
             results.status === "found" &&
             results.total === 0 ? (
               <button type="button" className={styles.clear} onClick={widened}>
