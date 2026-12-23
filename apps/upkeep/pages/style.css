@@ -70,6 +70,41 @@
     line-height: 1.5;
   }
 
+  /* A part of a page that scrolls has a narrow bar in the page's own colours, with no buttons at its ends: the browser's own, on Windows above all, is as wide and as loud as a control, and the editor has two of them side by side. The page itself keeps a bar of the usual width, in the same colours. */
+  :root {
+    scrollbar-color: color-mix(in oklch, var(--fg) 30%, transparent) transparent;
+  }
+
+  :not(:root) {
+    scrollbar-width: thin;
+  }
+
+  /* A choice of several is drawn as the page's buttons are, with a mark at its end that says it opens: the browser's own is another shape in every browser. The list that opens is still the browser's. */
+  select {
+    appearance: none;
+    padding-inline-end: 1.8rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235b6875' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 1rem;
+    cursor: pointer;
+
+    @media (prefers-color-scheme: dark) {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a9b3bf' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+
+    /* Where the colours are the system's, so is the mark: a picture of one would keep a colour of its own. */
+    @media (forced-colors: active) {
+      appearance: auto;
+      padding-inline-end: 0.5rem;
+      background-image: none;
+    }
+  }
+
   h1,
   h2 {
     font-family: var(--font-display);

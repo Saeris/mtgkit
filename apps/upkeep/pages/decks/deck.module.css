@@ -706,6 +706,45 @@
     columns: 21rem;
   }
 
+  /* Where the deck is built its first board has no line of its own: how many cards it has is in the line over it, which says what the deck is, and how its cards are grouped is chosen at the end of the first group's line. A line fewer over the list, in a column whose height is what the list has. Its name is still there for whoever has the page read out, and names the board. */
+  .editing > section:first-of-type {
+    > .board {
+      position: relative;
+      justify-content: flex-end;
+      margin-block: 0.35rem 0;
+      padding-block-end: 0;
+      border: 0;
+
+      /* Asked how wide it is by what is in it, which is as wide as the column of the deck: the window's width does not say, since the column is a share of it beside the search and all of it on a phone. None of the deck's cards are in it, so nothing that is placed by one of them is cut off from it. */
+      container: board / inline-size;
+
+      h2 {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* In a column too narrow for a group's name and all of the choice, what the choice is of is not written beside it: the line is the group's too, and its name needs the room. That is a narrow deck, and also one just wide enough for its groups to stand in two columns (`.editing .groups`), where the choice is at the end of the second. It is still said to whoever has the page read out. */
+      @container board (inline-size < 23rem) or ((inline-size >= 44rem) and (inline-size < 48rem)) {
+        legend {
+          position: absolute;
+          inline-size: 1px;
+          block-size: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+      }
+    }
+
+    /* Up by the line the choice is on, so that the first group's name is on it too. */
+    > .groups {
+      margin-block-start: -2.3rem;
+    }
+  }
+
   /* Beside a search, in a column that does not scroll with the page, the list is what the room is for: the charts are shorter, and what is over them closer. */
   .editing.deck {
     padding-block-start: 0.6rem;
@@ -765,6 +804,20 @@
 
   .stats[open] .spark {
     display: none;
+  }
+
+  /* The room the line has left between what the deck is and what opens its statistics, which is where the curve goes: it asks for none, so the curve never sends "Statistics" to a line of its own, and the curve is drawn only where that room is as wide as its bars, since a curve cut short would be a different curve. The room is asked how wide it is, and not the window, because the column is a share of the window beside the search and all of it on a phone. */
+  .room {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    container: room / inline-size;
+    line-height: 0;
+  }
+
+  @container room (inline-size < 3.5rem) {
+    .spark {
+      display: none;
+    }
   }
 
   .stats[open] > summary > span:last-child::after {
