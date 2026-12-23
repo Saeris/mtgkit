@@ -1,8 +1,9 @@
 // What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the ways to start a deck, their own decks and the app's pages, by name.
 import { action, useRouter } from "@void/react";
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import * as v from "valibot";
 import { answered } from "../src/answered.ts";
+import { Ends } from "../src/ends.tsx";
 import { ranked } from "../src/keys/match.ts";
 import { useFinds, type Find, type Finds } from "../src/keys/palette.tsx";
 
@@ -106,6 +107,7 @@ export const usePlaces = (signedIn: boolean): void => {
                 .map(({ repo, rkey, name, cards }) => ({
                   id: rkey,
                   name,
+                  label: createElement(Ends, { of: name }),
                   detail: `${cards} cards`,
                   does: "Open the deck",
                   otherwise: "Edit the deck",

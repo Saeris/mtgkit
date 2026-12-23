@@ -51,6 +51,7 @@ import {
   wayOf,
   withinOf
 } from "../../src/finding.ts";
+import { Ends } from "../../src/ends.tsx";
 import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
 import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
 import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
@@ -1260,7 +1261,10 @@ export const Finder = ({
                 onBlur={unreached}
               >
                 <span className={styles.words} aria-hidden>
-                  <b>{card.name}</b>
+                  {/* In a list a name is one line, cut in the middle where the row is short of room. Over a picture that has not come, it is as many lines as it needs. */}
+                  <b>
+                    {shownAs === "list" ? <Ends of={card.name} /> : card.name}
+                  </b>
                   <span>{card.type}</span>
                   <span>
                     <Drawn text={card.cost} />

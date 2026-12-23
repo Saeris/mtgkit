@@ -3633,6 +3633,24 @@ describe("keeping decks in your own account", () => {
             0)
       )
     ).resolves.toBeGreaterThan(0);
+    // Where it is cut is its middle: the name's last word is whole and before the cost, and what went is from the words before it. Cut at its end, this card and every other printed with "Delver of Secrets" on its front would read the same in a narrow row, and the back face's name, which is what tells them apart, is what would be gone.
+    await expect(
+      chosen.evaluate((row) => {
+        const [start, end] = row.querySelector("[data-ends]")?.children ?? [];
+        const cost = row.querySelector("[data-aside]");
+        return start instanceof HTMLElement &&
+          end instanceof HTMLElement &&
+          cost !== null
+          ? [
+              end.textContent,
+              end.scrollWidth <= end.clientWidth,
+              end.getBoundingClientRect().right <=
+                cost.getBoundingClientRect().left,
+              start.scrollWidth > start.clientWidth
+            ]
+          : [];
+      })
+    ).resolves.toEqual([" Aberration", true, true, true]);
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
     await page.setViewportSize({ width: 1280, height: 720 });
