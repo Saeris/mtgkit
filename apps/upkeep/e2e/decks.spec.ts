@@ -1945,6 +1945,16 @@ describe("keeping decks in your own account", () => {
       );
     // A term that is whole has nothing to be finished with.
     await ways.waitFor({ state: "hidden" });
+    // A keyword ability is finished from the ones the cards have, the one most of them have first: they are in a part of the file fetched when a search first asks for it, and are offered once it is here.
+    await field.fill("kw:e");
+    await ways
+      .getByRole("button", { name: "kw:escape it has escape" })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("kw:escape ");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("2 cards where it has escape");
     // A word typed by itself is offered as the term it may have been meant as, which is how the syntax is met by someone who does not know it. A press takes any of the ways, and leaves the focus where the typing is.
     await field.fill("modern");
     await ways.getByRole("button", { name: /f:modern/u }).click();

@@ -246,6 +246,8 @@ export interface CardSearch {
   readonly formats: readonly string[];
   /** The words of its cards' type lines, in lower case, the one most cards have first: what a search by type may ask for. */
   readonly types: readonly string[];
+  /** The keyword abilities its cards have, in lower case, the one most cards have first: what a search by keyword may ask for. None until the `more` part, which has them, is given. */
+  readonly keywords: readonly string[];
   /** A search answered in the order asked for, or the one the search asks for itself (`order:name`, `direction:desc`), which a person typed last. `within` is another search that every card found must answer too, such as what a page's filters ask: read apart from the text, so that an `or` or a quotation mark left open in one does not reach the other. */
   search(
     text: string,
@@ -402,6 +404,36 @@ const APART =
 /** Whether a type line is of a card no deck holds: by its types, which are before the dash, of any of its faces. */
 const isApart = (type: string): boolean =>
   type.split(" // ").some((face) => APART.test(face.split(" — ")[0] ?? ""));
+
+/** Each of `all` once, the one there is most of first, and those there are as many of by their letters. */
+const byCount = (all: readonly string[]): string[] => {
+  const counts = new Map<string, number>();
+  for (const one of all) {
+    counts.set(one, (counts.get(one) ?? 0) + 1);
+  }
+  return [...counts]
+    .toSorted(
+      ([one, some], [other, others]) =>
+        others - some || one.localeCompare(other)
+    )
+    .map(([one]) => one);
+};
+
+/** Whether a type line has `text` as whole words of it: `plane` is in `plane — dominaria` and not in `legendary planeswalker — jace`, and `a` is in neither. */
+const hasWhole = (line: string, text: string): boolean => {
+  for (
+    let at = line.indexOf(text);
+    at !== -1;
+    at = line.indexOf(text, at + 1)
+  ) {
+    const before = line[at - 1] ?? " ";
+    const after = line[at + text.length] ?? " ";
+    if (before === " " && after === " ") {
+      return true;
+    }
+  }
+  return false;
+};
 
 /** The types a search asks for outright, which is every `t:` not turned round by a `-`: a search for planes means the planes. */
 const typesAsked = (query: Query): string[] =>
@@ -813,22 +845,13 @@ export const createCardSearch = (
 
   // Counted the first time they are asked for: a search does not need them, and what completes one does.
   let words: string[] | undefined;
-  const typeWords = (): string[] => {
-    const counts = new Map<string, number>();
-    for (const line of typed) {
-      for (const word of new Set(line.split(/[\s—/]+/u))) {
-        if (word !== "") {
-          counts.set(word, (counts.get(word) ?? 0) + 1);
-        }
-      }
-    }
-    return [...counts]
-      .toSorted(
-        ([one, some], [other, others]) =>
-          others - some || one.localeCompare(other)
+  let abilities: string[] | undefined;
+  const typeWords = (): string[] =>
+    byCount(
+      typed.flatMap((line) =>
+        [...new Set(line.split(/[\s—/]+/u))].filter((word) => word !== "")
       )
-      .map(([word]) => word);
-  };
+    );
 
   const reads: CardSearch = {
     cards: count,
@@ -836,6 +859,14 @@ export const createCardSearch = (
     get types() {
       words ??= typeWords();
       return words;
+    },
+    get keywords() {
+      abilities ??= byCount(
+        (more?.keywords ?? []).flatMap((line) =>
+          line === "" ? [] : line.split(",")
+        )
+      );
+      return abilities;
     },
     search: (written, options = {}) => {
       const parsed = parseQuery(written, formats, normalizeName);
@@ -860,7 +891,7 @@ export const createCardSearch = (
       }
       const found = test(query);
       const order = sort === "rank" ? ranked : undefined;
-      // A card no deck holds is found only by a search that says so (`include:extras`) or asks for its type (`t:plane`): otherwise every search by colour or mana value would be led by schemes and planes.
+      // A card no deck holds is found only by a search that says so (`include:extras`) or asks for its type (`t:plane`) by a whole word of it: otherwise every search by colour or mana value would be led by schemes and planes, and so would a type half typed (`t:a`, on the way to `t:artifact`).
       const extras = parsed.extras === true || also.extras === true;
       const wanted = typesAsked(query);
       const hits: number[] = [];
@@ -871,7 +902,7 @@ export const createCardSearch = (
           if (
             apart[row] === 0 ||
             extras ||
-            wanted.some((type) => typed[row]?.includes(type))
+            wanted.some((type) => hasWhole(typed[row] ?? "", type))
           ) {
             hits.push(row);
           } else {

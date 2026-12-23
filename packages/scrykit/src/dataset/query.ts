@@ -837,6 +837,8 @@ export interface Completion {
 export interface Vocabulary {
   formats: readonly string[];
   types: readonly string[];
+  /** The keyword abilities the cards have, where they are known: a reader of a search file has them once it is given the part they are in. */
+  keywords?: readonly string[];
 }
 
 /** The colours as a search writes them, with none of them last. */
@@ -874,6 +876,7 @@ const valuesOf = (
     banned: formats,
     restricted: formats,
     rarity: Object.keys(rarityNames),
+    keyword: vocabulary.keywords ?? [],
     game: GAMES,
     in: GAMES,
     is: IS,
@@ -926,13 +929,18 @@ export const completeQuery = (
   const keyword = keywords[key.toLowerCase()];
   if (keyword !== undefined && value !== undefined) {
     const begun = value.toLowerCase();
-    return valuesOf(keyword, vocabulary)
-      .filter(
-        (one) =>
-          one.startsWith(begun) && one !== begun && !isWhole(keyword, begun)
-      )
-      .slice(0, most)
-      .map((one) => offered(`${key}${operator}${one}`));
+    return (
+      valuesOf(keyword, vocabulary)
+        .filter(
+          (one) =>
+            one.startsWith(begun) && one !== begun && !isWhole(keyword, begun)
+        )
+        .slice(0, most)
+        // A value of two words is one value only in quotation marks.
+        .map((one) =>
+          offered(`${key}${operator}${one.includes(" ") ? `"${one}"` : one}`)
+        )
+    );
   }
   if (!WORD.test(rest)) {
     return [];
