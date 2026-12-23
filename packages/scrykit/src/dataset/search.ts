@@ -3,6 +3,7 @@ import type { SearchPart } from "./layout.ts";
 import { normalizeName, slips } from "./names.ts";
 import {
   COLOURS,
+  FALLING,
   costOf,
   GAMES,
   MANA,
@@ -921,6 +922,17 @@ export const createCardSearch = (
         return (bits & (bits - 1)) !== 0;
       };
     }
+    if (query.kind === "count") {
+      const held = query.of === "colors" ? colors : identities;
+      const fits = comparisons[query.operator];
+      return (row) => {
+        let many = 0;
+        for (let bits = held[row] ?? 0; bits !== 0; bits &= bits - 1) {
+          many += 1;
+        }
+        return fits(many, query.value);
+      };
+    }
     if (query.kind === "mv") {
       const fits = comparisons[query.operator];
       return (row) => fits(mvs[row] ?? 0, query.value);
@@ -1046,7 +1058,21 @@ export const createCardSearch = (
       const [only = parsed.query] = both;
       const query: Query = both.length > 1 ? { kind: "and", of: both } : only;
       const sort = parsed.sort ?? options.sort ?? "rank";
-      const descending = parsed.descending ?? options.descending ?? false;
+      // What each card is ordered by, for the orders the `more` part holds: nothing for a card with no year, or no such number.
+      const measured =
+        sort === "released"
+          ? (row: number): number | undefined => {
+              const year = more?.year[row] ?? "";
+              return year === "" ? undefined : Number(year);
+            }
+          : sort === "power" || sort === "toughness"
+            ? (row: number): number | undefined => {
+                const held = numbers(more?.[sort][row] ?? "");
+                return held.length === 0 ? undefined : Math.max(...held);
+              }
+            : undefined;
+      const descending =
+        parsed.descending ?? options.descending ?? FALLING.includes(sort);
       const asked = asks(query);
       // The name the card is meant by is the one typed, whatever the filters name.
       const { named } = asks(parsed.query);
@@ -1054,7 +1080,7 @@ export const createCardSearch = (
       if (asked.text && text === undefined) {
         return { query, rows: [], problems, apart: 0, needs: "text" };
       }
-      if (asked.more && more === undefined) {
+      if ((asked.more || measured !== undefined) && more === undefined) {
         return { query, rows: [], problems, apart: 0, needs: "more" };
       }
       const answers = test(query);
@@ -1087,7 +1113,8 @@ export const createCardSearch = (
                 (faces[row] !== "" && loose.has(faces[row] ?? ""))))) &&
           answers(row);
       }
-      const order = sort === "rank" ? ranked : undefined;
+      const order =
+        sort === "rank" || measured !== undefined ? ranked : undefined;
       // A card no deck holds is found only by a search that says so (`include:extras`) or asks for its type (`t:plane`) by a whole word of it: otherwise every search by colour or mana value would be led by schemes and planes, and so would a type half typed (`t:a`, on the way to `t:artifact`).
       const extras = parsed.extras === true || also.extras === true;
       const wanted = typesAsked(query);
@@ -1123,7 +1150,17 @@ export const createCardSearch = (
             Number(compared[b] === spelt) - Number(compared[a] === spelt)
         );
       }
-      if (descending) {
+      if (measured !== undefined) {
+        // In the direction asked for and not turned round after: a sort keeps the order of those it finds alike, which is the order of their ranks, and what has nothing to be ordered by is last either way.
+        const way = descending ? -1 : 1;
+        const at = new Map(hits.map((row) => [row, measured(row)]));
+        hits.sort((a, b) => {
+          const [one, other] = [at.get(a), at.get(b)];
+          return one === undefined || other === undefined
+            ? Number(one === undefined) - Number(other === undefined)
+            : way * (one - other);
+        });
+      } else if (descending) {
         hits.reverse();
       }
       return { query, rows: hits, problems, apart: left };

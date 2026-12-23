@@ -852,6 +852,124 @@ describe("searching", () => {
     ).toEqual(found(search, "t:instant", "name").toReversed());
   });
 
+  // What came out last is what a format's players look for after a set, and the biggest creature is asked for as often as the cheapest spell: each is the order asked for, and among cards alike in it the most played come first, as they do in every other.
+  it("sorts by the year a card was first printed, the newest first, and by power or toughness, the highest first, with the most played first among those alike and the cards with no such number last", () => {
+    const few = reader({}, [
+      source({
+        name: "Old Bear",
+        type: "Creature — Bear",
+        power: ["2"],
+        toughness: ["2"],
+        year: 1994,
+        rank: 3
+      }),
+      source({
+        name: "New Giant",
+        type: "Creature — Giant",
+        power: ["7"],
+        toughness: ["5"],
+        year: 2025,
+        rank: 9
+      }),
+      source({ name: "New Bolt", type: "Instant", year: 2025, rank: 1 }),
+      source({
+        name: "Mid Wall",
+        type: "Creature — Wall",
+        power: ["0"],
+        toughness: ["8"],
+        year: 2010,
+        rank: 5
+      }),
+      source({
+        name: "Star Beast",
+        type: "Creature — Beast",
+        power: ["*"],
+        toughness: ["1+*"],
+        year: 2010,
+        rank: 2
+      }),
+      source({ name: "Undated Relic", type: "Artifact", year: undefined })
+    ]);
+    const sorted = (query: string): string[] =>
+      few.search(query).rows.map((row) => few.card(row).name);
+    expect(sorted("order:released")).toEqual([
+      "New Bolt",
+      "New Giant",
+      "Star Beast",
+      "Mid Wall",
+      "Old Bear",
+      "Undated Relic"
+    ]);
+    // Turned round, the most played are still first among a year's cards, and what has no year is still last: it is not older than the oldest.
+    expect(sorted("order:released direction:asc")).toEqual([
+      "Old Bear",
+      "Star Beast",
+      "Mid Wall",
+      "New Bolt",
+      "New Giant",
+      "Undated Relic"
+    ]);
+    // A power that is not a number is nought, as it is where powers are compared.
+    expect(sorted("order:power")).toEqual([
+      "New Giant",
+      "Old Bear",
+      "Star Beast",
+      "Mid Wall",
+      "New Bolt",
+      "Undated Relic"
+    ]);
+    expect(sorted("order:toughness t:creature")).toEqual([
+      "Mid Wall",
+      "New Giant",
+      "Old Bear",
+      "Star Beast"
+    ]);
+    expect(sorted("order:pow direction:asc t:creature")).toEqual([
+      "Star Beast",
+      "Mid Wall",
+      "Old Bear",
+      "New Giant"
+    ]);
+    // Called with it, as a page's own choice of order is.
+    expect(
+      few.search("", { sort: "released" }).rows.map((row) => few.card(row).name)
+    ).toEqual(sorted("order:released"));
+    // These are in the part fewer searches read: before it is, nothing is answered as if no card had a year.
+    expect(
+      reader({ more: true }, [source({ name: "Opt" })]).search("order:released")
+    ).toMatchObject({ rows: [], needs: "more" });
+  });
+
+  // A card of exactly two colours is what a guild's deck is built from, and a commander of three or more is asked for by how many: the colours are counted, whichever they are.
+  it("finds cards by how many colours they are, or their identity is, when a number is written where colours would be", () => {
+    const few = reader({}, [
+      source({ name: "None", colors: [], identity: ["G"] }),
+      source({ name: "One", colors: ["R"], identity: ["R"] }),
+      source({ name: "Two", colors: ["W", "U"], identity: ["W", "U"] }),
+      source({
+        name: "Three",
+        colors: ["W", "U", "B"],
+        identity: ["W", "U", "B", "R"]
+      })
+    ]);
+    expect(found(few, "c=2")).toEqual(["Two"]);
+    expect(found(few, "c:2")).toEqual(["Two"]);
+    expect(found(few, "c>=2", "name")).toEqual(["Three", "Two"]);
+    expect(found(few, "c<1")).toEqual(["None"]);
+    expect(found(few, "id=4")).toEqual(["Three"]);
+    expect(found(few, "id<=1", "name")).toEqual(["None", "One"]);
+    expect(found(few, "-c=2", "name")).toEqual(["None", "One", "Three"]);
+    expect(describeQuery(few.search("c=2").query)).toBe("it has 2 colours");
+    expect(describeQuery(few.search("id>=3").query)).toBe(
+      "the colour identity has at least 3 colours"
+    );
+    expect(describeQuery(few.search("-c:1").query)).toBe(
+      "it does not have 1 colour"
+    );
+    // More colours than there are is a slip, and is said so, where it would find nothing and look like an answer.
+    expect(few.search("c=6").problems[0]).toContain("five colours");
+  });
+
   it("narrows a search by a second one read apart, as a page's filters are, so that an `or` or a quotation mark left open in what was typed does not reach them", () => {
     const search = reader();
     const within = (
