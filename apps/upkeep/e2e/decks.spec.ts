@@ -517,6 +517,8 @@ describe("keeping decks in your own account", () => {
     await expect(sources.nth(0).textContent()).resolves.toBe("Blue20Lands 20");
     await expect(sources.nth(1).textContent()).resolves.toBe("Red16Lands 16");
     await expect(sources.count()).resolves.toBe(2);
+    // Read here, and not pressed: a deck's own page has no search for a column to lead to.
+    await expect(sources.getByRole("button").count()).resolves.toBe(0);
     // And what it can do when: its curve, each bar in the card types that make it up.
     await expect(
       page
@@ -1924,6 +1926,29 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => page.locator("#search-said").textContent())
       .toBe("2 cards where it has escape");
+    // The chart of what makes the deck's mana is read to see which colour is short, and what is done next is to look for lands that make it. On this page a colour's column is the press that does: the lands that make the colour, kept to those a deck of these colours could play (this one is blue and green), with the focus in the search to go on from.
+    const statistics = page
+      .locator("details")
+      .filter({ hasText: "Statistics" });
+    if (!(await statistics.evaluate((shut) => "open" in shut && shut.open))) {
+      await statistics.locator("summary").click();
+    }
+    await page
+      .getByRole("list", {
+        name: "Cards of the deck that make mana, by colour"
+      })
+      .getByRole("button", {
+        name: "1 make green mana: search for lands that make it"
+      })
+      .click();
+    await expect
+      .poll(async () => searched.inputValue())
+      .toBe("t:land produces:g id:ug");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
 
     // A card the page has no record of is asked of the server, and opens when that comes, whole: where the server answers soon, as here, it is drawn once. One drawn before its record and filled in a moment after would be drawn twice, and would move as it grew.
     let lookedUp = 0;

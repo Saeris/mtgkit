@@ -148,6 +148,35 @@
     block-size: 100%;
   }
 
+  /* A column that does something when pressed: the bar and what is under it as one thing, laid out by the column's own rows so that it stands as the others do. */
+  .press {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    &:active {
+      background: color-mix(in oklch, var(--fg) 12%, transparent);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in oklch, var(--fg) 7%, transparent);
+      }
+    }
+  }
+
   /* Where a bar stands. The columns touch, so the line under the bars runs unbroken; the room between two bars is inside their columns. */
   .plot {
     display: grid;
@@ -307,6 +336,13 @@
     gap: 0.45rem;
   }
 
+  /* What pressing the column does, under what it is made of and apart from it. */
+  .tip .does {
+    padding-block-start: 0.25rem;
+    border-block-start: 1px solid var(--border);
+    font-size: 0.7rem;
+  }
+
   /* The number is what is looked for: it is the strong part, at the end of its line. */
   .tip b {
     margin-inline-start: auto;
@@ -334,9 +370,19 @@
     }
 
     /* The key gives way to it: what is over the key says the same of the column, with its numbers. The columns touch, so the key does not come and go as the pointer crosses from one to the next. */
-    .curve:has(li:hover) + .key {
+    .curve:has(li:hover) + .key,
+    .sources:has(li:hover) + .key {
       visibility: hidden;
     }
+  }
+
+  /* A column reached by its keys says what it is made of as one pointed at does. */
+  .sources li:has(:focus-visible) .tip {
+    opacity: 1;
+  }
+
+  .sources:has(:focus-visible) + .key {
+    visibility: hidden;
   }
 
   .key {
