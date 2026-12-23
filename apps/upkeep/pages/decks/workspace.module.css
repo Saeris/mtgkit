@@ -845,20 +845,38 @@
     }
   }
 
-  /* Under what an opened card says: how many of it the board has, between a button that takes one away and one that adds one, and at the row's end the way out, for a finger that has no Escape. */
+  /* Under what an opened card says: which board, and under that how many of the card it has, in a field between a button that takes one away and one that adds one, and at the row's end the way out, for a finger that has no Escape. The board has a line of its own, so that the row fits the narrowest card opened, on a phone, whatever the board is called. */
   .counted {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     margin-block-start: 0.85rem;
     padding-block-start: 0.75rem;
     border-block-start: 1px solid var(--border);
 
-    > output {
-      min-inline-size: 7.5ch;
-      text-align: center;
-      white-space: nowrap;
+    > span {
+      flex-basis: 100%;
+      color: var(--fg-muted);
+      font-size: 0.85rem;
+    }
+
+    /* How many, as a field as wide as the buttons beside it, which a row short of room does not squeeze. */
+    > input {
+      flex: none;
+      inline-size: 2.75rem;
+      min-block-size: 2.5rem;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--fg);
+      font: inherit;
+      /* Sixteen pixels at the least, under which a phone zooms the page to a field. */
+      font-size: max(1rem, 16px);
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
+      text-align: center;
     }
 
     > button {
