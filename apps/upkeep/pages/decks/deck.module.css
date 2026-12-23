@@ -769,15 +769,6 @@
     color: var(--fg-muted);
   }
 
-  /* A name is read whole where the deck is built: beside the cards found the column is narrow, and a name cut short is one of several (Monastery Swiftspear, Monastery Mentor). It takes a second line and the row grows by it. */
-  .editing .cards .name {
-    overflow: visible;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: 1.25;
-    text-wrap: balance;
-  }
-
   /* The deck against the format it is built for, under the line that says what the deck is: one line, the format's name before how far along the deck is. */
   .check {
     display: flex;
