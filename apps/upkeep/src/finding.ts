@@ -1,0 +1,143 @@
+// What the editor's search is asked beside what is typed. The filters a person sets with a press are each written in the syntax they could have typed (@mtgkit/scrykit/dataset) and searched as a second search that every card found must answer too, so that what the page says back of a search says its filters with it. The searches a person found a card by are kept to make again. Both are the browser's to keep (the filters for each deck, since a deck is built in one format and its colours from one sitting to the next), and neither is the account's. Pure: the page reads and writes the storage.
+import { GAMES, type Sort } from "@mtgkit/scrykit/dataset";
+import * as v from "valibot";
+
+/** The colours a deck may be built in, and `C` for none. */
+export const COLOURS = ["W", "U", "B", "R", "G", "C"] as const;
+
+/** The card types a search is narrowed to, as a type line writes them. */
+export const TYPES = [
+  "Creature",
+  "Instant",
+  "Sorcery",
+  "Artifact",
+  "Enchantment",
+  "Planeswalker",
+  "Battle",
+  "Land"
+] as const;
+
+/** The orders the cards found may be shown in, each by what a person calls it. */
+export const SORTS: ReadonlyArray<{ key: Sort; name: string }> = [
+  { key: "rank", name: "Most played" },
+  { key: "name", name: "Name" },
+  { key: "mv", name: "Mana value" },
+  { key: "color", name: "Colour" }
+];
+
+/** The games a card may be in, each by what a person calls it. */
+export const GAME_NAMES: Record<string, string> = {
+  paper: "Paper",
+  arena: "Arena",
+  mtgo: "Magic Online"
+};
+
+export interface Filters {
+  /** The colours the deck may play, by their letters, or `C` alone for a deck of none. */
+  colours: readonly string[];
+  /** A card type, or none. */
+  type: string;
+  /** A format by Scryfall's key, in which every card found is legal, or none. */
+  format: string;
+  /** A game by Scryfall's key, in which every card found is, or none. */
+  game: string;
+  sort: Sort;
+}
+
+export const NO_FILTERS: Filters = {
+  colours: [],
+  type: "",
+  format: "",
+  game: "",
+  sort: "rank"
+};
+
+/**
+ * The filters as a search, for `search`'s `within`. The colours are those a deck is being built in, so a card is found when all its colours are among them: a deck of two colours plays the cards of each, of both, and of neither.
+ */
+export const withinOf = ({ colours, type, format, game }: Filters): string =>
+  [
+    colours.length === 0
+      ? ""
+      : `id<=${colours.includes("C") ? "c" : colours.join("").toLowerCase()}`,
+    type === "" ? "" : `t:${type.toLowerCase()}`,
+    format === "" ? "" : `f:${format}`,
+    game === "" ? "" : `game:${game}`
+  ]
+    .filter((term) => term !== "")
+    .join(" ");
+
+/** How many of the filters narrow what is found, which the order does not. */
+export const narrowing = (filters: Filters): number =>
+  withinOf(filters)
+    .split(" ")
+    .filter((term) => term !== "").length;
+
+/** The colours with one pressed: on if it was off, and off if it was on. Colourless is no colour, so it is chosen alone or not at all. */
+export const toggled = (
+  colours: readonly string[],
+  colour: string
+): string[] => {
+  if (colours.includes(colour)) {
+    return colours.filter((one) => one !== colour);
+  }
+  const kept = colour === "C" ? [] : colours.filter((one) => one !== "C");
+  // In Magic's order, whichever was pressed first.
+  return COLOURS.filter((one) => one === colour || kept.includes(one));
+};
+
+const kept = v.object({
+  colours: v.array(v.picklist(COLOURS)),
+  type: v.union([v.literal(""), v.picklist(TYPES)]),
+  format: v.pipe(v.string(), v.regex(/^[a-z]*$/u)),
+  game: v.union([v.literal(""), v.picklist(GAMES)]),
+  sort: v.picklist(SORTS.map(({ key }) => key))
+});
+
+/** Where the browser keeps the filters of one deck's search. */
+export const filtersKey = (did: string, rkey: string): string =>
+  `upkeep:filters:${did}/${rkey}`;
+
+/** The filters the browser kept, when they are filters this page can read: anything else, written by an older page or not at all, is none. */
+export const readFilters = (text: string | null): Filters => {
+  if (text === null) {
+    return NO_FILTERS;
+  }
+  try {
+    const read = v.safeParse(kept, JSON.parse(text));
+    return read.success ? read.output : NO_FILTERS;
+  } catch {
+    return NO_FILTERS;
+  }
+};
+
+/** Where the browser keeps the searches a person found cards by, whichever deck they were for. */
+export const RECENT_KEY = "upkeep:searches";
+
+/** How many searches are kept. */
+const RECENT = 6;
+
+/** The searches the browser kept, the last made first. */
+export const readRecent = (text: string | null): string[] => {
+  try {
+    const read = v.safeParse(v.array(v.string()), JSON.parse(text ?? "[]"));
+    return read.success ? read.output.slice(0, RECENT) : [];
+  } catch {
+    return [];
+  }
+};
+
+/** The searches with one more, which is now the last made: once, however it was spaced and in whatever case, and nothing for a search of no words. */
+export const remembered = (
+  recent: readonly string[],
+  search: string
+): string[] => {
+  const written = search.trim().replaceAll(/\s+/gu, " ");
+  if (written === "") {
+    return [...recent];
+  }
+  return [
+    written,
+    ...recent.filter((one) => one.toLowerCase() !== written.toLowerCase())
+  ].slice(0, RECENT);
+};

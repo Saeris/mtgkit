@@ -624,11 +624,19 @@ describe("searching", () => {
     expect(search.search("sol", { within: "f:tiny" }).problems).toEqual([
       "`tiny` is not a format: commander, standard, vintage."
     ]);
-    // What is given back is the search as it was read, both together, to say back.
+    // What is given back is the search as it was read, both together, to say back: one sentence, what was typed first, and an `or` kept apart from what it is within.
     expect(
       describeQuery(search.search("bolt", { within: "c:r mv<=2" }).query)
     ).toBe(
-      "(the colours include red and the mana value is at most 2) and the name includes “bolt”"
+      "the name includes “bolt” and the colours include red and the mana value is at most 2"
+    );
+    expect(
+      describeQuery(
+        search.search("t:instant or t:artifact", { within: "mv<=2 f:vintage" })
+          .query
+      )
+    ).toBe(
+      "(the type includes “instant” or the type includes “artifact”) and the mana value is at most 2 and it is legal in Vintage"
     );
     expect(search.search("", { within: "" }).query).toEqual({ kind: "all" });
   });

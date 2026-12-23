@@ -1,30 +1,34 @@
 // The editor's page searches the cards here, off its own thread: fetching the parts of the search file (src/search.ts, about 1.2 MB compressed the first time), reading them (about 90 ms on a desktop, more on a phone) and searching every card for each query as it is typed (up to 13 ms) would each hold up the page's typing. The page sends a query and which of its results it wants, and is sent those cards; the rules text, the larger half of the file, and the part with what fewer searches ask, are each fetched the first time a query reads them. The searching is `createCardSearch`'s, from @mtgkit/scrykit/dataset, which has its own tests.
 import {
   createCardSearch,
+  describeQuery,
   type CardSearch,
   type Found,
   type Sort
 } from "@mtgkit/scrykit/dataset";
 import type { SearchPaths } from "./search.ts";
 
-/** What the page asks: `count` of the cards a query finds, from the `from`th, of the search file at these addresses. */
+/** What the page asks: `count` of the cards a query finds, from the `from`th, of the search file at these addresses. `within` is what the page's filters ask, as a search of its own that every card found must answer too. */
 export interface Asked {
   id: number;
   parts: SearchPaths;
   query: string;
+  within?: string;
   sort?: Sort;
   from: number;
   count: number;
 }
 
-/** What the page is told: the cards, how many the query finds in all and what of it could not be read; or that the search file could not be had. */
+/** What the page is told: the cards, how many the query finds in all, the search said back in words as it was read, what of it could not be read, and the formats a search may ask for; or that the search file could not be had. */
 export type Answered =
   | {
       id: number;
       total: number;
       from: number;
       cards: Found[];
+      said: string;
       problems: string[];
+      formats: readonly string[];
     }
   | { id: number; failed: true };
 
@@ -75,23 +79,31 @@ const textOf = async (address: string): Promise<string> =>
 
 // The rows the last query found, so that more of the same results are not searched for again.
 let last:
-  | { key: string; search: CardSearch; rows: number[]; problems: string[] }
+  | {
+      key: string;
+      search: CardSearch;
+      rows: number[];
+      said: string;
+      problems: string[];
+    }
   | undefined;
 
 const answer = async ({
   id,
   parts,
   query,
+  within = "",
   sort = "rank",
   from,
   count
 }: Asked): Promise<Answered> => {
   try {
-    const key = `${sort}\n${query}`;
+    const key = `${sort}\n${within}\n${query}`;
+    const how = { sort, within };
     if (last?.key !== key) {
       reader ??= read(parts);
       let search = await reader;
-      let found = search.search(query, { sort });
+      let found = search.search(query, how);
       // A query may read both of the parts fetched when asked for, one after the other; a part already fetched and still needed could not be read, and the search has nothing to find.
       while (
         (found.needs === "text" || found.needs === "more") &&
@@ -114,18 +126,26 @@ const answer = async ({
           reader = read(parts);
           // oxlint-disable-next-line no-await-in-loop -- one part after another, twice at most.
           search = await reader;
-          found = search.search(query, { sort });
+          found = search.search(query, how);
         }
       }
-      last = { key, search, rows: found.rows, problems: found.problems };
+      last = {
+        key,
+        search,
+        rows: found.rows,
+        said: describeQuery(found.query),
+        problems: found.problems
+      };
     }
-    const { search, rows, problems } = last;
+    const { search, rows, said, problems } = last;
     return {
       id,
       total: rows.length,
       from,
       cards: rows.slice(from, from + count).map((row) => search.card(row)),
-      problems
+      said,
+      problems,
+      formats: search.formats
     };
   } catch {
     // Whatever was being fetched is fetched again for the next query.

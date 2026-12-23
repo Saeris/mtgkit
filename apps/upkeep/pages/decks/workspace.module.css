@@ -83,16 +83,23 @@
     padding-inline-end: 0.75rem;
   }
 
+  /* The field with what opens beside it, the filters on a line of their own that wraps, and under them what was found said in words. */
   .search {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.4rem 0.75rem;
+    gap: 0.4rem;
     padding-block-end: 0.5rem;
     padding-inline: 0.25rem;
   }
 
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
   .field {
+    flex: 1 1 0;
+    min-inline-size: 0;
     min-block-size: 2.5rem;
     padding: 0 0.75rem;
     border: 1px solid var(--border-strong);
@@ -147,8 +154,9 @@
     }
   }
 
-  .type {
+  .pick {
     min-block-size: 2.25rem;
+    max-inline-size: 100%;
     padding-inline: 0.5rem;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
@@ -158,10 +166,263 @@
     font-size: 0.9rem;
   }
 
-  .said {
-    grid-column: 1 / -1;
+  /* What opens beside the field: the filters, where they are not always shown, and how a search is written. */
+  .more,
+  .help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
+    padding-inline: 0.6rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    > svg {
+      inline-size: 1.1rem;
+      block-size: 1.1rem;
+    }
+
+    &:active {
+      scale: 0.96;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--surface-2);
+      }
+    }
+  }
+
+  /* Only where the filters are not always shown. How many narrow the search is said on it, since they do so shown or not. */
+  .more {
+    display: none;
+
+    &[aria-expanded="true"] {
+      background: var(--surface-2);
+    }
+
+    > b {
+      min-inline-size: 1.25rem;
+      padding-inline: 0.3rem;
+      border-radius: 1rem;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 0.75rem;
+      line-height: 1.25rem;
+      text-align: center;
+    }
+  }
+
+  .help {
+    padding-inline: 0;
+    color: var(--fg-muted);
+  }
+
+  /* What is said of the search, and beside it what undoes a search that found nothing. */
+  .told {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin: 0;
     color: var(--fg-muted);
     font-size: 0.8rem;
+  }
+
+  .said > b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  /* A term that could not be read, on a line of its own under what was found without it. */
+  .problem {
+    display: block;
+    color: var(--fg);
+  }
+
+  /* Something small to press that is said in words: clears the filters, forgets the searches. */
+  .clear {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.8rem;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+  }
+
+  .filters > .clear {
+    min-block-size: 2.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  /* The searches made before, each to make again: on one line that scrolls sideways where it is too long, so that the gallery under it does not move down by a line for each. */
+  .recent {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+
+    > ul {
+      display: flex;
+      gap: 0.35rem;
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0.15rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+      list-style: none;
+    }
+
+    & li > button {
+      max-inline-size: 16rem;
+      padding: 0.2rem 0.6rem;
+      border: 1px solid var(--border-strong);
+      border-radius: 1rem;
+      background: var(--surface);
+      color: var(--fg);
+      font: inherit;
+      overflow: clip;
+      text-overflow: ellipsis;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: var(--surface-2);
+        }
+      }
+    }
+  }
+
+  /* How a search is written: a panel over the middle of the page, as wide as its columns of terms need and no taller than the window. */
+  .how {
+    inline-size: min(52rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 8px 30px oklch(0 0 none / 0.25);
+    font-size: 0.85rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+
+    &::backdrop {
+      background: oklch(0 0 none / 0.3);
+    }
+
+    & header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-block-end: 0.35rem;
+    }
+
+    & header > button {
+      display: grid;
+      place-items: center;
+      inline-size: 2.25rem;
+      block-size: 2.25rem;
+      margin-inline-end: -0.5rem;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--fg-muted);
+      cursor: pointer;
+
+      > svg {
+        inline-size: 1.1rem;
+        block-size: 1.1rem;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: var(--surface-2);
+          color: var(--fg);
+        }
+      }
+    }
+
+    & h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    & h3 {
+      margin: 0 0 0.35rem;
+      color: var(--fg-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    & p {
+      margin: 0;
+      color: var(--fg-muted);
+      text-wrap: pretty;
+    }
+
+    & code {
+      font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+      font-size: 0.9em;
+      /* `<=` is two characters to type, and a font that draws them as one sign shows something that cannot be typed. */
+      font-variant-ligatures: none;
+    }
+
+    & ul {
+      display: grid;
+      gap: 0.3rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    & li {
+      display: grid;
+      grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 0.6rem;
+      color: var(--fg-muted);
+    }
+
+    & li > button {
+      justify-self: start;
+      padding: 0.15rem 0.45rem;
+      border: 1px solid var(--border);
+      border-radius: 0.35rem;
+      background: var(--surface-2);
+      color: var(--fg);
+      font: inherit;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: var(--border-strong);
+        }
+      }
+    }
+  }
+
+  .terms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+    gap: 1rem 1.5rem;
+    margin-block: 0.9rem;
   }
 
   /* As many cards across as there is room for, each no narrower than can be read, and the list scrolling under the search. */
@@ -735,17 +996,21 @@
       }
     }
 
-    .search {
-      grid-template-columns: minmax(0, 1fr);
+    /* The filters are opened from beside the field and take their room only while they are wanted: the cards found have little enough. The colours take a line, and the lists two a line under them. */
+    .more {
+      display: inline-flex;
     }
 
-    /* The colours and the type on one line under the field, the type taking what the colours leave. */
-    .filters {
-      flex-wrap: nowrap;
+    .filters:not([data-open]) {
+      display: none;
     }
 
-    .type {
-      flex: 1 1 0;
+    .colours {
+      flex-basis: 100%;
+    }
+
+    .pick {
+      flex: 1 1 40%;
       min-inline-size: 0;
     }
 

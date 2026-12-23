@@ -1,15 +1,31 @@
 // The cards a search finds, as their pictures, beside the deck they are added to: the search's field and its filters, and under them a gallery that fills what room there is and scrolls by itself, so that the deck beside it stays where it is. The search is the card index's own (@mtgkit/scrykit/dataset), run in a worker of the page (src/search.worker.ts) over a file the page fetches once, so every letter typed is answered here, with nothing asked of the server.
 // The pictures are Scryfall's, loaded from Scryfall's own image host by the id of the printing that stands for each card: a search shows hundreds that nobody adds, and the app's own copy of a picture (src/pictures.ts) is a write to R2 and bytes kept for good, which only a card on a deck's page is worth.
-import type { Found } from "@mtgkit/scrykit/dataset";
+import { formatName, type Found, type Sort } from "@mtgkit/scrykit/dataset";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
-import { Info, Minus } from "lucide-react";
+import { CircleHelp, Info, Minus, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  COLOURS,
+  GAME_NAMES,
+  NO_FILTERS,
+  RECENT_KEY,
+  SORTS,
+  TYPES,
+  narrowing,
+  readFilters,
+  readRecent,
+  remembered,
+  toggled,
+  withinOf
+} from "../../src/finding.ts";
 import { appHotkeys } from "../../src/hotkeys.ts";
 import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
 import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
 import { askCards, stopCards } from "../../src/searching.ts";
 import { useSettled } from "./_arena";
+import { useKept } from "./_kept";
+import { Syntax } from "./_syntax";
 import styles from "./workspace.module.css";
 
 /** How many cards are asked for at a time: about three screens of them. */
@@ -21,23 +37,34 @@ export interface Results {
   status: "none" | "searching" | "found" | "failed";
   total: number;
   cards: readonly Found[];
+  /** The search as it was read, filters and all, said in words; nothing for a search that asks nothing. */
+  said: string;
   /** What of the query could not be read, as sentences. */
   problems: readonly string[];
+  /** The formats a search may ask for, by Scryfall's keys; none until the cards are had. */
+  formats: readonly string[];
   /** Asks for the next cards of the same results, when there are more. */
   more: () => void;
 }
 
+const NO_FORMATS: readonly string[] = [];
+
 /**
- * The cards `query` finds in the search file at `parts`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
+ * The cards `query` finds in the search file at `parts` among those `within` finds, in the order `sort`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
  */
 export const useCardSearch = (
   parts: SearchPaths | null,
-  query: string
+  query: string,
+  within = "",
+  sort: Sort = "rank"
 ): Results => {
+  // What was found last stays until the next answer replaces it: a gallery emptied for the moment a search takes would flash at every letter.
   const [found, setFound] = useState<{
     total: number;
     cards: Found[];
+    said: string;
     problems: string[];
+    formats: readonly string[];
   }>();
   const [failed, setFailed] = useState(false);
   // The answers still wanted: the one to the query as it is now, and the one to the last call for more of it. Any other is to a query since replaced.
@@ -56,7 +83,14 @@ export const useCardSearch = (
         wanted.current = { ...wanted.current, more: mine, from };
       }
       void (async (): Promise<void> => {
-        const data = await askCards({ parts, query, from, count: PAGE });
+        const data = await askCards({
+          parts,
+          query,
+          within,
+          sort,
+          from,
+          count: PAGE
+        });
         const { first, more: next } = wanted.current;
         if ("failed" in data) {
           setFailed((before) => before || mine === first);
@@ -65,7 +99,9 @@ export const useCardSearch = (
           setFound({
             total: data.total,
             cards: data.cards,
-            problems: data.problems
+            said: data.said,
+            problems: data.problems,
+            formats: data.formats
           });
         } else if (mine === next) {
           setFound((before) =>
@@ -76,7 +112,7 @@ export const useCardSearch = (
         }
       })();
     },
-    [parts, query]
+    [parts, query, within, sort]
   );
   useEffect(() => {
     ask(0);
@@ -107,7 +143,9 @@ export const useCardSearch = (
       status,
       total: found?.total ?? 0,
       cards: found?.cards ?? [],
+      said: found?.said ?? "",
       problems: found?.problems ?? [],
+      formats: found?.formats ?? NO_FORMATS,
       more
     };
   }, [parts, failed, found, more]);
@@ -125,7 +163,6 @@ const hide = (event: React.SyntheticEvent<HTMLImageElement>): void => {
 /** A card being read is what the opened card is placed by. */
 const READ = { anchorName: "--reading" };
 
-const COLOURS = ["W", "U", "B", "R", "G", "C"] as const;
 const COLOUR_NAMES: Record<(typeof COLOURS)[number], string> = {
   W: "White",
   U: "Blue",
@@ -134,32 +171,6 @@ const COLOUR_NAMES: Record<(typeof COLOURS)[number], string> = {
   G: "Green",
   C: "Colourless"
 };
-const TYPES = [
-  "Creature",
-  "Instant",
-  "Sorcery",
-  "Artifact",
-  "Enchantment",
-  "Planeswalker",
-  "Battle",
-  "Land"
-];
-
-/** The query a search is sent: what was typed, and what the filters add to it, in the syntax a person could have typed. The colours are those a deck is being built in, so a card is found when all its colours are among them: a deck of two colours plays the cards of each, of both, and of neither. */
-const queryOf = (
-  text: string,
-  colours: ReadonlySet<string>,
-  type: string
-): string =>
-  [
-    text.trim(),
-    colours.size === 0
-      ? ""
-      : `id<=${[...colours].join("").toLowerCase() || "c"}`,
-    type === "" ? "" : `t:${type.toLowerCase()}`
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
 
 /** What a card's picture is called for whoever has the page read to them: the card, what it is, and how many of it the deck has. */
 const said = (
@@ -177,6 +188,8 @@ const said = (
 
 export interface FinderProps {
   search: SearchAddresses | null;
+  /** Where the browser keeps this deck's filters (src/finding.ts). */
+  filtersAt: string;
   /** How many copies the deck has of each card, by its name, on each board. */
   copies: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** The board cards are added to, and the one a card goes to instead when Shift is held. */
@@ -196,6 +209,7 @@ export interface FinderProps {
 
 export const Finder = ({
   search,
+  filtersAt,
   copies,
   board,
   other,
@@ -208,15 +222,21 @@ export const Finder = ({
   list
 }: FinderProps): React.JSX.Element => {
   const [text, setText] = useState("");
-  const [colours, setColours] = useState<ReadonlySet<string>>(() => new Set());
-  const [type, setType] = useState("");
+  // The filters are the deck's, kept by the browser: a deck is built in one format and its colours from one sitting to the next. The searches a card was found by are kept for every deck.
+  const [filters, keepFilters] = useKept(filtersAt, readFilters);
+  const [recent, keepRecent] = useKept(RECENT_KEY, readRecent);
+  // Whether the filters are shown where there is no room to always show them.
+  const [open, setOpen] = useState(false);
   // Searched once the typing pauses: each search is a few milliseconds, and a gallery redrawn for every letter is what would be seen.
-  const settled = useSettled(text, 120);
-  const query = useMemo(
-    () => queryOf(settled, colours, type),
-    [settled, colours, type]
+  const query = useSettled(text, 120).trim();
+  const within = useMemo(() => withinOf(filters), [filters]);
+  const narrowed = narrowing(filters);
+  const results = useCardSearch(
+    search?.parts ?? null,
+    query,
+    within,
+    filters.sort
   );
-  const results = useCardSearch(search?.parts ?? null, query);
   const { cards, more } = results;
   const titles = useMemo(
     () => new Map(boards.map(({ key, title }) => [key, title])),
@@ -226,23 +246,72 @@ export const Finder = ({
   const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setText(event.target.value);
   }, []);
-  const picked = useCallback((event: React.ChangeEvent<HTMLSelectElement>) => {
-    setType(event.target.value);
-  }, []);
-  const toggled = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-    const colour = event.currentTarget.dataset["colour"] ?? "";
-    setColours((before) => {
-      const next = new Set(before);
-      // Colourless is no colour: it is asked for alone, or not at all.
-      if (colour === "C" || before.has("C")) {
-        next.clear();
+  // One listener for every filter that is chosen from a list, each named for what it sets.
+  const picked = useCallback(
+    (event: React.ChangeEvent<HTMLSelectElement>) => {
+      const { name, value } = event.target;
+      const sort = SORTS.find(({ key }) => key === value)?.key;
+      if (name === "sort" && sort !== undefined) {
+        keepFilters({ ...filters, sort });
+      } else if (name === "type" || name === "format" || name === "game") {
+        keepFilters({ ...filters, [name]: value });
       }
-      if (!before.has(colour)) {
-        next.add(colour);
-      }
-      return next;
-    });
+    },
+    [filters, keepFilters]
+  );
+  const coloured = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      keepFilters({
+        ...filters,
+        colours: toggled(
+          filters.colours,
+          event.currentTarget.dataset["colour"] ?? ""
+        )
+      });
+    },
+    [filters, keepFilters]
+  );
+  // The order is not a filter: it is kept when the filters are cleared.
+  const cleared = useCallback(() => {
+    keepFilters({ ...NO_FILTERS, sort: filters.sort });
+  }, [filters.sort, keepFilters]);
+  const shown = useCallback(() => {
+    setOpen((before) => !before);
   }, []);
+  // A search made before is made again, and a term pressed in the help is added to what is typed; either way the field has the focus, to go on typing or down to the cards.
+  const again = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      setText(event.currentTarget.dataset["search"] ?? "");
+      field.current?.focus();
+    },
+    [field]
+  );
+  const forgotten = useCallback(() => {
+    keepRecent([]);
+    field.current?.focus();
+  }, [keepRecent, field]);
+  const termed = useCallback(
+    (term: string) => {
+      setText((before) => [before.trim(), term].filter(Boolean).join(" "));
+      field.current?.focus();
+    },
+    [field]
+  );
+  // A search is worth keeping once it found a card that was added.
+  const noted = useCallback(() => {
+    const next = remembered(recent, query);
+    if (next.join("\n") !== recent.join("\n")) {
+      keepRecent(next);
+    }
+  }, [recent, query, keepRecent]);
+  // The formats the cards know, and the one chosen even before they are had, so that what is kept shows as chosen at once.
+  const formats = useMemo(
+    () =>
+      filters.format === "" || results.formats.includes(filters.format)
+        ? results.formats
+        : [filters.format, ...results.formats],
+    [filters.format, results.formats]
+  );
 
   // More cards are asked for as the end of those shown comes near, by scrolling or by the arrow keys.
   const end = useRef<HTMLLIElement>(null);
@@ -293,9 +362,10 @@ export const Finder = ({
         onRead(card);
       } else {
         onAdd(card, event.shiftKey ? other : board);
+        noted();
       }
     },
-    [cardAt, onAdd, onRemove, onRead, board, other]
+    [cardAt, onAdd, onRemove, onRead, board, other, noted]
   );
 
   // While a card is open to be read, the one the focus comes to is the one shown: reading through what a search found is then one arrow a card.
@@ -333,6 +403,7 @@ export const Finder = ({
           const card = focused();
           if (card) {
             onAdd(card, board);
+            noted();
           }
         }
       },
@@ -342,6 +413,7 @@ export const Finder = ({
           const card = focused();
           if (card) {
             onAdd(card, other);
+            noted();
           }
         }
       },
@@ -382,20 +454,46 @@ export const Finder = ({
   return (
     <>
       <search className={styles.search}>
-        <input
-          ref={field}
-          type="search"
-          className={styles.field}
-          aria-label="Search the cards"
-          aria-describedby="search-said"
-          placeholder="Search the cards: a name, t:elf, o:draw, mv<=2, f:modern…"
-          autoComplete="off"
-          spellCheck={false}
-          disabled={search === null}
-          value={text}
-          onChange={typed}
-        />
-        <div className={styles.filters}>
+        <div className={styles.ask}>
+          <input
+            ref={field}
+            type="search"
+            className={styles.field}
+            aria-label="Search the cards"
+            aria-describedby="search-said"
+            placeholder="Search the cards: a name, t:elf, o:draw, mv<=2, pow>=4…"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={search === null}
+            value={text}
+            onChange={typed}
+          />
+          <button
+            type="button"
+            className={styles.more}
+            aria-expanded={open}
+            aria-controls="search-filters"
+            onClick={shown}
+          >
+            <SlidersHorizontal aria-hidden />
+            Filters
+            {narrowed > 0 ? <b>{narrowed}</b> : null}
+          </button>
+          <button
+            type="button"
+            className={styles.help}
+            popoverTarget="search-how"
+            aria-label="How to search"
+            title="How to search"
+          >
+            <CircleHelp aria-hidden />
+          </button>
+        </div>
+        <div
+          id="search-filters"
+          className={styles.filters}
+          data-open={open ? "" : undefined}
+        >
           <fieldset
             aria-label="Colours the deck may play"
             className={styles.colours}
@@ -406,21 +504,22 @@ export const Finder = ({
                 type="button"
                 className={styles.colour}
                 data-colour={colour}
-                aria-pressed={colours.has(colour)}
+                aria-pressed={filters.colours.includes(colour)}
                 aria-label={COLOUR_NAMES[colour]}
                 title={COLOUR_NAMES[colour]}
                 disabled={search === null}
-                onClick={toggled}
+                onClick={coloured}
               >
                 <Mana symbol={`{${colour}}`} cost />
               </button>
             ))}
           </fieldset>
           <select
-            className={styles.type}
+            name="type"
+            className={styles.pick}
             aria-label="Card type"
             disabled={search === null}
-            value={type}
+            value={filters.type}
             onChange={picked}
           >
             <option value="">Any type</option>
@@ -430,19 +529,104 @@ export const Finder = ({
               </option>
             ))}
           </select>
+          <select
+            name="format"
+            className={styles.pick}
+            aria-label="Format"
+            disabled={search === null}
+            value={filters.format}
+            onChange={picked}
+          >
+            <option value="">Any format</option>
+            {formats.map((one) => (
+              <option key={one} value={one}>
+                {formatName(one)}
+              </option>
+            ))}
+          </select>
+          <select
+            name="game"
+            className={styles.pick}
+            aria-label="Game"
+            disabled={search === null}
+            value={filters.game}
+            onChange={picked}
+          >
+            <option value="">Paper or online</option>
+            {Object.entries(GAME_NAMES).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            name="sort"
+            className={styles.pick}
+            aria-label="Order"
+            disabled={search === null}
+            value={filters.sort}
+            onChange={picked}
+          >
+            {SORTS.map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+          {narrowed > 0 ? (
+            <button type="button" className={styles.clear} onClick={cleared}>
+              Clear filters
+            </button>
+          ) : null}
         </div>
-        <output id="search-said" className={styles.said}>
-          {results.status === "none"
-            ? "There are no cards to search here just now. The deck can still be changed as text."
-            : results.status === "failed"
-              ? "The cards could not be loaded. Search again to try once more."
-              : results.status === "searching"
-                ? "Loading the cards…"
-                : [
-                    `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`,
-                    ...results.problems
-                  ].join(". ")}
-        </output>
+        <p className={styles.told}>
+          <output id="search-said" className={styles.said}>
+            {results.status === "none" ? (
+              "There are no cards to search here just now. The deck can still be changed as text."
+            ) : results.status === "failed" ? (
+              "The cards could not be loaded. Search again to try once more."
+            ) : results.status === "searching" ? (
+              "Loading the cards…"
+            ) : (
+              <>
+                <b>
+                  {results.total === 0
+                    ? "No cards"
+                    : `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`}
+                </b>
+                {results.said === "" ? "" : ` where ${results.said}`}
+                {results.problems.map((problem) => (
+                  <span key={problem} className={styles.problem}>
+                    {problem}
+                  </span>
+                ))}
+              </>
+            )}
+          </output>
+          {results.status === "found" && results.total === 0 && narrowed > 0 ? (
+            <button type="button" className={styles.clear} onClick={cleared}>
+              Search without the filters
+            </button>
+          ) : null}
+        </p>
+        {text === "" && recent.length > 0 ? (
+          <div className={styles.recent}>
+            <span id="search-recent">Searched before</span>
+            <ul aria-labelledby="search-recent">
+              {recent.map((one) => (
+                <li key={one}>
+                  <button type="button" data-search={one} onClick={again}>
+                    {one}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className={styles.clear} onClick={forgotten}>
+              Forget
+            </button>
+          </div>
+        ) : null}
+        <Syntax id="search-how" onPick={termed} />
       </search>
       {/* A list, and not a grid of cells: each card is one thing to press, and the arrows move between them by where they are. */}
       <ul ref={list} className={styles.gallery} aria-label="Cards found">
