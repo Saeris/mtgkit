@@ -313,19 +313,33 @@
   }
 
   /* What is said of the search, and beside it what undoes a search that found nothing. */
+  /* What was found, in words that take as many lines as they need, and at the end of their first line how the cards are shown. */
   .told {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: 0.25rem 0.75rem;
+    gap: 0.75rem;
     margin: 0;
     color: var(--fg-muted);
     font-size: 0.8rem;
   }
 
+  /* What can be done about what was found comes after the words, on their last line where it fits and not on a line of its own. */
+  .found > * + * {
+    margin-inline-start: 0.75rem;
+  }
+
   .said > b {
     color: var(--fg);
     font-weight: 600;
+  }
+
+  /* How the cards are shown, at the end of the line that counts them: smaller than a filter, as the line is, where a pointer is fine enough for it. */
+  .told > .view {
+    @media (hover: hover) and (pointer: fine) {
+      min-block-size: 1.75rem;
+      font-size: 0.8rem;
+    }
   }
 
   /* A term that could not be read, on a line of its own under what was found without it. */
@@ -345,11 +359,6 @@
     text-decoration: underline;
     text-underline-offset: 0.15em;
     cursor: pointer;
-  }
-
-  .filters > .clear {
-    min-block-size: 2.25rem;
-    padding-inline: 0.25rem;
   }
 
   /* The searches made before, each to make again: on one line that scrolls sideways where it is too long, so that the gallery under it does not move down by a line for each. */
@@ -542,6 +551,35 @@
     /* Offscreen cards are not drawn until they are near: a search shows hundreds. */
     content-visibility: auto;
     contain-intrinsic-size: auto 9.5rem auto 13.2rem;
+  }
+
+  /* A window as short as a laptop's has room for one row of pictures at that size and part of a second. Smaller, two whole rows are in sight, which is twice the cards before anything is scrolled; a list is one key away for more. */
+  @media (height < 50rem) {
+    .gallery {
+      grid-template-columns: repeat(auto-fill, minmax(min(7.25rem, 30%), 1fr));
+    }
+
+    .card {
+      contain-intrinsic-size: auto 7.25rem auto 10.1rem;
+    }
+  }
+
+  /* A window that is short and not wide has the filters on two lines of their own, which is half a row of cards: there they are opened from beside the field, as on a phone, and the F key opens them. */
+  @media (height < 50rem) and (width < 75rem) {
+    .more {
+      display: inline-flex;
+    }
+
+    .filters:not([data-open]) {
+      display: none;
+    }
+  }
+
+  /* The deck beside the search is a long list in a short column: its rows are as close as the buttons in them allow, where a pointer is fine enough to press those. */
+  @media (hover: hover) and (pointer: fine) {
+    .deck [data-row] {
+      padding-block: 0;
+    }
   }
 
   /* A card: its picture, over its name, cost and type, which show until the picture arrives and when it does not. */
@@ -896,11 +934,14 @@
       text-overflow: ellipsis;
     }
 
+    /* One line of them, and where the window has not room for them all, as many as fit whole: one that does not fit goes to a second line, which is not shown, and is not cut off part of the way through its words. */
     :global([data-legend]) {
       display: flex;
       flex: 0 1 auto;
-      gap: 1.1rem;
+      flex-wrap: wrap;
+      gap: 0 1.1rem;
       min-inline-size: 0;
+      block-size: 1.75rem;
       margin: 0;
       padding: 0;
       overflow: clip;
@@ -912,6 +953,7 @@
       flex: none;
       align-items: center;
       gap: 0.4rem;
+      block-size: 1.75rem;
       white-space: nowrap;
     }
 

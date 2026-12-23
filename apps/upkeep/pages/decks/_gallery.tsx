@@ -785,9 +785,51 @@ export const Finder = ({
               </option>
             ))}
           </select>
+        </div>
+        <p className={styles.told}>
+          <span className={styles.found}>
+            <output id="search-said" className={styles.said}>
+              {results.status === "none" ? (
+                "There are no cards to search here just now. The deck can still be changed as text."
+              ) : results.status === "failed" ? (
+                "The cards could not be loaded. Search again to try once more."
+              ) : results.status === "searching" ? (
+                "Loading the cards…"
+              ) : (
+                <>
+                  <b>
+                    {results.total === 0
+                      ? "No cards"
+                      : `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`}
+                  </b>
+                  {results.said === "" ? "" : ` where ${results.said}`}
+                  {results.problems.map((problem) => (
+                    <span key={problem} className={styles.problem}>
+                      {problem}
+                    </span>
+                  ))}
+                </>
+              )}
+            </output>
+            {/* Only of something typed: with nothing typed they are every plane and scheme there is, which nobody asked after. */}
+            {results.status === "found" && results.apart > 0 && query !== "" ? (
+              <button type="button" className={styles.clear} onClick={extras}>
+                {`Show ${count.format(results.apart)} more that no deck holds (planes, schemes and the like)`}
+              </button>
+            ) : null}
+            {/* Beside the sentence that says what the filters are, and not among them: one more thing in their line is a second line of them on a laptop, taken from the cards. Where they found nothing, it says what pressing it is for. */}
+            {narrowed > 0 ? (
+              <button type="button" className={styles.clear} onClick={cleared}>
+                {results.status === "found" && results.total === 0
+                  ? "Search without the filters"
+                  : "Clear filters"}
+              </button>
+            ) : null}
+          </span>
+          {/* How the cards found are shown is of the cards and not of what is searched for: at the end of the line that says how many there are, where a narrow window has it without opening the filters. */}
           <select
             name="shown"
-            className={styles.pick}
+            className={`${styles.pick} ${styles.view}`}
             aria-label="Show as"
             value={shownAs}
             onChange={picked}
@@ -798,47 +840,6 @@ export const Finder = ({
               </option>
             ))}
           </select>
-          {narrowed > 0 ? (
-            <button type="button" className={styles.clear} onClick={cleared}>
-              Clear filters
-            </button>
-          ) : null}
-        </div>
-        <p className={styles.told}>
-          <output id="search-said" className={styles.said}>
-            {results.status === "none" ? (
-              "There are no cards to search here just now. The deck can still be changed as text."
-            ) : results.status === "failed" ? (
-              "The cards could not be loaded. Search again to try once more."
-            ) : results.status === "searching" ? (
-              "Loading the cards…"
-            ) : (
-              <>
-                <b>
-                  {results.total === 0
-                    ? "No cards"
-                    : `${count.format(results.total)} ${results.total === 1 ? "card" : "cards"}`}
-                </b>
-                {results.said === "" ? "" : ` where ${results.said}`}
-                {results.problems.map((problem) => (
-                  <span key={problem} className={styles.problem}>
-                    {problem}
-                  </span>
-                ))}
-              </>
-            )}
-          </output>
-          {/* Only of something typed: with nothing typed they are every plane and scheme there is, which nobody asked after. */}
-          {results.status === "found" && results.apart > 0 && query !== "" ? (
-            <button type="button" className={styles.clear} onClick={extras}>
-              {`Show ${count.format(results.apart)} more that no deck holds (planes, schemes and the like)`}
-            </button>
-          ) : null}
-          {results.status === "found" && results.total === 0 && narrowed > 0 ? (
-            <button type="button" className={styles.clear} onClick={cleared}>
-              Search without the filters
-            </button>
-          ) : null}
         </p>
         {text === "" && recent.length > 0 ? (
           <div className={styles.recent}>

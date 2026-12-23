@@ -1885,6 +1885,11 @@ describe("keeping decks in your own account", () => {
     const filtered =
       "1 card where the colour identity is within blue and green and the type includes “creature” and it is legal in Modern and it is on Arena";
     await expect.poll(async () => said.textContent()).toBe(filtered);
+    // What clears them is beside that sentence, which is where they are read, and not one more thing in their own line.
+    await page
+      .locator("#search-said + button")
+      .filter({ hasText: /^Clear filters$/u })
+      .waitFor();
 
     // A deck is built in one format and its colours from one sitting to the next: the filters are the deck's, kept by the browser, and no other deck's.
     await page.reload();
@@ -2012,7 +2017,10 @@ describe("keeping decks in your own account", () => {
       page.getByRole("button", { name: "Green", exact: true }).isVisible()
     ).resolves.toBe(false);
     await filters.click();
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    // What clears the filters is after the sentence that says what they are, shown or put away; where they found nothing, as here, it says what pressing it is for.
+    await page
+      .getByRole("button", { name: "Search without the filters" })
+      .click();
     const shut = page.getByRole("button", { name: "Filters", exact: true });
     await shut.click();
     const white = page.getByRole("button", { name: "White", exact: true });
