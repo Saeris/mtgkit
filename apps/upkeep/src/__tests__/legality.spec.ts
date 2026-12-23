@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { checkOf } from "../legality.ts";
+import { besideOf, checkOf } from "../legality.ts";
 import { catalogue, commanderDeck } from "./commander-deck.ts";
 
 // Scryfall's word on each card, which the fixture's cards are without: legal in Commander, and in nothing else.
@@ -7,6 +7,17 @@ const cards = catalogue.cards.map((card) => ({
   ...card,
   legalities: { commander: "legal", modern: "not_legal" }
 }));
+
+// The key that changes where cards are added goes between the deck and what the format has beside it: a Commander deck has no sideboard, and its commander is the first card it is given.
+describe("the board beside the deck", () => {
+  it("is the commander's in a format that has one, and the sideboard in any other, in none, and in one not known here", () => {
+    expect(besideOf("commander")).toBe("commander");
+    expect(besideOf("brawl")).toBe("commander");
+    expect(besideOf("modern")).toBe("sideboard");
+    expect(besideOf("")).toBe("sideboard");
+    expect(besideOf("oathbreaker")).toBe("sideboard");
+  });
+});
 
 // A deck being built is not legal in anything until its last card is in, so "not legal" says nothing while it is built: what is said is how far along it is, and what would still be wrong with every card in.
 describe("a deck checked against the format it is built for", () => {
