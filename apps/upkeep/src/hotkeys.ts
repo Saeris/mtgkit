@@ -45,6 +45,19 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: { default: "-", alternates: ["Backspace", "Delete"] },
     meta: { name: "Take a copy away", group: "A card" }
   },
+  "card.count": {
+    // Four is the one shown, a playset being what is most often meant; the rest are the same shortcut.
+    hotkey: {
+      default: "4",
+      alternates: ["1", "2", "3", "5", "6", "7", "8", "9"]
+    },
+    meta: {
+      name: "Set how many copies",
+      description:
+        "A number from 1 to 9: that many of the card on the board, however many it had.",
+      group: "A card"
+    }
+  },
   "card.inspect": {
     hotkey: "I",
     meta: {
@@ -108,6 +121,10 @@ export const appHotkeys = defineAppHotkeys({
     }
   }
 });
+
+/** How many copies the key that ran `card.count` asks for: the number on it, or four where a person gave the shortcut a key that is no number. */
+export const copiesAsked = ({ key }: KeyboardEvent): number =>
+  /^[1-9]$/u.test(key) ? Number(key) : 4;
 
 /** The id, on every page, of the list of all of these (src/keys/drawer.tsx). */
 export const SHORTCUTS = "shortcuts";

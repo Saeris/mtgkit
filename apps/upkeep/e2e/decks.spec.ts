@@ -1778,6 +1778,36 @@ describe("keeping decks in your own account", () => {
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     // The deck beside the search is the deck as it now is.
     await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A number is that many of the card, however many there were: a playset is one press and not four, and one step to undo.
+    await page.keyboard.press("4");
+    await page.getByText("4 Llanowar Elves in the deck.").waitFor();
+    await page.getByText("5 cards · 1 sideboard").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A card opened to be read is added and taken away from where it is read, which is all a finger has: it has no keys, and the picture it would press is under what it is reading. The way out is there too, a finger having no Escape.
+    await page.keyboard.press("i");
+    const opened = page.locator("#reading");
+    await opened.getByText("1 in the deck").waitFor();
+    await opened
+      .getByRole("button", { name: "One more Llanowar Elves" })
+      .click();
+    await opened.getByText("2 in the deck").waitFor();
+    await page.getByText("3 cards · 1 sideboard").waitFor();
+    await opened
+      .getByRole("button", { name: "Take one Llanowar Elves away" })
+      .click();
+    await opened.getByText("1 in the deck").waitFor();
+    await opened.getByRole("button", { name: "Close" }).click();
+    await opened.waitFor({ state: "hidden" });
+    await page.getByText("2 cards · 1 sideboard").waitFor();
+    // The same key on a row of the deck's list.
+    await page.keyboard.press("d");
+    await page.keyboard.press("3");
+    await page.getByText(/^3 .+ in the deck\.$/u).waitFor();
+    await page.getByText("4 cards · 1 sideboard").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("2 cards · 1 sideboard").waitFor();
     await page.keyboard.press("ControlOrMeta+s");
     await page.getByRole("link", { name: "Edit the deck" }).waitFor();
 
@@ -2193,7 +2223,12 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await holds(6);
     await hands.getByText("6 cards, after a mulligan.").waitFor();
-    // What comes next has the focus, so the draw is one more press.
+    // What comes next has the focus, a frame after the card left, so the draw is one more press.
+    await expect
+      .poll(async () =>
+        draw.evaluate((button) => button === document.activeElement)
+      )
+      .toBe(true);
     await page.keyboard.press("Enter");
     await holds(7);
     await hands.getByText(/^Drew .+: 7 cards on turn 2\.$/u).waitFor();

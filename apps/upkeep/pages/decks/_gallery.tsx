@@ -26,7 +26,7 @@ import {
   toggled,
   withinOf
 } from "../../src/finding.ts";
-import { appHotkeys } from "../../src/hotkeys.ts";
+import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
 import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
 import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
 import { askCards, stopCards } from "../../src/searching.ts";
@@ -210,6 +210,8 @@ export interface FinderProps {
   boards: ReadonlyArray<{ key: string; title: string }>;
   onAdd: (card: Found, board: string) => void;
   onRemove: (card: Found, board: string) => void;
+  /** Leaves the board with that many of the card. */
+  onCount: (card: Found, board: string, count: number) => void;
   /** Opens the card to be read, placed by its picture. */
   onRead: (card: Found) => void;
   /** The card being read, whose picture the opened card is placed by. */
@@ -230,6 +232,7 @@ export const Finder = ({
   boards,
   onAdd,
   onRemove,
+  onCount,
   onRead,
   reading,
   searches,
@@ -451,6 +454,16 @@ export const Finder = ({
           const card = focused();
           if (card) {
             onRemove(card, board);
+          }
+        }
+      },
+      {
+        hotkey: appHotkeys["card.count"],
+        callback: (event): void => {
+          const card = focused();
+          if (card) {
+            onCount(card, board, copiesAsked(event));
+            noted();
           }
         }
       },
