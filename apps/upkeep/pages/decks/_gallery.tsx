@@ -22,11 +22,14 @@ import {
   GAME_NAMES,
   NO_FILTERS,
   RECENT_KEY,
+  SHOWN,
+  SHOWN_KEY,
   SORTS,
   TYPES,
   narrowing,
   readFilters,
   readRecent,
+  readShown,
   remembered,
   toggled,
   withinOf
@@ -38,6 +41,7 @@ import { askCards, stopCards } from "../../src/searching.ts";
 import { useSettled } from "./_arena";
 import { useKept } from "./_kept";
 import { Syntax } from "./_syntax";
+import { Drawn } from "./_view";
 import styles from "./workspace.module.css";
 
 /** How many cards are asked for at a time: about three screens of them. */
@@ -263,6 +267,8 @@ export const Finder = ({
   // The filters are the deck's, kept by the browser: a deck is built in one format and its colours from one sitting to the next. The searches a card was found by are kept for every deck.
   const [filters, keepFilters] = useKept(filtersAt, readFilters);
   const [recent, keepRecent] = useKept(RECENT_KEY, readRecent);
+  // As their pictures, or as a list: how a person likes to look, whichever deck it is for.
+  const [shownAs, keepShown] = useKept(SHOWN_KEY, readShown);
   // Whether the filters are shown where there is no room to always show them.
   const [open, setOpen] = useState(false);
   // Searched once the typing pauses: each search is a few milliseconds, and a gallery redrawn for every letter is what would be seen.
@@ -291,12 +297,17 @@ export const Finder = ({
       const sort = SORTS.find(({ key }) => key === value)?.key;
       if (name === "sort" && sort !== undefined) {
         keepFilters({ ...filters, sort });
+      } else if (name === "shown") {
+        keepShown(value === "list" ? "list" : "pictures");
       } else if (name === "type" || name === "format" || name === "game") {
         keepFilters({ ...filters, [name]: value });
       }
     },
-    [filters, keepFilters]
+    [filters, keepFilters, keepShown]
   );
+  useHotkey(appHotkeys["cards.shown"], () => {
+    keepShown(shownAs === "list" ? "pictures" : "list");
+  });
   const coloured = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       keepFilters({
@@ -693,6 +704,19 @@ export const Finder = ({
               </option>
             ))}
           </select>
+          <select
+            name="shown"
+            className={styles.pick}
+            aria-label="Show as"
+            value={shownAs}
+            onChange={picked}
+          >
+            {SHOWN.map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
           {narrowed > 0 ? (
             <button type="button" className={styles.clear} onClick={cleared}>
               Clear filters
@@ -755,7 +779,12 @@ export const Finder = ({
         <Syntax id="search-how" onPick={termed} />
       </search>
       {/* A list, and not a grid of cells: each card is one thing to press, and the arrows move between them by where they are. */}
-      <ul ref={list} className={styles.gallery} aria-label="Cards found">
+      <ul
+        ref={list}
+        className={styles.gallery}
+        data-shown={shownAs}
+        aria-label="Cards found"
+      >
         {cards.map((card) => {
           const held = copies.get(card.name);
           const here = held?.get(board) ?? 0;
@@ -781,10 +810,13 @@ export const Finder = ({
               >
                 <span className={styles.words} aria-hidden>
                   <b>{card.name}</b>
-                  <span>{card.cost}</span>
                   <span>{card.type}</span>
+                  <span>
+                    <Drawn text={card.cost} />
+                  </span>
                 </span>
-                {card.id === undefined ? null : (
+                {/* A list asks Scryfall for no pictures: the one of a card opened to be read is the app's own. */}
+                {card.id === undefined || shownAs === "list" ? null : (
                   <img
                     src={pictureOf(card.id, "normal")}
                     srcSet={`${pictureOf(card.id, "small")} 146w, ${pictureOf(card.id, "normal")} 488w`}

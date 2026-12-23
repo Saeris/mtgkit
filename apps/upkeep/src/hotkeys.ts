@@ -23,6 +23,15 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: "D",
     meta: { name: "The deck's list", group: "Go to" }
   },
+  "cards.shown": {
+    hotkey: "V",
+    meta: {
+      name: "Pictures or a list",
+      description:
+        "Shows the cards found as their pictures, or as a list of their names, types and costs.",
+      group: "The cards found"
+    }
+  },
   "card.add": {
     // Not Enter, which presses whatever has the focus: a card found, which adds it, and a card of the deck, which opens it to be read.
     hotkey: { default: "+", alternates: ["="] },

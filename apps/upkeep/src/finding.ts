@@ -114,6 +114,20 @@ export const readFilters = (text: string | null): Filters => {
 /** Where the browser keeps the searches a person found cards by, whichever deck they were for. */
 export const RECENT_KEY = "upkeep:searches";
 
+/** Under which the browser keeps how the cards found are shown, for every deck: it is how a person likes to look for cards. */
+export const SHOWN_KEY = "upkeep:shown";
+
+/** The ways the cards found are shown: as their pictures, or as a list of their names, types and costs, which shows four times as many at once. */
+export const SHOWN = [
+  { key: "pictures", name: "Pictures" },
+  { key: "list", name: "A list" }
+] as const;
+export type Shown = (typeof SHOWN)[number]["key"];
+
+/** The way the browser kept, and pictures for anything else. */
+export const readShown = (text: string | null): Shown =>
+  text === JSON.stringify("list") ? "list" : "pictures";
+
 /** How many searches are kept. */
 const RECENT = 6;
 

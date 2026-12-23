@@ -5,6 +5,7 @@ import {
   NO_FILTERS,
   readFilters,
   readRecent,
+  readShown,
   remembered,
   toggled,
   withinOf
@@ -97,5 +98,12 @@ describe("the searches made before", () => {
     expect(readRecent(null)).toEqual([]);
     expect(readRecent('{"a":1}')).toEqual([]);
     expect(readRecent("[")).toEqual([]);
+  });
+
+  it("shows the cards found as the browser kept, and as their pictures to a browser that kept nothing or something else", () => {
+    expect(readShown(JSON.stringify("list"))).toBe("list");
+    expect(readShown(JSON.stringify("pictures"))).toBe("pictures");
+    expect(readShown(null)).toBe("pictures");
+    expect(readShown(JSON.stringify("table"))).toBe("pictures");
   });
 });
