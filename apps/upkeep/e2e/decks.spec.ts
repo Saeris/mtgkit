@@ -1987,7 +1987,16 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe(false);
     await filters.click();
     await page.getByRole("button", { name: "Clear filters" }).click();
-    await page.getByRole("button", { name: "Filters", exact: true }).waitFor();
+    const shut = page.getByRole("button", { name: "Filters", exact: true });
+    await shut.click();
+    const white = page.getByRole("button", { name: "White", exact: true });
+    await white.waitFor({ state: "hidden" });
+    // The filters are a key away from wherever the focus is, as the search and the cards are, and the key shows them where they are put away.
+    await page.keyboard.press("f");
+    await white.waitFor();
+    await expect
+      .poll(async () => white.evaluate((one) => one === document.activeElement))
+      .toBe(true);
 
     // Left as it was found: the deck unchanged, and nothing kept that the rest of the run would meet.
     await field.fill("");

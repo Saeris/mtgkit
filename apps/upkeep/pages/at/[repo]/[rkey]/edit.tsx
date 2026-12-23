@@ -129,6 +129,7 @@ const hintsFor = (
   }
   return [
     { id: "go.search", does: "Search" },
+    { id: "go.filters", does: "Filters" },
     { id: "go.cards", does: "Cards" },
     { id: "go.deck", does: "Deck" },
     { id: "deck.undo", does: "Undo" },
