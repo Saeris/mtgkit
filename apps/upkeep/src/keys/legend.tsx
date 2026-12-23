@@ -1,9 +1,11 @@
 // What the keys do where the focus is now, said along the foot of the screen as a game says what its controller's buttons do: a shortcut nobody is told of is a shortcut nobody uses, and a list of them all, opened and searched, is a way round the page that takes more presses than it saves. Each is drawn from the app's declared shortcuts, so it shows the keys a person chose for it, in the names their keyboard has for them.
 import {
+  useAppHotkeyList,
   useAppHotkeys,
   useFormatForDisplay,
   type AppHotkeyId
 } from "@tanstack/react-hotkeys";
+import { useCallback, useMemo } from "react";
 
 /** What the legend says of one thing to press: a declared shortcut by its id, or keys that are the platform's own and not a shortcut (Enter on a button, an arrow), and what they do, in a word or two. */
 export type Hint =
@@ -25,6 +27,24 @@ export const Keys = ({
   </kbd>
 );
 
+type Shown = Parameters<ReturnType<typeof useFormatForDisplay>>[0];
+
+/** What turns a shortcut's keys into what is written on their caps, one after another: the keys of a chord, or of every step of a sequence. No caps for a shortcut a person has left with no keys. */
+export const useKeysOf = (): ((
+  hotkey: Shown | null | undefined
+) => string[]) => {
+  const format = useFormatForDisplay();
+  return useCallback(
+    (hotkey) =>
+      hotkey === null || hotkey === undefined
+        ? []
+        : [format(hotkey, { parts: true })].flat(
+            2 /* a sequence is steps of keys */
+          ),
+    [format]
+  );
+};
+
 export const Legend = ({
   hints,
   label
@@ -33,20 +53,27 @@ export const Legend = ({
   label: string;
 }): React.JSX.Element => {
   const declared = useAppHotkeys();
-  const format = useFormatForDisplay();
+  const listed = useAppHotkeyList();
+  const keysOf = useKeysOf();
+  // The shortcuts that are turned off just now, as single keys are when a person has turned them off: a key that does nothing is not said.
+  const off = useMemo(
+    () =>
+      new Set<string>(
+        listed
+          .filter(({ status }) => status === "suspended")
+          .map(({ appHotkey }) => appHotkey.id)
+      ),
+    [listed]
+  );
   return (
     <ul data-legend="" aria-label={label}>
       {hints.map((hint) => {
-        const hotkey = "id" in hint ? declared[hint.id].hotkey : undefined;
-        // The keys of a chord, or of every step of a sequence, one after another.
         const parts =
-          hotkey === undefined
-            ? ["keys" in hint ? hint.keys : ""]
-            : hotkey === null
+          "id" in hint
+            ? off.has(hint.id)
               ? []
-              : [format(hotkey, { parts: true })].flat(
-                  2 /* a sequence is steps of keys */
-                );
+              : keysOf(declared[hint.id].hotkey)
+            : [hint.keys];
         // A shortcut a person has left with no keys is nothing to press.
         return parts.length === 0 ? null : (
           <li key={"id" in hint ? hint.id : hint.keys}>

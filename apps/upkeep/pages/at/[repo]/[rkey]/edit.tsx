@@ -5,7 +5,7 @@ import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
-import { Redo2, Undo2 } from "lucide-react";
+import { Keyboard, Redo2, Undo2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -35,7 +35,8 @@ import {
   type Kept
 } from "../../../../src/draft.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
-import { appHotkeys } from "../../../../src/hotkeys.ts";
+import { appHotkeys, SHORTCUTS } from "../../../../src/hotkeys.ts";
+import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
 import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
 import { legalityOf } from "../../../../src/legality.ts";
@@ -55,6 +56,11 @@ import type { Props } from "./edit.server";
 
 /** Whether something is open over the page, as the list as text is: the page's own shortcuts are not for what is under it. */
 const over = (): boolean => document.querySelector("dialog[open]") !== null;
+
+/** Opens the list of every shortcut, which the layout draws on every page. */
+const shortcuts = (): void => {
+  toggleShortcuts(SHORTCUTS);
+};
 
 /** Where a card opened from the gallery is placed: by its picture there. */
 const PLACED = { positionAnchor: "--reading" };
@@ -913,6 +919,10 @@ const EditDeck = ({
       <footer className={space.foot}>
         <output>{said}</output>
         <Legend hints={hints} label="What the keys do here" />
+        <button type="button" className={space.all} onClick={shortcuts}>
+          <Keyboard aria-hidden />
+          All shortcuts
+        </button>
       </footer>
       <div className={space.tabs}>
         <button

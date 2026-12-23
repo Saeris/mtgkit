@@ -1,5 +1,6 @@
-/* The page's own rules sit above the icons' (`mtgkit`, where @mtgkit/keyrune's stylesheet puts itself), and the pages' CSS modules above both. */
-@layer reset, tokens, mtgkit, base, components;
+/* The page's own rules sit above the icons' (`mtgkit`, where @mtgkit/keyrune's stylesheet puts itself), and the pages' CSS modules above both. How keys and the list of shortcuts look (src/keys) is under the pages' modules, which place them. It is imported here, after the order is said and not from the components that draw them: a layer first named anywhere else would be the lowest of all, and take every other layer's place with it. */
+@layer reset, tokens, mtgkit, base, keys, components;
+@import "../src/keys/keys.css" layer(keys);
 
 @layer reset {
   *,

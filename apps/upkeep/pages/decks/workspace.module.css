@@ -383,28 +383,42 @@
       white-space: nowrap;
     }
 
-    :global([data-keys]) {
+    /* What opens the list of every shortcut: at the end of the line, and never cut from it. */
+    .all {
       display: inline-flex;
-      gap: 0.2rem;
+      flex: none;
+      align-items: center;
+      gap: 0.35rem;
+      min-block-size: 1.6rem;
+      padding: 0 0.5rem;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: none;
+      color: inherit;
       font: inherit;
-    }
+      cursor: pointer;
 
-    :global([data-keys] > kbd) {
-      min-inline-size: 1.5rem;
-      padding: 0.05rem 0.35rem;
-      border: 1px solid var(--border-strong);
-      border-block-end-width: 2px;
-      border-radius: 5px;
-      background: var(--surface);
-      color: var(--fg);
-      font-family: var(--font-body);
-      font-size: 0.75rem;
-      text-align: center;
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: var(--border-strong);
+          color: var(--fg);
+        }
+      }
+
+      &:active {
+        background: color-mix(in oklch, var(--fg) 12%, transparent);
+      }
+
+      > svg {
+        inline-size: 1rem;
+        block-size: 1rem;
+      }
     }
 
     /* Where there is no keyboard to press them on, the keys are not said. */
     @media (hover: none) and (pointer: coarse) {
-      :global([data-legend]) {
+      :global([data-legend]),
+      .all {
         display: none;
       }
     }
