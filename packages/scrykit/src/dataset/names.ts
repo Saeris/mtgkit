@@ -64,7 +64,7 @@ export const normalizeName = (name: string): string =>
   "";
 
 /** How many slips a name may be from a card's to be near it: one in a name shorter than ten letters, two from ten, and three from fifteen. */
-const tolerance = (length: number): number =>
+export const tolerance = (length: number): number =>
   Math.min(3, Math.max(1, Math.floor(length / 5)));
 
 /** Candidates offered for a name near several cards, at most. */
