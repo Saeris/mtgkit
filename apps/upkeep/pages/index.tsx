@@ -1,12 +1,36 @@
 import { band } from "@mtgkit/decklist-tile/view";
 import { resolveSymbol } from "@mtgkit/mana";
 import { Mana } from "@mtgkit/react";
-import { Link } from "@void/react";
-import { useMemo } from "react";
+import { action, Link } from "@void/react";
+import { useActionState, useMemo } from "react";
 import { useBroken } from "./decks/_broken";
 import { Credit } from "./decks/_credit";
 import styles from "./index.module.css";
 import type { Props } from "./index.server";
+
+/** The two ways a deck begins: with no cards, saved at once and opened in its editor to be built by searching, or from a list pasted on the import's page. */
+const Start = (): React.JSX.Element => {
+  // What went wrong, when the deck could not be made. When it could, the action answers with the way to its editor, and the router follows it.
+  const [problem, start, starting] = useActionState(async () => {
+    const result = await action("/?start");
+    return result.ok ? undefined : result.error.message;
+  }, undefined);
+  return (
+    <form action={start} className={styles.ways}>
+      {problem ? (
+        <p className="problem" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <button type="submit" className="button" disabled={starting}>
+        {starting ? "Starting…" : "New deck"}
+      </button>
+      <Link href="/decks/new" className="button quiet">
+        Import a deck
+      </Link>
+    </form>
+  );
+};
 
 /** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. */
 const Tile = ({
@@ -126,9 +150,7 @@ const Home = ({ problem, decks }: Props): React.JSX.Element => (
       <>
         <div className={styles.head}>
           <h1>Your decks</h1>
-          <Link href="/decks/new" className="button">
-            Import a deck
-          </Link>
+          <Start />
         </div>
         {decks.length > 0 ? (
           <ul className={styles.decks}>
@@ -138,7 +160,7 @@ const Home = ({ problem, decks }: Props): React.JSX.Element => (
           </ul>
         ) : (
           <p className={`${styles.empty} muted`}>
-            No decks yet. Import one from MTG Arena to start.
+            No decks yet. Start a new one, or import one from MTG Arena.
           </p>
         )}
       </>

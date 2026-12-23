@@ -327,6 +327,15 @@ const save = async (on: Page = page): Promise<void> => {
   await expect.poll(where).toBe(deck);
 };
 
+/** Deletes the deck of that name from the list of decks, and waits for the list to be back. */
+const remove = async (called: string): Promise<void> => {
+  await page.goto(origin);
+  await page.getByRole("link", { name: called, exact: true }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete this deck" }).click();
+  await page.getByRole("link", { name: "Import a deck" }).waitFor();
+};
+
 describe("keeping decks in your own account", () => {
   beforeAll(async () => {
     terrarium = await createTerrarium();
@@ -2516,6 +2525,72 @@ describe("keeping decks in your own account", () => {
     await hands.waitFor({ state: "hidden" });
     await page.goto(origin);
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
+  });
+
+  // A deck is as often begun from nothing as from a list. Without this the editor, which finds cards and adds them, was reached only by pasting an export of some other deck first.
+  it("starts a deck with no cards from the list of decks, in its editor, to be built by searching", async () => {
+    const before = await listDecks(repo, alice.did);
+    await page.getByRole("button", { name: "New deck" }).click();
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await field.waitFor();
+    // Saved at once, with no cards, so that the deck has an address and the editor a record to save over.
+    const after = await listDecks(repo, alice.did);
+    const made = after.find(
+      ({ uri }) => !before.some((one) => one.uri === uri)
+    );
+    expect(after).toHaveLength(before.length + 1);
+    expect(made?.deck).toMatchObject({ name: "New deck", slots: [] });
+    expect(decodeURIComponent(new URL(page.url()).pathname)).toBe(
+      `/at/${alice.did}/${made?.uri.split("/").at(-1)}/edit`
+    );
+    // Its name is there to be changed, and where its cards will be says so while there are none.
+    const name = page.getByLabel("Deck name");
+    await expect(name.inputValue()).resolves.toBe("New deck");
+    const none = page.getByText("No cards yet.");
+    await none.waitFor();
+    await name.fill("From nothing");
+    await field.fill("llanowar");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    await none.waitFor({ state: "hidden" });
+    await save();
+    await page.getByRole("heading", { name: "From nothing" }).waitFor();
+    const kept = (await listDecks(repo, alice.did)).find(
+      ({ uri }) => uri === made?.uri
+    );
+    expect(kept?.deck).toMatchObject({
+      name: "From nothing",
+      slots: [{ quantity: 1, card: { name: "Llanowar Elves" } }]
+    });
+    // From any page, by the field that finds anything: the same deck with no cards, in its editor.
+    const palette = page.getByRole("dialog", { name: "Find anything" });
+    await expect
+      .poll(async () => {
+        if (!(await palette.isVisible())) {
+          await page.keyboard.press("ControlOrMeta+k");
+        }
+        return palette.isVisible();
+      })
+      .toBe(true);
+    await page.keyboard.type("new deck");
+    await palette
+      .getByRole("option", { selected: true })
+      .filter({ hasText: "New deck" })
+      .waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/edit");
+    await page.getByText("No cards yet.").waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length + 2
+    );
+    // The list of decks as it was, for what follows: neither deck is wanted by it.
+    await remove("New deck");
+    await remove("From nothing");
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length
+    );
   });
 
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {

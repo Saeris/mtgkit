@@ -676,6 +676,11 @@
     grid-template-columns: auto 1fr auto 1.1rem auto;
   }
 
+  .none {
+    margin-block: 1rem 0;
+    color: var(--fg-muted);
+  }
+
   /* A name is read whole where the deck is built: beside the cards found the column is narrow, and a name cut short is one of several (Monastery Swiftspear, Monastery Mentor). It takes a second line and the row grows by it. */
   .editing .cards .name {
     overflow: visible;
