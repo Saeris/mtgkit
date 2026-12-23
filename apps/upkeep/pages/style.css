@@ -115,7 +115,8 @@
     text-decoration: none;
     cursor: pointer;
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
       opacity: 0.6;
       cursor: progress;
     }
@@ -255,6 +256,27 @@
 
   .muted {
     color: var(--fg-muted);
+  }
+
+  /* A name in two parts (src/ends.tsx), on a line that does not wrap: where there is not the room for it the first part is cut, with an ellipsis, and the second, its last word, stays. The second gives way not at all, and is cut only where the row is narrower than that word alone: were it to give way by the hundredth of a pixel that a share of the shortfall comes to, the browser would cut it too. The space the second begins with is kept, since it is the space between the two. */
+  [data-ends] {
+    display: flex;
+    white-space: pre;
+
+    > * {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    > :first-child {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+    }
+
+    > :last-child {
+      flex: none;
+      max-inline-size: 100%;
+    }
   }
 
   /* Something went wrong, said where it did. */

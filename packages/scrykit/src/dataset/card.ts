@@ -36,6 +36,10 @@ export const card = v.pipe(
     rarity: v.optional(v.string()),
     // Where the card stands among those Commander decks on EDHREC play most, 1 the most played. The card's own, the same on every printing of it; none for a card EDHREC has no count of.
     edhrec_rank: v.optional(v.number()),
+    // The mana the card can make, by Scryfall's letters for it (`W`, `U`, `B`, `R`, `G`, and `C` for colourless), where it makes any: what a deck's costs are weighed against.
+    produced_mana: v.optional(v.array(v.string())),
+    // The card's keyword abilities and ability words by Scryfall's names for them (`Flying`, `First strike`, `Landfall`), where it has any: what a card read can be asked for more of, without the part of the search file that has every card's.
+    keywords: v.optional(v.array(v.string())),
     ...rules,
     ...pictures,
     card_faces: v.optional(
@@ -53,12 +57,14 @@ export const card = v.pipe(
     )
   }),
   // A card whose two sides are each a whole card (Scryfall's `reversible_card`, which the Jurassic World lands on Arena are) has no mana value, type or Oracle id of its own: each side has them. They are read from the sides, the front's first, so that every card has them in one place. A card refused for lacking them would take its whole deck with it.
-  v.transform(({ oracle_id, cmc, type_line, ...read }) => {
+  v.transform(({ oracle_id, cmc, type_line, keywords, ...read }) => {
     const [front] = read.card_faces ?? [];
     const identity = oracle_id ?? front?.oracle_id;
     return {
       ...read,
       ...(identity === undefined ? {} : { oracle_id: identity }),
+      // Scryfall writes an empty list on a card with none, which is half the printings there are: none is kept for those.
+      ...(keywords === undefined || keywords.length === 0 ? {} : { keywords }),
       cmc: cmc ?? front?.cmc ?? 0,
       type_line:
         type_line ??

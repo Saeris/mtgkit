@@ -5,7 +5,7 @@ import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
-import { Keyboard, Redo2, Undo2 } from "lucide-react";
+import { Keyboard, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -23,19 +23,26 @@ import {
   moved,
   nameAt,
   printingOf,
+  keeping,
+  madeFrom,
   readKept,
   redone,
   same,
+  savedAt,
+  numbered,
   taken,
-  toKeep,
   undone,
   withQuantity,
   type Draft,
   type History,
   type Kept
 } from "../../../../src/draft.ts";
+import { ago } from "../../../../src/ago.ts";
+import { answered } from "../../../../src/answered.ts";
+import { busy } from "../../../../src/busy.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
-import { appHotkeys, SHORTCUTS } from "../../../../src/hotkeys.ts";
+import { Ends } from "../../../../src/ends.tsx";
+import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
 import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
 import {
@@ -44,7 +51,17 @@ import {
   type Finds
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
-import { legalityOf } from "../../../../src/legality.ts";
+import { besideOf, checkOf, legalityOf } from "../../../../src/legality.ts";
+import {
+  counted,
+  filtersKey,
+  likeOf,
+  pictureOf,
+  readFilters,
+  readRecent,
+  RECENT_KEY,
+  sketchOf
+} from "../../../../src/finding.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions, unknownIn } from "../../../../src/unknown.ts";
 import {
@@ -54,8 +71,9 @@ import {
   type Judged
 } from "../../../decks/_arena";
 import { Finder, useFinderKeys } from "../../../decks/_gallery";
+import { useKept } from "../../../decks/_kept";
 import { Hands } from "../../../decks/_hands";
-import { Deck, Oracle, type Editor } from "../../../decks/_view";
+import { Deck, Drawn, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
 import form from "../../../decks/new.module.css";
 import space from "../../../decks/workspace.module.css";
@@ -71,6 +89,9 @@ const shortcuts = (): void => {
 
 /** Where a card opened from the gallery is placed: by its picture there. */
 const PLACED = { positionAnchor: "--reading" };
+
+/** How long a card's record may take, in milliseconds, before the card is opened without it. Longer than the server takes to answer where the connection is good, so that a card there opens once and whole: one that opened with less and was filled in a moment later would be drawn twice, and would move as it grew, since it is placed by its middle. */
+const SOON = 400;
 
 /** The boards a card can be moved to, in the order a deck is read. */
 const BOARDS = [
@@ -97,8 +118,10 @@ const hintsFor = (
     return [
       { keys: "↵", does: `Add to the ${titleOf(board).toLowerCase()}` },
       { id: "card.add.other", does: titleOf(other) },
+      { keys: "1–9", does: "That many" },
       { id: "card.remove", does: "Take away" },
       { id: "card.inspect", does: "Read" },
+      { id: "cards.shown", does: "List view" },
       { id: "board.switch", does: "Other board" },
       { id: "go.deck", does: "Deck" },
       { id: "go.search", does: "Search" }
@@ -109,6 +132,7 @@ const hintsFor = (
       { keys: "↵", does: "Read" },
       { id: "card.add", does: "One more" },
       { id: "card.remove", does: "One fewer" },
+      { keys: "1–9", does: "That many" },
       { id: "card.move", does: "Move" },
       { id: "deck.stats", does: "Statistics" },
       { id: "deck.hand", does: "Sample hand" },
@@ -124,6 +148,7 @@ const hintsFor = (
   }
   return [
     { id: "go.search", does: "Search" },
+    { id: "go.filters", does: "Filters" },
     { id: "go.cards", does: "Cards" },
     { id: "go.deck", does: "Deck" },
     { id: "deck.undo", does: "Undo" },
@@ -131,29 +156,29 @@ const hintsFor = (
   ];
 };
 
-const since = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-/** How long ago `at` was, said as a person says it. */
-const ago = (at: string): string => {
-  const minutes = Math.round((Date.parse(at) - Date.now()) / 60_000);
-  // Where the format would say "this minute", which reads as a time still going on.
-  if (minutes > -1) {
-    return "a moment ago";
-  }
-  if (minutes > -60) {
-    return since.format(minutes, "minute");
-  }
-  const hours = Math.round(minutes / 60);
-  return hours > -24
-    ? since.format(hours, "hour")
-    : since.format(Math.round(hours / 24), "day");
-};
-
 /** `cards` with those of `more` it does not have. */
 const joined = (cards: readonly Card[], more: readonly Card[]): Card[] => [
   ...cards,
   ...more.filter((card) => !cards.some(({ id }) => id === card.id))
 ];
+
+/** The searches a card was added from (src/finding.ts), from a browser that may refuse to say. */
+const recentSearches = (): string[] => {
+  try {
+    return readRecent(localStorage.getItem(RECENT_KEY));
+  } catch {
+    return [];
+  }
+};
+
+/** The draft the browser kept under `key`, from a browser that may refuse to say, as it may refuse to keep: then there is no draft, and the page is the deck. */
+const keptAt = (key: string): Kept | undefined => {
+  try {
+    return readKept(localStorage.getItem(key));
+  } catch {
+    return undefined;
+  }
+};
 
 /** What the browser is asked to keep, which it may refuse: it may have no room left, or keep nothing for this page. */
 const keep = (key: string, kept: Kept | undefined): void => {
@@ -218,7 +243,7 @@ const reduce = (state: State, change: Change): State => {
       ...state,
       history: changed(state.history, { name: kept.name, slots: kept.slots }),
       cards: joined(state.cards, kept.cards),
-      brought: kept,
+      brought: { ...kept, cid: madeFrom(kept, base, state.from) },
       asked: true
     };
   }
@@ -270,10 +295,12 @@ const AsText = ({
     setJudged(undefined);
     setProblem(undefined);
     try {
-      const reply = await action("/at/[repo]/[rkey]/edit?read", {
-        params: { repo, rkey },
-        data: { arena: sent, resolved: resolutions(sent, answerOf) }
-      });
+      const reply = await answered(
+        action("/at/[repo]/[rkey]/edit?read", {
+          params: { repo, rkey },
+          data: { arena: sent, resolved: resolutions(sent, answerOf) }
+        })
+      );
       if (reply.ok) {
         if (reply.result) {
           onRead(reply.result);
@@ -338,7 +365,7 @@ const AsText = ({
             </p>
           ) : null}
           <div className={form.actions}>
-            <button type="submit" className="button" disabled={reading}>
+            <button type="submit" className="button" {...busy(reading)}>
               {reading ? "Reading…" : "Apply"}
             </button>
             <button type="button" className="button quiet" onClick={close}>
@@ -351,8 +378,118 @@ const AsText = ({
   );
 };
 
+/**
+ * How many of a card a board has, as a field: a number typed is that many. A finger has no number keys, and a tap a copy is seventeen taps for a deck's Islands; the keys 1 to 9 stop at nine. Done when the field is left, so that 17 is one change to undo and not two, and until then it shows what is typed and not what the board has. Enter leaves it, by `onEnter`, which puts the focus somewhere: leaving is then the one way a number is done, where Enter doing it too would do it twice, and the keys that undo are the deck's again and not the field's. A window left for another is not the field left: the 1 on the way to 17 stays in the field. A field taken away before it is left, as what it is in may be shut by a press a browser does not move the focus for, is done as it goes.
+ */
+const Many = ({
+  held,
+  label,
+  onCount,
+  onEnter
+}: {
+  held: number;
+  label: string;
+  onCount: (count: number) => void;
+  onEnter: () => void;
+}): React.JSX.Element => {
+  // What is typed, while it is being typed.
+  const [typing, setTyping] = useState<string>();
+  // The same, for when the field is taken away: what is typed and not yet done.
+  const pending = useRef<string>(undefined);
+  // Whether the whole number is still chosen as the focus chose it, with nothing typed and no press since.
+  const chosen = useRef(false);
+  const begun = useCallback(
+    (event: React.FocusEvent<HTMLInputElement>) => {
+      // Come back to, from another window, it is as it was left.
+      if (typing === undefined) {
+        const { target: field } = event;
+        setTyping(field.value);
+        // Chosen whole, to be typed over: now, and again once the press that gave it the focus is done with, since Safari puts the caret where it was pressed after the focus is given, which undoes a choice made as it was. A finger's press is done with by the next frame; a mouse's when its button is let go, which is kept from moving the caret (`pressed`).
+        field.select();
+        chosen.current = true;
+        requestAnimationFrame(() => {
+          if (document.activeElement === field && chosen.current) {
+            field.select();
+          }
+        });
+      }
+    },
+    [typing]
+  );
+  const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    // Three digits, which no deck needs of a card and a list pasted in may have.
+    const digits = event.target.value.replaceAll(/\D/gu, "").slice(0, 3);
+    setTyping(digits);
+    pending.current = digits;
+    chosen.current = false;
+  }, []);
+  // The button let go after the press that gave the focus: it does not put the caret where it is, which would be in place of the whole number chosen. Any press after that is the field's own.
+  const pressed = useCallback((event: React.MouseEvent<HTMLInputElement>) => {
+    if (chosen.current) {
+      chosen.current = false;
+      event.preventDefault();
+    }
+  }, []);
+  const done = useCallback(
+    (text: string | undefined): void => {
+      if (text !== undefined && text !== "" && Number(text) !== held) {
+        onCount(Number(text));
+      }
+    },
+    [held, onCount]
+  );
+  const left = useCallback(
+    (event: React.FocusEvent<HTMLInputElement>) => {
+      // The window was left, and not the field, which the page still has the focus in.
+      if (document.activeElement === event.target) {
+        return;
+      }
+      done(typing);
+      setTyping(undefined);
+      pending.current = undefined;
+    },
+    [done, typing]
+  );
+  const last = useRef(done);
+  useEffect(() => {
+    last.current = done;
+  }, [done]);
+  useEffect(
+    () => (): void => {
+      last.current(pending.current);
+    },
+    []
+  );
+  const keyed = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        onEnter();
+      }
+    },
+    [onEnter]
+  );
+  return (
+    <input
+      // Digits, by a phone's number keys: not a number field, whose arrows are a second pair of the buttons beside it.
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      autoComplete="off"
+      enterKeyHint="done"
+      aria-label={label}
+      value={typing ?? String(held)}
+      onFocus={begun}
+      onChange={typed}
+      onBlur={left}
+      onKeyDown={keyed}
+      onMouseUp={pressed}
+    />
+  );
+};
+
 // A deck, changed by its owner on a page that is its page with a way to change each card: the counts, the boards the cards are on, its name, and the whole list as text. Each change is worked out here and shown at once, can be undone, and is kept by the browser until it is saved, as one change, or thrown away.
-const EditDeck = ({
+const Editor = ({
   did,
   rkey,
   cid,
@@ -399,7 +536,7 @@ const EditDeck = ({
     if (asked) {
       return;
     }
-    const kept = readKept(localStorage.getItem(key));
+    const kept = keptAt(key);
     const typed = nameField.current?.value;
     dispatch({
       type: "asked",
@@ -409,26 +546,45 @@ const EditDeck = ({
     });
   }, [asked, key, base]);
 
+  // The draft this page last had saved, while the page is still here: the router leaves for the deck's page a moment after a save, and until it has, the deck is that draft and no longer the one the page was given.
+  const saved = useRef<Draft | undefined>(undefined);
   // Every change is kept by the browser, with the version of the deck it was made to: a page closed, reloaded or left has it again. A draft that is the deck as saved is nothing to keep.
   useEffect(() => {
     if (asked) {
-      keep(key, dirty ? toKeep(draft, cards, from, new Date()) : undefined);
+      keep(key, keeping(draft, cards, from, new Date(), base, saved.current));
     }
-  }, [asked, key, dirty, draft, cards, from]);
+  }, [asked, key, base, draft, cards, from]);
 
-  // Which board a card found is added to, and the one it goes to with Shift held: the sideboard, or the deck while the sideboard is the one added to.
+  // Which board a card found is added to, and the one it goes to with Shift held: the board beside the deck, or the deck while that one is added to.
   const [board, setBoard] = useState<string>("mainboard");
-  const other = board === "sideboard" ? "mainboard" : "sideboard";
+  // The format the search is kept to is the one the deck is being built for: the deck is checked against it in sight, as cards are added, and what is beside the deck is what that format has there.
+  const [{ format: builtFor }] = useKept(filtersKey(did, rkey), readFilters);
+  const beside = besideOf(builtFor);
+  const other = board === beside ? "mainboard" : beside;
   // What was just done, said where it is seen and read out: a card added shows in the deck beside it, and a card that could not be added shows nowhere.
   const [said, setSaid] = useState("");
   const held = useMemo(() => copies(draft), [draft]);
   // The draft and the cards as they are now, for what is worked out after something was waited for.
   const latest = useRef(draft);
   const known = useRef(cards);
+  const building = useRef(builtFor);
   useEffect(() => {
     latest.current = draft;
     known.current = cards;
+    building.current = builtFor;
   });
+  /** What the format the deck is built for has against a card, once the draft is `next`: said with what was just done to it, since a second copy in a deck of singletons is a slip nine times in ten. */
+  const against = useCallback(
+    (next: Draft, called: string, card?: Card): string => {
+      const wrong = checkOf(
+        { $type: DECK, name: next.name, slots: next.slots, createdAt },
+        card === undefined ? known.current : [...known.current, card],
+        building.current
+      )?.wrong.get(called);
+      return wrong === undefined ? "" : ` ${wrong}`;
+    },
+    [createdAt]
+  );
   const deckList = useRef<HTMLElement>(null);
   // What goes from the list (a row whose last copy was taken, a card moved to another board) leaves the focus on the row that took its place. Left nowhere, the next arrow would start again from the top of the page.
   const stay = useCallback((): void => {
@@ -470,15 +626,37 @@ const EditDeck = ({
     }),
     [change, stay]
   );
+  // What the page asks of its server is asked one thing at a time: the router has one request in hand, and a second asked of it ends the first unanswered, which was a card pressed and never added, or a save that ended a card's looking up.
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback(async <T,>(ask: () => Promise<T>): Promise<T> => {
+    const before = turn.current;
+    const mine = (async (): Promise<T> => {
+      try {
+        await before;
+      } catch {
+        // What became of the one before is for whoever asked it.
+      }
+      return ask();
+    })();
+    turn.current = mine;
+    return mine;
+  }, []);
   // A card a search found, as Scryfall has it: asked of the server once, and kept with the deck's own.
   const lookups = useRef(new Map<string, Promise<Card | undefined>>());
   const lookUp = useCallback(
     async (id: string): Promise<Card | undefined> => {
-      const reply = await action("/at/[repo]/[rkey]/edit?cards", {
-        params: { repo, rkey },
-        data: { ids: [id] }
-      });
-      const [card] = reply.ok ? (reply.result?.cards ?? []) : [];
+      let card: Card | undefined;
+      try {
+        const reply = await inTurn(async () =>
+          action("/at/[repo]/[rkey]/edit?cards", {
+            params: { repo, rkey },
+            data: { ids: [id] }
+          })
+        );
+        [card] = reply.ok ? (reply.result?.cards ?? []) : [];
+      } catch {
+        // The server could not be asked, or the page was left while it was: no card, as when it has none.
+      }
       if (card === undefined) {
         // Asked again the next time: the server may have it then.
         lookups.current.delete(id);
@@ -487,13 +665,18 @@ const EditDeck = ({
       dispatch({ type: "cards", more: [card] });
       return card;
     },
-    [repo, rkey]
+    [repo, rkey, inTurn]
+  );
+  // The card as the page already has it, where it does: one of the deck's, or one looked up before.
+  const had = useCallback(
+    ({ id, name: called }: Found): Card | undefined =>
+      known.current.find((card) => card.id === id || card.name === called),
+    []
   );
   const cardOf = useCallback(
-    async ({ id, name: called }: Found): Promise<Card | undefined> => {
-      const have = known.current.find(
-        (card) => card.id === id || card.name === called
-      );
+    async (found: Found): Promise<Card | undefined> => {
+      const have = had(found);
+      const { id } = found;
       if (have !== undefined || id === undefined) {
         return have;
       }
@@ -502,31 +685,84 @@ const EditDeck = ({
       const card = await asking;
       return card;
     },
-    [lookUp]
+    [lookUp, had]
+  );
+  // What adding a card says once it is done, to whoever waits to say it: the palette, while it stays open over the page.
+  const adding = useCallback(
+    async (found: Found, to: string): Promise<string> => {
+      const told = await (async (): Promise<string> => {
+        // A card the deck has is one more of its own printing; one it has not is looked up first, for all a slot says of a printing.
+        const card =
+          added(latest.current, to, found.name) === undefined
+            ? await cardOf(found)
+            : undefined;
+        if (
+          card === undefined &&
+          added(latest.current, to, found.name) === undefined
+        ) {
+          return `${found.name} could not be looked up just now, so it was not added.`;
+        }
+        const one = (before: Draft): Draft =>
+          added(
+            before,
+            to,
+            found.name,
+            card === undefined ? undefined : printingOf(card)
+          ) ?? before;
+        // The draft as it now is, for the next thing done before the page has drawn it: a second copy pressed at once is counted with the first.
+        const next = one(latest.current);
+        change(one);
+        latest.current = next;
+        return `Added ${found.name} to the ${titleOf(to).toLowerCase()}.${against(next, found.name, card)}`;
+      })();
+      setSaid(told);
+      return told;
+    },
+    [cardOf, change, against]
   );
   const add = useCallback(
     (found: Found, to: string): void => {
-      void (async (): Promise<void> => {
-        // A card the deck has is one more of its own printing; one it has not is looked up first, for all a slot says of a printing.
-        if (added(latest.current, to, found.name) === undefined) {
-          const card = await cardOf(found);
-          if (card === undefined) {
-            setSaid(
-              `${found.name} could not be looked up just now, so it was not added.`
-            );
-            return;
-          }
-          change(
-            (before) =>
-              added(before, to, found.name, printingOf(card)) ?? before
-          );
-        } else {
-          change((before) => added(before, to, found.name) ?? before);
-        }
-        setSaid(`Added ${found.name} to the ${titleOf(to).toLowerCase()}.`);
-      })();
+      void adding(found, to);
     },
-    [cardOf, change]
+    [adding]
+  );
+  // A number pressed on a card found: that many of it on the board, in one change, which is one step to undo.
+  const numbering = useCallback(
+    async (found: Found, to: string, many: number): Promise<string> => {
+      const told = await (async (): Promise<string> => {
+        const card =
+          added(latest.current, to, found.name) === undefined
+            ? await cardOf(found)
+            : undefined;
+        if (
+          card === undefined &&
+          added(latest.current, to, found.name) === undefined
+        ) {
+          return `${found.name} could not be looked up just now, so it was not added.`;
+        }
+        const so = (before: Draft): Draft =>
+          numbered(
+            before,
+            to,
+            found.name,
+            many,
+            card === undefined ? undefined : printingOf(card)
+          ) ?? before;
+        const next = so(latest.current);
+        change(so);
+        latest.current = next;
+        return `${many === 0 ? "No" : many} ${found.name} in the ${titleOf(to).toLowerCase()}.${against(next, found.name, card)}`;
+      })();
+      setSaid(told);
+      return told;
+    },
+    [cardOf, change, against]
+  );
+  const setCopies = useCallback(
+    (found: Found, to: string, many: number): void => {
+      void numbering(found, to, many);
+    },
+    [numbering]
   );
   const remove = useCallback(
     (found: Found, off: string): void => {
@@ -540,6 +776,23 @@ const EditDeck = ({
     [change]
   );
 
+  // On a narrow window, which of the two halves is shown.
+  const [show, setShow] = useState<"cards" | "deck">("cards");
+  // What types a search into the gallery's field, which the gallery gives.
+  const searches = useRef<
+    ((text: string, quietly?: boolean, held?: boolean) => void) | null
+  >(null);
+  // The gallery searches for it, on a narrow window from behind the deck: the palette's way to a search that finds more than a few rows can show.
+  const inGallery = useCallback(
+    (text: string, quietly = false, among = false): void => {
+      setShow("cards");
+      requestAnimationFrame(() => {
+        searches.current?.(text, quietly, among);
+      });
+    },
+    []
+  );
+
   // The palette finds cards while a deck is edited, in the search file the gallery searches, and adds the one chosen: a card whose name is known is in the deck without the gallery being gone to.
   const parts = search?.parts;
   const cardFinds = useMemo<Finds | null>(
@@ -549,49 +802,166 @@ const EditDeck = ({
         : {
             title: "Cards",
             find: async (query): Promise<Find[]> => {
-              if (query.trim() === "") {
+              const written = query.trim();
+              if (written === "") {
+                // With nothing typed, the searches a card was added from, to make again.
+                return recentSearches().map((made, at) => ({
+                  id: `again${at}`,
+                  name: made,
+                  detail: "Searched before",
+                  does: "Search the cards for it",
+                  run: (): void => {
+                    inGallery(made);
+                  }
+                }));
+              }
+              // A number first is how many are meant, as a line of a decklist is written: `4 lightning bolt` leaves the board with four, as the key 4 does on a card found.
+              const { count: many, rest } = counted(written);
+              const found = await askCards({
+                parts,
+                query: rest,
+                from: 0,
+                count: 8
+              });
+              if ("failed" in found) {
                 return [];
               }
-              const found = await askCards({ parts, query, from: 0, count: 6 });
-              return "failed" in found
-                ? []
-                : found.cards.map((card) => ({
-                    id: String(card.row),
-                    name: card.name,
-                    // What it is, and how many of it the deck already has, which is what says whether another is wanted.
-                    detail: [
-                      card.type,
-                      ...[...(copies(latest.current).get(card.name) ?? [])].map(
-                        ([on, count]) =>
-                          `${count} in the ${titleOf(on).toLowerCase()}`
-                      )
-                    ].join(" · "),
-                    does: `Add to the ${titleOf(board).toLowerCase()}`,
-                    otherwise: `Add to the ${titleOf(other).toLowerCase()}`,
-                    run: ({ other: instead }): void => {
-                      add(card, instead ? other : board);
+              const have = (on: string): string =>
+                many === undefined
+                  ? `Add to the ${titleOf(on).toLowerCase()}`
+                  : `Have ${many} in the ${titleOf(on).toLowerCase()}`;
+              return [
+                ...found.cards.map((card) => ({
+                  id: String(card.row),
+                  name: card.name,
+                  label: <Ends of={card.name} />,
+                  // What it is, and how many of it the deck already has, which is what says whether another is wanted.
+                  detail: [
+                    card.type,
+                    ...[...(copies(latest.current).get(card.name) ?? [])].map(
+                      ([on, count]) =>
+                        `${count} in the ${titleOf(on).toLowerCase()}`
+                    )
+                  ].join(" · "),
+                  ...(card.cost === ""
+                    ? {}
+                    : { aside: <Drawn text={card.cost} /> }),
+                  ...(card.id === undefined
+                    ? {}
+                    : {
+                        preview: (
+                          <img
+                            className={space.shown}
+                            src={pictureOf(card.id, "normal")}
+                            alt=""
+                            width={488}
+                            height={680}
+                            referrerPolicy="no-referrer"
+                          />
+                        )
+                      }),
+                  does: have(board),
+                  otherwise: have(other),
+                  run: ({ other: instead }: { other: boolean }): void => {
+                    const to = instead ? other : board;
+                    if (many === undefined) {
+                      add(card, to);
+                    } else {
+                      setCopies(card, to, many);
                     }
-                  }));
+                  },
+                  // A list is entered a line at a time, and each line is typed where the last one was.
+                  next: {
+                    does: "Then find another",
+                    run: async ({
+                      other: instead
+                    }: {
+                      other: boolean;
+                    }): Promise<string> => {
+                      const to = instead ? other : board;
+                      return many === undefined
+                        ? adding(card, to)
+                        : numbering(card, to, many);
+                    }
+                  }
+                })),
+                // Always the last, whatever was found: a search that is more than a name (`t:elf mv<=2`) finds more than these rows show, and is looked through in the gallery.
+                {
+                  id: "all",
+                  name: `Search the cards for “${rest}”`,
+                  detail:
+                    found.total > found.cards.length
+                      ? `${new Intl.NumberFormat("en").format(found.total)} found`
+                      : "In the gallery",
+                  does: "Show them in the gallery",
+                  run: (): void => {
+                    inGallery(rest);
+                  }
+                }
+              ];
             }
           },
-    [parts, board, other, add]
+    [parts, board, other, add, setCopies, adding, numbering, inGallery]
   );
   useFinds(cardFinds);
 
-  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery.
-  const [reading, setReading] = useState<{ row: number; card: Card }>();
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // A deck with no cards is opened to be built, and it is built by searching: the search has the focus, where the page is used with a keyboard. Not where it is used with a finger, whose keyboard would come up over the page that was opened to be seen.
+  useEffect(() => {
+    // And not from someone already in a field, who got there before the page's script did and is writing in it, as on the page a list is pasted into (pages/decks/new.tsx).
+    if (
+      copies(latest.current).size === 0 &&
+      matchMedia("(hover: hover) and (pointer: fine)").matches &&
+      document.activeElement === document.body
+    ) {
+      field.current?.focus();
+    }
+  }, []);
+
+  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery. Its record, where the page has not got it, is asked of the server, and the card opens when that comes, whole. Where it is slow to come the card opens without it (`SOON`), with as much as the search knows of it: a press that showed nothing until the server answered was a press that seemed not to have been made, for as long as that took.
+  const [reading, setReading] = useState<{
+    row: number;
+    found: Found;
+    card?: Card;
+  }>();
+  // The card last asked for, by its row, until it is shut: a record that comes after another card was asked for, or after its own was shut, opens nothing.
+  const wanted = useRef<number | undefined>(undefined);
   const read = useCallback(
     (found: Found): void => {
+      // A card shut from inside it (its Close, or Escape after its buttons were pressed) sends the focus back to the picture it was first opened from, which the gallery takes for the next card to read: it is not, while the card is shut.
+      const shut = document.getElementById("reading");
+      if (shut !== null && !shut.matches(":popover-open")) {
+        return;
+      }
+      wanted.current = found.row;
+      const have = had(found);
+      if (have !== undefined) {
+        setReading({ row: found.row, found, card: have });
+        return;
+      }
+      // Not one found before the ids of the search file were read: it has no picture to show, and no record to wait for.
+      const sketch =
+        found.id === undefined
+          ? undefined
+          : setTimeout(() => {
+              if (wanted.current === found.row) {
+                setReading({ row: found.row, found });
+              }
+            }, SOON);
       void (async (): Promise<void> => {
         const card = await cardOf(found);
+        clearTimeout(sketch);
         if (card === undefined) {
           setSaid(`${found.name} could not be looked up just now.`);
           return;
         }
-        setReading({ row: found.row, card });
+        if (wanted.current === found.row) {
+          setReading({ row: found.row, found, card });
+        }
       })();
     },
-    [cardOf]
+    [cardOf, had]
   );
   // Shown once it is drawn, with the card it now is.
   useEffect(() => {
@@ -606,6 +976,14 @@ const EditDeck = ({
     const toggled = (event: Event): void => {
       if (event instanceof ToggleEvent && event.newState === "closed") {
         setReading(undefined);
+        wanted.current = undefined;
+        // The focus, where the browser sent it back into the gallery, goes to the card that was being read and not to the one reading began at.
+        const tiles = list.current;
+        if (tiles?.contains(document.activeElement) === true) {
+          tiles
+            .querySelector<HTMLElement>(`li[data-row="${reading.row}"] button`)
+            ?.focus();
+        }
       }
     };
     shown.addEventListener("toggle", toggled);
@@ -616,6 +994,9 @@ const EditDeck = ({
   const readingAs = useMemo(() => {
     if (reading === undefined) {
       return undefined;
+    }
+    if (reading.card === undefined) {
+      return sketchOf(reading.found);
     }
     // As a row of a deck of this one card, which is what knows how to show a card.
     const [first] = viewDeck(
@@ -636,15 +1017,70 @@ const EditDeck = ({
     return first?.rows[0]?.card;
   }, [reading, codes, createdAt]);
 
-  const field = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  useFinderKeys(field, list);
+  // The card being read is added and taken away from where it is read: a finger has no key for it, and the picture it would press is under what it is reading.
+  const readFound = reading?.found;
+  const readMore = useCallback(() => {
+    if (readFound) {
+      add(readFound, board);
+    }
+  }, [readFound, add, board]);
+  const readMany = useCallback(
+    (count: number) => {
+      if (readFound) {
+        setCopies(readFound, board, count);
+      }
+    },
+    [readFound, setCopies, board]
+  );
+  // The searches the card read opens onto: a card is as often the way to the next search as the end of one.
+  const readLike = useMemo(
+    () =>
+      readFound === undefined ? [] : likeOf(readFound, reading?.card?.keywords),
+    [readFound, reading]
+  );
+  // A search that something pressed leads to, with the focus in the search to go on from, where there are keys to go on with, which is where it was pressed by one or a mouse is what points: a finger's keyboard would come up over the cards it asked to see.
+  const seek = useCallback(
+    (sought: string, pressed: HTMLElement, among = false) => {
+      inGallery(
+        sought,
+        !(
+          pressed.matches(":focus-visible") ||
+          matchMedia("(hover: hover) and (pointer: fine)").matches
+        ),
+        among
+      );
+    },
+    [inGallery]
+  );
+  const pivot = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      // Shut first, so that the focus the browser gives back as it shuts is given before the search takes it.
+      document.getElementById("reading")?.hidePopover();
+      seek(event.currentTarget.dataset["term"] ?? "", event.currentTarget);
+    },
+    [seek]
+  );
+  const readHeld =
+    readFound === undefined ? 0 : (held.get(readFound.name)?.get(board) ?? 0);
+  const oneMore = useRef<HTMLButtonElement>(null);
+  const readOn = useCallback(() => {
+    oneMore.current?.focus();
+  }, []);
+  const readLess = useCallback(() => {
+    if (readFound) {
+      remove(readFound, board);
+      // The last copy taken leaves this button with nothing to take, and the focus on a button that cannot be pressed is lost: it goes to the one beside it.
+      if (readHeld <= 1 && document.activeElement?.closest("#reading")) {
+        oneMore.current?.focus();
+      }
+    }
+  }, [readFound, remove, board, readHeld]);
+
   useRoving(deckList);
-  // On a narrow window, which of the two halves is shown.
-  const [show, setShow] = useState<"cards" | "deck">("cards");
   const showCards = useCallback(() => {
     setShow("cards");
   }, []);
+  useFinderKeys(field, list, showCards);
   const showDeck = useCallback(() => {
     setShow("deck");
   }, []);
@@ -658,8 +1094,9 @@ const EditDeck = ({
   useHotkey(appHotkeys["deck.stats"], () => {
     const stats = deckList.current?.querySelector("details");
     if (stats) {
+      // Shown or put away where the deck is in sight. From behind the cards, where a narrow window shows one half at a time, shown, however they were left: the key asked to see them, and putting away what was not in sight is the opposite.
+      stats.open = stats.offsetParent === null || !stats.open;
       setShow("deck");
-      stats.open = !stats.open;
     }
   });
   useHotkey(appHotkeys["board.switch"], () => {
@@ -690,6 +1127,17 @@ const EditDeck = ({
         hotkey: appHotkeys["card.move"],
         callback: (): void => {
           press("move");
+        }
+      },
+      {
+        hotkey: appHotkeys["card.count"],
+        callback: (event): void => {
+          const { board: on, nth } =
+            document.activeElement?.closest<HTMLElement>("[data-row]")
+              ?.dataset ?? {};
+          if (on !== undefined && nth !== undefined) {
+            editor.quantity(on, Number(nth), copiesAsked(event));
+          }
         }
       }
     ],
@@ -764,6 +1212,10 @@ const EditDeck = ({
     [record, codes, cards]
   );
   const formats = useMemo(() => legalityOf(record, cards), [record, cards]);
+  const check = useMemo(
+    () => checkOf(record, cards, builtFor),
+    [record, cards, builtFor]
+  );
   // What a hand is dealt from: the main deck, and not what is beside it.
   const main = useMemo(
     () =>
@@ -771,6 +1223,11 @@ const EditDeck = ({
       NO_ROWS,
     [view]
   );
+  // The button that deals one is with the deck, and the hand is over the whole page (pages/decks/_hands.tsx).
+  const deal = useRef<() => void>(null);
+  const dealHand = useCallback(() => {
+    deal.current?.();
+  }, []);
 
   // A list read from text: its cards are the draft's, each kept where it was keeping what another app wrote of it, and its name, when it has one, the deck's.
   const read_ = useCallback(
@@ -802,14 +1259,26 @@ const EditDeck = ({
   const save = useCallback(async () => {
     setSaving(true);
     setProblem(undefined);
+    const sent = draft;
     try {
-      const reply = await action("/at/[repo]/[rkey]/edit?default", {
-        params: { repo, rkey },
-        data: { name: draft.name, slots: draft.slots, cid: from }
-      });
-      // Saved: the router is on its way to the deck's page, and the draft is the deck.
+      const reply = await answered(
+        inTurn(async () =>
+          action("/at/[repo]/[rkey]/edit?default", {
+            params: { repo, rkey },
+            data: { name: sent.name, slots: sent.slots, cid: from }
+          })
+        )
+      );
+      // Saved: the router is on its way to the deck's page, and the deck is the draft that was sent. A change made while it was on its way is not in the deck, so it is kept as a draft is, here and now, since the page may be gone before anything later is run: the editor has it back the next time it is opened, where clearing what was kept would lose it with nothing said.
       if (reply.ok) {
-        keep(key, undefined);
+        // Unless the answer is some other page than the deck's: the front page, for someone whose sign-in ended while they edited, who is sent there to sign in again as from any page. Nothing was saved then, and the draft the browser keeps is all there is of the changes, so it is left as it is; the deck's page says it is waiting once they are back.
+        if (savedAt(reply.pageData?.url, did, rkey)) {
+          saved.current = sent;
+          keep(
+            key,
+            keeping(latest.current, known.current, from, new Date(), base, sent)
+          );
+        }
         return;
       }
       const errors = getValidationErrors(reply.error.body);
@@ -817,14 +1286,28 @@ const EditDeck = ({
     } finally {
       setSaving(false);
     }
-  }, [repo, rkey, draft, from, key]);
+  }, [repo, rkey, did, draft, from, key, base, inTurn]);
   const send = useCallback(() => {
     void save();
   }, [save]);
+  // Asked for by the keys, which work from inside a field: a number still in its field is done first, by the field being left and come back to, and the deck is saved a frame later, as the deck it is once it has that number.
+  const saves = useRef<() => void>(undefined);
+  useEffect(() => {
+    saves.current = (): void => {
+      if (dirty && !saving && !over()) {
+        send();
+      }
+    };
+  }, [dirty, saving, send]);
   useHotkey(appHotkeys["deck.save"], () => {
-    if (dirty && !saving && !over()) {
-      send();
+    const { activeElement: active } = document;
+    if (active instanceof HTMLInputElement && active.closest("#reading")) {
+      active.blur();
+      active.focus();
     }
+    requestAnimationFrame(() => {
+      saves.current?.();
+    });
   });
 
   // The deck's name, where the deck's page has it, as a field.
@@ -867,12 +1350,13 @@ const EditDeck = ({
       <header className={space.bar}>
         {heading}
         <div className={space.buttons}>
+          {/* Not disabled when there is nothing left to undo or redo, which would take the keys off the button the last press was on (src/busy.ts) and leave the other one, a press away, to be found again from the top of the page: each says it cannot be pressed, and is not. */}
           <button
             type="button"
             className="button quiet icon"
             aria-label="Undo"
-            disabled={history.past.length === 0}
-            onClick={undo}
+            aria-disabled={history.past.length === 0 ? true : undefined}
+            onClick={history.past.length === 0 ? undefined : undo}
           >
             <Undo2 aria-hidden />
           </button>
@@ -880,8 +1364,8 @@ const EditDeck = ({
             type="button"
             className="button quiet icon"
             aria-label="Redo"
-            disabled={history.future.length === 0}
-            onClick={redo}
+            aria-disabled={history.future.length === 0 ? true : undefined}
+            onClick={history.future.length === 0 ? undefined : redo}
           >
             <Redo2 aria-hidden />
           </button>
@@ -896,11 +1380,12 @@ const EditDeck = ({
               <button type="button" className="button quiet" onClick={discard}>
                 Discard
               </button>
+              {/* Not disabled while it saves, which would take the keys off it (src/busy.ts): it says it cannot be pressed, and is not. */}
               <button
                 type="button"
                 className="button"
-                disabled={saving}
-                onClick={send}
+                aria-disabled={saving ? true : undefined}
+                onClick={saving ? undefined : send}
               >
                 {saving ? "Saving…" : "Save changes"}
               </button>
@@ -938,19 +1423,91 @@ const EditDeck = ({
       >
         <Finder
           search={search}
+          filtersAt={filtersKey(did, rkey)}
+          searches={searches}
           copies={held}
           board={board}
           other={other}
           boards={BOARDS}
           onAdd={add}
           onRemove={remove}
+          onCount={setCopies}
           onRead={read}
           reading={reading?.row}
           field={field}
           list={list}
+          reveal={showCards}
         />
-        {readingAs ? (
-          <Oracle id="reading" card={readingAs} style={PLACED} wanted />
+        {readingAs && readFound ? (
+          <Oracle
+            id="reading"
+            card={readingAs}
+            style={PLACED}
+            wanted
+            heading="h2"
+            sameAs={String(readFound.row)}
+          >
+            {/* With the record, and not before it: what the card says comes over these, and a button that moved down as it came would be gone from under the press meant for it. */}
+            {reading.card === undefined ? null : (
+              <>
+                <div className={space.counted}>
+                  <span>In the {titleOf(board).toLowerCase()}</span>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    aria-label={`Take one ${readFound.name} away`}
+                    disabled={readHeld === 0}
+                    onClick={readLess}
+                  >
+                    <Minus aria-hidden />
+                  </button>
+                  <Many
+                    held={readHeld}
+                    label={`How many ${readFound.name} in the ${titleOf(board).toLowerCase()}`}
+                    onCount={readMany}
+                    onEnter={readOn}
+                  />
+                  <button
+                    type="button"
+                    className="button quiet"
+                    ref={oneMore}
+                    aria-label={`One more ${readFound.name}`}
+                    onClick={readMore}
+                  >
+                    <Plus aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    popoverTarget="reading"
+                    popoverTargetAction="hide"
+                  >
+                    Close
+                  </button>
+                </div>
+                {/* After what is done with the card, which is what it was opened for: on a phone a card that says much is taller than the screen, and it is these that are scrolled to. */}
+                {readLike.length > 0 ? (
+                  <div className={space.like}>
+                    <span id="reading-like">More like it</span>
+                    <ul aria-labelledby="reading-like">
+                      {readLike.map((term) => (
+                        <li key={term}>
+                          <button
+                            type="button"
+                            data-term={term}
+                            aria-label={`Search for ${term}`}
+                            onClick={pivot}
+                          >
+                            <code>{term}</code>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </Oracle>
         ) : null}
       </section>
       <section
@@ -961,7 +1518,7 @@ const EditDeck = ({
       >
         <div className={space.adding}>
           <label>
-            Cards are added to
+            Add to
             <select value={board} onChange={chosen}>
               {BOARDS.map(({ key: board_, title }) => (
                 <option key={board_} value={board_}>
@@ -970,9 +1527,22 @@ const EditDeck = ({
               ))}
             </select>
           </label>
-          <Hands rows={main} />
+          <button
+            type="button"
+            className="button quiet"
+            disabled={main.length === 0}
+            onClick={dealHand}
+          >
+            Sample hand
+          </button>
         </div>
-        <Deck view={view} formats={formats} editor={editor} />
+        <Deck
+          view={view}
+          formats={formats}
+          check={check}
+          editor={editor}
+          find={seek}
+        />
       </section>
       <footer className={space.foot}>
         <output>{said}</output>
@@ -994,8 +1564,14 @@ const EditDeck = ({
           {`Deck ${total.get("mainboard") ?? 0}${total.has("sideboard") ? ` + ${total.get("sideboard")}` : ""}`}
         </button>
       </div>
+      <Hands rows={main} deal={deal} />
     </div>
   );
 };
+
+// One editor a deck: the router shows another deck's editor by giving this page that deck, and an editor given another deck would go on with the first one's draft, show it as the other's and keep it as the other's, to be saved over it. Made again for each, it begins from the deck it is given.
+const EditDeck = (props: Props): React.JSX.Element => (
+  <Editor key={`${props.did}/${props.rkey}`} {...props} />
+);
 
 export default EditDeck;

@@ -68,11 +68,74 @@ interface Ranked {
   collectorNumber: string;
 }
 
-/** Which printing a bare name or Oracle id resolves to, lower first: a card before an extra, paper before digital only, not a promo, a high-resolution scan, English, the newest, and then by id, so that a build is the same every time. Scryfall does not say how it chooses, so this may choose another printing than it would. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((one): one is string => typeof one === "string")
+    : [];
+
+// What makes a printing look unlike the card as most know it. Sets of printings made to be collected (Secret Lair is a `box`), or that reprint another printing's face with a mark on it (The List, Mystery Booster):
+const collected = new Set([
+  "box",
+  "memorabilia",
+  "promo",
+  "masterpiece",
+  "from_the_vault",
+  "spellbook",
+  "premium_deck",
+  "treasure_chest",
+  "arsenal",
+  "minigame"
+]);
+const relisted = new Set(["plst", "ulst", "mb1", "mb2", "fmb1"]);
+// frames drawn another way than the set's own:
+const treatments = new Set([
+  "showcase",
+  "extendedart",
+  "inverted",
+  "etched",
+  "fullart",
+  "shatteredglass",
+  "translucent"
+]);
+// and of the kinds of promo Scryfall names, all but those that say which product a card of the usual look came in, or that it is of another game's world, which is so of its every printing.
+const usual = new Set([
+  "universesbeyond",
+  "startercollection",
+  "beginnerbox",
+  "planeswalkerdeck",
+  "starterdeck",
+  "themepack",
+  "intropack",
+  "brawldeck",
+  "bundle",
+  "alchemy"
+]);
+
+/** In how many ways a printing looks unlike the card as most know it: a promo or a variation, borderless, full art or without its text, another frame than the set's, foil only, the frame of before 2003, or of a set made to be collected. Counted, and not one yes or no, so that of a card printed only in such ways the plainest is chosen. */
+const unusual = (raw: Record<string, unknown>): number =>
+  [
+    raw["promo"] === true,
+    raw["variation"] === true,
+    raw["oversized"] === true,
+    raw["full_art"] === true,
+    raw["textless"] === true,
+    raw["border_color"] !== "black" && raw["border_color"] !== "white",
+    strings(raw["frame_effects"]).some((effect) => treatments.has(effect)),
+    strings(raw["promo_types"]).some((type) => !usual.has(type)),
+    raw["digital"] !== true && !strings(raw["finishes"]).includes("nonfoil"),
+    raw["frame"] !== "2015" && raw["frame"] !== "2003",
+    collected.has(String(raw["set_type"])),
+    relisted.has(String(raw["set"]))
+  ].filter(Boolean).length;
+
+/** Which printing a bare name or Oracle id resolves to, and whose picture stands for the card in a search, lower first: a card before an extra, paper before digital only, the one that looks most as the card is known (`unusual`), a high-resolution scan, English, the newest, and then by id, so that a build is the same every time. The newest alone chose a Secret Lair drop, a borderless variant or the like for thousands of cards that have a plainer printing. Scryfall does not say how it chooses, so this may choose another printing than it would. */
 const rankOf = (raw: Record<string, unknown>): number[] => [
   extras.has(String(raw["layout"])) ? 1 : 0,
   raw["digital"] === true ? 1 : 0,
-  raw["promo"] === true ? 1 : 0,
+  unusual(raw),
   raw["highres_image"] === true ? 0 : 1,
   raw["lang"] === "en" ? 0 : 1,
   -(Date.parse(String(raw["released_at"])) || 0)
@@ -99,23 +162,22 @@ const prefer = (
   }
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
+/** What the search file has of a card from one printing of it, the one that stands for it; the rest is of all its printings together. */
+type Searched = Omit<SearchSource, "rarities" | "games" | "sets" | "year">;
 
-const strings = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter((one): one is string => typeof one === "string")
-    : [];
-
-/** A printing as the search file has its card (search.ts). Its colours are not among what the index keeps of a card, so they are read from Scryfall's line: the card's own, or its faces' together where only they have any, as a card with a back has. */
-const searched = (
-  output: Card,
-  raw: Record<string, unknown>
-): Omit<SearchSource, "rarities"> => {
+/** A printing as the search file has its card (search.ts). Its colours, and what else only a search asks, are not among what the index keeps of a card, so they are read from Scryfall's line: the card's own, or its faces' together where only they have any, as a card with a back has. */
+const searched = (output: Card, raw: Record<string, unknown>): Searched => {
   const faces = output.card_faces ?? [];
   const sides: unknown[] = Array.isArray(raw["card_faces"])
     ? raw["card_faces"]
     : [];
+  /** A number the card has, or each of its faces that has one. */
+  const stat = (name: string): string[] =>
+    typeof raw[name] === "string"
+      ? [raw[name]]
+      : sides.flatMap((side) =>
+          isRecord(side) && typeof side[name] === "string" ? [side[name]] : []
+        );
   return {
     name: output.name,
     faces: faces.map(({ name }) => name),
@@ -141,7 +203,15 @@ const searched = (
     text:
       output.oracle_text ??
       faces.map((face) => face.oracle_text ?? "").join("\n"),
-    rank: output.edhrec_rank
+    rank: output.edhrec_rank,
+    power: stat("power"),
+    toughness: stat("toughness"),
+    loyalty: stat("loyalty"),
+    keywords: strings(raw["keywords"]),
+    produces: strings(raw["produced_mana"]),
+    layout: output.layout,
+    reserved: raw["reserved"] === true,
+    gameChanger: raw["game_changer"] === true
   };
 };
 
@@ -275,8 +345,11 @@ export const build = async (
     string,
     {
       ranked: Ranked;
-      card: Omit<SearchSource, "rarities">;
+      card: Searched;
       rarities: Set<string>;
+      games: Set<string>;
+      sets: Set<string>;
+      year: number | undefined;
     }
   >();
   const sample: Sampled[] = [];
@@ -333,14 +406,27 @@ export const build = async (
       cardNames.add(output.name);
       if (oracle !== undefined) {
         const held = searchable.get(oracle);
+        // The year a date starts with, where the printing has one.
+        const year =
+          Number.parseInt(String(raw["released_at"]), 10) || undefined;
         if (held === undefined) {
           searchable.set(oracle, {
             ranked,
             card: searched(output, raw),
-            rarities: new Set([output.rarity ?? ""])
+            rarities: new Set([output.rarity ?? ""]),
+            games: new Set(strings(raw["games"])),
+            sets: new Set([set]),
+            year
           });
         } else {
           held.rarities.add(output.rarity ?? "");
+          for (const game of strings(raw["games"])) {
+            held.games.add(game);
+          }
+          held.sets.add(set);
+          if (year !== undefined && year < (held.year ?? Infinity)) {
+            held.year = year;
+          }
           if (isBetter(ranked, held.ranked)) {
             held.ranked = ranked;
             held.card = searched(output, raw);
@@ -496,10 +582,15 @@ export const build = async (
   await put(namesKey(generation), `${listed.join("\n")}\n`);
   // The search file, whose parts are read whole as the list of names is. It is read back before it is written: parts that did not have a row for every card would answer a search with other cards than it found.
   const parts = writeSearch(
-    [...searchable.values()].map(({ card: found, rarities }) => ({
-      ...found,
-      rarities
-    }))
+    [...searchable.values()].map(
+      ({ card: found, rarities, games, sets: printedIn, year }) => ({
+        ...found,
+        rarities,
+        games,
+        sets: printedIn,
+        year
+      })
+    )
   );
   if (
     createCardSearch({ ...parts, cards: String(parts.cards) }).cards !==
@@ -521,7 +612,8 @@ export const build = async (
     cards: await stored("cards"),
     ids: await stored("ids"),
     text: await stored("text"),
-    rank: await stored("rank")
+    rank: await stored("rank"),
+    more: await stored("more")
   };
 
   written.sort();

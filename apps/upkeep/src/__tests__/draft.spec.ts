@@ -3,15 +3,22 @@ import type { Card } from "@mtgkit/scrykit/dataset";
 import { describe, expect, it } from "vitest";
 import {
   added,
+  anyKept,
   begin,
   changed,
   copies,
+  keyOf,
   moved,
   nameAt,
+  numbered,
   printingOf,
+  keeping,
+  madeFrom,
   readKept,
   redone,
   same,
+  deletedAt,
+  savedAt,
   taken,
   toKeep,
   undone,
@@ -190,11 +197,112 @@ describe("a draft the browser keeps", () => {
     });
   });
 
+  it("counts as made from the deck as it is when the draft that was being saved while it was made is that deck, and from the older version when the deck is another", () => {
+    // A change made while a save was on its way is made to a version the save then replaces: kept with what was sent, it can be told from a draft the deck was changed under somewhere else, which is the one a person is warned about.
+    const sent = withQuantity(draft, "mainboard", 0, 0);
+    const kept = readKept(
+      JSON.stringify(
+        toKeep(
+          draft,
+          cards,
+          "bafyrei-before",
+          new Date("2026-12-22T10:00:00.000Z"),
+          sent
+        )
+      )
+    );
+    expect(kept?.sent).toEqual({ name: sent.name, slots: sent.slots });
+
+    expect(kept && madeFrom(kept, sent, "bafyrei-saved")).toBe("bafyrei-saved");
+    // The deck is neither what was sent nor what the draft was made from: it was changed somewhere else since.
+    expect(
+      kept && madeFrom(kept, { ...sent, name: "Renamed" }, "bafyrei-other")
+    ).toBe("bafyrei-before");
+    // A draft kept with no save on its way is of the version it says.
+    const plain = toKeep(draft, cards, "bafyrei-before", new Date());
+    expect(plain).not.toHaveProperty("sent");
+    expect(madeFrom(plain, sent, "bafyrei-saved")).toBe("bafyrei-before");
+  });
+
+  it("keeps a draft that differs from the deck, which is the draft last saved once there is one and not the deck the page began with", () => {
+    const at = new Date("2026-12-22T10:00:00.000Z");
+    const more = withQuantity(draft, "mainboard", 0, 0);
+    // Before any save, the deck is the one the page was given.
+    expect(keeping(draft, cards, "bafyrei-before", at, draft)).toBeUndefined();
+    expect(keeping(more, cards, "bafyrei-before", at, draft)).toEqual(
+      toKeep(more, cards, "bafyrei-before", at)
+    );
+    // After `more` was saved, the draft the page began with is a change to it, though nothing on the page differs from where it began: dropped, it would be lost with nothing said.
+    expect(keeping(draft, cards, "bafyrei-before", at, draft, more)).toEqual(
+      toKeep(draft, cards, "bafyrei-before", at, more)
+    );
+    expect(
+      keeping(more, cards, "bafyrei-before", at, draft, more)
+    ).toBeUndefined();
+  });
+
+  it("counts a save as gone through only where its answer is the deck's own page, since the draft is dropped on the strength of it", () => {
+    const did = "did:plc:alice";
+    expect(savedAt(`/at/${did}/3kabc`, did, "3kabc")).toBe(true);
+    // The same address, as a browser may write it.
+    expect(
+      savedAt("https://upkeep.example/at/did%3Aplc%3Aalice/3kabc", did, "3kabc")
+    ).toBe(true);
+    // Someone whose sign-in ended is sent to the front page to sign in: nothing was saved, and the draft is all there is of their changes.
+    expect(savedAt("/", did, "3kabc")).toBe(false);
+    expect(savedAt("/?problem=ended", did, "3kabc")).toBe(false);
+    // Nor is the editor's own page, another deck's, or no page at all.
+    expect(savedAt(`/at/${did}/3kabc/edit`, did, "3kabc")).toBe(false);
+    expect(savedAt(`/at/${did}/3kxyz`, did, "3kabc")).toBe(false);
+    expect(savedAt(undefined, did, "3kabc")).toBe(false);
+    expect(savedAt("/at/%E0%A4%A/3kabc", did, "3kabc")).toBe(false);
+  });
+
+  it("takes a delete for done only where its answer is the page a delete ends at, so that a deck still there keeps its changes", () => {
+    // A delete that went through is answered with the list of decks.
+    expect(deletedAt("/")).toBe(true);
+    expect(deletedAt("https://upkeep.example/")).toBe(true);
+    // Someone whose sign-in ended is sent there too, to sign in, and told why: nothing was deleted, and the changes kept for the deck are still theirs to go on with.
+    expect(deletedAt("/?problem=undone")).toBe(false);
+    expect(deletedAt("/?problem=ended")).toBe(false);
+    // Nor is any other page a delete, or no page at all.
+    expect(deletedAt("/at/did:plc:alice/3kabc")).toBe(false);
+    expect(deletedAt(undefined)).toBe(false);
+    expect(deletedAt("https://[")).toBe(false);
+  });
+
   it("is no draft when what is kept is not one, so that a page never shows a deck it cannot read", () => {
     expect(readKept(null)).toBeUndefined();
     expect(readKept("not json")).toBeUndefined();
     // As an older page might have kept it.
     expect(readKept(JSON.stringify({ name: "Izzet Phoenix" }))).toBeUndefined();
+  });
+
+  it("is known to be kept by a page that cannot name whose it is, as the one someone signed out is shown, and only when it can be read", () => {
+    // Someone whose save found them signed out is at the front page with nothing saved: that their changes are kept is all the page has to tell them, and it has no account to look by.
+    const kept = JSON.stringify(
+      toKeep(
+        withQuantity(draft, "mainboard", 0, 0),
+        cards,
+        "bafyrei",
+        new Date()
+      )
+    );
+    const browser: Record<string, string> = {
+      "upkeep:filters:did:plc:alice/3kabc": JSON.stringify({
+        format: "modern"
+      }),
+      "upkeep:searches": "[]"
+    };
+    const read = (key: string): string | null => browser[key] ?? null;
+    expect(anyKept(Object.keys(browser), read)).toBe(false);
+
+    browser[keyOf("did:plc:alice", "3kabc")] = kept;
+    expect(anyKept(Object.keys(browser), read)).toBe(true);
+
+    // What an older page kept there, which no editor would bring back, is nothing to promise anybody.
+    browser[keyOf("did:plc:alice", "3kabc")] = JSON.stringify({ name: "Opt" });
+    expect(anyKept(Object.keys(browser), read)).toBe(false);
   });
 });
 
@@ -261,6 +369,60 @@ describe("adding and taking away the cards a search found", () => {
       quantity: 1,
       section: "mainboard"
     });
+  });
+
+  // A number pressed on a card is how many of it the board is to have: four presses of "one more" in one, and one step to undo.
+  it("leaves a board with the number of copies asked for, of the slot it has or of a new one, and without the card at none", () => {
+    expect(numbered(draft, "mainboard", "Opt", 2)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(2, "mainboard", { finish: "foil", tags: ["Cantrips"] }),
+      opt(1, "sideboard")
+    ]);
+    // A board that has not got the card gets it as `added` gives it: the printing another board has.
+    expect(
+      numbered(draft, "sideboard", "Lightning Bolt", 3)?.slots.at(-1)
+    ).toEqual(bolt(3, "sideboard"));
+    expect(numbered(draft, "sideboard", "Opt", 0)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(4, "mainboard", { finish: "foil", tags: ["Cantrips"] })
+    ]);
+    // None of a card the board has not is the deck as it was, and some of a card the deck has nowhere waits for its printing.
+    expect(numbered(draft, "sideboard", "Lightning Bolt", 0)).toBe(draft);
+    expect(numbered(draft, "mainboard", "Counterspell", 4)).toBeUndefined();
+  });
+
+  // The number on a card found counts every printing of it a board has, so the number asked for has to as well: with a foil pair and a plain one, "4" that set only the first printing would leave five and say four.
+  it("counts every printing of the card a board has toward the number asked for, adding to the first and taking from the last", () => {
+    const PLAIN = "2a7e3e5c-0000-4000-8000-000000000003";
+    const two: Draft = {
+      ...draft,
+      slots: [
+        opt(2, "mainboard", { finish: "foil" }),
+        bolt(4, "mainboard"),
+        printing("Opt", PLAIN, 1, "mainboard"),
+        opt(1, "sideboard")
+      ]
+    };
+    expect(numbered(two, "mainboard", "Opt", 4)?.slots).toEqual([
+      opt(3, "mainboard", { finish: "foil" }),
+      bolt(4, "mainboard"),
+      printing("Opt", PLAIN, 1, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+    expect(numbered(two, "mainboard", "Opt", 2)?.slots).toEqual([
+      opt(2, "mainboard", { finish: "foil" }),
+      bolt(4, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+    expect(numbered(two, "mainboard", "Opt", 1)?.slots).toEqual([
+      opt(1, "mainboard", { finish: "foil" }),
+      bolt(4, "mainboard"),
+      opt(1, "sideboard")
+    ]);
+    expect(numbered(two, "mainboard", "Opt", 0)?.slots).toEqual([
+      bolt(4, "mainboard"),
+      opt(1, "sideboard")
+    ]);
   });
 
   it("takes one copy from the board named and no other, and the card out of it at none", () => {

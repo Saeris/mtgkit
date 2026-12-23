@@ -15,6 +15,15 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: "/",
     meta: { name: "Search the cards", group: "Go to" }
   },
+  "go.filters": {
+    hotkey: "F",
+    meta: {
+      name: "The search's filters",
+      description:
+        "Goes to the first of the filters, and shows them where they are put away.",
+      group: "Go to"
+    }
+  },
   "go.cards": {
     hotkey: "G",
     meta: { name: "The cards found", group: "Go to" }
@@ -22,6 +31,24 @@ export const appHotkeys = defineAppHotkeys({
   "go.deck": {
     hotkey: "D",
     meta: { name: "The deck's list", group: "Go to" }
+  },
+  "cards.shown": {
+    hotkey: "V",
+    meta: {
+      name: "Pictures or a list",
+      description:
+        "Shows the cards found as their pictures, or as a list of their names, types and costs.",
+      group: "The cards found"
+    }
+  },
+  "cards.held": {
+    hotkey: "O",
+    meta: {
+      name: "Only the deck's cards",
+      description:
+        "Shows the cards the deck holds where the cards found are, to look at as their pictures and to search among, or every card again.",
+      group: "The cards found"
+    }
   },
   "card.add": {
     // Not Enter, which presses whatever has the focus: a card found, which adds it, and a card of the deck, which opens it to be read.
@@ -35,15 +62,28 @@ export const appHotkeys = defineAppHotkeys({
   "card.add.other": {
     hotkey: "Shift+Enter",
     meta: {
-      name: "Add a copy to the sideboard",
+      name: "Add a copy to the other board",
       description:
-        "One more of the card on the sideboard, or in the deck while cards are added to the sideboard.",
+        "One more of the card on the board beside the deck, which is its sideboard or, in a format that has one, its commander; or in the deck while cards are added to that board.",
       group: "A card"
     }
   },
   "card.remove": {
     hotkey: { default: "-", alternates: ["Backspace", "Delete"] },
     meta: { name: "Take a copy away", group: "A card" }
+  },
+  "card.count": {
+    // Four is the one shown, a playset being what is most often meant; the rest are the same shortcut.
+    hotkey: {
+      default: "4",
+      alternates: ["1", "2", "3", "5", "6", "7", "8", "9"]
+    },
+    meta: {
+      name: "Set how many copies",
+      description:
+        "A number from 1 to 9: that many of the card on the board, however many it had.",
+      group: "A card"
+    }
   },
   "card.inspect": {
     hotkey: "I",
@@ -61,7 +101,8 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: "B",
     meta: {
       name: "Add to the next board",
-      description: "Which board a card is added to: the deck, the sideboard.",
+      description:
+        "Which board a card is added to: the deck, and its sideboard or, in a format that has one, its commander.",
       group: "The deck"
     }
   },
@@ -108,6 +149,19 @@ export const appHotkeys = defineAppHotkeys({
     }
   }
 });
+
+const NUMBERED = /^(?:Digit|Numpad)(?<number>[1-9])$/u;
+
+/** How many copies the key that ran `card.count` asks for: the number it types, or the number of the key it is where the row of numbers types something else until Shift is held (a French keyboard's 2 types é), since the shortcut is heard for where a key is as well as for what it types; or four where a person gave the shortcut a key that is no number. */
+export const copiesAsked = ({
+  key,
+  code
+}: Pick<KeyboardEvent, "key" | "code">): number => {
+  const number = /^[1-9]$/u.test(key)
+    ? key
+    : NUMBERED.exec(code)?.groups?.["number"];
+  return number === undefined ? 4 : Number(number);
+};
 
 /** The id, on every page, of the list of all of these (src/keys/drawer.tsx). */
 export const SHORTCUTS = "shortcuts";

@@ -1,6 +1,7 @@
 import { readArena } from "@mtgkit/arena";
 import { isVoidActionError, Link, useForm } from "@void/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { busy } from "../../src/busy.ts";
 import { resolutions, unknownIn, type Resolution } from "../../src/unknown.ts";
 import { ArenaField, useNameAnswers, useSettled, type Judged } from "./_arena";
 import styles from "./new.module.css";
@@ -54,6 +55,16 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
       form.setData("name", named);
     }
   }, [form, take]);
+  // The page is opened to paste a list into, and a paste goes where the focus is: the list's field has it, where the page is used with a keyboard, so that whoever comes here by the keys pastes at once. The deck's name comes from the list. Not where the page is used with a finger, whose keyboard would come up over the page that was opened to be read first.
+  useEffect(() => {
+    // And not from someone already in a field, who got there before the page's script did and is writing in it.
+    if (
+      matchMedia("(hover: hover) and (pointer: fine)").matches &&
+      document.activeElement === document.body
+    ) {
+      field.current?.focus({ preventScroll: true });
+    }
+  }, []);
   const text = useSettled(form.data.arena, 300);
   const answerOf = useNameAnswers(names, text);
   const rename = useCallback(
@@ -111,7 +122,7 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
           </p>
         ) : null}
         <div className={styles.actions}>
-          <button type="submit" className="button" disabled={form.pending}>
+          <button type="submit" className="button" {...busy(form.pending)}>
             {form.pending ? "Saving…" : "Save to my account"}
           </button>
           <Link href="/" className="button quiet">

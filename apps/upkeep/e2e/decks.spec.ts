@@ -39,6 +39,7 @@ import {
   onTestFinished
 } from "vitest";
 import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
+import { NO_ANSWER } from "../src/answered.ts";
 import { budgets, type BudgetName } from "../src/budgets.ts";
 import { atLeastOne } from "../src/hands.ts";
 import {
@@ -318,6 +319,28 @@ const session = async (): Promise<
 > =>
   (await context.cookies(origin)).find(({ name }) => name === "__Host-session");
 
+/** A colour of the system's, by its name in CSS, as the page it is run in computes it: what a mode that forces colours paints with. */
+const systemColour = (name: string): string => {
+  const { style } = document.documentElement;
+  const before = style.outlineColor;
+  style.outlineColor = name;
+  const { outlineColor } = getComputedStyle(document.documentElement);
+  style.outlineColor = before;
+  return outlineColor;
+};
+
+/** The colour something's ground is painted, as its page computes it. */
+const groundOf = async (one: Locator): Promise<string> =>
+  one.evaluate((box) => getComputedStyle(box).backgroundColor);
+
+/** How wide something is, in the root's ems. */
+const widthOf = async (one: Locator): Promise<number> =>
+  one.evaluate(
+    (measured) =>
+      measured.getBoundingClientRect().width /
+      Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  );
+
 /** Saves the draft on a deck's editing page, and waits for the deck's page that a save goes back to. The editing page has the deck's name in its heading too, in the field that changes it, so a heading with the name says nothing of whether the save is done. */
 const save = async (on: Page = page): Promise<void> => {
   // A page read again after a refused save is at its address with the DID's colons escaped, which is the same address.
@@ -325,6 +348,25 @@ const save = async (on: Page = page): Promise<void> => {
   const deck = where().replace(/\/edit$/u, "");
   await on.getByRole("button", { name: "Save changes" }).click();
   await expect.poll(where).toBe(deck);
+};
+
+/** What has the keys, by the name it is read out with. */
+const keysOn = async (): Promise<string> =>
+  page.evaluate(() => {
+    const on = document.activeElement;
+    return on?.getAttribute("aria-label") ?? on?.textContent ?? "";
+  });
+
+/** Whether an address is the one a deck with no cards is started at, from whichever page. */
+const starts = (address: URL): boolean => address.search === "?start";
+
+/** Deletes the deck of that name from the list of decks, and waits for the list to be back. */
+const remove = async (called: string): Promise<void> => {
+  await page.goto(origin);
+  await page.getByRole("link", { name: called, exact: true }).first().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete this deck" }).click();
+  await page.getByRole("link", { name: "Import a deck" }).waitFor();
 };
 
 describe("keeping decks in your own account", () => {
@@ -409,6 +451,37 @@ describe("keeping decks in your own account", () => {
   it("keeps what was pasted, and says why, when it is not a deck", async () => {
     await page.getByRole("link", { name: "Import a deck" }).click();
     const paste = page.getByLabel("A deck exported from MTG Arena");
+    // The page is opened to paste a list into, and a paste goes where the focus is: the list's field has it on arrival.
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.id))
+      .toBe("arena");
+    // Not from someone already in another field, though: whoever is in the name's field before the page's script has taken over is writing the name, and the rest of it would go into the list. Here the name's field has the focus from the moment it is drawn, as a press on it while the page loads would give it.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("early") !== null) {
+        sessionStorage.removeItem("early");
+        new MutationObserver((_, watching) => {
+          const named = document.getElementById("name");
+          if (named !== null) {
+            named.focus();
+            watching.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      }
+    });
+    await page.evaluate(() => {
+      sessionStorage.setItem("early", "1");
+    });
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(page.evaluate(() => document.activeElement?.id)).resolves.toBe(
+      "name"
+    );
     await page.getByLabel("Deck name").fill("Not a deck");
     await paste.fill("Deck\nfour copies of Opt, please");
     await page.getByRole("button", { name: "Save to my account" }).click();
@@ -416,6 +489,8 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("alert").waitFor();
     // Their text is still there to fix, and nothing was written to their account.
     await expect.poll(async () => paste.inputValue()).toContain("four copies");
+    // And the keys are still on the button that was pressed: one that gave them up to the page while it waited would leave Enter doing nothing.
+    await expect.poll(keysOn).toBe("Save to my account");
     await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
   });
 
@@ -495,14 +570,33 @@ describe("keeping decks in your own account", () => {
         .getByRole("listitem")
         .allInnerTexts()
     ).resolves.toEqual(["35", "19"]);
-    // And what it can do when: its curve, each bar in the card types that make it up.
+    // Read here too, and not pressed, as the charts beside it are.
     await expect(
       page
-        .getByRole("list", { name: "Mana curve of the deck's spells" })
-        .getByRole("listitem")
-        .nth(2)
-        .textContent()
+        .getByRole("list", { name: /^Mana symbols in the costs/u })
+        .getByRole("button")
+        .count()
+    ).resolves.toBe(0);
+    // And what pays for them, beside it: the cards that make each of those colours, which here are all lands. Twenty make blue for 35 blue symbols and sixteen make red for 19, so the deck's lands lean as its costs do.
+    const sources = page
+      .getByRole("list", {
+        name: "Cards of the deck that make mana, by colour"
+      })
+      .getByRole("listitem");
+    await expect(sources.nth(0).textContent()).resolves.toBe("Blue20Lands 20");
+    await expect(sources.nth(1).textContent()).resolves.toBe("Red16Lands 16");
+    await expect(sources.count()).resolves.toBe(2);
+    // Read here, and not pressed: a deck's own page has no search for a column to lead to.
+    await expect(sources.getByRole("button").count()).resolves.toBe(0);
+    // And what it can do when: its curve, each bar in the card types that make it up.
+    const curveRead = page.getByRole("list", {
+      name: "Mana curve of the deck's spells"
+    });
+    await expect(
+      curveRead.getByRole("listitem").nth(2).textContent()
     ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
+    await expect(curveRead.getByRole("button").count()).resolves.toBe(0);
+    await expect(page.getByText(/^Tap a column/u).count()).resolves.toBe(0);
     const phoenix = page
       .getByRole("listitem")
       .filter({ hasText: "Arclight Phoenix" });
@@ -1056,6 +1150,22 @@ describe("keeping decks in your own account", () => {
     await page.getByText("56 cards · 18 sideboard").waitFor();
     await page.getByRole("button", { name: "Undo" }).click();
     await page.getByText("59 cards · 15 sideboard").waitFor();
+    // The last change undone leaves nothing to undo, and the keys stay on the button, which says it cannot be pressed: disabled, it would give them up to the page, and the redo beside it would be found again from the top.
+    const undoing = page.getByRole("button", { name: "Undo" });
+    await undoing.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("60 cards · 15 sideboard").waitFor();
+    await expect(
+      undoing.evaluate((button) => [
+        button === document.activeElement,
+        button.ariaDisabled
+      ])
+    ).resolves.toEqual([true, "true"]);
+    // A press of it then is no change, so the one redo is the change that was undone.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.getByText("59 cards · 15 sideboard").waitFor();
     // Nothing is written until the person saves: the record is as it was.
     await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
       { deck: { updatedAt: before?.deck?.updatedAt } }
@@ -1124,6 +1234,35 @@ describe("keeping decks in your own account", () => {
     expect(saved?.deck && exportArena(saved.deck, catalogue)).toBe(changed);
   });
 
+  // The server writes the day by its own clock, which is Greenwich's, since it cannot know the reader's. Left at that, a deck saved in the evening anywhere west of Greenwich was "saved" tomorrow.
+  it("says the day a deck was saved as its owner's own clock has it", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const made = saved?.deck?.createdAt ?? "";
+    // A clock on which the moment the deck was made is another day than Greenwich's, whatever the hour this runs at: eleven hours behind it, or fourteen ahead.
+    const zone =
+      new Date(made).getUTCHours() < 11
+        ? "Pacific/Pago_Pago"
+        : "Pacific/Kiritimati";
+    const dayBy = (timeZone: string): string =>
+      new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone }).format(
+        new Date(made)
+      );
+    expect(dayBy(zone)).not.toBe(dayBy("UTC"));
+    const away = await browser.newContext({ timezoneId: zone });
+    onTestFinished(async () => away.close());
+    await route(away, terrarium);
+    await noScryfall(away);
+    const held = await session();
+    if (held) {
+      await away.addCookies([held]);
+    }
+    const abroad = await away.newPage();
+    await abroad.goto(
+      `${origin}/at/${alice.did}/${saved?.uri.split("/").at(-1) ?? ""}`
+    );
+    await abroad.getByText(`Saved ${dayBy(zone)}`).waitFor();
+  });
+
   it("saves no draft over a deck that was changed somewhere else after the page opened it, and keeps the draft to save over it knowingly", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
@@ -1176,6 +1315,171 @@ describe("keeping decks in your own account", () => {
     );
   });
 
+  // Saving sends the deck as it was when the press was made and then leaves for the deck's page, and the account's server may take a second or more over it. A change made in that time is in neither: not in what was sent, and, were the draft forgotten once the save was done, not in the browser.
+  it("keeps a change made while the deck was being saved, which the save did not have, to be saved after it", async () => {
+    const [before] = await listDecks(repo, alice.did);
+    const rkey = before?.uri.split("/").at(-1) ?? "";
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    // The copies in the main deck: the sideboard has the card too.
+    const main = page.getByRole("region", { name: /^Deck \d+$/u });
+    await main.getByLabel("One more Opt").click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    // The save is held on its way. The route stays until the test is over, letting the later save straight through: one taken away while its request is still being answered leaves that request to be answered twice.
+    const saving = new RegExp(`/${rkey}/edit\\?default$`, "u");
+    const held = Promise.withResolvers<undefined>();
+    let sends = 0;
+    await page.route(saving, async (asking) => {
+      sends += 1;
+      await held.promise;
+      await asking.fallback();
+    });
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Saving…" }).waitFor();
+    // The button keeps the keys while it saves, to be pressed again should the save fail, and a press of it meanwhile sends nothing more.
+    await expect.poll(keysOn).toBe("Saving…");
+    await page.keyboard.press("Enter");
+    // And the copy is taken away again meanwhile: the draft is then the deck as this page first had it, which is the change hardest to keep, since nothing on the page differs from where it began.
+    await main.getByLabel("One Opt fewer").click();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    held.resolve(undefined);
+    await expect
+      .poll(() => decodeURIComponent(new URL(page.url()).pathname))
+      .toBe(`/at/${alice.did}/${rkey}`);
+    expect(sends).toBe(1);
+    // What was saved is what was sent, with the copy.
+    const [sent] = await listDecks(repo, alice.did);
+    expect(sent?.deck && exportArena(sent.deck, catalogue)).toContain(
+      "\n2 Opt (XLN) 65\n"
+    );
+    // And the change made since is not lost. The deck's page shows the deck as saved, so it says that this browser has more, and where: without that the change is out of sight until the editor happens to be opened.
+    await page.getByText(/^Your changes from .+ are not saved\.$/u).waitFor();
+    // The editor has it back, unsaved, to be saved as any draft is.
+    await page.getByRole("link", { name: "Go on editing" }).click();
+    // With no word of a change made somewhere else: the deck is the one this page saved.
+    await page
+      .getByText(/^Your changes from .+ are back, unsaved\.$/u)
+      .waitFor();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    await save();
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
+      "\n1 Opt (XLN) 65\n"
+    );
+    // Nothing is kept once the deck is the draft, and the deck's page has nothing to say of it.
+    await page.getByRole("link", { name: "Edit the deck" }).waitFor();
+    await expect(
+      page.getByRole("link", { name: "Go on editing" }).count()
+    ).resolves.toBe(0);
+    await expect(
+      page.evaluate(() =>
+        Object.keys(localStorage).filter((key) =>
+          key.startsWith("upkeep:draft:")
+        )
+      )
+    ).resolves.toEqual([]);
+    await page.unroute(saving);
+  });
+
+  it("saves nothing for someone whose sign-in has ended, and keeps the draft to be saved once they are signed in again", async () => {
+    // A sign-in ends while a deck is edited: it runs out, access is taken away at the account, or the person signs out in another tab. A save then sends the browser to the front page, as any page of a signed-out person's does, and the editor took being sent anywhere for the save having gone through: it dropped the draft it kept on the way out, and the changes were gone with nothing said.
+    const [before] = await listDecks(repo, alice.did);
+    const drafts = async (): Promise<number> =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith("upkeep:draft:")
+          ).length
+      );
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    const main = page.getByRole("region", { name: /^Deck \d+$/u });
+    await main.getByLabel("One more Opt").click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    await expect.poll(drafts).toBe(1);
+
+    const held = await session();
+    // Signed in again whatever comes of this test: every test after it is of someone signed in.
+    const again = async (): Promise<void> => {
+      if (held) {
+        await context.addCookies([held]);
+      }
+    };
+    onTestFinished(again);
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    // To the front page, to sign in, with nothing saved and the draft still kept, which the page says: a save that ends at a page asking who you are reads as the changes gone.
+    await page.getByLabel("Your handle").waitFor();
+    await page.getByText(/not saved are kept in this browser/u).waitFor();
+    // And that what was asked was not done: sent to sign in with nothing said, a save reads as saved and a delete as deleted.
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /no longer signed in, so that was not done/u })
+      .waitFor();
+    await expect(drafts()).resolves.toBe(1);
+    const [unsaved] = await listDecks(repo, alice.did);
+    expect(unsaved?.cid).toBe(before?.cid);
+
+    // Signed in again, they are at the list of their decks, which says which of them has changes waiting; the deck's page says so too, and the editor has them to save.
+    await again();
+    await page.goto(origin);
+    const waiting = page
+      .getByRole("listitem")
+      .filter({ hasText: "Unsaved changes" });
+    await waiting.getByRole("link", { name: "Phoenix, renamed" }).click();
+    await page.getByRole("link", { name: "Go on editing" }).click();
+    await page.getByText("58 cards · 16 sideboard").waitFor();
+    await save();
+    const [saved] = await listDecks(repo, alice.did);
+    expect(saved?.deck && exportArena(saved.deck, catalogue)).toContain(
+      "\n2 Opt (XLN) 65\n"
+    );
+    await expect(drafts()).resolves.toBe(0);
+    // And the list says it of no deck, once there is nothing waiting.
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await page.getByRole("link", { name: "Phoenix, renamed" }).waitFor();
+    await expect(page.getByText("Unsaved changes").count()).resolves.toBe(0);
+    await page.getByRole("link", { name: "Phoenix, renamed" }).click();
+    // The deck as the tests after this one have it.
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await main.getByLabel("One Opt fewer").click();
+    await page.getByText("57 cards · 16 sideboard").waitFor();
+    await save();
+  });
+
+  it("opens the editor in a browser that refuses to keep anything, where a draft is only not kept for later", async () => {
+    // A browser may refuse a page its storage outright, by a setting or a rule of whoever manages it, and then even asking what is kept throws. The editor asks once, for a draft: unanswered, that is no draft, and never a reason to show the page for errors in the editor's place.
+    const [deck] = await listDecks(repo, alice.did);
+    const rkey = deck?.uri.split("/").at(-1) ?? "";
+    const refusing = await context.newPage();
+    onTestFinished(async () => refusing.close());
+    await refusing.addInitScript(() => {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("The operation is insecure.", "SecurityError");
+        }
+      });
+    });
+    await refusing.goto(`${origin}/at/${alice.did}/${rkey}/edit`);
+    await refusing.getByLabel("Search the cards", { exact: true }).waitFor();
+    // Once the page's script has taken the page over: the server draws the deck's buttons before then, and a press of one is of nothing.
+    await refusing.waitForLoadState("networkidle");
+    await refusing.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    // And it is the editor: a change is taken, said, and dropped again.
+    const main = refusing.getByRole("region", { name: /^Deck \d+$/u });
+    await main.getByLabel("One more Opt").click();
+    await refusing.getByText("Unsaved changes").waitFor();
+    await refusing.getByRole("button", { name: "Discard" }).click();
+    await refusing.getByText("No changes").waitFor();
+    await expect(
+      refusing.getByRole("heading", { name: "Something went wrong" }).count()
+    ).resolves.toBe(0);
+  });
+
   it("edits a deck only at its own account's address", async () => {
     const [saved] = await listDecks(repo, alice.did);
     const rkey = saved?.uri.split("/").at(-1) ?? "";
@@ -1213,9 +1517,43 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/at/${alice.did}/${rkey}`);
   });
 
-  it("deletes a deck from the repository, once the person confirms", async () => {
+  it("deletes a deck from the repository, once the person confirms, and what the browser kept for it with it", async () => {
     await page.getByRole("link", { name: "Your decks" }).click();
     await page.getByRole("link", { name: /Phoenix, renamed/u }).click();
+    // Changes never saved to the deck, and the filters of its search, as its editor leaves them in the browser.
+    const [doomed] = await listDecks(repo, alice.did);
+    const ofDeck = `${alice.did}/${doomed?.uri.split("/").at(-1) ?? ""}`;
+    const keptFor = async (): Promise<string[]> =>
+      page.evaluate(
+        (deck) => Object.keys(localStorage).filter((key) => key.endsWith(deck)),
+        ofDeck
+      );
+    await page.evaluate((deck) => {
+      localStorage.setItem(`upkeep:draft:${deck}`, "{}");
+      localStorage.setItem(`upkeep:filters:${deck}`, "{}");
+    }, ofDeck);
+    await expect(keptFor()).resolves.toHaveLength(2);
+
+    // Someone whose sign-in ended since the page opened presses it first. They are sent to sign in and told nothing was done, the deck is where it was, and so is what the browser kept for it: the answer to a delete that was not done is the front page, as the answer to one that was, and taken for the second it dropped the changes of a deck that is still there.
+    const held = await session();
+    const again = async (): Promise<void> => {
+      if (held) {
+        await context.addCookies([held]);
+      }
+    };
+    onTestFinished(again);
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /no longer signed in, so that was not done/u })
+      .waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
+    await expect(keptFor()).resolves.toHaveLength(2);
+    await again();
+    await page.goto(`${origin}/at/${ofDeck}`);
+
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
@@ -1223,6 +1561,8 @@ describe("keeping decks in your own account", () => {
 
     await page.getByText("No decks yet").waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
+    // Nothing is left of it here either: unsaved changes kept for a deck that is gone would be promised to whoever is signed out, with no deck to go on with.
+    await expect.poll(keptFor).toEqual([]);
   });
 
   it("calls a deck what the person called it, whatever its export says", async () => {
@@ -1728,6 +2068,16 @@ describe("keeping decks in your own account", () => {
     const part = page.waitForResponse((response) =>
       response.url().includes("/cards/search/cards/")
     );
+    const parts: string[] = [];
+    const noted = (request: { url: () => string }): void => {
+      if (request.url().includes("/cards/search/")) {
+        parts.push(request.url());
+      }
+    };
+    page.on("request", noted);
+    onTestFinished(() => {
+      page.off("request", noted);
+    });
     await page.getByRole("link", { name: "Edit the deck" }).click();
     const served = await part;
     expect(served.headers()["cache-control"]).toContain("immutable");
@@ -1743,11 +2093,70 @@ describe("keeping decks in your own account", () => {
     // Every step by the keyboard, as someone who cannot use a pointer takes it, and as someone who can goes faster: to the search, to what it found, and the card into the deck, onto the sideboard and out again.
     const asked = askedOfScryfall.length;
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    // What fewer searches ask of a card is a part of its own, a third of a megabyte of the real file, which a page fetches when a search first reads it and not before.
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    expect(parts.filter((address) => address.includes("/more/"))).toEqual([]);
+    await page.keyboard.press("/");
+    await page.keyboard.type("pow>=6 game:arena");
+    // The two titans, and not the token of the same power, which no deck names.
+    await page.getByText("2 cards", { exact: true }).waitFor();
+    expect(parts.filter((address) => address.includes("/more/"))).toHaveLength(
+      1
+    );
+    // Reading goes from card to card by the arrows, in the one place. Shut from inside it, the card stays shut and the focus is on the card that was being read: the browser sends it back to the one reading began at, which once opened that card again.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("i");
+    const read = page.locator("#reading");
+    // The card's name is the heading next under the deck's own, which is the only one over it here: whoever moves through the page by its headings comes to it from the deck's name without being told a level was skipped.
+    const titled = read.getByRole("heading", { level: 2 }).first();
+    await titled.waitFor();
+    /** The name of the card being read, without the cost written after it. */
+    const called = async (): Promise<string> =>
+      titled.evaluate((title) => title.firstChild?.textContent ?? "");
+    const began = await called();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(called).not.toBe(began);
+    const second = await called();
+    await read.getByRole("button", { name: "Close" }).click();
+    await read.waitFor({ state: "hidden" });
+    await page.waitForTimeout(500);
+    await expect(read.isVisible()).resolves.toBe(false);
+    await expect(
+      page.evaluate(
+        () => document.activeElement?.closest("li")?.textContent ?? ""
+      )
+    ).resolves.toContain(second);
     await page.keyboard.press("/");
     await page.keyboard.type("llanowar");
     // Four printings of the card are in the index, and a search finds cards, not printings.
     await page.getByText("1 card", { exact: true }).waitFor();
     await page.keyboard.press("Enter");
+    // The ring round the card the keys are on is drawn whole. A card out of sight is not drawn at all, since the cards found may be hundreds, and what does that also cuts off whatever a card draws outside itself, which the ring is: four specks at its corners were all that said where the keys had gone. The card is given room past its edge to draw in, and the ring needs no more than that.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const tile = document.activeElement;
+          const card = tile?.closest("li");
+          if (!tile || !card) {
+            return [];
+          }
+          const { outlineStyle, outlineWidth, outlineOffset } =
+            getComputedStyle(tile);
+          return [
+            outlineStyle,
+            Number.parseFloat(outlineWidth) +
+              Number.parseFloat(outlineOffset) <=
+              Number.parseFloat(
+                /[\d.]+px/u.exec(
+                  getComputedStyle(card).getPropertyValue(
+                    "overflow-clip-margin"
+                  )
+                )?.[0] ?? "0"
+              )
+          ];
+        })
+      )
+      .toEqual(["solid", true]);
     await page.keyboard.press("Enter");
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     await page.keyboard.press("Shift+Enter");
@@ -1758,6 +2167,483 @@ describe("keeping decks in your own account", () => {
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     // The deck beside the search is the deck as it now is.
     await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A number is that many of the card, however many there were: a playset is one press and not four, and one step to undo.
+    await page.keyboard.press("4");
+    await page.getByText("4 Llanowar Elves in the deck.").waitFor();
+    await page.getByText("5 cards · 1 sideboard").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A card opened to be read is added and taken away from where it is read, which is all a finger has: it has no keys, and the picture it would press is under what it is reading. The way out is there too, a finger having no Escape.
+    await page.keyboard.press("i");
+    const opened = page.locator("#reading");
+    const many = opened.getByLabel("How many Llanowar Elves in the deck");
+    const counted = async (): Promise<string> => many.inputValue();
+    await expect.poll(counted).toBe("1");
+    await opened
+      .getByRole("button", { name: "One more Llanowar Elves" })
+      .click();
+    await expect.poll(counted).toBe("2");
+    await page.getByText("3 cards · 1 sideboard").waitFor();
+    // How many copies the deck has is said over the card's corner, half outside it, and was cut to the piece inside as the ring was. It comes no further out than the room the card has to draw in, nor than the room the cards leave at their edge: on a card of the last column, a count that came further out than that gave them a way to scroll sideways.
+    await expect(
+      page
+        .locator('[data-region="cards"] li:has(> span[aria-hidden])')
+        .evaluate((card) => {
+          const out =
+            (card
+              .querySelector(":scope > span[aria-hidden]")
+              ?.getBoundingClientRect().right ?? 0) -
+            card.getBoundingClientRect().right;
+          return [
+            out > 0,
+            out <=
+              Number.parseFloat(
+                /[\d.]+px/u.exec(
+                  getComputedStyle(card).getPropertyValue(
+                    "overflow-clip-margin"
+                  )
+                )?.[0] ?? "0"
+              ),
+            out <=
+              Number.parseFloat(
+                getComputedStyle(card.parentElement ?? card).paddingInlineEnd
+              )
+          ];
+        })
+    ).resolves.toEqual([true, true, true]);
+    await opened
+      .getByRole("button", { name: "Take one Llanowar Elves away" })
+      .click();
+    await expect.poll(counted).toBe("1");
+    // How many there are is a field: a number typed is that many, in one change, which is all a finger has for the seventeen Islands of a deck but a tap for each, and more than the keys 1 to 9 reach.
+    await many.fill("12");
+    await many.press("Enter");
+    await page.getByText("12 Llanowar Elves in the deck.").waitFor();
+    await page.getByText("13 cards · 1 sideboard").waitFor();
+    // Enter leaves the field for the button beside it, so the keys that undo are the deck's and not the field's, and the twelve are one change to undo.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("One more Llanowar Elves");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await expect.poll(counted).toBe("1");
+    // Left with nothing typed it changes nothing, where nothing read as none would take the card away.
+    await many.fill("");
+    await opened.getByText("View on Scryfall").focus();
+    await expect.poll(counted).toBe("1");
+    await page.getByText("Undone.").waitFor();
+    // None is a number too, and is the card off the board.
+    await many.fill("0");
+    await opened.getByText("View on Scryfall").focus();
+    await page.getByText("No Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(counted).toBe("1");
+    // The window left for another, half way to a number, is not the field left: the 2 on the way to 25 is not the deck's, and is still in the field to go on from, so that the 25 is one change to undo.
+    await many.focus();
+    await many.pressSequentially("2");
+    await many.evaluate((field) => {
+      // As a browser tells a field its window was left: the field is still the one the page has the focus in.
+      field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    await many.pressSequentially("5");
+    await expect.poll(counted).toBe("25");
+    await opened.getByText("View on Scryfall").focus();
+    await page.getByText("25 Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await expect.poll(counted).toBe("1");
+    await opened.getByRole("button", { name: "Close" }).click();
+    await opened.waitFor({ state: "hidden" });
+    await page.getByText("2 cards · 1 sideboard").waitFor();
+    // A card read is the way to the next search as often as the end of one: it offers the searches for what it is, and for the cards that would take its place, and a press makes one, with the focus in the search to go on from.
+    await page.keyboard.press("i");
+    const like = opened.getByRole("list", { name: "More like it" });
+    await expect
+      .poll(async () => like.getByRole("button").allInnerTexts())
+      .toEqual(["t=elf", "t=druid", "t=creature c=g mv=1"]);
+    // Asked for from among the deck's own cards, it is still every card that is searched: more like it are the cards the deck does not have.
+    const among = page.getByLabel("Search among");
+    await among.selectOption("deck");
+    await like.getByRole("button", { name: "Search for t=elf" }).click();
+    await opened.waitFor({ state: "hidden" });
+    const searched = page.getByLabel("Search the cards", { exact: true });
+    await expect.poll(async () => searched.inputValue()).toBe("t=elf");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card where the type has the word “elf”");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // A deck is built round what its cards do as often as round what they are: a card with keyword abilities offers the search for more cards with each, after what it is and what would take its place. They are read from the card's own record, so reading a card asks for no more of the search file than was had.
+    await searched.fill("uro");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Uro, Titan of Nature's Wrath\./u })
+      .focus();
+    await page.keyboard.press("i");
+    await expect
+      .poll(async () => like.getByRole("button").allInnerTexts())
+      .toEqual(["t=elder", "t=giant", "t=creature c=ug mv=3", "kw:escape"]);
+    await like.getByRole("button", { name: "Search for kw:escape" }).click();
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("2 cards where it has escape");
+    // The chart of what makes the deck's mana is read to see which colour is short, and what is done next is to look for lands that make it. On this page a colour's column is the press that does: the lands that make the colour, kept to those a deck of these colours could play (this one is blue and green), with the focus in the search to go on from.
+    const statistics = page
+      .locator("details")
+      .filter({ hasText: "Statistics" });
+    if (!(await statistics.evaluate((shut) => "open" in shut && shut.open))) {
+      await statistics.locator("summary").click();
+    }
+    await page
+      .getByRole("list", {
+        name: "Cards of the deck that make mana, by colour"
+      })
+      .getByRole("button", {
+        name: "1 make green mana: search for lands that make it"
+      })
+      .click();
+    await expect
+      .poll(async () => searched.inputValue())
+      .toBe("t:land produces:g id:ug");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // The curve is read to see where the deck's costs are heaped, and what is asked next is which cards those are. A column is the press that shows them: the deck's own cards of that mana value, searched for among the deck's cards and not among every card, of which there are thousands at each. A column of none has nothing to show, and is only read.
+    const curve = page.getByRole("list", {
+      name: "Mana curve of the deck's spells"
+    });
+    await expect(
+      curve
+        .getByRole("button")
+        .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))
+    ).resolves.toEqual([
+      "1 spell of mana value 1: show it",
+      "1 spell of mana value 3: show it"
+    ]);
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect.poll(async () => searched.inputValue()).toBe("mv=3 is:spell");
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 3 and it is a spell");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // What a column counts is the main deck, and so are the cards it shows: a card of that mana value that is only in the sideboard is not one of the column's, and shown with them it would make two cards of a column that says one.
+    await searched.press("Escape");
+    await searched.fill("phlage");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await searched.press("Enter");
+    await page.keyboard.press("Shift+Enter");
+    await page
+      .getByText("Added Phlage, Titan of Fire's Fury to the sideboard.")
+      .waitFor();
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 3 and it is a spell");
+    await searched.press("Escape");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("Undone.").waitFor();
+    // A column pressed is a look at it, and Escape, which empties the search it put there, is the way back: to every card, which is what was being looked through, and not to the deck's own, which nobody chose. From a second column looked at after the first, too.
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 1: show it" })
+      .click();
+    await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    // The column counted one spell, the one copy in the main deck, and the copy in the sideboard is not one of the look's: one card that is one copy has said how many already.
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 1 and it is a spell");
+    // A look is of the page as it is open, and is not one of the deck's filters, which the browser keeps and every tab the deck is open in shares: kept, it would still be on when the page was next opened, with no column's search in the field to empty, and would turn another tab to the deck's cards.
+    await expect(
+      page.evaluate(() =>
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith("upkeep:filters:"))
+          .map(([, kept]) => String(kept))
+          .join("\n")
+      )
+    ).resolves.not.toContain('"held":true');
+    await searched.press("Escape");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("6 cards");
+    // Where the deck's own cards were being looked through already, they still are: that was chosen, and a column pressed since is no reason to undo it.
+    await among.selectOption("deck");
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 1: show it" })
+      .click();
+    await expect.poll(async () => searched.inputValue()).toBe("mv=1 is:spell");
+    // The deck's cards by the person's choice are every board's, and so are the copies said beside them: a search counts a card once, and how many of it the deck holds is what a count of cards alone leaves out.
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe(
+        "1 card (2 copies) in the deck where the mana value is 1 and it is a spell"
+      );
+    await searched.press("Escape");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
+    await expect(among.inputValue()).resolves.toBe("deck");
+    // Nor once it has been chosen since the column was pressed: every card and then the deck's again is the person's own choice of the deck's.
+    await among.selectOption("");
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await among.selectOption("");
+    await among.selectOption("deck");
+    await searched.press("Escape");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
+    await expect(among.inputValue()).resolves.toBe("deck");
+    // The same choice by its key, from a card.
+    await among.selectOption("");
+    await curve
+      .getByRole("button", { name: "1 spell of mana value 3: show it" })
+      .click();
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await searched.press("ArrowDown");
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.tagName))
+      .toBe("BUTTON");
+    await page.keyboard.press("o");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    await page.keyboard.press("o");
+    await expect.poll(async () => among.inputValue()).toBe("deck");
+    await searched.fill("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
+    await expect(among.inputValue()).resolves.toBe("deck");
+    // The answer to that key comes a moment after it, and the keys are then put on a card again, since the card they were on may be gone. Not where the person has gone to the search's field in that moment: the keys taken from it there would make the next letters typed a card's own keys, one of which takes a copy away.
+    await searched.fill("mv=3 is:spell");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card in the deck where the mana value is 3 and it is a spell");
+    await searched.press("ArrowDown");
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.tagName))
+      .toBe("BUTTON");
+    // To the field within the press itself, which is before any answer to it can come, and once the key has been heard: by a listener where the keys are listened for, the document, added after theirs.
+    await page.evaluate(() => {
+      document.addEventListener(
+        "keydown",
+        () => {
+          document
+            .querySelector<HTMLElement>('[aria-label="Search the cards"]')
+            ?.focus();
+        },
+        { once: true }
+      );
+    });
+    await page.keyboard.press("o");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("2 cards where the mana value is 3 and it is a spell");
+    // Once the page has drawn the answer and done what it does after.
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(resolve);
+          });
+        })
+    );
+    await expect(
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+    ).resolves.toBe("Search the cards");
+    await among.selectOption("deck");
+    await searched.fill("");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toMatch(/^\d+ cards? \(\d+ copies\) in the deck$/u);
+    // Under a finger no pointer shows that a column is pressed, so it is said, in a line a window with a pointer does not show: there on this page, whose columns are, and not on the deck's own.
+    await expect(
+      page.getByText("Tap a column for its lands or its cards.").count()
+    ).resolves.toBe(1);
+    // What a colour's sources lead to is looked for among every card again, as anything asked for from outside the search is: among the deck's own it would find only the lands the deck has.
+    await page
+      .getByRole("list", {
+        name: "Cards of the deck that make mana, by colour"
+      })
+      .getByRole("button", {
+        name: "1 make green mana: search for lands that make it"
+      })
+      .click();
+    await expect
+      .poll(async () => searched.inputValue())
+      .toBe("t:land produces:g id:ug");
+    await expect.poll(async () => among.inputValue()).toBe("");
+    // A colour of the costs is the way to the deck's own spells of that colour, as a column of the curve is to its spells of one mana value: the chart says how far the deck leans on blue, and the press says with which cards. A card of two colours is among both colours' cards, as its symbols are in both columns.
+    const tints = page
+      .getByRole("list", { name: /^Mana symbols in the costs/u })
+      .getByRole("button");
+    await expect(
+      tints.evaluateAll((all) =>
+        all.map((one) => one.getAttribute("aria-label"))
+      )
+    ).resolves.toEqual([
+      "1 blue mana symbol in the deck's costs: show its blue spells",
+      "2 green mana symbols in the deck's costs: show its green spells"
+    ]);
+    await tints.first().click();
+    await expect.poll(async () => searched.inputValue()).toBe("c:u is:spell");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe(
+        "1 card in the deck where the colours include blue and it is a spell"
+      );
+    await expect(among.inputValue()).resolves.toBe("deck");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Search the cards");
+    // And it is a look at them, as a column of the curve is: emptying the search gives every card back.
+    await searched.fill("");
+    await expect.poll(async () => among.inputValue()).toBe("");
+
+    // A card the page has no record of is asked of the server, and opens when that comes, whole: where the server answers soon, as here, it is drawn once. One drawn before its record and filled in a moment after would be drawn twice, and would move as it grew.
+    let lookedUp = 0;
+    let withheld: PromiseWithResolvers<undefined> | undefined;
+    const lookup = /\/edit\?cards$/u;
+    await page.route(lookup, async (asking) => {
+      lookedUp += 1;
+      await withheld?.promise;
+      await asking.fallback();
+    });
+    await page.evaluate(() => {
+      document.addEventListener(
+        "beforetoggle",
+        ({ target }) => {
+          if (target instanceof HTMLElement && target.id === "reading") {
+            document.body.dataset["openedWith"] = String(
+              target.querySelectorAll("button").length
+            );
+          }
+        },
+        { capture: true, once: true }
+      );
+    });
+    await searched.fill("fire");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .focus();
+    await page.keyboard.press("i");
+    await opened
+      .getByRole("button", { name: "One more Fire // Ice" })
+      .waitFor();
+    expect(lookedUp).toBe(1);
+    await expect(
+      page.evaluate(() => Number(document.body.dataset["openedWith"]))
+    ).resolves.toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await opened.waitFor({ state: "hidden" });
+
+    // Where the server is slow to answer, the card opens without its record, with what the search knows of it: its name, and the picture the cards found show. A press that showed nothing until the server answered would seem not to have been made for as long as that took, which on a poor connection is seconds. What can be pressed comes with the record and not before: it is under what the card says, and would move from under a press as that came.
+    withheld = Promise.withResolvers<undefined>();
+    await searched.fill("delver");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Delver of Secrets/u })
+      .focus();
+    await page.keyboard.press("i");
+    await expect
+      .poll(async () =>
+        opened.getByRole("heading", { level: 2 }).first().textContent()
+      )
+      .toContain("Delver of Secrets");
+    // The record is still on its way: this is the card before it.
+    expect(lookedUp).toBe(2);
+    await expect(opened.getByRole("button").count()).resolves.toBe(0);
+    await expect(opened.getByRole("link").count()).resolves.toBe(0);
+    withheld.resolve(undefined);
+    await opened
+      .getByRole("button", {
+        name: "One more Delver of Secrets // Insectile Aberration"
+      })
+      .waitFor();
+    await opened.getByRole("link", { name: "View on Scryfall" }).waitFor();
+    await opened.getByText(/look at the top card of your library/u).waitFor();
+    // Its pictures are this app's own copies from then on, both sides of it: the one the cards found show, which it opened with, is Scryfall's image host's, and a page's pictures are not left to that host for longer than they must be. Here it refuses every picture, as it has for hours at a time.
+    await expect
+      .poll(async () =>
+        opened
+          .locator("img")
+          .evaluateAll((pictures) =>
+            pictures.map(
+              (picture) =>
+                /^\/pictures\/grid\/(?:front|back)\//u.exec(
+                  picture.getAttribute("src") ?? ""
+                )?.[0]
+            )
+          )
+      )
+      .toEqual(["/pictures/grid/front/", "/pictures/grid/back/"]);
+    await page.keyboard.press("Escape");
+    await opened.waitFor({ state: "hidden" });
+
+    // A card shut while its record is on its way stays shut when it comes: it was shut by whoever was reading it.
+    withheld = Promise.withResolvers<undefined>();
+    await searched.fill("plains");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Plains/u })
+      .focus();
+    await page.keyboard.press("i");
+    await expect
+      .poll(async () =>
+        opened.getByRole("heading", { level: 2 }).first().textContent()
+      )
+      .toContain("Plains");
+    await page.keyboard.press("Escape");
+    await opened.waitFor({ state: "hidden" });
+    const answered = page.waitForResponse(lookup);
+    withheld.resolve(undefined);
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(opened.isVisible()).resolves.toBe(false);
+    await page.unroute(lookup);
+    await searched.fill("t=elf");
+    await expect
+      .poll(async () => page.locator("#search-said").textContent())
+      .toBe("1 card where the type has the word “elf”");
+    // From the field to the cards, where a key is a key and not a letter typed.
+    await page.keyboard.press("Enter");
+    // The same key on a row of the deck's list.
+    await page.keyboard.press("d");
+    await page.keyboard.press("3");
+    await page.getByText(/^3 .+ in the deck\.$/u).waitFor();
+    await page.getByText("4 cards · 1 sideboard").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("2 cards · 1 sideboard").waitFor();
+    // Saved by the keys while a number is still in its field, the deck is saved with that number: the keys work from inside a field, and what was typed would otherwise be left behind with the page.
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Llanowar Elves\./u })
+      .focus();
+    await page.keyboard.press("i");
+    await many.fill("2");
     await page.keyboard.press("ControlOrMeta+s");
     await page.getByRole("link", { name: "Edit the deck" }).waitFor();
 
@@ -1771,7 +2657,7 @@ describe("keeping decks in your own account", () => {
     );
     expect(
       elves.map(({ quantity, section }) => `${quantity} ${section}`).toSorted()
-    ).toEqual(["1 mainboard", "1 sideboard"]);
+    ).toEqual(["1 sideboard", "2 mainboard"]);
     const printings = (await scryfallCards())
       .filter(({ name }) => name === "Llanowar Elves")
       .map(({ id }) => id);
@@ -1788,6 +2674,791 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
+  it("answers a search typed into the field before the page's script has come, and leaves it in the field", async () => {
+    // The server draws the editor with its search field in it, and on a slow connection the field is there to be typed in for seconds before the script that answers a search. React leaves what was typed in the field as it takes the page over and tells nobody, so the next time the field was drawn it was emptied, under the hands of whoever was typing, and the cards shown were every card.
+    const [deck] = await listDecks(repo, alice.did);
+    const scripts = /\.js(?:\?|$)/u;
+    const come = Promise.withResolvers<undefined>();
+    await page.route(scripts, async (asking) => {
+      await come.promise;
+      await asking.fallback();
+    });
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`,
+      { waitUntil: "commit" }
+    );
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await field.fill("elves");
+    come.resolve(undefined);
+
+    await expect
+      .poll(async () => page.locator("#search-said").textContent(), {
+        timeout: 10_000
+      })
+      .toBe("1 card where the name includes “elves”");
+    await expect(field.inputValue()).resolves.toBe("elves");
+    await page.waitForLoadState("networkidle");
+    await page.unroute(scripts);
+  });
+
+  it("has room for a row of the cards found in a window too short to hold the editor, where the page scrolls to the rest", async () => {
+    // The editor is one screen, each part scrolling by itself, and its own lines (the bars, the search, the tabs along its foot) are most of 400 pixels of it. A phone on its side has no more than that, and neither has a page zoomed large: the cards found were 20 pixels between the lines there, with nothing to scroll to.
+    const [deck] = await listDecks(repo, alice.did);
+    const size = page.viewportSize();
+    onTestFinished(async () => {
+      if (size) {
+        await page.setViewportSize(size);
+      }
+    });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    const room = await page.evaluate(() => {
+      const list = document.querySelector('ul[aria-label="Cards found"]');
+      return {
+        list: list?.clientHeight ?? 0,
+        card: list?.querySelector("li")?.getBoundingClientRect().height ?? 0,
+        under:
+          document.documentElement.scrollHeight -
+          document.documentElement.clientHeight
+      };
+    });
+    expect(room.card).toBeGreaterThan(100);
+    expect(room.list).toBeGreaterThanOrEqual(room.card);
+    // What does not fit in the window is scrolled to, as on any page.
+    expect(room.under).toBeGreaterThan(0);
+
+    // And the deck's name is on one line with what is done with the deck, where a window is wide enough: on two, as on a phone held upright, the second is most of a row of cards that such a window does not have.
+    const named = await page.getByLabel("Deck name").boundingBox();
+    const done = await page.getByRole("link", { name: "Done" }).boundingBox();
+    expect(done?.y).toBeLessThan((named?.y ?? 0) + (named?.height ?? 0));
+  });
+
+  it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
+    const [deck, another] = await listDecks(repo, alice.did);
+    const editorOf = (uri: string | undefined): string =>
+      `${origin}/at/${alice.did}/${uri?.split("/").at(-1) ?? ""}/edit`;
+    await page.goto(editorOf(deck?.uri));
+    const field = page.getByLabel("Search the cards", { exact: true });
+    const said = page.locator("#search-said");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
+    // A search that reads a part of the search file not yet fetched takes as long as the connection does, where every other takes a few milliseconds. The page says it is searching, in place of what the search before found, and the keys wait for the answer: Enter from the field goes to the first card of what was typed, and not of what is still shown, which Enter again would add.
+    const slowParts = /\/cards\/search\/(?:text|more)\//u;
+    const held = {
+      more: Promise.withResolvers<undefined>(),
+      text: Promise.withResolvers<undefined>()
+    };
+    await page.route(slowParts, async (asking) => {
+      await held[asking.request().url().includes("/more/") ? "more" : "text"]
+        .promise;
+      await asking.fallback();
+    });
+    const shown = page.getByRole("list", { name: "Cards found" });
+    const focusOn = async (): Promise<string> =>
+      page.evaluate(
+        () =>
+          document.activeElement?.getAttribute("aria-label") ??
+          document.activeElement?.tagName ??
+          ""
+      );
+    // Typing on takes the Enter back: it asked for the cards of a search that is no longer the one in the field, and going to them would take the field away from someone still writing in it.
+    await field.fill("pow>=6");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    // A search that asks nothing of the part awaited is answered meanwhile, by the parts that are here: whoever gives up on a slow search and types a card's name is not kept waiting for what they no longer asked. One that asks for the same part waits for it as the first did.
+    await field.fill("elves");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “elves”");
+    // Once what follows an answer has run, which is when the focus would have gone.
+    const afterAnswer = async (): Promise<void> =>
+      page.evaluate(
+        async () =>
+          new Promise((resolve) => {
+            requestAnimationFrame(() => setTimeout(resolve, 100));
+          })
+      );
+    // So does anything else that changes what is in the field, which more than typing does. Escape empties it, and every card there is, which is what an empty search finds at once, was asked for by nobody: the next Enter would add the first of them.
+    await field.fill("pow>=6");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await field.press("Enter");
+    await field.press("Escape");
+    await expect.poll(async () => said.textContent()).toBe("6 cards");
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    // Nor are the cards shown the ones asked for while a filter's search is on its way, though what is in the field is as it was: Enter waits for those too, where it would have gone to the cards of the search before, for the next Enter to add one of.
+    const game = page.getByLabel("Game", { exact: true });
+    await game.selectOption("arena");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await field.press("Enter");
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    await field.fill("elves");
+    await game.selectOption("");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “elves”");
+    await field.fill("pow>=6");
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await field.press("Enter");
+    await field.fill("pow>=5");
+    held.more.resolve(undefined);
+    await expect
+      .poll(async () => shown.getAttribute("aria-busy"))
+      .toBe("false");
+    await expect.poll(async () => said.textContent()).toMatch(/^2 cards /u);
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    await field.fill('o:"3 damage"');
+    await expect.poll(async () => said.textContent()).toBe("Searching…");
+    await expect.poll(async () => shown.getAttribute("aria-busy")).toBe("true");
+    await field.press("Enter");
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    held.text.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    await expect
+      .poll(async () => shown.getAttribute("aria-busy"))
+      .toBe("false");
+    await expect.poll(focusOn).toMatch(/^Phlage, Titan of Fire's Fury\./u);
+    await page.unroute(slowParts);
+    // And says so of no search answered as fast as nearly all are, where it would flash at every letter.
+    await said.evaluate((one) => {
+      document.body.dataset["heard"] = "";
+      new MutationObserver(() => {
+        document.body.dataset["heard"] += `${one.textContent}|`;
+      }).observe(one, { childList: true, subtree: true, characterData: true });
+    });
+    await field.fill("elves");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “elves”");
+    await expect(
+      page.evaluate(() => document.body.dataset["heard"])
+    ).resolves.not.toContain("Searching");
+    await field.fill("");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
+    // A part that could not be fetched is said, with a press that asks the same search again, since a field that has not changed asks nothing of itself. And it costs nothing that was fetched: the parts the search has are megabytes, on the connection that has just dropped one.
+    await page.reload();
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    const anyPart = /\/cards\/search\/(?<part>[a-z]+)\//u;
+    const partsAsked: string[] = [];
+    await page.route(anyPart, async (asking) => {
+      const part = anyPart.exec(asking.request().url())?.groups?.["part"] ?? "";
+      partsAsked.push(part);
+      await (part === "text" && partsAsked.length <= 2
+        ? asking.abort()
+        : asking.fallback());
+    });
+    await field.fill('o:"3 damage"');
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    // The cards still shown are of the search before, and are not left looking like the answer.
+    const stale = page.locator('[aria-label="Cards found"][data-stale]');
+    await stale.waitFor();
+    // Enter in the field, which asks for the cards found, asks for them again; so does the press after what is said.
+    await field.press("Enter");
+    await expect.poll(() => partsAsked).toEqual(["text", "text"]);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    await page.getByRole("button", { name: "Try again" }).press("Enter");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    expect(partsAsked).toEqual(["text", "text", "text"]);
+    await stale.waitFor({ state: "detached" });
+    // The press is gone with what it was for, and the keys that pressed it are in the field.
+    await expect(focusOn()).resolves.toBe("Search the cards");
+    await page.unroute(anyPart);
+    // Where the search asked again by Enter is had, the key has what it asked for, which was its cards: the focus goes to the first of them, as it does from any search answered late. Left in the field, it would take a second Enter to get there, after a wait with nothing to say the first had been heard past "Searching…".
+    const lostOnce: string[] = [];
+    await page.route(anyPart, async (asking) => {
+      lostOnce.push(asking.request().url());
+      await (lostOnce.length === 1 ? asking.abort() : asking.fallback());
+    });
+    await field.fill("pow>=6");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    await field.press("Enter");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("2 cards where the power is at least 6");
+    await expect.poll(focusOn, { timeout: 5000 }).toMatch(/^(?:Uro|Phlage), /u);
+    expect(lostOnce).toHaveLength(2);
+    await page.unroute(anyPart);
+
+    // A part that could not be fetched fails the search that reads it, and no other. Two parts are asked for at once by two searches made one after the other, and the reader is made of both: the search that reads the part still on its way is answered when it comes, though the other part was lost meanwhile.
+    interface Parted {
+      asked: string[];
+      /** How many of those the browser has had its answer to, or has given up on. */
+      over: number;
+      text: PromiseWithResolvers<undefined>;
+      more: PromiseWithResolvers<undefined>;
+      heard: (one: { url: () => string }) => void;
+    }
+    const twoParts = async (): Promise<Parted> => {
+      // With nothing on its way: a picture asked for as the page goes is answered once it has gone.
+      await field.fill("");
+      await page.getByText("6 cards", { exact: true }).waitFor();
+      await page.waitForLoadState("networkidle");
+      await page.reload();
+      await page.getByText("6 cards", { exact: true }).waitFor();
+      const parted: Parted = {
+        asked: [],
+        over: 0,
+        text: Promise.withResolvers<undefined>(),
+        more: Promise.withResolvers<undefined>(),
+        heard: (one) => {
+          if (anyPart.test(one.url())) {
+            parted.over += 1;
+          }
+        }
+      };
+      page.on("requestfinished", parted.heard);
+      page.on("requestfailed", parted.heard);
+      // The rules text comes late, and what fewer searches ask is lost.
+      await page.route(anyPart, async (asking) => {
+        const part =
+          anyPart.exec(asking.request().url())?.groups?.["part"] ?? "";
+        parted.asked.push(part);
+        if (part === "text") {
+          await parted.text.promise;
+          await asking.fallback();
+        } else if (part === "more") {
+          await parted.more.promise;
+          await asking.abort();
+        } else {
+          await asking.fallback();
+        }
+      });
+      return parted;
+    };
+    // Every request it held has its answer before the route is taken away: one let go as its route goes is answered twice, by whatever answers it next and by the browser, which no longer has a route for it.
+    const letGo = async (routed: Parted): Promise<void> => {
+      await expect.poll(() => routed.over).toBe(routed.asked.length);
+      page.off("requestfinished", routed.heard);
+      page.off("requestfailed", routed.heard);
+      await page.unroute(anyPart);
+    };
+    const first = await twoParts();
+    await field.fill("pow>=6");
+    await expect.poll(() => first.asked).toEqual(["more"]);
+    await field.fill('o:"3 damage"');
+    await expect.poll(() => first.asked).toEqual(["more", "text"]);
+    first.more.resolve(undefined);
+    first.text.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    await letGo(first);
+    // And the search whose own part was lost says so then, and not once the other part has come, which on the connection that lost one may be a long while.
+    const second = await twoParts();
+    await field.fill('o:"3 damage"');
+    await expect.poll(() => second.asked).toEqual(["text"]);
+    await field.fill("pow>=6");
+    await expect.poll(() => second.asked).toEqual(["text", "more"]);
+    second.more.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    second.text.resolve(undefined);
+    await letGo(second);
+    // Enter waits for a slow search's cards for as long as the person does: once the keys have gone somewhere else, to the deck's name here, the answer leaves them there. Taken to the first card found, the next thing typed would be the keys of a card, and Enter would add it.
+    const third = await twoParts();
+    await field.fill('o:"3 damage"');
+    await expect.poll(() => third.asked).toEqual(["text"]);
+    await field.press("Enter");
+    await page.getByLabel("Deck name", { exact: true }).focus();
+    third.text.resolve(undefined);
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the text includes “3 damage”");
+    await afterAnswer();
+    await expect(focusOn()).resolves.toBe("Deck name");
+    await letGo(third);
+    await field.fill("");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    // The three parts every search reads are asked for together as the editor opens. One of them lost is no search at all, and the press that tries again asks for them again, where a worker that kept what failed would say for good that the cards could not be loaded.
+    await page.waitForLoadState("networkidle");
+    const basisAsked: string[] = [];
+    await page.route(anyPart, async (asking) => {
+      const part = anyPart.exec(asking.request().url())?.groups?.["part"] ?? "";
+      const again = basisAsked.includes(part);
+      basisAsked.push(part);
+      await (part === "rank" && !again ? asking.abort() : asking.fallback());
+    });
+    await page.reload();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("The cards could not be loaded.");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    expect(basisAsked.filter((part) => part === "rank")).toHaveLength(2);
+    await page.unroute(anyPart);
+
+    // An order typed into the search is the order the cards are in, and the choice of order says so, where it would say an order they are not in; an order chosen there is then the order, and what was typed of it is taken out of the search, which it would otherwise go on overruling.
+    const order = page.getByLabel("Order", { exact: true });
+    // With a space after it, as a term finished from what is offered has, to go on typing.
+    await field.fill("order:name direction:desc ");
+    await expect.poll(async () => order.inputValue()).toBe("name");
+    await order.selectOption("mv");
+    await expect.poll(async () => field.inputValue()).toBe("");
+    await expect.poll(async () => order.inputValue()).toBe("mv");
+
+    // An order's name does not say which way it runs, and "Mana value" and "Power" run opposite ways: what is beside the order says what comes first, and turns it round.
+    const way = page.getByRole("button", { name: "Reverse the order" });
+    const firstFound = async (): Promise<string | null> =>
+      page
+        .locator('[data-region="cards"]')
+        .getByRole("button", { name: /\./u })
+        .first()
+        .getAttribute("aria-label");
+    const says = async (): Promise<string> =>
+      `${await way.getAttribute("title")}, ${await way.getAttribute("aria-pressed")}`;
+    await expect.poll(says).toBe("The least mana value first, false");
+    await expect.poll(firstFound).toMatch(/^Plains/u);
+    await way.click();
+    await expect.poll(says).toBe("The greatest mana value first, true");
+    await expect.poll(firstFound).toMatch(/^Fire \/\/ Ice\./u);
+    // Kept for the deck, as its order is.
+    await page.reload();
+    await expect.poll(says).toBe("The greatest mana value first, true");
+    await expect.poll(firstFound).toMatch(/^Fire \/\/ Ice\./u);
+    // A way typed into the search is the way the cards run, and is what is said. Turning that round keeps the order it typed and takes what it typed out, as choosing an order does.
+    await field.fill("order:name direction:desc ");
+    await expect.poll(says).toBe("Z to A, true");
+    await expect.poll(firstFound).toMatch(/^Uro, Titan of Nature's Wrath\./u);
+    await way.click();
+    await expect.poll(async () => field.inputValue()).toBe("");
+    await expect.poll(async () => order.inputValue()).toBe("name");
+    await expect.poll(says).toBe("A to Z, false");
+    await expect.poll(firstFound).toMatch(/^Delver of Secrets/u);
+    // An order typed runs its own way, whichever way the one chosen was turned; and one chosen anew does too.
+    await way.click();
+    await expect.poll(says).toBe("Z to A, true");
+    await field.fill("order:mv ");
+    await expect.poll(says).toBe("The least mana value first, false");
+    await expect.poll(firstFound).toMatch(/^Plains/u);
+    await field.fill("");
+    await expect.poll(says).toBe("Z to A, true");
+    await order.selectOption("power");
+    await expect.poll(says).toBe("The greatest power first, false");
+    await order.selectOption("rank");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+
+    // Each filter is a press, and is searched as the term a person could have typed: the three cards a blue and green deck may play, the two of them legal in Modern, the one of those on Arena.
+    await page.getByRole("button", { name: "Blue", exact: true }).click();
+    await page.getByRole("button", { name: "Green", exact: true }).click();
+    await page.getByText("3 cards", { exact: true }).waitFor();
+    await page
+      .getByLabel("Card type", { exact: true })
+      .selectOption("Creature");
+    await page.getByLabel("Format", { exact: true }).selectOption("modern");
+    await page.getByText("2 cards", { exact: true }).waitFor();
+    await page.getByLabel("Game", { exact: true }).selectOption("arena");
+    // What was searched is said, filters and all, so that a filter set and forgotten is not a search that silently finds less.
+    const filtered =
+      "1 card where the colour identity is within blue and green and the type includes “creature” and it is legal in Modern and it is on Arena";
+    await expect.poll(async () => said.textContent()).toBe(filtered);
+    // What clears them is beside that sentence, which is where they are read, and not one more thing in their own line.
+    await page
+      .locator("#search-said + button")
+      .filter({ hasText: /^Clear filters$/u })
+      .waitFor();
+
+    // The format the search is kept to is the one the deck is being built for, and the deck is counted against it over its list: "not legal" says nothing of a deck half built, and how far along it is does.
+    await page.getByText(/^Modern \d+(?: of 60)? cards$/u).waitFor();
+    // What the format has against a card is said as the card is added, marked on its row, and counted where the reasons are a press away: a fifth copy is a slip nine times in ten.
+    await field.press("Enter");
+    await page.keyboard.press("5");
+    await page
+      .getByText(
+        "5 Llanowar Elves in the deck. A Modern deck can have 4 of Llanowar Elves, and this one has 5."
+      )
+      .waitFor();
+    const marked = page
+      .locator("li[data-wrong]")
+      .filter({ hasText: "Llanowar Elves" });
+    await expect.poll(async () => marked.count()).toBe(1);
+    await page.getByRole("button", { name: /^\d+ to put right$/u }).click();
+    await page
+      .locator("#check-why")
+      .getByText(
+        "A Modern deck can have 4 of Llanowar Elves, and this one has 5."
+      )
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    await expect.poll(async () => marked.count()).toBe(0);
+    // Beside the deck is its sideboard, and in a format with a commander its commander, which is the first card such a deck is given: the key that changes where cards are added goes to the one the format has.
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the sideboard.").waitFor();
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the deck.").waitFor();
+    await page.getByLabel("Format", { exact: true }).selectOption("commander");
+    await field.press("Enter");
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the commander.").waitFor();
+    await page.keyboard.press("b");
+    await page.getByText("Cards are added to the deck.").waitFor();
+    await page.getByLabel("Format", { exact: true }).selectOption("modern");
+
+    // A deck is built in one format and its colours from one sitting to the next: the filters are the deck's, kept by the browser, and no other deck's.
+    await page.reload();
+    await expect.poll(async () => said.textContent()).toBe(filtered);
+    await expect(
+      page
+        .getByRole("button", { name: "Blue", exact: true })
+        .getAttribute("aria-pressed")
+    ).resolves.toBe("true");
+    await page.goto(editorOf(another?.uri));
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    // No format chosen for that deck: nothing to count it against.
+    await expect(page.getByText(/^Modern \d+/u).count()).resolves.toBe(0);
+    await page.goto(editorOf(deck?.uri));
+    await expect.poll(async () => said.textContent()).toBe(filtered);
+
+    // A search the filters leave nothing of says so, with the way out beside it. What was typed comes first in what is said: it is what the person is thinking of.
+    await field.fill("uro");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "No cards where the name includes “uro” and the colour identity is within blue and green and the type includes “creature” and it is legal in Modern and it is on Arena"
+      );
+    await page
+      .getByRole("button", { name: "Search without the filters" })
+      .click();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “uro”");
+    await expect(
+      page
+        .getByRole("button", { name: "Blue", exact: true })
+        .getAttribute("aria-pressed")
+    ).resolves.toBe("false");
+
+    // A term that cannot be read is said, and the rest of the search still answers.
+    await field.fill("uro frob:1");
+    await page
+      .getByText("`frob:` is not something this search reads.")
+      .waitFor();
+    await page.getByText("1 card", { exact: true }).waitFor();
+    // What this search has no word for may be one of Scryfall's, whose syntax it is as much of as these cards can answer: the way to Scryfall's own search is beside what is said, with the search as it was typed, so that a price or an artist asked after here is not a dead end.
+    const elsewhere = page.getByRole("link", { name: "Try it on Scryfall" });
+    await expect(elsewhere.getAttribute("href")).resolves.toBe(
+      "https://scryfall.com/search?q=uro%20frob%3A1"
+    );
+    await expect(elsewhere.getAttribute("target")).resolves.toBe("_blank");
+
+    // A term being typed is finished from what it could be: the ways are under the field, the first with what it asks, and the right arrow, which has nowhere to go at the end of what is typed, takes it. The field keeps the focus and a space after the term, to go on typing.
+    const ways = page.getByRole("group", { name: "Ways to finish the search" });
+    await field.fill("uro t:cre");
+    await ways
+      .getByRole("button", { name: "t:creature the type includes “creature”" })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("uro t:creature ");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "1 card where the name includes “uro” and the type includes “creature”"
+      );
+    // A term that is whole has nothing to be finished with.
+    await ways.waitFor({ state: "hidden" });
+    // A value with a slip in it is offered put right, the same way: it finds nothing as it is, which reads as there being no such cards.
+    await field.fill("uro t:creatrue");
+    await ways
+      .getByRole("button", { name: "t:creature the type includes “creature”" })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("uro t:creature ");
+    await field.fill("is:fetchlnad");
+    await page
+      .getByText(
+        "`is:fetchlnad` is not something this search reads, but is near to: fetchland."
+      )
+      .waitFor();
+    await ways
+      .getByRole("button", { name: "is:fetchland it is a fetch land" })
+      .waitFor();
+    // A slip in one of this search's own words is put right here, and is nothing to send anybody away for.
+    await expect(elsewhere.count()).resolves.toBe(0);
+    // A keyword ability is finished from the ones the cards have, the one most of them have first: they are in a part of the file fetched when a search first asks for it, and are offered once it is here.
+    await field.fill("kw:e");
+    await ways
+      .getByRole("button", { name: "kw:escape it has escape" })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("kw:escape ");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("2 cards where it has escape");
+    // Colours are finished by the name they go by together, which is how a deck's colours are said, and a regular expression is said not to be read: searched for as words it would find nothing, and read as there being no such card.
+    await field.fill("id:iz");
+    await ways
+      .getByRole("button", {
+        name: "id:izzet the colour identity is within blue and red"
+      })
+      .waitFor();
+    await field.press("ArrowRight");
+    await expect(field.inputValue()).resolves.toBe("id:izzet ");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("2 cards where the colour identity is within blue and red");
+    await field.fill("id:izzet o:/deals? \\d/");
+    await page
+      .getByText(
+        "`o:/deals? \\d/` is a regular expression, which this search does not read: write the words it should find."
+      )
+      .waitFor();
+    // A word typed by itself is offered as the term it may have been meant as, which is how the syntax is met by someone who does not know it. A press takes any of the ways, and leaves the focus where the typing is.
+    await field.fill("modern");
+    await ways.getByRole("button", { name: /f:modern/u }).click();
+    await expect(field.inputValue()).resolves.toBe("f:modern ");
+    await expect(
+      field.evaluate((input) => input === document.activeElement)
+    ).resolves.toBe(true);
+    await page.getByText("where it is legal in Modern").waitFor();
+
+    // A name typed with a slip in it finds the card it was meant as, and says that it did: no cards for it would read as there being no such card. What was typed is left as it was typed until the person takes the other spelling.
+    await field.fill("delvre");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "1 card where the name includes “delver”Nothing is spelt that way: these are for delver."
+      );
+    await expect(field.inputValue()).resolves.toBe("delvre");
+    await page.getByRole("button", { name: "Search for that" }).click();
+    await expect(field.inputValue()).resolves.toBe("delver");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “delver”");
+    // So is a slip in what a term asks for, anywhere in the search: only the last term is finished as it is typed, and this one is not the last.
+    await field.fill("t:creatrue mv=3");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(
+        /^2 cards where the type includes “creature” and .+Nothing is spelt that way: these are for t:creature mv=3\.$/u
+      );
+    // Where the rest of the search finds cards all the same, they are of what was typed, and are not the ones asked for: the search put right is asked after beside them, and made by the press and not before it.
+    const putRight = page.getByRole("button", { name: "Search for that" });
+    await field.fill("uro or t:creatrue");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(/^1 card where .+Did you mean uro or t:creature\?$/u);
+    await putRight.click();
+    await expect(field.inputValue()).resolves.toBe("uro or t:creature");
+    // Four creatures, and nothing more to ask after.
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(/^4 cards where [^?]+$/u);
+    await putRight.waitFor({ state: "hidden" });
+    // So is a term set aside because nothing reads it, which says so and no more. This one put right reads the rules text, which this page has not fetched: nothing is fetched to make an offer, so it is offered without knowing what it finds, and the press fetches it.
+    await field.fill("not:fetchlnad t:creature");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(
+        /^4 cards where .+is near to: fetchland\.Did you mean not:fetchland t:creature\?$/u
+      );
+    await putRight.click();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "4 cards where it is not a fetch land and the type includes “creature”"
+      );
+    // Not where the search put right is known to find nothing: no card kept here is a fetch land, and an offer of no cards is no help.
+    await field.fill("is:fetchlnad");
+    await expect
+      .poll(async () => said.textContent())
+      .toMatch(/is near to: fetchland\.$/u);
+    await putRight.waitFor({ state: "hidden" });
+
+    // A search that found a card worth adding is one to make again: it is offered while nothing is typed, and a search that added nothing is not.
+    await field.fill("delver");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await field.fill("uro");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("1 card where the name includes “uro”");
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page
+      .getByText("Added Uro, Titan of Nature's Wrath to the deck.")
+      .waitFor();
+    await field.fill("");
+    const before = page.getByRole("list", { name: "Searched before" });
+    // They are the browser's and not one deck's, so a search another deck's card was found by is here too; the last made is first.
+    const offered = await before.getByRole("button").allTextContents();
+    expect(offered[0]).toBe("uro");
+    expect(offered).not.toContain("delver");
+    await before.getByRole("button", { name: "uro" }).click();
+    await expect(field.inputValue()).resolves.toBe("uro");
+
+    // A search is emptied by a press at the field's end, in every browser: one draws nothing there of its own, and a finger has no key to hold down. It is there only while there is something to empty, and leaves the caret in the field, where the next search is typed.
+    const clear = page.getByRole("button", { name: "Clear the search" });
+    await clear.click();
+    await expect(field.inputValue()).resolves.toBe("");
+    await expect
+      .poll(async () => page.evaluate(() => document.activeElement?.ariaLabel))
+      .toBe("Search the cards");
+    await expect(clear.count()).resolves.toBe(0);
+    await before.getByRole("button", { name: "uro" }).click();
+    await expect(field.inputValue()).resolves.toBe("uro");
+
+    // The cards found are a list where a person would sooner read than look: a row a card, with no picture asked of Scryfall for it. The choice is the browser's, for every deck, and its key turns it back.
+    const foundCards = page.getByRole("list", { name: "Cards found" });
+    await expect.poll(async () => foundCards.locator("img").count()).toBe(1);
+    await page.getByLabel("Show as").selectOption("list");
+    await expect.poll(async () => foundCards.locator("img").count()).toBe(0);
+    await foundCards
+      .getByRole("button", { name: /^Uro, Titan of Nature's Wrath\./u })
+      .waitFor();
+    await expect(
+      page.evaluate(() => localStorage.getItem("upkeep:shown"))
+    ).resolves.toBe('"list"');
+    // The row the arrows come to, or a mouse rests on, has its card's picture beside it, which is all the card says: the one picture a list asks for.
+    await field.press("Enter");
+    const beside = page.locator('img[src*="/normal/front/"]');
+    await beside.waitFor();
+    await expect(beside.count()).resolves.toBe(1);
+    await page.keyboard.press("v");
+    await expect.poll(async () => foundCards.locator("img").count()).toBe(1);
+    await expect(page.getByLabel("Show as").inputValue()).resolves.toBe(
+      "pictures"
+    );
+
+    // How a search is written is a press away, and a term pressed there is added to what is typed.
+    await page.getByRole("button", { name: "How to search" }).click();
+    await page.getByRole("button", { name: "kw:flying", exact: true }).click();
+    await expect(field.inputValue()).resolves.toBe("uro kw:flying");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe("No cards where the name includes “uro” and it has flying");
+
+    // On a phone the filters take their room only while they are wanted, and how many are set is said on what opens them.
+    await page.getByRole("button", { name: "Green", exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    onTestFinished(async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+    const filters = page.getByRole("button", { name: "Filters 1" });
+    await filters.waitFor();
+    await expect(
+      page.getByRole("button", { name: "Green", exact: true }).isVisible()
+    ).resolves.toBe(false);
+    await filters.click();
+    // What clears the filters is after the sentence that says what they are, shown or put away; where they found nothing, as here, it says what pressing it is for.
+    await page
+      .getByRole("button", { name: "Search without the filters" })
+      .click();
+    const shut = page.getByRole("button", { name: "Filters", exact: true });
+    await shut.click();
+    const white = page.getByRole("button", { name: "White", exact: true });
+    await white.waitFor({ state: "hidden" });
+    // The filters are a key away from wherever the focus is, as the search and the cards are, and the key shows them where they are put away.
+    await page.keyboard.press("f");
+    await white.waitFor();
+    await expect
+      .poll(async () => white.evaluate((one) => one === document.activeElement))
+      .toBe(true);
+
+    // From behind the deck too, where a narrow window shows one half at a time: each key shows the half it goes to, since the focus cannot go to what is not shown.
+    await page.keyboard.press("d");
+    await white.waitFor({ state: "hidden" });
+    await page.keyboard.press("f");
+    await white.waitFor();
+    await expect
+      .poll(async () => white.evaluate((one) => one === document.activeElement))
+      .toBe(true);
+    await page.keyboard.press("d");
+    await white.waitFor({ state: "hidden" });
+    // The statistics' key shows them or puts them away where the deck is in sight, and from behind the cards it shows them, however they were left: left shown, they were put away by the key that asked to see them.
+    const stats = page.locator('[data-region="deck"] details');
+    /** Whether the statistics are shown, and in sight. */
+    const figures = async (): Promise<boolean[]> =>
+      stats.evaluate((one: HTMLDetailsElement) => [
+        one.open,
+        one.checkVisibility()
+      ]);
+    await expect(figures()).resolves.toEqual([false, true]);
+    await page.keyboard.press("s");
+    await expect.poll(figures).toEqual([true, true]);
+    await page.getByRole("button", { name: "Cards", exact: true }).click();
+    await expect.poll(figures).toEqual([true, false]);
+    await page.keyboard.press("s");
+    await expect.poll(figures).toEqual([true, true]);
+    await page.keyboard.press("s");
+    await expect.poll(figures).toEqual([false, true]);
+    // The key that turns the cards found into a list is about the half that is behind the deck here, and shows it: turned without being shown, they were changed where nobody saw it.
+    const cardsHalf = page.getByRole("button", { name: "Cards", exact: true });
+    const showAs = page.getByLabel("Show as");
+    await showAs.waitFor({ state: "hidden" });
+    await page.keyboard.press("v");
+    await showAs.waitFor();
+    await expect(showAs.inputValue()).resolves.toBe("list");
+    await expect(cardsHalf.getAttribute("aria-pressed")).resolves.toBe("true");
+    await page.keyboard.press("v");
+    await expect.poll(async () => showAs.inputValue()).toBe("pictures");
+    await page.keyboard.press("/");
+    await expect
+      .poll(async () => field.evaluate((one) => one === document.activeElement))
+      .toBe(true);
+
+    // A card of two halves has a cost for each, and its name is beside them. In the narrowest window a phone has, the name still has the room of a short word: the costs as one line took what they needed first, which left this name less than that and the name of a card of five parts a letter's width.
+    await field.fill("fire");
+    await page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .click();
+    await page.getByText("Added Fire // Ice to the deck.").waitFor();
+    await page.setViewportSize({ width: 320, height: 568 });
+    // The app's bar is one line over the editor in a window this narrow too, as it is in a wider one: it took a second from the cards, and broke the words of the button that signs out in two.
+    await expect
+      .poll(async () =>
+        page
+          .getByRole("banner")
+          .evaluate(
+            (bar) =>
+              bar.getBoundingClientRect().height /
+              Number.parseFloat(
+                getComputedStyle(document.documentElement).fontSize
+              )
+          )
+      )
+      .toBeLessThan(4);
+    // Among the cards found as a list first, whose rows are their own.
+    await page.getByLabel("Show as").selectOption("list");
+    const listed = page
+      .locator('[data-region="cards"]')
+      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .locator("b");
+    await expect.poll(async () => widthOf(listed)).toBeGreaterThanOrEqual(4.5);
+    await page.getByLabel("Show as").selectOption("pictures");
+    await page.keyboard.press("d");
+    const halves = page
+      .locator('[data-region="deck"]')
+      .getByRole("button", { name: "Fire // Ice", exact: true });
+    await halves.waitFor();
+    await expect.poll(async () => widthOf(halves)).toBeGreaterThanOrEqual(4.5);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.press("/");
+
+    // Left as it was found: the deck unchanged, and nothing kept that the rest of the run would meet.
+    await field.fill("");
+    await page.getByRole("button", { name: "Forget" }).click();
+    await expect(before.count()).resolves.toBe(0);
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.getByText("No changes").waitFor();
   });
 
   it("lists every shortcut, gives one other keys that the browser keeps, and turns single keys off", async () => {
@@ -1889,8 +3560,30 @@ describe("keeping decks in your own account", () => {
     await drawer
       .getByRole("checkbox", { name: "Single keys are shortcuts" })
       .check();
-    await drawer.getByRole("button", { name: "Restore all" }).click();
-    await drawer.getByRole("button", { name: /^Close/u }).click();
+    // By the keys, as everything in the list is: the press that gives the keys back is gone once they are back, and the focus is not left on nothing with it, from where Escape would not shut the list and Tab would start again at the top of the page. It stays in the list.
+    await drawer.getByRole("button", { name: "Restore all" }).press("Enter");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Keyboard shortcuts");
+    // And one shortcut's own keys given back leave the focus on that shortcut's keys, which is where the next press is likeliest.
+    await drawer
+      .getByRole("button", { name: /^Change the keys of “The deck's list”/u })
+      .press("Enter");
+    await page.keyboard.press("l");
+    await drawer
+      .getByRole("button", {
+        name: "Give “The deck's list” its own keys back"
+      })
+      .press("Enter");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+      )
+      .toBe("Change the keys of “The deck's list”: D");
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => drawer.isVisible()).toBe(false);
     await press("d");
     await expect.poll(region).toBe("deck");
     await press("l");
@@ -1943,6 +3636,46 @@ describe("keeping decks in your own account", () => {
     await page.waitForURL(`**/${rkey}/edit`);
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
 
+    // On a phone a row is narrow, and a card's name may be longer than it: the name is cut short where it stands, and what is said at the row's end, the card's cost, is still in the row. Kept whole, the name pushed the cost out, and the answers scrolled sideways under a finger that meant to go down them.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open();
+    await page.keyboard.type("delver");
+    await chosen.filter({ hasText: "Delver of Secrets" }).waitFor();
+    await expect(
+      palette
+        .getByRole("listbox")
+        .evaluate((answers) => answers.scrollWidth - answers.clientWidth)
+    ).resolves.toBe(0);
+    await expect(
+      chosen.evaluate(
+        (row) =>
+          row.getBoundingClientRect().right -
+          (row.querySelector("[data-aside]")?.getBoundingClientRect().right ??
+            0)
+      )
+    ).resolves.toBeGreaterThan(0);
+    // Where it is cut is its middle: the name's last word is whole and before the cost, and what went is from the words before it. Cut at its end, this card and every other printed with "Delver of Secrets" on its front would read the same in a narrow row, and the back face's name, which is what tells them apart, is what would be gone.
+    await expect(
+      chosen.evaluate((row) => {
+        const [start, end] = row.querySelector("[data-ends]")?.children ?? [];
+        const cost = row.querySelector("[data-aside]");
+        return start instanceof HTMLElement &&
+          end instanceof HTMLElement &&
+          cost !== null
+          ? [
+              end.textContent,
+              end.scrollWidth <= end.clientWidth,
+              end.getBoundingClientRect().right <=
+                cost.getBoundingClientRect().left,
+              start.scrollWidth > start.clientWidth
+            ]
+          : [];
+      })
+    ).resolves.toEqual([" Aberration", true, true, true]);
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     // In the editor the field finds cards too, in the search file the gallery searches, and Enter adds the one found: a card whose name is known is in the deck without the gallery being gone to.
     // Enter at once, as someone who knows the name presses it, before the search has answered the last letter: it does the first answer to the whole name, and not what the letters before it found.
     await open();
@@ -1958,8 +3691,254 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await page.getByText("Undone.").waitFor();
 
+    // A number first is how many are meant, as a line of a decklist is written: the board is left with that many, in one step to undo, and the row says so before Enter does it.
+    await open();
+    await page.keyboard.type("4 llanowar");
+    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
+    await palette.getByText("Have 4 in the deck").waitFor();
+    await page.keyboard.press("Enter");
+    await palette.waitFor({ state: "hidden" });
+    await page.getByText("4 Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+    // A line typed in a hurry has a slip in it as often as not, and still adds the card it names.
+    await open();
+    await page.keyboard.type("2 llanowra elves");
+    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByText("2 Llanowar Elves in the deck.").waitFor();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+
+    // A list is entered a line at a time: with Ctrl held the card is added and the palette stays, its field emptied for the next line, and says what was done itself, being over where the page says it.
+    await open();
+    const typing = palette.getByRole("combobox");
+    const done = palette.locator("[data-palette-said]");
+    await page.keyboard.type("3 llanowar");
+    await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
+    await palette.getByText("Then find another").waitFor();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect
+      .poll(async () => done.textContent())
+      .toBe("3 Llanowar Elves in the deck.");
+    await expect(typing.inputValue()).resolves.toBe("");
+    await page.keyboard.type("2 delver");
+    await chosen.filter({ hasText: "Delver of Secrets" }).waitFor();
+    // With Shift too, to the other board, as Enter alone has it.
+    await page.keyboard.press("ControlOrMeta+Shift+Enter");
+    await expect
+      .poll(async () => done.textContent())
+      .toBe("2 Delver of Secrets // Insectile Aberration in the sideboard.");
+    await expect(palette.isVisible()).resolves.toBe(true);
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    // Each line was a change of its own, to undo one at a time.
+    // Read where the page says it, and not by its words anywhere: the palette, just shut, may still hold the same sentence for a moment, and two of them are no answer.
+    await expect
+      .poll(async () => page.locator("footer > output").textContent())
+      .toBe("2 Delver of Secrets // Insectile Aberration in the sideboard.");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.getByText("Undone.").waitFor();
+
+    // What was chosen for some typing is the first answer to the same typing again, under a heading that says why, so that a few letters and Enter come to mean what a person means by them. "cards" finds two commands: whichever is not first is chosen, and is first the next time.
+    await open();
+    await page.keyboard.type("cards");
+    await palette.getByRole("option", { name: /^The cards found/u }).waitFor();
+    const later =
+      (await chosen.textContent())?.startsWith("The cards found") === true
+        ? /^Search the cards(?! for)/u
+        : /^The cards found/u;
+    await palette.getByRole("option", { name: later }).click();
+    await palette.waitFor({ state: "hidden" });
+    await open();
+    await page.keyboard.type(" Cards");
+    const again = palette
+      .getByRole("group", { name: "Chosen before" })
+      .getByRole("option");
+    await again.waitFor();
+    await expect(again.getAttribute("aria-selected")).resolves.toBe("true");
+    await expect(again.textContent()).resolves.toMatch(later);
+    // It is there once: out of the group it was found in.
+    await expect(
+      palette.getByRole("option", { name: later }).count()
+    ).resolves.toBe(1);
+    // A choice made by a slip is not first for those letters for good: it is forgotten by the key a browser's address field forgets by, the answers are in their own order again, and the browser keeps it no longer.
+    const before = palette.getByRole("group", { name: "Chosen before" });
+    const keptFor = async (): Promise<number> =>
+      page.evaluate(
+        () =>
+          (localStorage.getItem("upkeep:chosen") ?? "").split('"query":"cards"')
+            .length - 1
+      );
+    await expect(keptFor()).resolves.toBe(1);
+    await page.keyboard.press("Shift+Delete");
+    await before.waitFor({ state: "detached" });
+    await expect
+      .poll(async () => done.textContent())
+      .toMatch(/^“Cards” no longer finds .+ first\.$/u);
+    await expect(keptFor()).resolves.toBe(0);
+    await expect(
+      palette.getByRole("option", { name: later }).count()
+    ).resolves.toBe(1);
+    // Chosen again, it is first again, and a press on what says so forgets it as the key does.
+    await palette.getByRole("option", { name: later }).click();
+    await palette.waitFor({ state: "hidden" });
+    await open();
+    await page.keyboard.type("cards");
+    await before.getByRole("button", { name: "Forget" }).click();
+    await before.waitFor({ state: "detached" });
+    await expect(keptFor()).resolves.toBe(0);
+    await expect(typing.inputValue()).resolves.toBe("cards");
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+
+    // A card found has its cost on its row, and while it is chosen its picture beside the answers, which is what tells one card from another of nearly its name.
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await open();
+    await page.keyboard.type("t:creature mv<=3");
+    const elves = palette.getByRole("option", { name: /^Llanowar Elves/u });
+    await elves.hover();
+    await expect(elves.locator("[data-aside]").textContent()).resolves.toBe(
+      "Green"
+    );
+    await expect(
+      palette.locator("[data-palette-preview] img").getAttribute("src")
+    ).resolves.toContain("5368ce20-0970-4630-8c46-439db2231a39");
+    // A search that is more than a name finds more than a few rows show: the last row gives it to the gallery, to be looked through there.
+    await palette
+      .getByRole("option", {
+        name: /^Search the cards for “t:creature mv<=3”/u
+      })
+      .click();
+    await palette.waitFor({ state: "hidden" });
+    await expect.poll(async () => field.inputValue()).toBe("t:creature mv<=3");
+    await page.getByText("4 cards", { exact: true }).waitFor();
+    await expect(
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+    ).resolves.toBe("Search the cards");
+
+    // With nothing typed, the searches a card was added from are offered, to make again from any part of the page.
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText(/^Added .+ to the deck\.$/u).waitFor();
+    await field.fill("");
+    await open();
+    await palette
+      .getByRole("option", { name: "t:creature mv<=3 Searched before" })
+      .click();
+    await expect.poll(async () => field.inputValue()).toBe("t:creature mv<=3");
+
+    // Left as it was found.
+    await field.fill("");
+    await page.getByRole("button", { name: "Forget" }).click();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.getByText("No changes").waitFor();
+
     await page.goto(origin);
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
+  });
+
+  it("says which of two is chosen where the colours are the system's and not the page's", async () => {
+    const [deck] = await listDecks(repo, alice.did);
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
+    );
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await field.waitFor();
+    await field.fill("llanowar");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    // Windows' contrast themes, and whatever else forces colours, paint every background the theme's own and draw no shadows. A tint or a fill that says which of two is chosen is painted away there, and the two look alike: each of these says it with the theme's colour for what is selected, or keeps a colour that is not the page's ground.
+    await page.emulateMedia({ forcedColors: "active" });
+    try {
+      const selected = await page.evaluate(systemColour, "Highlight");
+      const ground = await page.evaluate(systemColour, "Canvas");
+
+      // The answer chosen in the field that finds anything, which Enter does.
+      const palette = page.getByRole("dialog", { name: "Find anything" });
+      await expect
+        .poll(async () => {
+          if (!(await palette.isVisible())) {
+            await page.keyboard.press("ControlOrMeta+k");
+          }
+          return palette.isVisible();
+        })
+        .toBe(true);
+      await page.keyboard.type("t:creature");
+      await palette.getByRole("option", { name: /^Llanowar Elves/u }).waitFor();
+      // Asked in the page and in one step: which answer is chosen changes as the answers arrive, and one found chosen may be chosen no longer by the time it is asked about.
+      await expect
+        .poll(async () =>
+          palette.evaluate((box) => {
+            const row = box.querySelector(
+              '[role="option"][aria-selected="true"]'
+            );
+            if (!row) {
+              return [];
+            }
+            const { outlineStyle, outlineColor } = getComputedStyle(row);
+            return [outlineStyle, outlineColor];
+          })
+        )
+        .toEqual(["solid", selected]);
+      await expect(
+        palette
+          .getByRole("option", { selected: false })
+          .first()
+          .evaluate((row) => getComputedStyle(row).outlineStyle)
+      ).resolves.toBe("none");
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "hidden" });
+
+      // How the deck's cards are grouped.
+      const grouping = page.locator('[data-region="deck"] fieldset label');
+      await expect(
+        groundOf(grouping.filter({ has: page.locator(":checked") }))
+      ).resolves.toBe(selected);
+      await expect(
+        groundOf(grouping.filter({ hasNot: page.locator(":checked") }))
+      ).resolves.not.toBe(selected);
+
+      // The curve's shape beside the count of cards, which is all bars.
+      await expect(
+        groundOf(
+          page
+            .locator(
+              '[data-region="deck"] summary [aria-hidden="true"] > i[style]'
+            )
+            .first()
+        )
+      ).resolves.not.toBe(ground);
+
+      // Which half of the editor a phone is showing.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(
+        groundOf(
+          page.getByRole("button", {
+            name: "Cards",
+            exact: true,
+            pressed: true
+          })
+        )
+      ).resolves.toBe(selected);
+      await expect(
+        groundOf(
+          page.getByRole("button", { name: /^Deck \d/u, pressed: false })
+        )
+      ).resolves.not.toBe(selected);
+    } finally {
+      await page.emulateMedia({ forcedColors: null });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+
+    // Left as it was found.
+    await field.fill("");
+    await page.getByRole("button", { name: "Forget" }).click();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.getByText("No changes").waitFor();
   });
 
   it("deals a sample hand of the main deck, takes it again as the rule has it, and says the odds of each card", async () => {
@@ -1998,6 +3977,18 @@ describe("keeping decks in your own account", () => {
 
     // Seven cards, each one of the main deck's: the sideboard is not drawn from.
     await holds(7);
+    // A letter pressed over the hand is not the page's shortcut behind it: V, which turns the cards found into a list, changes nothing a person cannot see or reach.
+    const shownAs = async (): Promise<string | null> =>
+      page.evaluate(() => localStorage.getItem("upkeep:shown"));
+    const shownBefore = await shownAs();
+    await page.keyboard.press("v");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        })
+    );
+    await expect(shownAs()).resolves.toBe(shownBefore);
     // A card of two faces is in the record by both names, and on the page by its front's where it turns over and by both where it is two halves: either is the card.
     const cards = new Set(main.map(({ card }) => String(card["name"])));
     const names = new Set(
@@ -2016,13 +4007,27 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("Enter");
     await holds(6);
     await hands.getByText("6 cards, after a mulligan.").waitFor();
-    // What comes next has the focus, so the draw is one more press.
+    // What comes next has the focus, a frame after the card left, so the draw is one more press.
+    await expect
+      .poll(async () =>
+        draw.evaluate((button) => button === document.activeElement)
+      )
+      .toBe(true);
     await page.keyboard.press("Enter");
     await holds(7);
     await hands.getByText(/^Drew .+: 7 cards on turn 2\.$/u).waitFor();
 
-    // The odds are of this deck as it is: a row a card of the main deck, and for each the chance that an opening hand has it, which is a count of hands and not a guess.
-    const rows = hands.getByRole("row");
+    // The odds are of this deck as it is. Of each kind of card first, which is what is asked of a hand: every card is of one kind, so the kinds' cards are the deck's.
+    const kinds = await hands
+      .getByRole("table", { name: "At least one of a kind, on the play" })
+      .locator("tbody td:first-of-type")
+      .allTextContents();
+    const counted = kinds.reduce((sum, count) => sum + Number(count), 0);
+    expect(counted).toBe(size);
+    // Then a row a card of the main deck, and for each the chance that an opening hand has it, which is a count of hands and not a guess.
+    const rows = hands
+      .getByRole("table", { name: "At least one copy of a card" })
+      .getByRole("row");
     await expect(rows.count()).resolves.toBe(cards.size + 1);
     // The card the deck has most of, among those of one name, which the page writes as the record does.
     const [most] = main
@@ -2044,10 +4049,458 @@ describe("keeping decks in your own account", () => {
       chance > 0.995 && chance < 1 ? ">99%" : `${Math.round(chance * 100)}%`
     );
 
+    // In a window with less room than the hand is tall, what is done with the hand stays in sight under it, and the hand scrolls: it was cut off at the window's edge, where nothing could reach it. A card drawn is the last of the hand, and is brought into sight.
+    onTestFinished(async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+    await page.setViewportSize({ width: 800, height: 400 });
+    await draw.focus();
+    await page.keyboard.press("Enter");
+    await holds(8);
+    await expect
+      .poll(async () =>
+        hands.evaluate((over) => {
+          const dealtFrom = over.querySelector('ul[aria-label="The hand"]');
+          const pressed = document.activeElement?.getBoundingClientRect();
+          const drawn = dealtFrom?.lastElementChild?.getBoundingClientRect();
+          const shown = dealtFrom?.getBoundingClientRect();
+          return [
+            pressed !== undefined &&
+              pressed.bottom <= over.getBoundingClientRect().bottom,
+            drawn !== undefined &&
+              shown !== undefined &&
+              drawn.top >= shown.top &&
+              drawn.bottom <= shown.bottom
+          ];
+        })
+      )
+      .toEqual([true, true]);
+
+    // A hand is taken again until the next would be of no cards. The button that takes it keeps the keys when it has no more to take, and says so: disabled, it would give them up to the page, and a new hand would be found again from the top.
+    const again = hands.getByRole("button", { name: "Mulligan" });
+    await again.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(async () =>
+        again.evaluate((button) => [
+          button === document.activeElement,
+          button.ariaDisabled
+        ])
+      )
+      .toEqual([true, "true"]);
+
+    await page.keyboard.press("Escape");
+    await hands.waitFor({ state: "hidden" });
+    // Where the cards found and the deck take turns, as in this window, the hand's key deals one whichever is shown: the hand was in the deck's part of the page, which is not there to see while the cards are, and its key from the cards put it over the page with nothing of it in sight.
+    const found = page.getByRole("button", { name: "Cards", exact: true });
+    await found.click();
+    await page.keyboard.press("h");
+    await hands.waitFor();
+    await holds(7);
+    await expect(found.getAttribute("aria-pressed")).resolves.toBe("true");
     await page.keyboard.press("Escape");
     await hands.waitFor({ state: "hidden" });
     await page.goto(origin);
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
+  });
+
+  // A deck is as often begun from nothing as from a list. Without this the editor, which finds cards and adds them, was reached only by pasting an export of some other deck first.
+  it("starts a deck with no cards from the list of decks, in its editor, to be built by searching", async () => {
+    const before = await listDecks(repo, alice.did);
+    await page.getByRole("button", { name: "New deck" }).click();
+    const field = page.getByLabel("Search the cards", { exact: true });
+    await field.waitFor();
+    // Saved at once, with no cards, so that the deck has an address and the editor a record to save over.
+    const after = await listDecks(repo, alice.did);
+    const made = after.find(
+      ({ uri }) => !before.some((one) => one.uri === uri)
+    );
+    expect(after).toHaveLength(before.length + 1);
+    expect(made?.deck).toMatchObject({ name: "New deck", slots: [] });
+    expect(decodeURIComponent(new URL(page.url()).pathname)).toBe(
+      `/at/${alice.did}/${made?.uri.split("/").at(-1)}/edit`
+    );
+    // Its name is there to be changed, and where its cards will be says so while there are none.
+    const name = page.getByLabel("Deck name");
+    await expect(name.inputValue()).resolves.toBe("New deck");
+    const none = page.getByText("No cards yet.");
+    await none.waitFor();
+    // A deck with no cards was opened to be built by searching, so the search has the focus and the first card is typed at once.
+    const focused = async (): Promise<string | null | undefined> =>
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await expect.poll(focused).toBe("Search the cards");
+    // Not from someone already in another field: the page can be read and pressed before its script has taken over, and whoever is in the name's field by then is writing the deck's name, the rest of which would go into the search. Here the name's field has the focus as soon as it is in the page.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("early-name") !== null) {
+        sessionStorage.removeItem("early-name");
+        new MutationObserver((_, watching) => {
+          const named = document.querySelector<HTMLElement>(
+            '[aria-label="Deck name"]'
+          );
+          if (named !== null) {
+            named.focus();
+            watching.disconnect();
+          }
+        }).observe(document, { childList: true, subtree: true });
+      }
+    });
+    await page.evaluate(() => {
+      sessionStorage.setItem("early-name", "1");
+    });
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    await field.waitFor();
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(focused()).resolves.toBe("Deck name");
+    await name.fill("From nothing");
+    await field.fill("llanowar");
+    await page.getByText("1 card", { exact: true }).waitFor();
+    await field.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    await none.waitFor({ state: "hidden" });
+
+    // The deck is looked at as its pictures where the cards found are, by one key: only the cards it holds, said to be, and searched as every card is.
+    const said = page.locator("#search-said");
+    const told = async (): Promise<string | null> => said.textContent();
+    await page.keyboard.press("o");
+    await expect
+      .poll(told)
+      .toBe("1 card in the deck where the name includes “llanowar”");
+    await expect(
+      page.getByLabel("Search among", { exact: true }).inputValue()
+    ).resolves.toBe("deck");
+    await field.fill("");
+    await expect.poll(told).toBe("1 card in the deck");
+    // The key pressed on a card that is then not among the cards shown leaves the keys on a card still, the first of those that are, and not on nothing.
+    await field.press("Enter");
+    await page.keyboard.press("o");
+    await expect.poll(told).toBe("6 cards");
+    await expect.poll(focused).toMatch(/^Llanowar Elves\./u);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(focused).not.toMatch(/^Llanowar Elves\./u);
+    await page.keyboard.press("o");
+    await expect.poll(told).toBe("1 card in the deck");
+    await expect.poll(focused).toMatch(/^Llanowar Elves\./u);
+    // A card whose last copy is taken away stays under the keys that took it, to be added again: a slip is one key to mend, and the card is not gone from under the hand.
+    await field.press("Enter");
+    await page.keyboard.press("-");
+    await page.getByText("Took one Llanowar Elves from the deck.").waitFor();
+    await none.waitFor();
+    // And is said to be a card the deck has no copy of, so that the deck is not said to hold what it does not.
+    await expect.poll(told).toBe("1 card (no copies) in the deck");
+    await page.keyboard.press("+");
+    await page.getByText("Added Llanowar Elves to the deck.").waitFor();
+    // A search the deck has nothing for says that it is the deck that was searched, and every card is one press away.
+    await field.fill("t:land");
+    await expect
+      .poll(told)
+      .toBe("No cards in the deck where the type includes “land”");
+    await page.getByRole("button", { name: "Search every card" }).click();
+    await expect.poll(told).toBe("1 card where the type includes “land”");
+    await expect(
+      page.getByLabel("Search among", { exact: true }).inputValue()
+    ).resolves.toBe("");
+
+    await save();
+    await page.getByRole("heading", { name: "From nothing" }).waitFor();
+    const kept = (await listDecks(repo, alice.did)).find(
+      ({ uri }) => uri === made?.uri
+    );
+    expect(kept?.deck).toMatchObject({
+      name: "From nothing",
+      slots: [{ quantity: 1, card: { name: "Llanowar Elves" } }]
+    });
+    // From any page, by the field that finds anything: the same deck with no cards, in its editor.
+    const palette = page.getByRole("dialog", { name: "Find anything" });
+    await expect
+      .poll(async () => {
+        if (!(await palette.isVisible())) {
+          await page.keyboard.press("ControlOrMeta+k");
+        }
+        return palette.isVisible();
+      })
+      .toBe(true);
+    await page.keyboard.type("new deck");
+    await palette
+      .getByRole("option", { selected: true })
+      .filter({ hasText: "New deck" })
+      .waitFor();
+    // Saving a deck takes a moment and may not come off, and the palette is where it is said: one that shut and then did nothing would read as a press that was missed. It stays open, says the deck is being started, and where it could not be, says so and stays, for the same key to try again.
+    const dropped = Promise.withResolvers<undefined>();
+    await page.route(starts, async (asking) => {
+      await dropped.promise;
+      await asking.abort();
+    });
+    const paletteSaid = palette.locator("output");
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(async () => paletteSaid.textContent())
+      .toBe("Starting a deck…");
+    const tried: string[] = [];
+    const noted = (asking: {
+      url: () => string;
+      method: () => string;
+    }): void => {
+      if (starts(new URL(asking.url()))) {
+        tried.push(asking.method());
+      }
+    };
+    page.on("request", noted);
+    dropped.resolve(undefined);
+    await expect.poll(async () => paletteSaid.textContent()).toBe(NO_ANSWER);
+    await expect(palette.isVisible()).resolves.toBe(true);
+    // Once: it is not tried again until it is chosen again, however the Enter that chose it was taken.
+    await page.waitForTimeout(500);
+    expect(tried).toEqual([]);
+    page.off("request", noted);
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length + 1
+    );
+    await page.unroute(starts);
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/edit");
+    await palette.waitFor({ state: "hidden" });
+    await page.getByText("No cards yet.").waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length + 2
+    );
+    await expect.poll(focused).toBe("Search the cards");
+
+    // From one deck's editor to another's, the page is the other deck's: what was being changed stays the first deck's draft, kept as its own, and is neither shown nor kept as the new deck's, which would save one deck over the other.
+    const second = new URL(page.url()).pathname;
+    await name.fill("Half built");
+    await page.getByText("Unsaved changes").waitFor();
+    await page.keyboard.press("ControlOrMeta+k");
+    await palette.waitFor();
+    await page.keyboard.type("new deck");
+    await palette
+      .getByRole("option", { selected: true })
+      .filter({ hasText: "New deck" })
+      .waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(
+      (address) =>
+        address.pathname.endsWith("/edit") && address.pathname !== second
+    );
+    await expect.poll(async () => name.inputValue()).toBe("New deck");
+    await page.getByText("No cards yet.").waitFor();
+    await expect.poll(focused).toBe("Search the cards");
+    await expect(page.getByText("Unsaved changes").count()).resolves.toBe(0);
+    const drafts = await page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([under]) => under.startsWith("upkeep:draft:"))
+        .map(([under, draft]) => [
+          `/at/${under.slice("upkeep:draft:".length)}/edit`,
+          (JSON.parse(draft) as { name: string }).name
+        ])
+    );
+    expect(drafts).toEqual([[decodeURIComponent(second), "Half built"]]);
+    // A deck is called "New deck" until it is named, so whoever has started one has a deck of that name, and may have several. The way to start another is above them, the first answer to "new", and not under as many decks as are called what it is called. On the front page, read afresh, which asks for the decks again and has no cards to find first, and by letters nothing was chosen for before, which would be first whatever the order.
+    const third = page.url();
+    await page.goto(origin);
+    await page.getByRole("button", { name: "New deck" }).waitFor();
+    // Asked for until it is there: a page just read listens for its keys a moment after it is drawn.
+    await expect
+      .poll(async () => {
+        if (!(await palette.isVisible())) {
+          await page.keyboard.press("ControlOrMeta+k");
+        }
+        return palette.isVisible();
+      })
+      .toBe(true);
+    await page.keyboard.type("new");
+    await palette
+      .getByRole("group", { name: "Your decks" })
+      .getByRole("option")
+      .filter({ hasText: "New deck" })
+      .first()
+      .waitFor();
+    await expect(
+      palette.getByRole("option", { selected: true }).textContent()
+    ).resolves.toBe("New deck");
+    await expect(
+      palette.getByRole("list", { name: "What the keys do here" }).textContent()
+    ).resolves.toContain("Start a deck with no cards");
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "hidden" });
+    // Shut with nothing to give the focus back to, since nothing had it on a page just read, the palette leaves Tab to go on from the top of the page, to its first link. Left to itself the place Tab goes on from is inside the palette, which is gone: one engine then takes Tab nowhere at all, and this one spends a press on nothing.
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 100));
+        })
+    );
+    await page.keyboard.press("Tab");
+    await expect(
+      page.evaluate(() => document.activeElement?.textContent)
+    ).resolves.toBe("Upkeep");
+    await page.goto(third);
+    await page.getByText("No cards yet.").waitFor();
+
+    // Two cards pressed one straight after the other are both added, though each is looked up first and the page asks its server one thing at a time: the second asking does not end the first unanswered.
+    await page.route("**/edit?cards**", async (asked) => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+      await asked.fallback();
+    });
+    await field.fill("");
+    await page.getByText("6 cards", { exact: true }).waitFor();
+    const tile = (called: RegExp): Locator =>
+      page
+        .locator('[data-region="cards"]')
+        .getByRole("button", { name: called });
+    await tile(/^Llanowar Elves\./u).click();
+    await tile(/^Uro,/u).click();
+    await expect
+      .poll(async () => {
+        const built = await page.locator('[data-region="deck"]').innerText();
+        return ["Llanowar Elves", "Uro, Titan of Nature's Wrath"].filter(
+          (called) => built.includes(called)
+        );
+      })
+      .toEqual(["Llanowar Elves", "Uro, Titan of Nature's Wrath"]);
+    await page.unroute("**/edit?cards**");
+    await page.evaluate(() => {
+      for (const under of Object.keys(localStorage)) {
+        if (under.startsWith("upkeep:draft:")) {
+          localStorage.removeItem(under);
+        }
+      }
+    });
+    await page.goto(origin);
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length + 3
+    );
+    await remove("New deck");
+    // The list of decks as it was, for what follows: neither deck is wanted by it.
+    await remove("New deck");
+    await remove("From nothing");
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(
+      before.length
+    );
+  });
+
+  it("says that the server did not answer, where the press was, and leaves the page as it was for the press to be made again", async () => {
+    // A dropped connection is the commonest thing to go wrong with a save, and the one thing the server cannot say. The router throws it, where it returns what the server says, and a page that minded only what is returned went blank (a form's action that throws shows React's page for errors) or said nothing at all.
+    const asks = /\?(?:start|delete|default|read)$/u;
+    let dropped = 0;
+    await page.route(asks, async (asking) => {
+      dropped += 1;
+      await asking.abort();
+    });
+    onTestFinished(async () => page.unroute(asks));
+    const decks = await listDecks(repo, alice.did);
+    const [deck] = decks;
+    const rkey = deck?.uri.split("/").at(-1) ?? "";
+    const called = deck?.deck?.name ?? "";
+    const unanswered = page.getByRole("alert").filter({ hasText: NO_ANSWER });
+
+    // Starting a deck, from the list: the list is still there.
+    await page.goto(origin);
+    await page.getByRole("button", { name: "New deck" }).click();
+    await unanswered.waitFor();
+    await page.getByRole("link", { name: called }).first().waitFor();
+    await page.getByRole("button", { name: "New deck" }).waitFor();
+    // With the keys still on it, here and after each press below: a button that is disabled while it waits gives them up to the page, and "try again" is then a hunt for the button with Tab.
+    await expect.poll(keysOn).toBe("New deck");
+
+    // Deleting one: what asks whether to is still open, with its button.
+    await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+    const filtersOf = `upkeep:filters:${alice.did}/${rkey}`;
+    await page.evaluate((key) => {
+      localStorage.setItem(key, "{}");
+    }, filtersOf);
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await unanswered.waitFor();
+    await page.getByRole("button", { name: "Delete this deck" }).waitFor();
+    await expect.poll(keysOn).toBe("Delete this deck");
+    // And so is what the browser kept for the deck, which goes only with the deck.
+    await expect(
+      page.evaluate((key) => localStorage.getItem(key), filtersOf)
+    ).resolves.toBe("{}");
+
+    // Saving one: the draft is kept, and still to be saved.
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    const name = page.getByLabel("Deck name");
+    await name.fill("Renamed with no connection");
+    await page.getByText("Unsaved changes").waitFor();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await unanswered.waitFor();
+    await page.getByText("Unsaved changes").waitFor();
+    await expect(name.inputValue()).resolves.toBe("Renamed with no connection");
+    await expect.poll(keysOn).toBe("Save changes");
+    // So Enter is the press made again.
+    const asked = dropped;
+    await page.keyboard.press("Enter");
+    await expect.poll(() => dropped).toBe(asked + 1);
+    await unanswered.waitFor();
+    await expect.poll(keysOn).toBe("Save changes");
+
+    // Reading its list as text: what was typed is still in the field.
+    await page.getByRole("button", { name: "Edit as text" }).click();
+    const list = page.getByLabel(/^The deck.s list$/u);
+    const before = await list.inputValue();
+    await list.fill(`${before}\n1 Plains`);
+    await page.getByRole("button", { name: "Apply" }).click();
+    // Said in the dialog itself: the page behind it still says so of the save.
+    await page
+      .getByRole("dialog", { name: "The deck as text" })
+      .getByRole("alert")
+      .filter({ hasText: NO_ANSWER })
+      .waitFor();
+    await expect(list.inputValue()).resolves.toBe(`${before}\n1 Plains`);
+    await expect.poll(keysOn).toBe("Apply");
+
+    // Nothing was written, and neither the draft nor the open text is left for the tests after this one.
+    const after = await listDecks(repo, alice.did);
+    expect(after.map(({ cid }) => cid)).toEqual(decks.map(({ cid }) => cid));
+    await page.evaluate(() => {
+      for (const under of Object.keys(localStorage)) {
+        if (under.startsWith("upkeep:draft:")) {
+          localStorage.removeItem(under);
+        }
+      }
+    });
+    await page.goto(origin);
+  });
+
+  it("says the name of the page it has gone to, for whoever has the page read to them, and nothing of the one that was loaded", async () => {
+    // A link of the app puts another page in the place of this one with nothing loaded, so nothing is read out as it is when a browser loads a page: the press is followed by silence, and whoever cannot see the page does not know that it changed. Its name, which is its title, is said where a screen reader hears it.
+    const heard = page.locator("#arrived");
+    const [deck] = await listDecks(repo, alice.did);
+    const called = deck?.deck?.name ?? "";
+    await page.goto(origin);
+    await page.getByRole("link", { name: called }).first().waitFor();
+    // A page the browser loaded is read by the browser, title first: said again, it would be heard twice. Looked at once the page's script has taken over and settled, which is when it would be said.
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(heard.textContent()).resolves.toBe("");
+    await expect(heard.getAttribute("aria-live")).resolves.toBe("polite");
+
+    await page.getByRole("link", { name: called }).first().click();
+    await expect
+      .poll(async () => heard.textContent())
+      .toBe(`${called} · Upkeep`);
+    await expect(page.title()).resolves.toBe(`${called} · Upkeep`);
+    await page.getByRole("link", { name: "Your decks" }).click();
+    await expect.poll(async () => heard.textContent()).toBe("Upkeep");
   });
 
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {
@@ -2055,6 +4508,17 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.getByLabel("Your handle").waitFor();
     await expect(session()).resolves.toBeUndefined();
+    // Nothing is kept unsaved by now, and the page promises nobody changes to go on with.
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(
+      async () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => setTimeout(resolve, 300));
+        })
+    );
+    await expect(page.getByText(/kept in this browser/u).count()).resolves.toBe(
+      0
+    );
 
     // Someone who copied the cookie while it was good has nothing: signing out ended it where it is checked, not only in this browser.
     if (held) {
@@ -2063,6 +4527,9 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/decks/new`);
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await page.getByLabel("Your handle").waitFor();
+    // A page only asked for is nothing left undone, and nothing is said to have been.
+    expect(new URL(page.url()).search).toBe("");
+    await expect(page.getByRole("alert").count()).resolves.toBe(0);
   });
 
   it("keeps no new picture once the day's budget for keeping them is spent, and sends the browser to Scryfall's own", async () => {
@@ -2098,8 +4565,8 @@ describe("keeping decks in your own account", () => {
     await spendAll("r2-reads");
     const kept = `${origin}${ours(phoenixId, phoenixVersion)}`;
 
-    // The instance took its reads from the count a block at a time: it reads what is left of what it holds, and then no more. That is less than a block and a lookup's charge: a lookup of cards is charged the most it could read, from a block taken for it when what the instance held was short, and gives back what it did not read, which can leave the instance holding more than a block. This suite's largest deck, of 25 lines, is charged at most 54 (`mostReads`), so three blocks are more than an instance can hold here, and far fewer than a reader that was never stopped would read.
-    const most = budgets["r2-reads"].block * 3;
+    // The instance took its reads from the count a block at a time: it reads what is left of what it holds, and then no more. What it holds is a block for each charge that found it short, less what was read: charges that come together each take one (a page asks for the three parts of the search file and its deck's cards at once, and a deck's page for a picture for every card), so how much is left depends on how many reads came before this, and on how they fell. A lookup of cards, charged the most it could read, gives back what it did not. Thirty blocks are more than the largest page here could have taken at once, and far fewer than a reader that was never stopped would read.
+    const most = budgets["r2-reads"].block * 30;
     let reads = 0;
     let answer = await terrarium.fetch(
       new Request(kept, { redirect: "manual" })

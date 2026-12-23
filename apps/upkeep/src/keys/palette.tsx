@@ -14,25 +14,52 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
+import { chose, chosenFor, forgot, readChosen, type Chosen } from "./chosen.ts";
+import { read, write } from "./kept.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
 import { ranked } from "./match.ts";
 
-/** One thing found. */
-export interface Find {
+/** What every thing found has, whatever choosing it does. */
+interface Found {
   /** What tells it from the others its source finds, with no spaces in it. */
   id: string;
   name: string;
+  /** Shown for the name, where that is more than its letters set down: the name in parts that a row cuts between, say. What is found by, read out and said of the thing is `name`. */
+  label?: React.ReactNode;
   /** Said after the name, more quietly: what kind of thing it is. */
   detail?: string;
+  /** Shown at the row's end, before its keys: something small that tells it from the answers beside it, as a price or a cost does. */
+  aside?: React.ReactNode;
+  /** Shown beside the answers while this one is chosen, where the window has room beside the palette: what the thing looks like. It is not read out, so `detail` has to say what matters of it. */
+  preview?: React.ReactNode;
   /** The keys that do the same from the page, each as written on its cap. */
   keys?: readonly string[];
   /** What choosing it does, in a few words. */
   does: string;
   /** What choosing it with Shift held does instead, where that is something else. */
   otherwise?: string;
-  /** Does it. The palette has shut, and the focus is back where it was. */
-  run: (how: { other: boolean }) => void;
+  /** For what is done to one thing after another, as a list is entered a line at a time: with Ctrl held (⌘ on a Mac) it is done with the palette left open and its field emptied for the next. `does` is said beside those keys, and `run` answers what was done, which the palette says: it is over where the page would say it. */
+  next?: {
+    does: string;
+    run: (how: { other: boolean }) => string | Promise<string>;
+  };
 }
+
+/** One thing found. */
+export type Find = Found &
+  (
+    | {
+        /** Does it. The palette has shut, and the focus is back where it was. */
+        run: (how: { other: boolean }) => void;
+        slow?: never;
+      }
+    | {
+        /** What is said while it is done, for what takes a moment and may not come off, as saving something does: the palette stays open and says this, `run` answers with a promise, and the palette shuts once that is kept. Where it is kept with a sentence, the thing could not be done: the palette stays, and says the sentence. Nowhere on the page is sure to say either, and a palette that shut and did nothing reads as a press that was missed. */
+        slow: string;
+        /** Does it, and answers with why it could not be done, where it could not. */
+        run: (how: { other: boolean }) => Promise<string | undefined>;
+      }
+  );
 
 /** Something of the app's that can be searched: a group of the palette's answers. */
 export interface Finds {
@@ -94,9 +121,25 @@ interface Answer {
 }
 const NO_ANSWERS: ReadonlyMap<Finds, Answer> = new Map();
 
+const NO_CHOICES: readonly Chosen[] = [];
+
+// Whether the window has room beside the palette for what the answer chosen looks like: the width keys.css shows it from. Where it has not, the preview is not drawn at all and not merely hidden, since a picture that is drawn is fetched whether or not anyone sees it.
+const ROOM = "(width >= 72rem)";
+const roomChanged = (tell: () => void): (() => void) => {
+  const room = matchMedia(ROOM);
+  room.addEventListener("change", tell);
+  return (): void => {
+    room.removeEventListener("change", tell);
+  };
+};
+const hasRoom = (): boolean => matchMedia(ROOM).matches;
+const noRoom = (): boolean => false;
+
 interface Group {
   key: string;
   title: string;
+  /** The group its answers are of, by its title: what a choice among them is kept as being from. */
+  source: string;
   finds: readonly Find[];
   /** Whether what it shows, and what every group above it shows, answers what is typed now: until then the first answer may still change, and Enter waits. */
   ready: boolean;
@@ -117,27 +160,38 @@ const ESCAPE = ["Esc"];
  * @param opens the declared shortcut that opens and shuts it.
  * @param label what it is, for whoever has the page read to them.
  * @param placeholder what the field says can be typed.
+ * @param remembers what a person's choices are kept under by their browser, so that what they chose for some typing is the first answer to the same typing again (chosen.ts). Without it nothing is kept.
  */
 export const Palette = ({
   id,
   opens,
   label,
-  placeholder
+  placeholder,
+  remembers
 }: {
   id: string;
   opens: AppHotkeyId;
   label: string;
   placeholder: string;
+  remembers?: string;
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDialogElement>(null);
+  const typing = useRef<HTMLInputElement>(null);
+  // Which thing done with the palette left open is the last, whose answer is the one to say.
+  const doing = useRef(0);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // The answer the arrows or a pointer chose, by its id on the page; until one is, the first.
   const [chosen, setChosen] = useState<string>();
   const [answers, setAnswers] = useState(NO_ANSWERS);
   // Enter pressed before every answer to what is typed had come: kept, and done when they have.
-  const [held, setHeld] = useState<{ other: boolean }>();
+  const [held, setHeld] = useState<{ other: boolean; stays: boolean }>();
+  // What the last thing done with the palette left open answered, said under the field.
+  const [done, setDone] = useState("");
+  // What was chosen before, as it was kept when the palette was opened.
+  const [choices, setChoices] = useState(NO_CHOICES);
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
+  const roomy = useSyncExternalStore(roomChanged, hasRoom, noRoom);
 
   const toggle = useCallback(() => {
     const box = dialog.current;
@@ -152,9 +206,15 @@ export const Palette = ({
     setChosen(undefined);
     setAnswers(NO_ANSWERS);
     setHeld(undefined);
+    setDone("");
+    // Whatever is still being done was for a palette since shut, and is not said in this one.
+    doing.current += 1;
+    setChoices(
+      remembers === undefined ? NO_CHOICES : readChosen(read(remembers))
+    );
     setOpen(true);
     box.showModal();
-  }, []);
+  }, [remembers]);
   useEffect(() => {
     openers.set(id, toggle);
     return (): void => {
@@ -241,32 +301,89 @@ export const Palette = ({
     }));
   }, [open, listed, opens, query, keysOf]);
 
+  const before = useMemo(() => chosenFor(choices, query), [choices, query]);
   const groups = useMemo(() => {
     let ready = true;
     const all: Group[] = [
-      { key: "commands", title: "Commands", finds: commands, ready }
+      {
+        key: "commands",
+        title: "Commands",
+        source: "Commands",
+        finds: commands,
+        ready
+      }
     ];
+    // The groups that have answered what is typed now, whatever the ones above them have done.
+    const answered = new Set(["Commands"]);
     for (const [at, source] of given_.entries()) {
       const answer = answers.get(source);
-      ready &&= answer?.query === query;
+      if (answer?.query === query) {
+        answered.add(source.title);
+      } else {
+        ready = false;
+      }
       all.push({
         key: `found${at}`,
         title: source.title,
+        source: source.title,
         finds: answer?.finds ?? [],
         ready
       });
     }
-    return all.filter(({ finds }) => finds.length > 0);
-  }, [commands, given_, answers, query]);
+    // What was chosen for this typing before is the first answer to it, under a heading that says why, and out of the group it was found in. Until that group has answered the typing nothing is the first answer for certain, so nothing is ready and Enter waits, as it waits for any answer above the one chosen. A choice from a group this page has not got, or of something no longer found, changes nothing.
+    const from = all.find(({ source }) => source === before?.source);
+    const again = from?.finds.find((find) => find.id === before?.id);
+    let ordered = all;
+    if (from !== undefined && !answered.has(from.source)) {
+      ordered = all.map((group) => ({ ...group, ready: false }));
+    } else if (from !== undefined && again !== undefined) {
+      ordered = [
+        {
+          key: "before",
+          title: "Chosen before",
+          source: from.source,
+          finds: [again],
+          ready: true
+        },
+        ...all.map((group) =>
+          group === from
+            ? { ...group, finds: group.finds.filter((find) => find !== again) }
+            : group
+        )
+      ];
+    }
+    return ordered.filter(({ finds }) => finds.length > 0);
+  }, [commands, given_, answers, query, before]);
   // Every answer in the order shown, for the arrows to go through.
   const shown = useMemo(
     () =>
-      groups.flatMap(({ key, finds, ready }) =>
-        finds.map((find) => ({ at: `${id}-${key}-${find.id}`, find, ready }))
+      groups.flatMap(({ key, source, finds, ready }) =>
+        finds.map((find) => ({
+          at: `${id}-${key}-${find.id}`,
+          source,
+          find,
+          ready
+        }))
       ),
     [groups, id]
   );
   const current = shown.find(({ at }) => at === chosen) ?? shown[0];
+  // What was chosen for this typing before, where it is an answer now: what there is to forget.
+  const again = shown.find(({ at }) => at.startsWith(`${id}-before-`));
+  // A choice made by a slip would otherwise be first for those letters for good. Forgotten, the answers are in their own order again, and that is said, since the answer that moves is the one that was being looked at.
+  const forget = useCallback(() => {
+    if (again === undefined) {
+      return;
+    }
+    const kept = forgot(choices, query);
+    if (remembers !== undefined) {
+      write(remembers, JSON.stringify(kept));
+    }
+    setChoices(kept);
+    setChosen(undefined);
+    setDone(`“${query.trim()}” no longer finds ${again.find.name} first.`);
+    typing.current?.focus();
+  }, [again, choices, query, remembers]);
   // Whatever the typing or the answers left chosen is in sight.
   useEffect(() => {
     if (current !== undefined) {
@@ -280,17 +397,82 @@ export const Palette = ({
     setHeld(undefined);
   }, []);
   const run = useCallback(
-    (answer: (typeof shown)[number] | undefined, other: boolean): void => {
+    (
+      answer: (typeof shown)[number] | undefined,
+      other: boolean,
+      stays: boolean
+    ): void => {
       // Not while the first answer may still change: Enter pressed the moment the typing stops would do what the typing before it found. It is kept instead, and done when the answers to what is typed now have come.
       if (answer?.ready !== true) {
-        setHeld({ other });
+        setHeld({ other, stays });
+        return;
+      }
+      // Kept as what this typing means, in place of whatever it meant before; and here too, for the next thing chosen while the palette stays open.
+      const kept = chose(choices, query, answer.source, answer.find.id);
+      if (remembers !== undefined) {
+        write(remembers, JSON.stringify(kept));
+        setChoices(kept);
+      }
+      const { next } = answer.find;
+      if (stays && next !== undefined) {
+        // The field is emptied for the next at once, and what was done is said when it has been: a card is looked up before it is added.
+        setQuery("");
+        setChosen(undefined);
+        setHeld(undefined);
+        // A press on the answer took the focus from the field, which the next line is typed in.
+        typing.current?.focus();
+        doing.current += 1;
+        const mine = doing.current;
+        void (async (): Promise<void> => {
+          let told = "That could not be done just now.";
+          try {
+            told = await next.run({ other });
+          } catch {
+            // Said as it is: nothing was done.
+          }
+          // Only of the last thing done: an answer that comes late is not said over a later one.
+          if (mine === doing.current) {
+            setDone(told);
+          }
+        })();
+        return;
+      }
+      const { find } = answer;
+      if (find.slow !== undefined) {
+        const { run: attempt } = find;
+        // An Enter that was kept is done by this, once: the palette stays open, and what shuts it is what otherwise says so.
+        setHeld(undefined);
+        setDone(find.slow);
+        doing.current += 1;
+        const mine = doing.current;
+        void (async (): Promise<void> => {
+          let told: string | undefined = "That could not be done just now.";
+          try {
+            told = await attempt({ other });
+          } catch {
+            // Said as it is: nothing was done.
+          }
+          // A palette shut and opened again since is another, which this was not chosen in.
+          if (mine !== doing.current) {
+            return;
+          }
+          if (told === undefined) {
+            dialog.current?.close();
+          } else {
+            // Shut meanwhile, it opens to say so: the press was for something that did not happen.
+            if (dialog.current?.open === false) {
+              toggle();
+            }
+            setDone(told);
+          }
+        })();
         return;
       }
       // Shut first, so that the focus is back where it was for whatever is done there.
       dialog.current?.close();
-      answer.find.run({ other });
+      find.run({ other });
     },
-    []
+    [remembers, choices, query, toggle]
   );
   // The Enter that was kept, done once the answer chosen is an answer to what is typed. A palette that has shut has done it.
   useEffect(() => {
@@ -299,7 +481,7 @@ export const Palette = ({
       current?.ready === true &&
       dialog.current?.open === true
     ) {
-      run(current, held.other);
+      run(current, held.other, held.stays);
     }
   }, [held, current, run]);
   const keyed = useCallback(
@@ -317,10 +499,19 @@ export const Palette = ({
         }
       } else if (event.key === "Enter") {
         event.preventDefault();
-        run(current, event.shiftKey);
+        run(current, event.shiftKey, event.ctrlKey || event.metaKey);
+      } else if (
+        event.key === "Delete" &&
+        event.shiftKey &&
+        current !== undefined &&
+        current === again
+      ) {
+        // As a browser's address field forgets what it offers: while the answer chosen before is the one chosen now, and otherwise the key is the field's own.
+        event.preventDefault();
+        forget();
       }
     },
-    [shown, current, run]
+    [shown, current, run, again, forget]
   );
   const pointed = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const at = optionAt(event.target);
@@ -334,7 +525,7 @@ export const Palette = ({
       // A press on an answer to what was typed before does nothing: it is not what is being pointed at for long.
       const answer = shown.find((one) => one.at === at);
       if (answer?.ready === true) {
-        run(answer, event.shiftKey);
+        run(answer, event.shiftKey, event.ctrlKey || event.metaKey);
       }
     },
     [shown, run]
@@ -352,6 +543,7 @@ export const Palette = ({
       {open ? (
         <div data-palette-box="">
           <input
+            ref={typing}
             role="combobox"
             aria-label={label}
             aria-expanded
@@ -370,6 +562,8 @@ export const Palette = ({
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- it is what the palette was opened for, and the dialog gives the focus back when it shuts.
             autoFocus
           />
+          {/* Read out as it changes, which what the page says behind an open palette is not. */}
+          <output data-palette-said="">{done}</output>
           {/* The keys are the field's, which keeps the focus: the arrows choose an answer and Enter does it. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
           <div
@@ -387,8 +581,20 @@ export const Palette = ({
                 aria-labelledby={`${id}-${key}`}
                 aria-busy={!ready}
               >
-                <div id={`${id}-${key}`} role="presentation">
-                  {title}
+                <div role="presentation">
+                  {/* The group is called by its title alone, and not by what is beside it. */}
+                  <span id={`${id}-${key}`}>{title}</span>
+                  {key === "before" ? (
+                    // For a pointer and a finger, which have no keys: not a stop of its own, since the key that does it is said under the answers.
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-forget=""
+                      onClick={forget}
+                    >
+                      Forget
+                    </button>
+                  ) : null}
                 </div>
                 {finds.map((find) => {
                   const at = `${id}-${key}-${find.id}`;
@@ -399,9 +605,12 @@ export const Palette = ({
                       role="option"
                       aria-selected={at === current?.at}
                     >
-                      <span>{find.name}</span>
+                      <span>{find.label ?? find.name}</span>
                       {find.detail === undefined ? null : (
                         <small>{find.detail}</small>
+                      )}
+                      {find.aside === undefined ? null : (
+                        <span data-aside="">{find.aside}</span>
                       )}
                       {find.keys === undefined ||
                       find.keys.length === 0 ? null : (
@@ -434,6 +643,18 @@ export const Palette = ({
                     {current.find.otherwise}
                   </li>
                 )}
+                {current.find.next === undefined ? null : (
+                  <li>
+                    <Keys parts={keysOf("Mod+Enter")} />
+                    {current.find.next.does}
+                  </li>
+                )}
+                {current === again ? (
+                  <li>
+                    <Keys parts={keysOf("Shift+Delete")} />
+                    Forget this choice
+                  </li>
+                ) : null}
                 <li>
                   <Keys parts={ARROWS} />
                   Choose
@@ -445,6 +666,12 @@ export const Palette = ({
               Close
             </li>
           </ul>
+        </div>
+      ) : null}
+      {/* What the answer chosen looks like, beside the palette and not in it, so that the answers stay where they are whichever is chosen. */}
+      {open && roomy && current?.find.preview !== undefined ? (
+        <div data-palette-preview="" aria-hidden>
+          {current.find.preview}
         </div>
       ) : null}
     </dialog>

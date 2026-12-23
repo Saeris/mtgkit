@@ -132,6 +132,47 @@ export const added = (
       };
 };
 
+/**
+ * The draft with `count` copies of the card called `name` on a board, however many it had and in however many printings, and without it there at none: what a number pressed on a card asks, which is a playset in one press. Nothing when the deck has the card nowhere and no printing was given, as `added`.
+ */
+export const numbered = (
+  draft: Draft,
+  section: string,
+  name: string,
+  count: number,
+  printing?: Slot["card"]
+): Draft | undefined => {
+  const held = (one: Slot): boolean =>
+    one.section === section && nameOf(one) === name;
+  const has = draft.slots
+    .filter(held)
+    .reduce((sum, { quantity }) => sum + quantity, 0);
+  if (has > 0) {
+    // A board can have a card in more than one printing, and the number is of them all, as the count on the card's picture is: copies wanting go to the first printing, and copies over come off the last.
+    let more = Math.max(0, count - has);
+    let left = count;
+    const slots: Slot[] = [];
+    for (const one of draft.slots) {
+      if (held(one)) {
+        const quantity = Math.min(one.quantity + more, left);
+        more = 0;
+        left -= quantity;
+        if (quantity > 0) {
+          slots.push({ ...one, quantity });
+        }
+      } else {
+        slots.push(one);
+      }
+    }
+    return { ...draft, slots };
+  }
+  if (count <= 0) {
+    return draft;
+  }
+  const one = added(draft, section, name, printing);
+  return one && numbered(one, section, name, count);
+};
+
 /** The draft with one copy fewer of the card called `name` on a board, and without it there at none. */
 export const taken = (draft: Draft, section: string, name: string): Draft => {
   const at = draft.slots.findIndex(
@@ -229,14 +270,51 @@ const kept = v.object({
   at: v.string(),
   name: v.string(),
   slots: v.array(slot),
-  cards: v.array(card)
+  cards: v.array(card),
+  /** The draft that was on its way to be saved when this one was made, where one was: the version it is kept with is the one before that save, which the save replaced. */
+  sent: v.optional(v.object({ name: v.string(), slots: v.array(slot) }))
 });
 
 export type Kept = v.InferOutput<typeof kept>;
 
+const DRAFTS = "upkeep:draft:";
+
 /** Where the browser keeps the draft of one deck. */
 export const keyOf = (did: string, rkey: string): string =>
-  `upkeep:draft:${did}/${rkey}`;
+  `${DRAFTS}${did}/${rkey}`;
+
+/** Whether the page a save's answer ended on is the deck's own, which is where the server sends a save that went through. Anywhere else it sent the browser, the front page above all, for someone whose sign-in has ended, is not the deck saved, and neither is an answer that names no page: what is not known to be saved is still a draft. */
+export const savedAt = (
+  url: string | undefined,
+  did: string,
+  rkey: string
+): boolean => {
+  if (url === undefined) {
+    return false;
+  }
+  try {
+    // An address is the same with the DID's colons escaped.
+    return (
+      decodeURIComponent(new URL(url, "https://upkeep.invalid").pathname) ===
+      `/at/${did}/${rkey}`
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** Whether the page a delete's answer ended on is where the server sends a delete that went through: the front page, with nothing to say. The front page with something to say is where it sends someone whose sign-in has ended, with nothing deleted, and an answer that names no page says neither: what is not known to be deleted is still a deck, and what the browser keeps for it is still its owner's. */
+export const deletedAt = (url: string | undefined): boolean => {
+  if (url === undefined) {
+    return false;
+  }
+  try {
+    const { pathname, searchParams } = new URL(url, "https://upkeep.invalid");
+    return pathname === "/" && !searchParams.has("problem");
+  } catch {
+    return false;
+  }
+};
 
 /** What the browser kept, when it is a draft this page can read. Anything else, written by an older page or not at all, is no draft. */
 export const readKept = (text: string | null): Kept | undefined => {
@@ -256,7 +334,8 @@ export const toKeep = (
   { name, slots }: Draft,
   cards: readonly Card[],
   cid: string,
-  at: Date
+  at: Date,
+  sent?: Draft
 ): Kept => {
   const catalogue = { sets: [], cards: [...cards] };
   return {
@@ -264,6 +343,33 @@ export const toKeep = (
     at: at.toISOString(),
     name,
     slots,
-    cards: [...new Set(slots.flatMap((one) => cardOf(one, catalogue) ?? []))]
+    cards: [...new Set(slots.flatMap((one) => cardOf(one, catalogue) ?? []))],
+    ...(sent === undefined
+      ? {}
+      : { sent: { name: sent.name, slots: sent.slots } })
   };
 };
+
+/** What the browser is to keep of a draft, which is nothing when the draft is the deck: the one the page last had saved (`sent`), while it is still open after a save, or else the one it was given (`base`). A draft that is back where the page began is a change all the same once another has been saved since. */
+export const keeping = (
+  draft: Draft,
+  cards: readonly Card[],
+  cid: string,
+  at: Date,
+  base: Draft,
+  sent?: Draft
+): Kept | undefined =>
+  same(draft, sent ?? base) ? undefined : toKeep(draft, cards, cid, at, sent);
+
+/** The version of the deck a kept draft counts as made from, for a page that has the deck as `base` at the version `cid`. A draft made while another was being saved is kept with the version before that save, and is no draft of an older deck when the deck is what was sent: nothing was changed anywhere else, and a person told otherwise would look for a change nobody made. */
+export const madeFrom = (one: Kept, base: Draft, cid: string): string =>
+  one.sent !== undefined && same(one.sent, base) ? cid : one.cid;
+
+/** Whether a browser keeps a draft of any deck, whoever's: `keys` are the keys it keeps things under and `textAt` reads what is under one. For a page that has no account to look by, as the one someone signed out is shown. A draft no editor could read is not one. */
+export const anyKept = (
+  keys: readonly string[],
+  textAt: (key: string) => string | null
+): boolean =>
+  keys.some(
+    (key) => key.startsWith(DRAFTS) && readKept(textAt(key)) !== undefined
+  );

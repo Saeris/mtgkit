@@ -64,6 +64,17 @@ describe("building an index", () => {
     const elves = cards.find(({ set }) => set === "dom");
     expect(Object.keys(elves?.image_uris ?? {})).toEqual(["grid", "art"]);
     expect(elves).not.toHaveProperty("prices");
+    // The mana a card makes is kept, where it makes any: a deck's costs are weighed against what pays for them.
+    expect(elves?.produced_mana).toEqual(["G"]);
+    expect(cards.find(({ set }) => set === "isd")).not.toHaveProperty(
+      "produced_mana"
+    );
+    // So are its keyword abilities, by Scryfall's names for them: a card that is read offers the search for more cards with each, and the card's own record is all that is had of it then.
+    expect(cards.find(({ set }) => set === "isd")?.keywords).toEqual([
+      "Flying",
+      "Transform"
+    ]);
+    expect(elves).not.toHaveProperty("keywords");
   });
 
   it("records each set's Arena code where it is not Scryfall's, and a set with no printings in the file", async () => {
@@ -112,8 +123,11 @@ describe("building an index", () => {
       cards: (await part("cards")).toString(),
       ids: new Uint8Array(await part("ids")),
       text: (await part("text")).toString(),
-      rank: (await part("rank")).toString()
+      rank: (await part("rank")).toString(),
+      more: (await part("more")).toString()
     });
+    const finds = (query: string): string[] =>
+      search.search(query).rows.map((row) => search.card(row).name);
     const named = (name: string): Found =>
       search.card(search.search(`!"${name}"`).rows[0] ?? -1);
 
@@ -143,15 +157,98 @@ describe("building an index", () => {
       cost: "{1}{R} // {1}{U}",
       colors: "UR"
     });
+    // What is of every printing is gathered from them all: the first printing of Llanowar Elves the file has is on Arena only, the one that stands for it on paper and Magic Online only, and its first was in 2018.
+    expect(finds("game:arena game:mtgo game:paper llanowar")).toEqual([
+      "Llanowar Elves"
+    ]);
+    expect(finds("set:pana")).toEqual(["Llanowar Elves"]);
+    expect(finds("year=2018")).toEqual(["Llanowar Elves"]);
+    // What is the card's own is read from Scryfall's line, from its faces where only they have it.
+    expect(finds("pow=6 kw:escape order:name")).toEqual([
+      "Phlage, Titan of Fire's Fury",
+      "Uro, Titan of Nature's Wrath"
+    ]);
+    expect(finds("pow=3 kw:flying")).toEqual([
+      "Delver of Secrets // Insectile Aberration"
+    ]);
+    expect(finds("produces:g")).toEqual(["Llanowar Elves"]);
+    expect(finds("is:split")).toEqual(["Fire // Ice"]);
     // What the manifest says of a part is what a page asks for it by: it has to be the part's bytes.
     for (const name of SEARCH_PARTS) {
-      // oxlint-disable-next-line no-await-in-loop -- four small files.
+      // oxlint-disable-next-line no-await-in-loop -- five small files.
       const body = await part(name);
       expect(manifest.search?.parts[name]).toEqual({
         bytes: body.length,
         sha256: createHash("sha256").update(body).digest("hex")
       });
     }
+  });
+
+  it("has a card stand by the printing that looks most as the card is known, and not by its newest, which for thousands of cards is a borderless variant or a Secret Lair drop", async () => {
+    const lines = await fixtureLines();
+    const plain = "5368ce20-0970-4630-8c46-439db2231a39";
+    const elves = JSON.parse(
+      lines.find((line) => line.includes(plain)) ?? "{}"
+    ) as Record<string, unknown>;
+    /** A printing of Llanowar Elves newer than every other, which the newest alone would choose. */
+    const newer = (number: number, how: Record<string, unknown>): string =>
+      JSON.stringify({
+        ...elves,
+        id: `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`,
+        collector_number: String(900 + number),
+        released_at: `2027-01-${String(number).padStart(2, "0")}`,
+        ...how
+      });
+    /** The printing a search shows for the card, of an index built from the fixture and `more`. */
+    const chosen = async (
+      more: string[],
+      but: (line: string) => boolean = () => true
+    ): Promise<string | undefined> => {
+      const out = await temporary();
+      const { manifest } = await build(
+        await source({ lines: [...lines.filter(but), ...more] }),
+        out,
+        small
+      );
+      const part = async (name: SearchPart): Promise<Buffer> =>
+        readFile(join(out, ...searchKey(manifest.generation, name).split("/")));
+      const search = createCardSearch({
+        cards: (await part("cards")).toString(),
+        ids: new Uint8Array(await part("ids"))
+      });
+      return search.card(search.search('!"llanowar elves"').rows[0] ?? -1).id;
+    };
+
+    // Each way a printing is made to look unlike the card, one a printing, and each newer than the plain one.
+    const variants = [
+      newer(1, { border_color: "borderless" }),
+      newer(2, { frame_effects: ["showcase"] }),
+      newer(3, { set_type: "box" }),
+      newer(4, { promo_types: ["boosterfun"] }),
+      newer(5, { finishes: ["foil"] }),
+      newer(6, { frame: "1997" }),
+      newer(7, { full_art: true }),
+      newer(8, { textless: true }),
+      newer(9, { set: "plst" }),
+      newer(10, { variation: true }),
+      newer(11, { oversized: true })
+    ];
+    await expect(chosen(variants)).resolves.toBe(plain);
+    // A printing that only says which product it came in looks as the card does, and being the newest is chosen.
+    await expect(
+      chosen([...variants, newer(12, { promo_types: ["startercollection"] })])
+    ).resolves.toBe("00000000-0000-4000-8000-000000000012");
+    // Of a card printed only in such ways, the plainest, and of those the newest.
+    await expect(
+      chosen(
+        [
+          newer(1, { border_color: "borderless" }),
+          newer(2, { border_color: "borderless" }),
+          newer(3, { border_color: "borderless", frame_effects: ["inverted"] })
+        ],
+        (line) => !line.includes('"name":"Llanowar Elves"')
+      )
+    ).resolves.toBe("00000000-0000-4000-8000-000000000002");
   });
 
   it("writes the same objects for the same file, so that the digest in the manifest can tell a whole copy of it", async () => {

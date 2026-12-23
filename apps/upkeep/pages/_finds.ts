@@ -1,13 +1,33 @@
-// What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the app's pages and their own decks, by name.
-import { useRouter } from "@void/react";
-import { useMemo } from "react";
+// What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the ways to start a deck, their own decks and the app's pages, by name.
+import { action, useRouter } from "@void/react";
+import { createElement, useMemo } from "react";
 import * as v from "valibot";
+import { answered } from "../src/answered.ts";
+import { Ends } from "../src/ends.tsx";
 import { ranked } from "../src/keys/match.ts";
 import { useFinds, type Find, type Finds } from "../src/keys/palette.tsx";
 
+// A deck is being started: chosen again before the first is answered, it would be a second deck saved, of which the page shows one.
+let starting: Promise<string | undefined> | undefined;
+const started = async (): Promise<string | undefined> => {
+  const result = await answered(action("/?start"));
+  starting = undefined;
+  return result.ok ? undefined : result.error.message;
+};
+/** Starts a deck with no cards, once at a time: answers with what went wrong, where it could not be, for the palette to say. */
+const start = async (): Promise<string | undefined> => {
+  starting ??= started();
+  return starting;
+};
+
+// The ways to a deck that is not there yet: one with no cards, saved and opened in its editor as the button on the front page does it (pages/index.server.ts), whose answer the router follows there, and the page a list is pasted into. They are found above a person's decks, and not with the pages, under them: a deck is called "New deck" until it is named, so whoever has started a few has that many answers to "new" that are called what the way to start one is called.
+const STARTS = [
+  { path: "/?start", name: "New deck", does: "Start a deck with no cards" },
+  { path: "/decks/new", name: "Import a deck", does: "Open the page" }
+] as const;
+// Where else the palette goes.
 const PAGES = [
-  { path: "/", name: "Your decks" },
-  { path: "/decks/new", name: "Import a deck" }
+  { path: "/", name: "Your decks", does: "Open the page" }
 ] as const;
 
 const answer = v.object({
@@ -42,21 +62,52 @@ const listed = async (): Promise<Listed> => {
   return asked.decks;
 };
 
-/** Gives the palette the app's pages and the decks of whoever is signed in. Nothing for anyone else, who has one page. */
+/** Gives the palette the ways to start a deck, the decks of whoever is signed in and the app's pages. Nothing for anyone else, who has one page. */
 export const usePlaces = (signedIn: boolean): void => {
   const router = useRouter();
+  const starts = useMemo<Finds | null>(
+    () =>
+      signedIn
+        ? {
+            title: "Start a deck",
+            order: 1,
+            find: (query): Find[] =>
+              ranked(query, STARTS, ({ name }) => name).map(
+                ({ path, name, does }) =>
+                  path === "/?start"
+                    ? {
+                        id: path,
+                        name,
+                        does,
+                        slow: "Starting a deck…",
+                        run: start
+                      }
+                    : {
+                        id: path,
+                        name,
+                        does,
+                        run: (): void => {
+                          void router.visit(path);
+                        }
+                      }
+              )
+          }
+        : null,
+    [signedIn, router]
+  );
   const mine = useMemo<Finds | null>(
     () =>
       signedIn
         ? {
             title: "Your decks",
-            order: 1,
+            order: 2,
             find: async (query): Promise<Find[]> =>
               ranked(query, await listed(), ({ name }) => name)
                 .slice(0, 8)
                 .map(({ repo, rkey, name, cards }) => ({
                   id: rkey,
                   name,
+                  label: createElement(Ends, { of: name }),
                   detail: `${cards} cards`,
                   does: "Open the deck",
                   otherwise: "Edit the deck",
@@ -75,13 +126,13 @@ export const usePlaces = (signedIn: boolean): void => {
       signedIn
         ? {
             title: "Go to",
-            order: 2,
+            order: 3,
             find: (query): Find[] =>
               ranked(query, PAGES, ({ name }) => name).map(
-                ({ path, name }) => ({
+                ({ path, name, does }) => ({
                   id: path,
                   name,
-                  does: "Open the page",
+                  does,
                   run: (): void => {
                     void router.visit(path);
                   }
@@ -91,6 +142,7 @@ export const usePlaces = (signedIn: boolean): void => {
         : null,
     [signedIn, router]
   );
+  useFinds(starts);
   useFinds(mine);
   useFinds(pages);
 };

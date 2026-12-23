@@ -14,7 +14,9 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Legality } from "../../src/legality.ts";
+import { Ends } from "../../src/ends.tsx";
+import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
+import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
 import styles from "./deck.module.css";
@@ -53,8 +55,37 @@ const Symbols = ({
   </>
 );
 
+/** A column of a chart: its bar over its mark and its count. Given something to do, it is all one thing to press, as tall as the chart, since a mark by itself is a small thing to hit. */
+const Column = ({
+  colour,
+  value,
+  says,
+  onPress,
+  children
+}: {
+  colour?: string;
+  value?: number;
+  says?: string;
+  onPress?: React.MouseEventHandler<HTMLButtonElement>;
+  children: React.ReactNode;
+}): React.ReactNode =>
+  onPress === undefined ? (
+    children
+  ) : (
+    <button
+      type="button"
+      className={styles.press}
+      data-colour={colour}
+      data-value={value}
+      aria-label={says}
+      onClick={onPress}
+    >
+      {children}
+    </button>
+  );
+
 /** Text with the symbols in it drawn: `{T}: Add {G}.` */
-const Drawn = ({ text }: { text: string }): React.JSX.Element => (
+export const Drawn = ({ text }: { text: string }): React.JSX.Element => (
   <>
     {keyed(text.split(/(?<symbol>\{[^}]+\})/u)).map(([key, part]) =>
       part.startsWith("{") ? <Glyph key={key} code={part} /> : part
@@ -128,27 +159,37 @@ const sidesOf = (
       )
     }));
 
-/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. */
+/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. What can be done with the card from where it is read (`children`) comes after what it says. */
 export const Oracle = ({
   id,
   card: { faces, url },
   style,
-  wanted
+  wanted,
+  heading: Name = "h4",
+  sameAs,
+  children
 }: {
   id: string;
   card: NonNullable<Row["card"]>;
   style: React.CSSProperties;
   wanted: boolean;
+  /** The level of each face's name, which is one under whatever heading the card is opened beneath: on a deck's page that is a group of a board, and in the editor it is the deck's own name. Whoever moves through a page by its headings is told a level was skipped otherwise. */
+  heading?: "h2" | "h4";
+  /** What the card is, by anything that is the same for as long as it is that card, where its pictures may change while it is shown: each picture's element is then kept from one address to the next, and goes on showing the picture it has until the next has come, where a new element would be empty until then. The editor shows a card a search found by the picture the cards found show until this app's own copy is known, and names the card here. */
+  sameAs?: string;
+  children?: React.ReactNode;
 }): React.JSX.Element => {
   const { broken, ref, onError } = useBroken(url);
   const sides = useMemo(
     () => (broken ? [{ image: undefined, faces }] : sidesOf(faces)),
     [faces, broken]
   );
-  const [shown, setShown] = useState(0);
+  // The side shown is of the card it was turned to: where one card after another is read in the same place, the next begins at its front, and a card with one side is not looked for on a second.
+  const [turned, setTurned] = useState({ of: url, side: 0 });
+  const shown = turned.of === url ? turned.side % sides.length : 0;
   const turn = useCallback(() => {
-    setShown((side) => (side + 1) % sides.length);
-  }, [sides.length]);
+    setTurned({ of: url, side: (shown + 1) % sides.length });
+  }, [url, shown, sides.length]);
   return (
     <div id={id} popover="auto" className={styles.oracle} style={style}>
       {sides.some(({ image }) => image !== undefined) ? (
@@ -156,7 +197,7 @@ export const Oracle = ({
           {sides.map(({ image }, side) =>
             image === undefined ? null : (
               <Picture
-                key={image}
+                key={sameAs === undefined ? image : `${sameAs} ${side}`}
                 src={image}
                 wanted={wanted}
                 hidden={side !== shown}
@@ -175,22 +216,26 @@ export const Oracle = ({
       <div className={styles.says}>
         {(sides[shown]?.faces ?? faces).map((face) => (
           <section key={face.name}>
-            <h4>
+            <Name>
               {face.name}
               {face.cost.length > 0 ? (
                 <span className={styles.cost}>
                   <Symbols codes={face.cost} />
                 </span>
               ) : null}
-            </h4>
+            </Name>
             {face.type ? <p className={styles.type}>{face.type}</p> : null}
             {face.text ? <Rules text={face.text} /> : null}
             {face.stats ? <p className={styles.stats}>{face.stats}</p> : null}
           </section>
         ))}
-        <a href={url} rel="noreferrer">
-          View on Scryfall
-        </a>
+        {/* A card shown before its record is had has no page to go to yet. */}
+        {url === "" ? null : (
+          <a href={url} rel="noreferrer">
+            View on Scryfall
+          </a>
+        )}
+        {children}
       </div>
     </div>
   );
@@ -281,6 +326,42 @@ const Formats = ({
     </div>
   );
 };
+
+/** The deck against the format it is being built for, in the line that stays in sight while cards are added: how far along it is, which "not legal" does not say of a deck half built, and what would still be wrong with every card in. */
+const Checked = ({
+  check: { name, legal, count, size, problems }
+}: {
+  check: Check;
+}): React.JSX.Element => (
+  <p className={styles.check}>
+    {legal ? (
+      <span>
+        <b>{name}</b> {count} cards, and legal
+      </span>
+    ) : (
+      <span>
+        <b>{name}</b>{" "}
+        {count === size || (count > size && problems.length > 0)
+          ? `${count} cards`
+          : `${count} of ${size} cards`}
+      </span>
+    )}
+    {problems.length > 0 ? (
+      <>
+        <button type="button" className={styles.why} popoverTarget="check-why">
+          {problems.length} to put right
+        </button>
+        <div id="check-why" popover="auto" className={styles.reasons}>
+          <ul>
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      </>
+    ) : null}
+  </p>
+);
 
 /** How long a mouse rests on a row before its card opens, so that one on its way down the list opens nothing, and how long after it leaves before the card closes, so that it can cross to the card, whose link is there to be pressed. */
 const OPENS = 250;
@@ -409,11 +490,14 @@ const useRowEdit = (
 const Entry = ({
   row,
   id,
-  edit
+  edit,
+  wrong
 }: {
   row: Row;
   id: string;
   edit?: { editor: Editor; board: string; nth: number };
+  /** What is wrong with the card in the format the deck is built for, as a sentence. */
+  wrong?: string | undefined;
 }): React.JSX.Element => {
   const { near, want, enter, leave, press, hush } = useResting(id);
   const { less, more, move } = useRowEdit(row, edit);
@@ -431,6 +515,11 @@ const Entry = ({
     <li
       style={anchor.row}
       data-row=""
+      // Where the row is in the deck, for what a key pressed on it changes.
+      data-board={edit?.board}
+      data-nth={edit?.nth}
+      // Marked in the list, where the card is, and said with its name: by a pointer that rests on it, and to whoever has the page read to them.
+      data-wrong={wrong === undefined ? undefined : ""}
       onPointerEnter={enter}
       onPointerLeave={leave}
     >
@@ -471,19 +560,24 @@ const Entry = ({
           className={styles.name}
           data-nav=""
           popoverTarget={id}
+          title={wrong}
+          aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
           onClick={press}
           onFocus={want}
         >
-          {row.name}
+          {/* On the deck's page a name is one line, cut in the middle where the row is short of room. Where the deck is built it is read whole, on as many lines as it needs. */}
+          {edit ? row.name : <Ends of={row.name} />}
         </button>
       ) : (
         // A card nothing is known of has nothing to open, and is still a row the arrow keys reach, to change its count.
         <span
           className={styles.name}
           data-nav=""
+          title={wrong}
+          aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
           tabIndex={edit?.editor.roving ? -1 : undefined}
         >
-          {row.name}
+          {edit ? row.name : <Ends of={row.name} />}
         </span>
       )}
       <span className={styles.cost}>
@@ -537,19 +631,31 @@ const Entry = ({
       {row.card ? (
         <Oracle id={id} card={row.card} style={anchor.card} wanted={near} />
       ) : null}
+      {/* Read out with the card's name, and never shown: the title shows it to a pointer. */}
+      {wrong === undefined ? null : (
+        <span id={`${id}-wrong`} hidden>
+          {wrong}
+        </span>
+      )}
     </li>
   );
 };
 
 export const Deck = ({
-  view: { summary, colours, curve, curveByType, symbols, boards },
+  view: { summary, colours, curve, curveByType, symbols, sources, boards },
   formats,
-  editor
+  check,
+  editor,
+  find
 }: {
   view: DeckView;
   formats: readonly Legality[];
+  /** On the deck's editing page, the deck against the format it is being built for, when one is chosen. */
+  check?: Check | undefined;
   /** On the deck's editing page, what its rows can do to it. */
   editor?: Editor;
+  /** On the deck's editing page, searches the cards for what a figure of the deck's leads to, from what was pressed: a colour's sources are then a press that looks for lands that make it, and a column of the curve one that shows the deck's cards it counts, which are searched for among the deck's own (`held`). */
+  find?: (search: string, pressed: HTMLElement, held?: boolean) => void;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
@@ -588,14 +694,77 @@ export const Deck = ({
     return symbols.length < 2
       ? []
       : symbols.map(({ colour, count }) => ({
+          colour,
           code: `{${colour}}`,
+          named: resolveSymbol(`{${colour}}`)?.name.toLowerCase() ?? colour,
           count,
+          // What a press on the column does is placed under the column, by name.
+          anchor: { anchorName: `--costs-${colour}` },
+          under: { positionAnchor: `--costs-${colour}` },
           style: {
             height: `${Math.round((count / most) * 100)}%`,
             background: tint(colour)
           }
         }));
   }, [symbols]);
+  // A bar for each of those colours again, for the cards that make its mana: the lands from the line up and the other permanents over them, as tall together as their share of the colour most cards make. Beside the costs, so that what the deck asks for is seen against what pays for it.
+  const supply = useMemo(() => {
+    const most = Math.max(
+      1,
+      ...sources.map(({ lands, others }) => lands + others)
+    );
+    return balance.length === 0
+      ? []
+      : sources.map(({ colour, lands, others }) => ({
+          colour,
+          code: `{${colour}}`,
+          named: resolveSymbol(`{${colour}}`)?.name.toLowerCase() ?? colour,
+          count: lands + others,
+          anchor: { anchorName: `--makes-${colour}`, "--paint": tint(colour) },
+          under: { positionAnchor: `--makes-${colour}` },
+          style: {
+            height: `${Math.round(((lands + others) / most) * 100)}%`
+          },
+          parts: [
+            { made: "lands", title: "Lands", count: lands },
+            { made: "others", title: "Others", count: others }
+          ]
+            .filter((part) => part.count > 0)
+            .map((part) => ({ ...part, style: { flexGrow: part.count } }))
+        }));
+  }, [sources, balance]);
+  // A colour the chart shows to be short is one to find lands for: its bar is the way to that search.
+  const seek = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      find?.(
+        landsFor(event.currentTarget.dataset["colour"] ?? "", colours),
+        event.currentTarget
+      );
+    },
+    [find, colours]
+  );
+  // A colour's column is the deck's own cards of that colour: its bar is the way to them.
+  const shade = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      find?.(
+        spellsOf(event.currentTarget.dataset["colour"] ?? ""),
+        event.currentTarget,
+        true
+      );
+    },
+    [find]
+  );
+  // A column of the curve is the deck's own cards of one mana value: its bar is the way to them.
+  const show = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      find?.(
+        spellsAt(Number(event.currentTarget.dataset["value"])),
+        event.currentTarget,
+        true
+      );
+    },
+    [find]
+  );
   const facts = (
     <>
       <span className={styles.pips}>
@@ -604,8 +773,21 @@ export const Deck = ({
       {summary}
     </>
   );
+  // A deck with no spells has no curve.
+  const spelled = curve.some((count) => count > 0);
   const charts = (
     <div className={styles.charts}>
+      {/* Under a finger nothing shows that a column is pressed, as a pointer over one does: it is said, over the charts, where there is no pointer. Read out, each column says it of itself. */}
+      {find !== undefined && (supply.length > 0 || spelled) ? (
+        <p className={styles.taps} aria-hidden="true">
+          Tap a column for{" "}
+          {[
+            ...(supply.length > 0 ? ["its lands"] : []),
+            ...(spelled ? ["its cards"] : [])
+          ].join(" or ")}
+          .
+        </p>
+      ) : null}
       {balance.length > 0 ? (
         <figure className={styles.chart}>
           <figcaption>Colours</figcaption>
@@ -613,76 +795,181 @@ export const Deck = ({
             className={styles.balance}
             aria-label="Mana symbols in the costs of the deck's spells, by colour"
           >
-            {balance.map(({ code, count, style }) => (
-              <li key={code}>
-                <span className={styles.plot}>
-                  <i style={style} />
-                </span>
-                <span className={styles.tick}>
-                  <span className={styles.mark}>
-                    <Glyph code={code} />
-                  </span>
-                  {count}
-                </span>
-              </li>
-            ))}
+            {balance.map(
+              ({ colour, code, named, count, anchor, under, style }) => (
+                <li key={code} style={anchor}>
+                  <Column
+                    {...(find === undefined
+                      ? {}
+                      : {
+                          colour,
+                          says: `${count} ${named} mana ${count === 1 ? "symbol" : "symbols"} in the deck's costs: show ${colour === "C" ? "the spells that cost it" : `its ${named} spells`}`,
+                          onPress: shade
+                        })}
+                  >
+                    <span className={styles.plot}>
+                      <i style={style} />
+                    </span>
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                      </span>
+                      {count}
+                    </span>
+                  </Column>
+                  {/* What a press does, for whoever sees the column, as the other charts say it under what their columns are made of. Read out, it is what the column is called. */}
+                  {find === undefined ? null : (
+                    <span
+                      className={styles.tip}
+                      style={under}
+                      aria-hidden="true"
+                    >
+                      <span>Press to show them</span>
+                    </span>
+                  )}
+                </li>
+              )
+            )}
           </ol>
         </figure>
       ) : null}
-      <figure className={styles.chart}>
-        <figcaption>Mana curve</figcaption>
-        <ol
-          className={styles.curve}
-          aria-label="Mana curve of the deck's spells"
-        >
-          {columns.map(
-            ({ value, count, code, anchor, under, style, parts }) => (
-              <li key={value} style={anchor}>
-                <span className={styles.plot}>
-                  <span className={styles.stack} style={style}>
-                    {parts.map((part) => (
-                      <i
-                        key={part.type}
-                        data-type={part.type}
-                        style={part.style}
-                      />
-                    ))}
-                  </span>
-                </span>
-                <span className={styles.tick}>
-                  <span className={styles.mark}>
-                    <Glyph code={code} />
-                    {value === 7 ? <span>+</span> : null}
-                  </span>
-                  {count}
-                </span>
-                {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
-                <span className={styles.tip} style={under}>
-                  <span>
-                    Mana value {value}
-                    {value === 7 ? " or more" : ""} <b>{count}</b>
-                  </span>
-                  {parts.map((part) => (
-                    <span key={part.type} data-type={part.type}>
-                      {part.type} <b>{part.count}</b>
+      {supply.length > 0 ? (
+        <figure className={styles.chart}>
+          <figcaption>Sources</figcaption>
+          <ol
+            className={`${styles.balance} ${styles.sources}`}
+            aria-label="Cards of the deck that make mana, by colour"
+          >
+            {supply.map(
+              ({ colour, code, named, count, anchor, under, style, parts }) => (
+                <li key={colour} style={anchor}>
+                  <Column
+                    {...(find === undefined
+                      ? {}
+                      : {
+                          colour,
+                          says: `${count} make ${named} mana: search for lands that make it`,
+                          onPress: seek
+                        })}
+                  >
+                    <span className={styles.plot}>
+                      <span className={styles.stack} style={style}>
+                        {parts.map((part) => (
+                          <i
+                            key={part.made}
+                            data-made={part.made}
+                            style={part.style}
+                          />
+                        ))}
+                      </span>
                     </span>
-                  ))}
-                </span>
-              </li>
-            )
-          )}
-        </ol>
-        {/* Which colour is which type, for a curve of more than one. */}
-        {curveByType.length > 1 ? (
-          <ul className={styles.key} aria-label="Card types in the curve">
-            {curveByType.map(({ type }) => (
-              <li key={type} data-type={type}>
-                {type}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </figure>
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                      </span>
+                      {count}
+                    </span>
+                  </Column>
+                  {/* What the bar is made of, as a column of the curve says what it is made of. */}
+                  <span className={styles.tip} style={under}>
+                    {parts.map((part) => (
+                      <span key={part.made} data-made={part.made}>
+                        {part.title} <b>{part.count}</b>
+                      </span>
+                    ))}
+                    {/* What a press does, for whoever sees the column: read out, it is what the column is called. */}
+                    {find === undefined ? null : (
+                      <span className={styles.does} aria-hidden="true">
+                        Press to find lands
+                      </span>
+                    )}
+                  </span>
+                </li>
+              )
+            )}
+          </ol>
+          {/* Which part is which, where a bar has two. */}
+          {supply.some(({ parts }) => parts.length > 1) ? (
+            <ul className={styles.key} aria-label="What makes the mana">
+              <li data-made="lands">Lands</li>
+              <li data-made="others">Others</li>
+            </ul>
+          ) : null}
+        </figure>
+      ) : null}
+      {/* A deck with no spells has no curve: an axis of noughts says nothing of it. */}
+      {curve.some((count) => count > 0) ? (
+        <figure className={styles.chart}>
+          <figcaption>Mana curve</figcaption>
+          <ol
+            className={styles.curve}
+            aria-label="Mana curve of the deck's spells"
+          >
+            {columns.map(
+              ({ value, count, code, anchor, under, style, parts }) => (
+                <li key={value} style={anchor}>
+                  {/* A column of none has nothing to show, and is only read. */}
+                  <Column
+                    {...(find === undefined || count === 0
+                      ? {}
+                      : {
+                          value,
+                          says: `${count} ${count === 1 ? "spell" : "spells"} of mana value ${value}${value === 7 ? " or more" : ""}: show ${count === 1 ? "it" : "them"}`,
+                          onPress: show
+                        })}
+                  >
+                    <span className={styles.plot}>
+                      <span className={styles.stack} style={style}>
+                        {parts.map((part) => (
+                          <i
+                            key={part.type}
+                            data-type={part.type}
+                            style={part.style}
+                          />
+                        ))}
+                      </span>
+                    </span>
+                    <span className={styles.tick}>
+                      <span className={styles.mark}>
+                        <Glyph code={code} />
+                        {value === 7 ? <span>+</span> : null}
+                      </span>
+                      {count}
+                    </span>
+                  </Column>
+                  {/* What the bar is made of, shown while a pointer is on the column, and there to be read out at any time. */}
+                  <span className={styles.tip} style={under}>
+                    <span>
+                      Mana value {value}
+                      {value === 7 ? " or more" : ""} <b>{count}</b>
+                    </span>
+                    {parts.map((part) => (
+                      <span key={part.type} data-type={part.type}>
+                        {part.type} <b>{part.count}</b>
+                      </span>
+                    ))}
+                    {find === undefined || count === 0 ? null : (
+                      <span className={styles.does} aria-hidden="true">
+                        Press to show {count === 1 ? "it" : "them"}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              )
+            )}
+          </ol>
+          {/* Which colour is which type, for a curve of more than one. */}
+          {curveByType.length > 1 ? (
+            <ul className={styles.key} aria-label="Card types in the curve">
+              {curveByType.map(({ type }) => (
+                <li key={type} data-type={type}>
+                  {type}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </figure>
+      ) : null}
     </div>
   );
   return (
@@ -695,6 +982,14 @@ export const Deck = ({
         <details className={styles.stats}>
           <summary className={styles.meta}>
             {facts}
+            {/* The curve's shape, in the line that is always in sight while cards are added. It says nothing the chart under it does not, so it is not read out. */}
+            {curve.some((count) => count > 0) ? (
+              <span className={styles.spark} aria-hidden="true">
+                {columns.map(({ value, style }) => (
+                  <i key={value} style={style} />
+                ))}
+              </span>
+            ) : null}
             <span>Statistics</span>
           </summary>
           <div className={styles.summary}>
@@ -711,6 +1006,16 @@ export const Deck = ({
           {charts}
         </div>
       )}
+      {editor && check ? <Checked check={check} /> : null}
+      {/* Where the deck's cards will be, while it has none: a deck begun from nothing is saved before it has any. */}
+      {boards.length === 0 ? (
+        <p className={styles.none}>
+          No cards yet.
+          {editor
+            ? " The cards you add from the search are listed here."
+            : null}
+        </p>
+      ) : null}
       {boards.map(({ key, title, rows }, index) => (
         <section key={key} aria-labelledby={`board-${key}`}>
           <div className={styles.board}>
@@ -760,6 +1065,7 @@ export const Deck = ({
                         key={id}
                         row={row}
                         id={id}
+                        wrong={check?.wrong.get(row.name)}
                         {...(editor
                           ? { edit: { editor, board: key, nth } }
                           : {})}

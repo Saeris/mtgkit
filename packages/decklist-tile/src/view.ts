@@ -3,7 +3,7 @@ import { findCard, isPrinting } from "@mtgkit/arena/deck";
 import type { Deck, Slot } from "@mtgkit/lexicons";
 import type { Card, Catalogue } from "./catalogue.ts";
 
-// The order card types are listed in, and the first of them a type line names is the card's group: an artifact creature is a creature.
+// The order card types are listed in, and the first of them a type line names is the card's group: an artifact creature is a creature. A land is the one exception, and is a land whatever else its type line names.
 const types = [
   ["Creature", "Creatures"],
   ["Planeswalker", "Planeswalkers"],
@@ -67,6 +67,8 @@ export interface Row {
   rarity?: string;
   /** Where the card stands among those Commander decks on EDHREC play most, 1 the most played. */
   edhrecRank?: number;
+  /** The mana the card can make, by its letters (`W`, `U`, `B`, `R`, `G`, `C`), where it makes any and the catalogue says so. */
+  makes?: string[];
   /** What the card says, when the catalogue knows it, its printing's page on Scryfall, and its art where Scryfall has it. */
   card?: { faces: Face[]; url: string; art?: Art };
 }
@@ -94,6 +96,8 @@ export interface DeckView {
   curveByType: Array<{ type: string; counts: number[] }>;
   /** How many symbols of each colour the costs of the deck's spells have, every copy counted: the colours in the order Magic lists them, then colourless, and only those the costs have. A symbol of two colours counts for both, since either pays for it. */
   symbols: Array<{ colour: string; count: number }>;
+  /** How many of the deck's cards make mana of each of those colours, every copy counted: its lands, which are there whenever they are drawn, and its other permanents, which have to be cast and to stay. A spell that makes mana once is neither. Empty where no card of the deck is known to make mana, which card data from before that was kept does not say. */
+  sources: Array<{ colour: string; lands: number; others: number }>;
   /** The boards that have cards, in the order a deck is read. */
   boards: Board[];
   /** The card that stands for the deck, and its art: its commander, or else the spell likely to matter most to it ({@link byImpact}). */
@@ -143,13 +147,18 @@ const rowOf = (
     quantity: slot.quantity,
     // Both halves of a split card are the card; any other second face is not what the card is called in play.
     name: split ? card.name : (card.name.split(" // ")[0] ?? card.name),
-    group: types.find(([type]) => front.includes(type))?.[1] ?? "Other",
+    // A land first, whatever else it is: an artifact land, Urza's Saga and Dryad Arbor are played as lands and cost nothing, and listed by their other type they would be free spells in the curve and no lands in a hand.
+    group:
+      (front.includes("Land")
+        ? "Lands"
+        : types.find(([type]) => front.includes(type))?.[1]) ?? "Other",
     manaValue: card.cmc,
     costs: costs.filter((cost) => cost.length > 0),
     ...printing,
     legendary: front.includes("Legendary"),
     ...(card.rarity === undefined ? {} : { rarity: card.rarity }),
     ...(card.edhrec_rank === undefined ? {} : { edhrecRank: card.edhrec_rank }),
+    ...(card.produced_mana === undefined ? {} : { makes: card.produced_mana }),
     card: {
       faces: (card.card_faces ?? [card]).map((face, at) => {
         const image =
@@ -371,6 +380,23 @@ export const viewDeck = (
       .flatMap(({ rows }) => rows)
   );
   const spells = main.filter(({ group }) => group !== "Lands");
+  const symbols = ["W", "U", "B", "R", "G", "C"].flatMap((colour) => {
+    const count = spells.reduce(
+      (total, { quantity, costs }) =>
+        total +
+        quantity *
+          costs
+            .flat()
+            // `{U}`, and the halves of `{U/R}`, `{2/U}` and `{U/P}`.
+            .filter((symbol) => symbol.slice(1, -1).split("/").includes(colour))
+            .length,
+      0
+    );
+    return count > 0 ? [{ colour, count }] : [];
+  });
+  const makers = main.filter(({ makes = [] }) => makes.length > 0);
+  const making = (colour: string, rows: readonly Row[]): number =>
+    sum(rows.filter(({ makes = [] }) => makes.includes(colour)));
   const commanders = boards.find(({ key }) => key === "commander")?.rows ?? [];
   const cover = [
     ...commanders,
@@ -390,21 +416,26 @@ export const viewDeck = (
       type: title,
       counts: curveOf(rows)
     })),
-    symbols: ["W", "U", "B", "R", "G", "C"].flatMap((colour) => {
-      const count = spells.reduce(
-        (total, { quantity, costs }) =>
-          total +
-          quantity *
-            costs
-              .flat()
-              // `{U}`, and the halves of `{U/R}`, `{2/U}` and `{U/P}`.
-              .filter((symbol) =>
-                symbol.slice(1, -1).split("/").includes(colour)
-              ).length,
-        0
-      );
-      return count > 0 ? [{ colour, count }] : [];
-    }),
+    symbols,
+    sources:
+      makers.length === 0
+        ? []
+        : symbols.map(({ colour }) => ({
+            colour,
+            lands: making(
+              colour,
+              makers.filter(({ group }) => group === "Lands")
+            ),
+            others: making(
+              colour,
+              makers.filter(
+                ({ group }) =>
+                  group !== "Lands" &&
+                  group !== "Instants" &&
+                  group !== "Sorceries"
+              )
+            )
+          })),
     boards,
     ...(cover?.card?.art === undefined
       ? {}

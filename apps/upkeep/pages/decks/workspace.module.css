@@ -57,6 +57,11 @@
     padding-inline: 0.8rem;
   }
 
+  /* Nothing to undo or to redo is not something to wait for, as a save is. */
+  .bar :global(.button.icon)[aria-disabled="true"] {
+    cursor: default;
+  }
+
   .state {
     color: var(--fg-muted);
     font-size: 0.85rem;
@@ -83,22 +88,168 @@
     padding-inline-end: 0.75rem;
   }
 
+  /* The field with what opens beside it, the filters on a line of their own that wraps, and under them what was found said in words. */
   .search {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.4rem 0.75rem;
+    gap: 0.4rem;
     padding-block-end: 0.5rem;
     padding-inline: 0.25rem;
   }
 
+  .ask {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  /* Heard and not seen: what the strip under the field shows, for whoever has the page read to them. */
+  .heard {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* How the term being typed could be finished: one line under the field, over what is under it and not pushing it down, since it comes and goes with every letter. Shown only while the field has the focus. The first is the one the right arrow takes, and says what it asks; the rest say so to a pointer that rests on them. */
+  .offers {
+    position: absolute;
+    inset-block-start: calc(100% + 0.25rem);
+    inset-inline-start: 0;
+    z-index: 2;
+    display: none;
+    gap: 0.3rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0.3rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 6px 20px oklch(0 0 none / 0.18);
+    font-size: 0.8rem;
+    white-space: nowrap;
+
+    .ask:has(.field:focus) > & {
+      display: flex;
+    }
+
+    > button {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 0.45rem;
+      min-block-size: 1.9rem;
+      padding: 0 0.55rem;
+      border: 0;
+      border-radius: 6px;
+      background: color-mix(in oklch, var(--fg) 6%, transparent);
+      color: var(--fg-muted);
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: color-mix(in oklch, var(--fg) 12%, transparent);
+        }
+      }
+
+      &:active {
+        background: color-mix(in oklch, var(--fg) 16%, transparent);
+      }
+
+      @media (pointer: coarse) {
+        min-block-size: 2.5rem;
+      }
+    }
+
+    & code {
+      color: var(--fg);
+      font-variant-ligatures: none;
+    }
+
+    /* On a narrow window the line is for the ways themselves: what one asks is said under the field once it is taken. */
+    @media (width < 40rem) {
+      > button > span {
+        display: none;
+      }
+    }
+
+    & kbd {
+      font: inherit;
+      color: var(--fg-muted);
+
+      /* Where there is no keyboard, there is no arrow to say. */
+      @media (hover: none) and (pointer: coarse) {
+        display: none;
+      }
+    }
+  }
+
+  /* The field and, over its end, what empties it. */
+  .box {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
   .field {
+    flex: 1 1 0;
+    min-inline-size: 0;
     min-block-size: 2.5rem;
     padding: 0 0.75rem;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     background: var(--surface);
     color: var(--fg);
+
+    /* Room at its end for what empties it, which is over it only while there is something to empty. */
+    &:not(:placeholder-shown) {
+      padding-inline-end: 2.5rem;
+    }
+
+    /* The browser's own, where it draws one: ours is there in its place. */
+    &::-webkit-search-cancel-button {
+      appearance: none;
+    }
+  }
+
+  /* As tall as the field and as wide as it is tall, so that a finger has the whole of the field's end. */
+  .empty {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--fg-muted);
+    cursor: pointer;
+
+    > svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--fg);
+      }
+    }
+
+    &:active {
+      color: var(--fg);
+      background: color-mix(in oklch, var(--fg) 8%, transparent);
+    }
   }
 
   .filters {
@@ -147,8 +298,9 @@
     }
   }
 
-  .type {
+  .pick {
     min-block-size: 2.25rem;
+    max-inline-size: 100%;
     padding-inline: 0.5rem;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
@@ -158,10 +310,388 @@
     font-size: 0.9rem;
   }
 
-  .said {
-    grid-column: 1 / -1;
+  /* The order and its way, joined as one control of two parts. */
+  .order {
+    display: inline-flex;
+    max-inline-size: 100%;
+
+    > .pick {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    > .way {
+      margin-inline-start: -1px;
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    /* Whichever of the two has the focus has its ring over the other's edge. */
+    > :focus-visible {
+      position: relative;
+    }
+  }
+
+  /* Which way the order runs and what turns it round, beside the order and as tall: a picture of it where the filters share a line, with the words for whoever rests on it. */
+  .way {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-inline-size: 2rem;
+    min-block-size: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    > svg {
+      flex: none;
+      inline-size: 1.1rem;
+      block-size: 1.1rem;
+    }
+
+    > span {
+      display: none;
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--surface-2);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+
+    &:active:enabled {
+      scale: 0.96;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:enabled {
+        background: var(--surface-2);
+      }
+    }
+  }
+
+  /* What opens beside the field: the filters, where they are not always shown, and how a search is written. */
+  .more,
+  .help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
+    padding-inline: 0.6rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    > svg {
+      inline-size: 1.1rem;
+      block-size: 1.1rem;
+    }
+
+    &:active {
+      scale: 0.96;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--surface-2);
+      }
+    }
+  }
+
+  /* Only where the filters are not always shown. How many narrow the search is said on it, since they do so shown or not. */
+  .more {
+    display: none;
+
+    &[aria-expanded="true"] {
+      background: var(--surface-2);
+    }
+
+    > b {
+      min-inline-size: 1.25rem;
+      padding-inline: 0.3rem;
+      border-radius: 1rem;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 0.75rem;
+      line-height: 1.25rem;
+      text-align: center;
+    }
+  }
+
+  .help {
+    padding-inline: 0;
+    color: var(--fg-muted);
+  }
+
+  /* What is said of the search, and beside it what undoes a search that found nothing. */
+  /* What was found, in words that take as many lines as they need, and at the end of their first line how the cards are shown. */
+  .told {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    margin: 0;
     color: var(--fg-muted);
     font-size: 0.8rem;
+  }
+
+  /* The words have the line's room, and where less than a short sentence's is left beside what follows them, the line: that goes under them, at its end. */
+  .found {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+
+  .views {
+    display: flex;
+    flex: none;
+    gap: 0.4rem;
+    margin-inline-start: auto;
+  }
+
+  /* What can be done about what was found comes after the words, on their last line where it fits and not on a line of its own. */
+  .found > * + * {
+    margin-inline-start: 0.75rem;
+  }
+
+  .said > b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  /* How the cards are shown, at the end of the line that counts them: smaller than a filter, as the line is, where a pointer is fine enough for it. */
+  .views > .view {
+    /* As wide as what it says, where a narrow window has the filters share a line between them. */
+    flex: none;
+
+    @media (hover: hover) and (pointer: fine) {
+      min-block-size: 1.75rem;
+      font-size: 0.8rem;
+    }
+  }
+
+  /* A term that could not be read, on a line of its own under what was found without it. */
+  .problem {
+    display: block;
+    color: var(--fg);
+  }
+
+  /* That the cards are of another spelling than the one typed, on a line of its own that what takes the spelling ends: a line begun and not a block, which would put what follows it on a third. */
+  .respelt {
+    color: var(--fg);
+
+    &::before {
+      content: "\A";
+      white-space: pre;
+    }
+
+    /* After something that could not be read, which is a block, it is on a new line already, and a line begun again would leave an empty one between them. */
+    .problem + &::before {
+      content: none;
+    }
+  }
+
+  /* Something small to press that is said in words: clears the filters, forgets the searches. */
+  .clear {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.8rem;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+  }
+
+  /* The searches made before, each to make again: on one line that scrolls sideways where it is too long, so that the gallery under it does not move down by a line for each. */
+  .recent {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+
+    > ul {
+      display: flex;
+      gap: 0.35rem;
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0.15rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+      list-style: none;
+    }
+
+    & li > button {
+      max-inline-size: 16rem;
+      padding: 0.2rem 0.6rem;
+      border: 1px solid var(--border-strong);
+      border-radius: 1rem;
+      background: var(--surface);
+      color: var(--fg);
+      font: inherit;
+      overflow: clip;
+      text-overflow: ellipsis;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: var(--surface-2);
+        }
+      }
+    }
+  }
+
+  /* A card shown whole beside the palette's answers, as large as its place there. */
+  .shown {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: 4.75% / 3.4%;
+    background: var(--surface-2);
+    box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
+  }
+
+  /* How a search is written: a panel over the middle of the page, as wide as three columns of terms need, where the window has the room, and no taller than the window. */
+  .how {
+    inline-size: min(66rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 8px 30px oklch(0 0 none / 0.25);
+    font-size: 0.85rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+
+    &::backdrop {
+      background: oklch(0 0 none / 0.3);
+    }
+
+    & header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-block-end: 0.35rem;
+    }
+
+    & header > button {
+      display: grid;
+      place-items: center;
+      inline-size: 2.25rem;
+      block-size: 2.25rem;
+      margin-inline-end: -0.5rem;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--fg-muted);
+      cursor: pointer;
+
+      > svg {
+        inline-size: 1.1rem;
+        block-size: 1.1rem;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: var(--surface-2);
+          color: var(--fg);
+        }
+      }
+    }
+
+    & h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    & h3 {
+      margin: 0 0 0.35rem;
+      color: var(--fg-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    & p {
+      margin: 0;
+      color: var(--fg-muted);
+      text-wrap: pretty;
+    }
+
+    & code {
+      font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+      font-size: 0.9em;
+      /* `<=` is two characters to type, and a font that draws them as one sign shows something that cannot be typed. */
+      font-variant-ligatures: none;
+    }
+
+    & ul {
+      display: grid;
+      gap: 0.25rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    & li {
+      display: grid;
+      grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr);
+      align-items: baseline;
+      gap: 0.6rem;
+      color: var(--fg-muted);
+    }
+
+    & li > button {
+      justify-self: start;
+      padding: 0.15rem 0.45rem;
+      border: 1px solid var(--border);
+      border-radius: 0.35rem;
+      background: var(--surface-2);
+      color: var(--fg);
+      font: inherit;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: var(--border-strong);
+        }
+      }
+    }
+  }
+
+  /* The groups of terms, down as many columns as there is room for and each column as long as the others: in rows, a group of four beside one of seven left the height of three terms empty, and the panel was taller than a laptop's window for it. */
+  .terms {
+    columns: 19rem;
+    column-gap: 1.5rem;
+    margin-block: 0.9rem 0;
+
+    > section {
+      break-inside: avoid;
+      padding-block-end: 0.8rem;
+    }
   }
 
   /* As many cards across as there is room for, each no narrower than can be read, and the list scrolling under the search. */
@@ -172,11 +702,18 @@
     gap: 0.6rem;
     min-block-size: 0;
     margin: 0;
-    padding: 0.25rem 0.25rem 1rem;
+    /* Room at its edges for what a card draws outside itself, the ring round the focus and the count over its corner: a count wider than this room on a card of the last column gave the cards a way to scroll sideways. */
+    padding: 0.35rem 0.35rem 1rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 0.5rem;
     list-style: none;
+  }
+
+  /* The cards of the search before, while the one typed since is still being answered, or could not be: there to look at, and plainly not its answer. */
+  .gallery[aria-busy="true"],
+  .gallery[data-stale] {
+    opacity: 0.5;
   }
 
   .card {
@@ -184,6 +721,37 @@
     /* Offscreen cards are not drawn until they are near: a search shows hundreds. */
     content-visibility: auto;
     contain-intrinsic-size: auto 9.5rem auto 13.2rem;
+    /* The room a card may draw in past its own edge. What leaves a card out of sight undrawn also cuts off whatever a card draws outside itself, and two things are drawn there: the ring round the card that has the focus, of which four specks at the card's corners were all that said where the keys had gone, and the count over a card's corner, which was a piece of itself. Those cards are not drawn whole in place of this (`content-visibility: visible`): a card that changes how it is drawn as the focus leaves it moves what is anchored to it for a moment, and a press on the Close of a card being read, which takes the focus from the card, was let go over something else. */
+    overflow-clip-margin: 0.35rem;
+  }
+
+  /* A window as short as a laptop's has room for one row of pictures at that size and part of a second. Smaller, two whole rows are in sight, which is twice the cards before anything is scrolled; a list is one key away for more. */
+  @media (height < 50rem) {
+    .gallery {
+      grid-template-columns: repeat(auto-fill, minmax(min(7.25rem, 30%), 1fr));
+    }
+
+    .card {
+      contain-intrinsic-size: auto 7.25rem auto 10.1rem;
+    }
+  }
+
+  /* A window that is short and not wide has the filters on two lines of their own, which is half a row of cards: there they are opened from beside the field, as on a phone, and the F key opens them. */
+  @media (height < 50rem) and (width < 75rem) {
+    .more {
+      display: inline-flex;
+    }
+
+    .filters:not([data-open]) {
+      display: none;
+    }
+  }
+
+  /* The deck beside the search is a long list in a short column: its rows are as close as the buttons in them allow, where a pointer is fine enough to press those. */
+  @media (hover: hover) and (pointer: fine) {
+    .deck [data-row] {
+      padding-block: 0;
+    }
   }
 
   /* A card: its picture, over its name, cost and type, which show until the picture arrives and when it does not. */
@@ -228,6 +796,128 @@
 
     > span {
       color: var(--fg-muted);
+    }
+  }
+
+  /* As a list: a row a card, in as many columns as fit, with how many the board has before its name, its cost at the end of the name's line and its type under the name, and the two small buttons at the row's end. Twice as many cards are in sight as pictures, each with its whole name, which is what a search by what cards say or are is read through. A name and its type on one line would show more rows, and cut both short in every column narrower than 36rem. */
+  .gallery[data-shown="list"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr));
+    gap: 0 1.25rem;
+
+    .card {
+      display: grid;
+      grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+      align-items: center;
+      contain-intrinsic-size: auto 21rem auto 2.8rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .tile {
+      grid-column: 2;
+      grid-row: 1;
+      aspect-ratio: auto;
+      border-radius: 6px;
+      background: none;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: color-mix(in oklch, var(--fg) 6%, transparent);
+        }
+      }
+
+      &:active {
+        scale: none;
+        background: color-mix(in oklch, var(--fg) 11%, transparent);
+      }
+    }
+
+    .words {
+      /* A name has the room of a short word whatever its card costs, as in a deck's rows (deck.module.css): the five costs of a card of five parts were one line that left its name none. */
+      grid-template:
+        "name cost" auto
+        "type type" auto / minmax(4.5rem, 1fr) auto;
+      align-items: center;
+      gap: 0 0.6rem;
+      padding: 0.3rem 0.4rem;
+      line-height: 1.25;
+
+      > b,
+      > span:first-of-type {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      > b {
+        grid-area: name;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      > span:first-of-type {
+        grid-area: type;
+      }
+
+      /* A cost there is not the room for goes on to another line, and stays at the row's end. */
+      > span:last-child {
+        grid-area: cost;
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.1rem;
+        font-size: 0.85rem;
+      }
+    }
+
+    .held {
+      position: static;
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+      border-color: transparent;
+    }
+
+    /* Room for both buttons whether or not the card has a copy to take away, so that every cost ends on one line down the list. */
+    .tools {
+      --tool: 2rem;
+
+      position: static;
+      grid-column: 3;
+      grid-row: 1;
+      justify-content: end;
+      min-inline-size: calc(2 * var(--tool) + 0.6rem);
+
+      @media (pointer: coarse) {
+        --tool: 2.25rem;
+      }
+    }
+  }
+
+  /* The picture of the card a row of the list is of, beside the row a mouse rests on or the arrows came to: after the row where there is room, before it where there is not, and upward from a row near the foot of the window. A pointer goes through it to what is under it, so it never keeps itself open. Only where the browser can place it by the row: anywhere else it would be over the middle of the list. */
+  .peek {
+    display: none;
+
+    @supports (position-area: inline-end) {
+      position: fixed;
+      position-anchor: --peek;
+      position-area: inline-end span-block-end;
+      position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-inline flip-block;
+      z-index: 3;
+      display: block;
+      inline-size: 15rem;
+      block-size: auto;
+      margin: 0 0.6rem;
+      border-radius: 4.75% / 3.4%;
+      background: var(--surface-2);
+      box-shadow: 0 12px 36px oklch(0 0 none / 0.32);
+      pointer-events: none;
     }
   }
 
@@ -295,6 +985,119 @@
         inline-size: 1rem;
         block-size: 1rem;
       }
+
+      /* A finger gets more of the picture to press. */
+      @media (pointer: coarse) {
+        inline-size: 2.25rem;
+        block-size: 2.25rem;
+      }
+    }
+  }
+
+  /* Under what an opened card says: the searches it opens onto, each as it is typed, as the terms of the panel that says how to search are. */
+  .like {
+    margin-block-start: 0.85rem;
+    font-size: 0.85rem;
+
+    > span {
+      display: block;
+      margin-block-end: 0.35rem;
+      color: var(--fg-muted);
+    }
+
+    > ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    & button {
+      min-block-size: 2rem;
+      padding: 0.15rem 0.5rem;
+
+      /* A finger's worth of height, around a term that is a line of small type: as tall as the buttons over it, which the same finger has just pressed. */
+      @media (pointer: coarse) {
+        min-block-size: 2.5rem;
+        padding-inline: 0.7rem;
+      }
+
+      border: 1px solid var(--border);
+      border-radius: 0.35rem;
+      background: var(--surface-2);
+      color: var(--fg);
+      font: inherit;
+      cursor: pointer;
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: var(--border-strong);
+        }
+      }
+
+      > code {
+        font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+        font-size: 0.9em;
+        font-variant-ligatures: none;
+      }
+    }
+  }
+
+  /* Under what an opened card says: which board, and under that how many of the card it has, in a field between a button that takes one away and one that adds one, and at the row's end the way out, for a finger that has no Escape. The board has a line of its own, so that the row fits the narrowest card opened, on a phone, whatever the board is called. */
+  .counted {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-start: 0.85rem;
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--border);
+
+    > span {
+      flex-basis: 100%;
+      color: var(--fg-muted);
+      font-size: 0.85rem;
+    }
+
+    /* How many, as a field as wide as the buttons beside it, which a row short of room does not squeeze. */
+    > input {
+      flex: none;
+      inline-size: 2.75rem;
+      min-block-size: 2.5rem;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--fg);
+      font: inherit;
+      /* Sixteen pixels at the least, under which a phone zooms the page to a field. */
+      font-size: max(1rem, 16px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    > button {
+      display: inline-grid;
+      place-items: center;
+      min-inline-size: 2.75rem;
+      padding: 0 0.6rem;
+
+      /* None to take away is not something to wait for. */
+      &:disabled {
+        cursor: default;
+      }
+
+      &:last-child {
+        margin-inline-start: auto;
+      }
+
+      > svg {
+        inline-size: 1rem;
+        block-size: 1rem;
+      }
     }
   }
 
@@ -317,6 +1120,15 @@
     scroll-padding-block: 2rem;
   }
 
+  /* Where the page itself scrolls, in a window too short to hold the workspace (pages/layout.module.css), a list scrolled to its end hands the scroll on to the page: the rest of the page is otherwise reached only from the narrow lines around the lists. */
+  @media (width < 56rem) and (height < 38rem),
+    (width >= 56rem) and (height < 30rem) {
+    .gallery,
+    .deck {
+      overscroll-behavior: auto;
+    }
+  }
+
   /* Which board a card found is added to. */
   .adding {
     position: sticky;
@@ -334,6 +1146,7 @@
       display: flex;
       align-items: center;
       gap: 0.5rem;
+      white-space: nowrap;
     }
 
     > button {
@@ -376,11 +1189,14 @@
       text-overflow: ellipsis;
     }
 
+    /* One line of them, and where the window has not room for them all, as many as fit whole: one that does not fit goes to a second line, which is not shown, and is not cut off part of the way through its words. */
     :global([data-legend]) {
       display: flex;
       flex: 0 1 auto;
-      gap: 1.1rem;
+      flex-wrap: wrap;
+      gap: 0 1.1rem;
       min-inline-size: 0;
+      block-size: 1.75rem;
       margin: 0;
       padding: 0;
       overflow: clip;
@@ -392,6 +1208,7 @@
       flex: none;
       align-items: center;
       gap: 0.4rem;
+      block-size: 1.75rem;
       white-space: nowrap;
     }
 
@@ -445,7 +1262,10 @@
     border-radius: 14px;
     background: var(--surface);
     color: var(--fg);
-    overflow: clip;
+    /* The size of what is beside the button that deals it, which it was written in. */
+    font-size: 0.9rem;
+    /* The hand and the odds each scroll in the room there is. In a window with room for neither, zoomed as far as a browser zooms, all of it scrolls: cut off, what is done with the hand could not be reached. */
+    overflow: clip auto;
 
     &[open] {
       display: flex;
@@ -476,17 +1296,21 @@
     }
   }
 
-  /* The cards of the hand, side by side while there is room for seven, and in rows of fewer where there is not. Each is a button: while a card is owed to the bottom of the deck, the one pressed is the one put there. */
+  /* The cards of the hand, side by side while there is room for seven, and in rows of fewer where there is not. Each is a button: while a card is owed to the bottom of the deck, the one pressed is the one put there. A hand taller than the window has room for, as one in a short window is and any is after enough draws, scrolls, once the odds under it have given up all the room they can: what is done with the hand stays in sight under it. */
   .hand {
     display: grid;
-    flex: none;
+    flex: 0 1 auto;
     grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 22%), 1fr));
     gap: 0.5rem;
+    min-block-size: 5rem;
     margin: 0;
     padding: 0.75rem 1rem;
     list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 
-    @media (width >= 60rem) {
+    /* Seven in a row in a short window too, where it is wide enough for them to be told apart: the hand dealt is then seen whole, which a second row there would not be. */
+    @media (width >= 60rem), (width >= 40rem) and (height < 38rem) {
       grid-template-columns: repeat(7, minmax(0, 1fr));
     }
 
@@ -551,17 +1375,28 @@
       flex: 1 1 14rem;
       color: var(--fg-muted);
       font-size: 0.9rem;
+
+      /* A line to itself where the three buttons do not fit beside it: one of them beside it and two under is three buttons that do not look like three of a kind. */
+      @media (width < 40rem) {
+        flex-basis: 100%;
+      }
     }
 
     > button {
       min-block-size: 2.5rem;
       padding: 0 0.9rem;
+
+      /* No hand left to take, or no card to draw, is not something to wait for. */
+      &[aria-disabled="true"] {
+        cursor: default;
+      }
     }
   }
 
   .odds {
     display: grid;
-    flex: 0 1 auto;
+    /* The first to give up room, down to enough to show that they are there: the hand is what was asked for. */
+    flex: 0 1000 auto;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 1rem 2.5rem;
@@ -571,6 +1406,11 @@
     font-size: 0.875rem;
     overflow-y: auto;
     overscroll-behavior: contain;
+
+    /* Their heading alone in a short window, which the hand needs the rest of. */
+    @media (height < 30rem) {
+      min-block-size: 3.5rem;
+    }
 
     /* The lands beside the cards where there is room for both, the cards having the more of it: their names are what is long. */
     @media (width >= 48rem) {
@@ -615,19 +1455,82 @@
       }
     }
 
+    /* The browser's own bar is green, yellow or red by what it takes the figure to mean, and a chance of lands is none of those: the bar is the app's own colour on its own track. Chromium and Safari draw a meter whose appearance is taken away as its words and no bar at all, so only Firefox, which needs that to let go of its own bar, is told to. */
     meter {
+      display: block;
       inline-size: 100%;
-      block-size: 0.6rem;
+      block-size: 0.5rem;
+      border: 0;
+      border-radius: 999px;
+      background: var(--border);
+    }
+
+    meter::-webkit-meter-bar {
+      block-size: 0.5rem;
+      border: 0;
+      border-radius: 999px;
+      background: var(--border);
+    }
+
+    meter::-webkit-meter-optimum-value {
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    @supports (-moz-appearance: none) {
+      meter {
+        -moz-appearance: none;
+      }
+    }
+
+    meter::-moz-meter-bar {
+      border-radius: 999px;
+      background: var(--accent);
     }
 
     p {
       margin: 0.5rem 0 0;
     }
 
+    /* The columns are as wide in one table as in the other, whatever is in them: the figures of the cards are read under the figures of the kinds. */
     table {
       inline-size: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
       font-variant-numeric: tabular-nums;
+    }
+
+    thead th:nth-child(2) {
+      inline-size: 12%;
+    }
+
+    thead th:nth-child(n + 3) {
+      inline-size: 16%;
+    }
+
+    /* On a narrow window the figures have a larger share, enough for the longest word over them, which is never broken in two. */
+    @media (width < 48rem) {
+      thead th:nth-child(2) {
+        inline-size: 15%;
+      }
+
+      thead th:nth-child(n + 3) {
+        inline-size: 18%;
+      }
+
+      th:not(:first-child),
+      td {
+        padding-inline: 0.2rem;
+      }
+    }
+
+    thead th {
+      overflow-wrap: normal;
+    }
+
+    /* The cards under the kinds, with room between the two. */
+    table + table {
+      margin-block-start: 1.25rem;
     }
 
     th,
@@ -681,6 +1584,13 @@
       flex: 1 1 calc(100% - 6.5rem);
     }
 
+    /* Where the window is wide enough for it, a phone on its side or a small tablet, the name and all that is done with the deck are one line, as they are beside the deck: a line saved is most of a row of cards in a window as short as a phone on its side. Wide enough is with the buttons a changed deck has, which are the most: narrower, the last of them would go to a line by itself. */
+    @media (width >= 44rem) {
+      .bar h1 {
+        flex: 1 1 12rem;
+      }
+    }
+
     .state {
       position: absolute;
       inline-size: 1px;
@@ -731,22 +1641,59 @@
           background: var(--accent);
           border-color: var(--accent);
           color: var(--accent-fg);
+
+          /* A mode that paints every background its own colour would paint this half as it paints the other, and nothing would say which is shown. There it keeps colours of its own, and they are the mode's for what is selected. */
+          @media (forced-colors: active) {
+            forced-color-adjust: none;
+            background: Highlight;
+            border-color: Highlight;
+            color: HighlightText;
+          }
         }
       }
     }
 
-    .search {
-      grid-template-columns: minmax(0, 1fr);
+    /* The filters are opened from beside the field and take their room only while they are wanted: the cards found have little enough. The colours take a line, and the lists two a line under them. */
+    .more {
+      display: inline-flex;
     }
 
-    /* The colours and the type on one line under the field, the type taking what the colours leave. */
-    .filters {
-      flex-wrap: nowrap;
+    .filters:not([data-open]) {
+      display: none;
     }
 
-    .type {
-      flex: 1 1 0;
+    .colours {
+      flex-basis: 100%;
+    }
+
+    /* A few words of what was found share their line with how it is shown, and a sentence has a line to itself: here a line is too short to split between them. */
+    .found {
+      flex-basis: auto;
+    }
+
+    .pick {
+      flex: 1 1 40%;
       min-inline-size: 0;
+    }
+
+    /* The way the order runs has a line here, and is said on it: the two are set among the filters as each of those is, and are not joined. */
+    .order {
+      display: contents;
+
+      > .pick,
+      > .way {
+        margin-inline-start: 0;
+        border-radius: var(--radius);
+      }
+    }
+
+    .way {
+      flex: 1 1 100%;
+      padding-inline: 0.6rem;
+
+      > span {
+        display: inline;
+      }
     }
 
     /* What the page says of the draft beside its button, on two lines and not three. */

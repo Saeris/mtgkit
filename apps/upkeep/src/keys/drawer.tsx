@@ -81,15 +81,19 @@ const Row = ({
       startRecording();
     }
   }, [isRecording, startRecording, cancelRecording]);
+  // The press that gives the keys back is gone once they are back, and the focus would go with it to nothing: it goes to the shortcut's keys, which are the next thing in the row.
+  const changes = useRef<HTMLButtonElement>(null);
   const restore = useCallback(() => {
     setProblem(undefined);
     resetCustomHotkey(id);
+    changes.current?.focus();
   }, [resetCustomHotkey, id]);
   const parts = keysOf(hotkey);
   return (
     <li data-status={status}>
       <span title={meta?.description}>{name}</span>
       <button
+        ref={changes}
         type="button"
         data-change=""
         aria-pressed={isRecording}
@@ -166,6 +170,8 @@ export const Shortcuts = ({
     for (const { appHotkey } of changed) {
       resetCustomHotkey(appHotkey.id);
     }
+    // The press goes with the last of the keys it gave back. The focus stays in the list, as it is when the list opens: left on nothing, Escape would not shut the list and Tab would begin at the top of the page.
+    drawer.current?.focus();
   }, [changed, resetCustomHotkey]);
   const chose = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {

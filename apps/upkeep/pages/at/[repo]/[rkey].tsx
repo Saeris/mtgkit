@@ -1,26 +1,65 @@
 import { action, Link, useParams } from "@void/react";
 import { FilePenLine, Trash2 } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useSyncExternalStore } from "react";
+import { ago } from "../../../src/ago.ts";
+import { answered } from "../../../src/answered.ts";
+import { busy } from "../../../src/busy.ts";
+import { deletedAt, keyOf, readKept } from "../../../src/draft.ts";
+import { filtersKey } from "../../../src/finding.ts";
+import { write } from "../../../src/keys/kept.ts";
 import styles from "../../decks/deck.module.css";
+import { useKept } from "../../decks/_kept";
 import { Share } from "../../decks/_share";
 import { Banner, Deck } from "../../decks/_view";
 import type { Props } from "./[rkey].server";
 
-const day = new Intl.DateTimeFormat("en", {
+// The day by the server's clock, which is the one the server and the page's script, as it takes over what the server drew, can agree on: their clocks differ.
+const serversDay = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
-  // The same day on the server as in the browser, whose clocks differ.
   timeZone: "UTC"
 });
+// And by the reader's own, which is the day they saved it on.
+const ownDay = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const unchanging = (): (() => void) => () => undefined;
+const taken = (): boolean => true;
+const notYet = (): boolean => false;
+
+/** The day of a moment, as the reader's own clock has it once the page's script has taken over. Until then it is the server's day, which for a deck saved in an evening west of Greenwich, or a morning east of it, is the day after or the day before. */
+const Day = ({ of }: { of: string }): React.JSX.Element => {
+  const own = useSyncExternalStore(unchanging, taken, notYet);
+  return (
+    <time dateTime={of}>
+      {(own ? ownDay : serversDay).format(new Date(of))}
+    </time>
+  );
+};
 
 /** What only the deck's owner is offered: editing it, its name and its list, on a page of its own, and deleting it, behind a popover that asks first. */
-const Manage = ({ name }: { name: string }): React.JSX.Element => {
+const Manage = ({
+  did,
+  name
+}: {
+  did: string;
+  name: string;
+}): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What went wrong, when the deck could not be deleted. When it could, the action answers with the way back to the list, and the router follows it.
   const [problem, remove, deleting] = useActionState(async () => {
-    const result = await action("/at/[repo]/[rkey]?delete", {
-      params: { repo, rkey }
-    });
-    return result.ok ? undefined : result.error.message;
+    const result = await answered(
+      action("/at/[repo]/[rkey]?delete", {
+        params: { repo, rkey }
+      })
+    );
+    if (!result.ok) {
+      return result.error.message;
+    }
+    // What this browser kept for the deck goes with it: changes never saved to it, and the filters of its search. Left behind, the changes would be promised to someone signed out ever after (pages/index.tsx), for a deck that is nowhere to go on with.
+    // Only with a deck that did go: someone whose sign-in ended is answered with the front page too, to sign in, and their deck is where it was. Its changes went all the same, with nothing said, and were not there when they came back to it.
+    if (deletedAt(result.pageData?.url)) {
+      write(keyOf(did, rkey), null);
+      write(filtersKey(did, rkey), null);
+    }
+    return undefined;
   }, undefined);
 
   return (
@@ -52,7 +91,7 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
           </p>
         ) : null}
         <form action={remove} className={styles.actions}>
-          <button type="submit" className="button danger" disabled={deleting}>
+          <button type="submit" className="button danger" {...busy(deleting)}>
             {deleting ? "Deleting…" : "Delete this deck"}
           </button>
           <button
@@ -66,6 +105,20 @@ const Manage = ({ name }: { name: string }): React.JSX.Element => {
         </form>
       </div>
     </>
+  );
+};
+
+/** What the deck's owner is told when this browser has changes to the deck that were never saved: the page shows the deck as it is saved, and the changes are in the editor only, which says so once it is opened. Left unsaid here, a card added just as a save went off, or an editor left by the back button, is out of sight until then. It is the browser's to say, so the server draws nothing. */
+const Unsaved = ({ did }: { did: string }): React.JSX.Element | null => {
+  const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
+  const [draft] = useKept(keyOf(did, rkey), readKept);
+  return draft === undefined ? null : (
+    <div className={styles.notice}>
+      <output>Your changes from {ago(draft.at)} are not saved.</output>
+      <Link href={`/at/${repo}/${rkey}/edit`} className="button quiet">
+        Go on editing
+      </Link>
+    </div>
   );
 };
 
@@ -85,13 +138,20 @@ const DeckPage = ({
       <div className={styles.title}>
         <p className="muted">
           {/* Its owner knows whose it is, and is told when it was saved instead. */}
-          {mine
-            ? `Saved ${day.format(new Date(createdAt))}${
-                updatedAt === undefined
-                  ? ""
-                  : ` · changed ${day.format(new Date(updatedAt))}`
-              }`
-            : `A deck by ${handle === undefined ? did : `@${handle}`}`}
+          {mine ? (
+            <>
+              {"Saved "}
+              <Day of={createdAt} />
+              {updatedAt === undefined ? null : (
+                <>
+                  {" · changed "}
+                  <Day of={updatedAt} />
+                </>
+              )}
+            </>
+          ) : (
+            `A deck by ${handle === undefined ? did : `@${handle}`}`
+          )}
         </p>
         <div className={styles.buttons}>
           <Share
@@ -100,9 +160,10 @@ const DeckPage = ({
             path={`/at/${did}/${rkey}`}
             by={handle === undefined ? undefined : `@${handle}`}
           />
-          {mine ? <Manage name={view.name} /> : null}
+          {mine ? <Manage did={did} name={view.name} /> : null}
         </div>
       </div>
+      {mine ? <Unsaved did={did} /> : null}
     </Banner>
     <Deck view={view} formats={formats} />
     {/* The record itself, for whoever is working on the app: the dev server shows where it is. */}

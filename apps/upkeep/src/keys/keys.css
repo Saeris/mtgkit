@@ -185,13 +185,12 @@
   max-block-size: min(32rem, 100dvh - 2 * min(6rem, 12dvh));
   margin: min(6rem, 12dvh) auto auto;
   padding: 0;
-  border: 1px solid var(--keys-border);
-  border-radius: 12px;
-  background: var(--keys-surface);
+  border: 0;
+  background: none;
   color: var(--keys-fg);
-  box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
   font-size: 0.9375rem;
-  overflow: clip;
+  /* What the answer chosen looks like is drawn beside the palette, past its edge: the box inside is what has the edge. */
+  overflow: visible;
 
   &::backdrop {
     background: oklch(0 0 none / 0.35);
@@ -215,6 +214,11 @@
   flex: 0 1 auto;
   flex-direction: column;
   min-block-size: 0;
+  border: 1px solid var(--keys-border);
+  border-radius: 12px;
+  background: var(--keys-surface);
+  box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
+  overflow: clip;
 
   /* Sixteen pixels at the least, under which a phone zooms the page to a field. */
   > input {
@@ -231,6 +235,20 @@
     font: inherit;
     font-size: max(1rem, 16px);
     outline: none;
+  }
+
+  /* What was just done with the palette left open, under the field it was typed in; nothing, and no room taken, until something was. */
+  > [data-palette-said] {
+    flex: none;
+    padding: 0.45rem 1rem;
+    border-block-end: 1px solid
+      color-mix(in oklch, var(--keys-border) 55%, transparent);
+    color: var(--keys-muted);
+    font-size: 0.85rem;
+
+    &:empty {
+      display: none;
+    }
   }
 
   /* The field always has the focus, which what is chosen shows. */
@@ -266,6 +284,32 @@
     text-transform: uppercase;
   }
 
+  /* Beside the heading that says an answer was chosen before: what forgets it. */
+  [role="presentation"] > [data-forget] {
+    margin-inline-start: 0.75rem;
+    padding: 0.1rem 0.4rem;
+    border: 1px solid color-mix(in oklch, var(--keys-border) 55%, transparent);
+    border-radius: 0.3rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    /* A finger's worth of it, where a finger is what presses it. */
+    @media (pointer: coarse) {
+      min-block-size: 2rem;
+      padding-inline: 0.75rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--keys-fg);
+      }
+    }
+  }
+
   [role="option"] {
     display: flex;
     align-items: baseline;
@@ -275,12 +319,26 @@
     border-radius: 7px;
     cursor: pointer;
 
-    > span {
-      flex: none;
-      max-inline-size: 100%;
+    /* A name longer than the row has room for is cut short where it stands, and takes none of the room of what is said at the row's end: kept whole, it pushed that out of the row, and the answers scrolled sideways on a phone. */
+    > span:first-child {
+      flex: 0 1 auto;
+      min-inline-size: 0;
       overflow: clip;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    /* What is said at the row's end, a card's cost, leaves a name the room of a short word, and goes on to another line where it is longer than what is left. */
+    > [data-aside] {
+      flex: none;
+      max-inline-size: calc(100% - 6rem);
+      margin-inline-start: auto;
+      overflow-wrap: anywhere;
+      text-align: end;
+    }
+
+    > [data-aside] + [data-keys] {
+      margin-inline-start: 0;
     }
 
     > small {
@@ -302,6 +360,12 @@
       background: color-mix(in oklch, var(--keys-accent) 16%, transparent);
       box-shadow: inset 0 0 0 1px
         color-mix(in oklch, var(--keys-accent) 55%, transparent);
+
+      /* A mode that paints every background its own colour paints that tint away, and draws no shadow: there the answer that is chosen has a line round it, in the mode's colour for what is selected. */
+      @media (forced-colors: active) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+      }
     }
 
     &:active {
@@ -343,5 +407,18 @@
     @media (hover: none) and (pointer: coarse) {
       display: none;
     }
+  }
+}
+
+/* What the answer chosen looks like, to the side of the palette where the window is wide enough to have that room beside it; nowhere else, where the answers need all there is. The palette draws it only from this width (ROOM in palette.tsx), so the two say the same. */
+[data-palette-preview] {
+  display: none;
+
+  @media (width >= 72rem) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(100% + 0.75rem);
+    display: block;
+    inline-size: 15rem;
   }
 }

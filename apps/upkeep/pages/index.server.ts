@@ -1,5 +1,6 @@
 import {
   listDecks,
+  saveDeck,
   viewDeck,
   type Card,
   type LookUp
@@ -22,7 +23,9 @@ const problems: Record<string, string> = {
     "No account could be found with that handle. Check the spelling and try again.",
   refused: "The sign-in was not completed. Nothing was changed.",
   ended:
-    "You have been signed out: access for this app was removed from your account. Sign in again to carry on."
+    "You have been signed out: access for this app was removed from your account. Sign in again to carry on.",
+  undone:
+    "You are no longer signed in, so that was not done. Sign in again to carry on."
 };
 
 /** What tells one deck from another in the list: the art that stands for it, its colours, and the first format it is legal in. Scryfall's, so without Scryfall a deck is listed by its name and size alone. */
@@ -55,7 +58,7 @@ export const head = defineHead(() => ({ title: "Upkeep", titleTemplate: "" }));
 export const loader = defineHandler(async (c) => {
   const problem = problems[c.req.query("problem") ?? ""];
   if (!c.get("account")) {
-    return { problem, decks: undefined };
+    return { problem, did: undefined, decks: undefined };
   }
   const { did, handle } = signedIn(c);
   const listed = await listDecks(handle, did);
@@ -65,6 +68,8 @@ export const loader = defineHandler(async (c) => {
   const lookUp = cardLookups();
   return {
     problem,
+    // Whose decks they are, which is what the browser keeps a deck's unsaved changes under.
+    did,
     decks: await Promise.all(
       listed.map(async ({ uri, deck }) => {
         const rkey = uri.slice(uri.lastIndexOf("/") + 1);
@@ -83,3 +88,19 @@ export const loader = defineHandler(async (c) => {
     )
   };
 });
+
+export const actions = {
+  // A deck with no cards, to be built by searching: saved at once, so that it has an address and its editor a record to save over, and opened there. It is called something, as a deck has to be to be saved again, and its editor's first field is where it is called something else.
+  start: defineHandler(async (c) => {
+    const account = signedIn(c);
+    const { uri } = await saveDeck(account, {
+      $type: "dev.mtgkit.test.deck",
+      name: "New deck",
+      slots: [],
+      createdAt: new Date().toISOString()
+    });
+    return c.redirect(
+      `/at/${account.did}/${uri.slice(uri.lastIndexOf("/") + 1)}/edit`
+    );
+  })
+};

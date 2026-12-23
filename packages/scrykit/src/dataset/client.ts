@@ -12,7 +12,7 @@ import {
   type Kind,
   type Manifest,
   type Pointer,
-  type SearchObject,
+  type SearchObjects,
   type SearchPart
 } from "./layout.ts";
 
@@ -53,9 +53,7 @@ export interface CardIndex {
   /** A generation's list of card names, one a line, for `createNameMatcher`: the live generation's, or the one before it, which a page that started with it may still ask for. Null when the generation has no list, or is gone. One read. */
   names(generation: string): Promise<string | null>;
   /** The live generation's search file (search.ts): how many cards it has a row for, and each part's size and SHA-256, which is what a part is asked for by. Nothing for a generation built before the search file was written. Reads the pointer and the manifest at most. */
-  search(): Promise<
-    { cards: number; parts: Record<SearchPart, SearchObject> } | undefined
-  >;
+  search(): Promise<{ cards: number; parts: SearchObjects } | undefined>;
   /** A part of a search file, by the SHA-256 the manifest gave for it: the live generation's, or that of the one before it, which a page that began with it may still ask for. Null when neither has a part of those bytes. Five reads at most, three where the pointer and the manifest are held. */
   searchPart(part: SearchPart, sha256: string): Promise<Uint8Array | null>;
 }
@@ -298,7 +296,7 @@ export const createCardIndex = (
     searchPart: async (part, sha256) => {
       const count = { reads: 0 };
       const { generation, manifest } = await current(count);
-      if (manifest.search?.parts[part].sha256 === sha256) {
+      if (manifest.search?.parts[part]?.sha256 === sha256) {
         return bytes(searchKey(generation, part));
       }
       // Not the live generation's: the page may have been given its addresses by the one before, which is kept for as long as it is the pointer's `previous`.
@@ -311,7 +309,7 @@ export const createCardIndex = (
           : await read(manifestKey(previous), count);
       const { search }: Partial<Manifest> =
         before === null ? {} : JSON.parse(before);
-      return previous !== undefined && search?.parts[part].sha256 === sha256
+      return previous !== undefined && search?.parts[part]?.sha256 === sha256
         ? bytes(searchKey(previous, part))
         : null;
     }

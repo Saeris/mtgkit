@@ -1,8 +1,22 @@
 @layer components {
+  /* Why the person was sent back here, over the page and clear of its heading. */
+  .sent {
+    margin-block-end: 1.5rem;
+  }
+
   .intro {
     display: grid;
     gap: 1rem;
     max-width: 34rem;
+  }
+
+  /* That unsaved changes are kept here, for someone sent to sign in. */
+  .waiting {
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    font-size: 0.9rem;
   }
 
   .signin {
@@ -38,6 +52,18 @@
     justify-content: space-between;
     gap: 1rem;
     margin-bottom: 1.5rem;
+  }
+
+  /* The ways a deck begins, side by side, with what went wrong before them when one did not. */
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+
+    > p {
+      margin: 0;
+    }
   }
 
   /* The decks as tiles, as many to a row as fit. */
@@ -163,6 +189,21 @@
     display: inline-flex;
     gap: 0.12rem;
     font-size: 0.78rem;
+  }
+
+  /* That the browser has unsaved changes to the deck: in the corner across from the brush, in the page's own colours, which read over any art. A press of it is a press of the tile, whose link is under it. */
+  .unsaved {
+    z-index: 2;
+    place-self: start;
+    margin: 0.5rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 0.75rem;
+    font-weight: 600;
+    pointer-events: none;
   }
 
   /* Where the brush is on a tile: the corner over the art, and over the link that the rest of the tile is. */

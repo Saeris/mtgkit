@@ -7,11 +7,12 @@ import { SpriteProvider } from "@mtgkit/react";
 import { HotkeysProvider, useAppHotkeys } from "@tanstack/react-hotkeys";
 import { Link, useShared } from "@void/react";
 import { Search } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { appHotkeys, PALETTE, SHORTCUTS } from "../src/hotkeys.ts";
 import { Shortcuts } from "../src/keys/drawer.tsx";
 import { useKeptHotkeys } from "../src/keys/kept.ts";
 import { Keys, useKeysOf } from "../src/keys/legend.tsx";
+import { useModalOpen, useTabAfterModal } from "../src/keys/modal.ts";
 import { Palette, togglePalette } from "../src/keys/palette.tsx";
 import { usePlaces } from "./_finds.ts";
 import "./style.css";
@@ -21,6 +22,33 @@ const sprites = { keyrune, mana };
 
 const find = (): void => {
   togglePalette(PALETTE);
+};
+
+/** Says the name of the page the app has gone to, where a screen reader hears it. A link of the app puts another page in the place of this one with nothing loaded, so nothing is read out as it is when the browser loads a page, and the press is followed by silence. The page's name is its title, which the router sets as each page arrives; it is said when it changes, at the next pause in what is being read (polite), and not for the page that was loaded, which the browser reads itself. */
+const Arrived = (): React.JSX.Element => {
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    let last = document.title;
+    const watch = new MutationObserver(() => {
+      if (document.title !== last) {
+        last = document.title;
+        setSaid(last);
+      }
+    });
+    watch.observe(document.head, {
+      subtree: true,
+      childList: true,
+      characterData: true
+    });
+    return (): void => {
+      watch.disconnect();
+    };
+  }, []);
+  return (
+    <p id="arrived" className={styles.heard} aria-live="polite" aria-atomic>
+      {said}
+    </p>
+  );
 };
 
 /** Opens the field that finds anything, for a pointer or a finger, and says the keys that open it. Inside the provider of the shortcuts, which is where a person's own keys for it are. */
@@ -53,9 +81,17 @@ const Layout = ({
   const keys = useMemo(() => ({ platform }), [platform]);
   // The keys a person chose in place of a shortcut's own, kept by their browser (src/keys/kept.ts).
   const kept = useKeptHotkeys("upkeep:hotkeys");
+  // The shortcuts that are a letter are the page's, and are not heard while a dialog is over it. Those with Control or Command still are: the palette's own shuts it.
+  const behind = useModalOpen();
+  useTabAfterModal(behind);
   return (
     <SpriteProvider sprites={sprites}>
-      <HotkeysProvider appHotkeys={appHotkeys} defaultOptions={keys} {...kept}>
+      <HotkeysProvider
+        appHotkeys={appHotkeys}
+        defaultOptions={keys}
+        suspendCharacterKeys={behind}
+        {...kept}
+      >
         <div className={styles.page}>
           <header className={styles.bar}>
             <div className={styles.lead}>
@@ -83,6 +119,7 @@ const Layout = ({
             ) : null}
           </header>
           <main>{children}</main>
+          <Arrived />
           <footer className={styles.foot}>
             <p>
               Card pictures, art and card text come from{" "}
@@ -102,6 +139,7 @@ const Layout = ({
           opens="go.anything"
           label="Find anything"
           placeholder="A command, a deck, a card to add…"
+          remembers="upkeep:chosen"
         />
         {/* Every shortcut, and the way to change its keys: on every page, shut until it is asked for. */}
         <Shortcuts

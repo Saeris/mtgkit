@@ -8,6 +8,7 @@ import {
   drew,
   handOf,
   mulliganed,
+  oddsOf,
   owed,
   spread
 } from "../hands.ts";
@@ -20,6 +21,82 @@ const seeded = (seed: number): (() => number) => {
     return state / 4_294_967_296;
   };
 };
+
+/** A pile of `quantity` copies of each card, as a deck's main board is dealt from. */
+const pileOf = (
+  ...cards: [name: string, group: string, quantity: number][]
+): { name: string; group: string }[] =>
+  cards.flatMap(([name, group, quantity]) =>
+    Array.from({ length: quantity }, () => ({ name, group }))
+  );
+
+// What a builder asks is seldom "will I draw this card" and often "will I have a creature by turn three": the odds are said of each kind of card first. And a deck of one of each card has the same odds for every card, which are said once.
+describe("the odds a deck is read by", () => {
+  it("says the chance of at least one of each kind of card, the kind the deck has most of first, by each turn asked for", () => {
+    const { kinds } = oddsOf(
+      pileOf(
+        ["Goblin Guide", "Creatures", 4],
+        ["Monastery Swiftspear", "Creatures", 4],
+        ["Lightning Bolt", "Instants", 4],
+        ["Mountain", "Lands", 20]
+      ),
+      [7, 9]
+    );
+    expect(kinds).toEqual([
+      {
+        name: "Lands",
+        quantity: 20,
+        by: [atLeastOne(32, 20, 7), atLeastOne(32, 20, 9)]
+      },
+      {
+        name: "Creatures",
+        quantity: 8,
+        by: [atLeastOne(32, 8, 7), atLeastOne(32, 8, 9)]
+      },
+      {
+        name: "Instants",
+        quantity: 4,
+        by: [atLeastOne(32, 4, 7), atLeastOne(32, 4, 9)]
+      }
+    ]);
+  });
+
+  it("says each card the deck has copies of, the most copies first, a card of two printings as the one card it is drawn as", () => {
+    const { cards, singles } = oddsOf(
+      pileOf(
+        ["Opt", "Instants", 2],
+        ["Island", "Lands", 3],
+        ["Opt", "Instants", 1],
+        ["Ponder", "Sorceries", 1]
+      ),
+      [7]
+    );
+    expect(cards).toEqual([
+      { name: "Island", quantity: 3, by: [1] },
+      { name: "Opt", quantity: 3, by: [1] },
+      // A few cards of one copy are each said, as they are few.
+      { name: "Ponder", quantity: 1, by: [1] }
+    ]);
+    expect(singles).toBeUndefined();
+  });
+
+  it("says the cards a deck has one of once, where they are many: a hundred singletons are a hundred rows that say the same", () => {
+    const commander = pileOf(
+      ["Island", "Lands", 30],
+      ...Array.from({ length: 69 }, (_, at): [string, string, number] => [
+        `Spell ${at}`,
+        "Instants",
+        1
+      ])
+    );
+    const { cards, singles } = oddsOf(commander, [7, 9]);
+    expect(cards.map(({ name }) => name)).toEqual(["Island"]);
+    expect(singles).toEqual({
+      count: 69,
+      by: [atLeastOne(99, 1, 7), atLeastOne(99, 1, 9)]
+    });
+  });
+});
 
 describe("the odds of drawing a card", () => {
   // The numbers a player knows by heart are what the page has to say: four copies in sixty are in four opening hands of ten.

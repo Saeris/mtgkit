@@ -1,4 +1,14 @@
 @layer components {
+  /* Heard and not seen: the name of the page the app has gone to. */
+  .heard {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .page {
     max-width: 46rem;
     margin-inline: auto;
@@ -147,6 +157,25 @@
       min-block-size: 0;
     }
 
+    /* But for a window too short for it: a phone on its side, or a page zoomed large, has room for the workspace's own lines and nothing between them, and the cards found were a sliver there. In such a window the workspace is as tall as its lines and a row of cards take, and the page scrolls to the rest of it as any page does. */
+    @media (width < 56rem) and (height < 38rem) {
+      block-size: auto;
+
+      /* The window's height less the bar and the foot, where the two meet: the workspace is this tall in a window just tall enough to hold it. */
+      > main {
+        block-size: 33rem;
+      }
+    }
+
+    /* Side by side, the cards and the deck have fewer lines over and under them, and are held to a shorter window than that. */
+    @media (width >= 56rem) and (height < 30rem) {
+      block-size: auto;
+
+      > main {
+        block-size: 25rem;
+      }
+    }
+
     /* On a narrow window the bar stays one line: who is signed in is said on every other page, and here the room is the deck's. */
     @media (width < 56rem) {
       > .bar {
@@ -156,6 +185,13 @@
       .who > span {
         display: none;
       }
+
+      /* And on a window narrower than most phones, with one way back to the decks and not two: the app's name goes where the link beside it goes. With both, the bar took a second line from the cards, broke the words of the button that signs out in two, and left what opens the search narrower than a finger. */
+      @media (width < 22.5rem) {
+        .name:has(+ .nav) {
+          display: none;
+        }
+      }
     }
 
     /* Whose the cards are, on one line: all of it is there to be read by pointing at it, or by a screen reader. */
@@ -163,6 +199,10 @@
       margin-block-start: 0;
       padding-block: 0.3rem;
       font-size: 0.7rem;
+    }
+
+    /* Cut where the line of words is, which is the paragraph: an ellipsis is drawn by the block the words are set in, and not by one around it. */
+    > .foot p {
       white-space: nowrap;
       overflow: clip;
       text-overflow: ellipsis;

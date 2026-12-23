@@ -109,6 +109,19 @@
     gap: 0.75rem 1.75rem;
   }
 
+  /* What a tap on a column does, over the charts, for whoever has no pointer to show it. */
+  .taps {
+    display: none;
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: 0.8rem;
+
+    @media (hover: none) {
+      display: block;
+    }
+  }
+
   /* A chart under what it is of, as wide as its columns: what is written over and under it is laid out in that. */
   .chart {
     inline-size: min-content;
@@ -146,6 +159,35 @@
     display: grid;
     grid-template-rows: 1fr auto;
     block-size: 100%;
+  }
+
+  /* A column that does something when pressed: the bar and what is under it as one thing, laid out by the column's own rows so that it stands as the others do. */
+  .press {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    &:active {
+      background: color-mix(in oklch, var(--fg) 12%, transparent);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in oklch, var(--fg) 7%, transparent);
+      }
+    }
   }
 
   /* Where a bar stands. The columns touch, so the line under the bars runs unbroken; the room between two bars is inside their columns. */
@@ -202,6 +244,34 @@
     }
   }
 
+  /* What makes a colour's mana: the lands in the colour, and over them the other permanents that make it, hatched in it. Told apart without a second colour, which five colours side by side already are; the key under the chart, which is of no one colour, has the page's own. */
+  .sources .stack i:not(:last-child) {
+    border-radius: 0;
+  }
+
+  .key [data-made] {
+    --paint: var(--fg-muted);
+  }
+
+  .tip [data-made]::before {
+    content: "";
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 2px;
+    background: var(--paint);
+    box-shadow: inset 0 0 0 1px oklch(0 0 none / 0.2);
+  }
+
+  .sources .stack i[data-made="others"],
+  .key [data-made="others"]::before,
+  .tip [data-made="others"]::before {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--paint) 0 2px,
+      transparent 2px 4px
+    );
+  }
+
   /* The colour of each card type, in the curve and its key. A bar leaves out the types its column has none of, so any two types can touch: the seven are chosen to be told apart pair by pair, by people who see colour fully and by people who do not. Measured as distance in OKLab × 100 over all pairs, on this page's own light and dark: 15.5 at the least seen in full colour, and 8.3 as protanopia and deuteranopia see them (simulated after Machado et al., 2009); each is at least 3:1 against the page. Instants and sorceries share a hue, as two kinds of one thing. A card of none of these types has the page's neutral. Change one and all of them are to be measured again. */
   .deck [data-type] {
     --paint: var(--border-strong);
@@ -238,6 +308,7 @@
   /* A mode that paints every background its own colour would paint the bars away. */
   @media (forced-colors: active) {
     .plot i,
+    .spark i,
     .key li::before,
     .tip [data-type]::before {
       forced-color-adjust: none;
@@ -279,6 +350,13 @@
     gap: 0.45rem;
   }
 
+  /* What pressing the column does, under what it is made of and apart from it. */
+  .tip .does {
+    padding-block-start: 0.25rem;
+    border-block-start: 1px solid var(--border);
+    font-size: 0.7rem;
+  }
+
   /* The number is what is looked for: it is the strong part, at the end of its line. */
   .tip b {
     margin-inline-start: auto;
@@ -296,7 +374,8 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .curve li:hover .tip {
+    .curve li:hover .tip,
+    .balance li:hover .tip {
       opacity: 1;
     }
 
@@ -305,9 +384,27 @@
     }
 
     /* The key gives way to it: what is over the key says the same of the column, with its numbers. The columns touch, so the key does not come and go as the pointer crosses from one to the next. */
-    .curve:has(li:hover) + .key {
+    .curve:has(li:hover) + .key,
+    .sources:has(li:hover) + .key,
+    .charts:has(.balance:not(.sources) li:hover) .sources + .key {
       visibility: hidden;
     }
+  }
+
+  /* A column reached by its keys says what it is made of as one pointed at does. */
+  .curve li:has(:focus-visible) .tip,
+  .balance li:has(:focus-visible) .tip {
+    opacity: 1;
+  }
+
+  .curve:has(:focus-visible) + .key,
+  .sources:has(:focus-visible) + .key {
+    visibility: hidden;
+  }
+
+  /* The colours have no key of their own, and what is said under one of their columns is wider than the chart: it runs over the key of the chart beside it, which gives way to it too. */
+  .charts:has(.balance:not(.sources) li:has(:focus-visible)) .sources + .key {
+    visibility: hidden;
   }
 
   .key {
@@ -408,25 +505,30 @@
     color: var(--fg-muted);
   }
 
+  /* One line, and not by `flex`: Safari draws the legend of a fieldset that is a flex container on a line of its own over it, whatever the legend's float, where a legend floated in a fieldset that is a block is beside what follows it in every browser. */
   .controls {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
     min-inline-size: 0;
     margin: 0;
     padding: 0;
     border: 0;
     color: var(--fg-muted);
     font-size: 0.8rem;
+    white-space: nowrap;
   }
 
+  /* As tall as the choices beside it, by their padding and their border, so that its words are on their line. */
   .controls legend {
     float: inline-start;
-    margin-inline-end: 0.4rem;
-    padding: 0;
+    margin-inline-end: 0.75rem;
+    padding: calc(0.2rem + 1px) 0;
+  }
+
+  .controls label + label {
+    margin-inline-start: 0.35rem;
   }
 
   .controls label {
+    display: inline-block;
     padding: 0.2rem 0.7rem;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -435,6 +537,14 @@
     &:has(:checked) {
       border-color: var(--accent);
       color: var(--accent);
+
+      /* A mode that paints every edge and every word its own colour would paint the one chosen as it paints the rest. There it keeps colours of its own, and they are the mode's for what is selected. */
+      @media (forced-colors: active) {
+        forced-color-adjust: none;
+        background: Highlight;
+        border-color: Highlight;
+        color: HighlightText;
+      }
     }
 
     &:has(:focus-visible) {
@@ -504,7 +614,8 @@
   /* A row whose card is open, or that a mouse is on, is marked: it is the one the card is of. The mark reaches a little past the row's words on both sides. */
   .cards li {
     display: grid;
-    grid-template-columns: 1.5rem 1fr auto 1.1rem;
+    /* What a card costs is as wide as it is, while that leaves its name the room of a short word: a card of five parts has five costs, which as one line left its name a letter's width. */
+    grid-template-columns: 1.5rem minmax(4.5rem, 1fr) auto 1.1rem;
     align-items: center;
     gap: 0.35rem;
     margin-inline: -0.4rem;
@@ -561,6 +672,12 @@
     font-weight: 400;
   }
 
+  /* A cost there is not the room for goes on to another line, between the parts of a card of several first, and stays at the row's end. */
+  .cards li .cost {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   .set {
     display: inline-flex;
     justify-content: center;
@@ -613,6 +730,27 @@
     }
   }
 
+  /* The curve, small, in that line: a bar for each mana value on a line of their own, as tall as its share of the tallest. Its numbers are in the chart the line opens, which takes its place. */
+  .spark {
+    display: inline-grid;
+    grid-auto-columns: 0.3rem;
+    grid-auto-flow: column;
+    align-items: end;
+    gap: 2px;
+    block-size: 1.1rem;
+    border-block-end: 1px solid var(--border-strong);
+
+    i {
+      min-block-size: 1px;
+      background: currentcolor;
+      border-radius: 1px 1px 0 0;
+    }
+  }
+
+  .stats[open] .spark {
+    display: none;
+  }
+
   .stats[open] > summary > span:last-child::after {
     rotate: 225deg;
     translate: 0 0.1rem;
@@ -623,7 +761,50 @@
   }
 
   .editing .cards li {
-    grid-template-columns: auto 1fr auto 1.1rem auto;
+    grid-template-columns: auto minmax(4.5rem, 1fr) auto 1.1rem auto;
+  }
+
+  .none {
+    margin-block: 1rem 0;
+    color: var(--fg-muted);
+  }
+
+  /* A name is read whole where the deck is built: beside the cards found the column is narrow, and a name cut short is one of several (Monastery Swiftspear, Monastery Mentor). It takes a second line and the row grows by it. */
+  .editing .cards .name {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  /* The deck against the format it is built for, under the line that says what the deck is: one line, the format's name before how far along the deck is. */
+  .check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.6rem;
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: 0.85rem;
+
+    b {
+      color: var(--fg);
+    }
+
+    ul {
+      display: grid;
+      gap: 0.4rem;
+      margin: 0;
+      padding-inline-start: 1.1rem;
+    }
+  }
+
+  /* A card the format would not have as it is: under its name the line a misspelt word has, which is a shape and not a colour alone. */
+  .cards li[data-wrong] .name {
+    text-decoration: underline wavy var(--danger);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
   }
 
   .stepper {
@@ -971,13 +1152,17 @@
     border-block-start: 1px solid var(--border);
   }
 
-  .oracle h4 {
+  /* A face's name, at whichever level it is a heading where the card is opened: the same to look at at either, which the page's own look for its headings would otherwise make two. */
+  .oracle :is(h2, h4) {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
     margin: 0;
+    font: inherit;
     font-size: 0.95rem;
+    font-weight: 700;
+    text-wrap: wrap;
   }
 
   .oracle p {
