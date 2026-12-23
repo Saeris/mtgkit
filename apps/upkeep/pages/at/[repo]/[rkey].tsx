@@ -4,7 +4,7 @@ import { useActionState, useSyncExternalStore } from "react";
 import { ago } from "../../../src/ago.ts";
 import { answered } from "../../../src/answered.ts";
 import { busy } from "../../../src/busy.ts";
-import { keyOf, readKept } from "../../../src/draft.ts";
+import { deletedAt, keyOf, readKept } from "../../../src/draft.ts";
 import { filtersKey } from "../../../src/finding.ts";
 import { write } from "../../../src/keys/kept.ts";
 import styles from "../../decks/deck.module.css";
@@ -54,8 +54,11 @@ const Manage = ({
       return result.error.message;
     }
     // What this browser kept for the deck goes with it: changes never saved to it, and the filters of its search. Left behind, the changes would be promised to someone signed out ever after (pages/index.tsx), for a deck that is nowhere to go on with.
-    write(keyOf(did, rkey), null);
-    write(filtersKey(did, rkey), null);
+    // Only with a deck that did go: someone whose sign-in ended is answered with the front page too, to sign in, and their deck is where it was. Its changes went all the same, with nothing said, and were not there when they came back to it.
+    if (deletedAt(result.pageData?.url)) {
+      write(keyOf(did, rkey), null);
+      write(filtersKey(did, rkey), null);
+    }
     return undefined;
   }, undefined);
 

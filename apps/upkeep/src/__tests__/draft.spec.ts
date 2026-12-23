@@ -17,6 +17,7 @@ import {
   readKept,
   redone,
   same,
+  deletedAt,
   savedAt,
   taken,
   toKeep,
@@ -255,6 +256,19 @@ describe("a draft the browser keeps", () => {
     expect(savedAt(`/at/${did}/3kxyz`, did, "3kabc")).toBe(false);
     expect(savedAt(undefined, did, "3kabc")).toBe(false);
     expect(savedAt("/at/%E0%A4%A/3kabc", did, "3kabc")).toBe(false);
+  });
+
+  it("takes a delete for done only where its answer is the page a delete ends at, so that a deck still there keeps its changes", () => {
+    // A delete that went through is answered with the list of decks.
+    expect(deletedAt("/")).toBe(true);
+    expect(deletedAt("https://upkeep.example/")).toBe(true);
+    // Someone whose sign-in ended is sent there too, to sign in, and told why: nothing was deleted, and the changes kept for the deck are still theirs to go on with.
+    expect(deletedAt("/?problem=undone")).toBe(false);
+    expect(deletedAt("/?problem=ended")).toBe(false);
+    // Nor is any other page a delete, or no page at all.
+    expect(deletedAt("/at/did:plc:alice/3kabc")).toBe(false);
+    expect(deletedAt(undefined)).toBe(false);
+    expect(deletedAt("https://[")).toBe(false);
   });
 
   it("is no draft when what is kept is not one, so that a page never shows a deck it cannot read", () => {

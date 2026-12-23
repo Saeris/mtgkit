@@ -303,6 +303,19 @@ export const savedAt = (
   }
 };
 
+/** Whether the page a delete's answer ended on is where the server sends a delete that went through: the front page, with nothing to say. The front page with something to say is where it sends someone whose sign-in has ended, with nothing deleted, and an answer that names no page says neither: what is not known to be deleted is still a deck, and what the browser keeps for it is still its owner's. */
+export const deletedAt = (url: string | undefined): boolean => {
+  if (url === undefined) {
+    return false;
+  }
+  try {
+    const { pathname, searchParams } = new URL(url, "https://upkeep.invalid");
+    return pathname === "/" && !searchParams.has("problem");
+  } catch {
+    return false;
+  }
+};
+
 /** What the browser kept, when it is a draft this page can read. Anything else, written by an older page or not at all, is no draft. */
 export const readKept = (text: string | null): Kept | undefined => {
   if (text === null) {
