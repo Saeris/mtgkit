@@ -33,6 +33,7 @@ import {
   readShown,
   remembered,
   toggled,
+  unordered,
   withinOf
 } from "../../src/finding.ts";
 import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
@@ -65,6 +66,8 @@ export interface Results {
   /** The query these are the results of, and how its last term could be finished. */
   of: string;
   offers: readonly Completion[];
+  /** The order the query asks for itself, where it does: the order these are in, whatever was chosen. */
+  sort?: Sort;
   /** Whether these were found among a list's cards alone: said of what is shown, which for a moment is not yet what was asked for. */
   among: boolean;
   /** The search the cards are of, where the query found nothing as it was spelt. */
@@ -98,6 +101,7 @@ export const useCardSearch = (
     of: string;
     among: boolean;
     offers: Completion[];
+    sort?: Sort;
     respelt?: string;
   }>();
   const [failed, setFailed] = useState(false);
@@ -143,6 +147,7 @@ export const useCardSearch = (
             of: query,
             among: among !== undefined,
             offers: data.offers,
+            ...(data.sort === undefined ? {} : { sort: data.sort }),
             ...(data.respelt === undefined ? {} : { respelt: data.respelt })
           });
         } else if (mine === next) {
@@ -192,6 +197,7 @@ export const useCardSearch = (
       of: found?.of ?? "",
       among: found?.among ?? false,
       offers: found?.offers ?? NO_OFFERS,
+      ...(found?.sort === undefined ? {} : { sort: found.sort }),
       ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
       more
     };
@@ -345,6 +351,8 @@ export const Finder = ({
       const sort = SORTS.find(({ key }) => key === value)?.key;
       if (name === "sort" && sort !== undefined) {
         keepFilters({ ...filters, sort });
+        // An order typed into the search is the order whatever is chosen here: it is taken out, so that what was chosen is the order.
+        setText(unordered);
       } else if (name === "shown") {
         keepShown(value === "list" ? "list" : "pictures");
       } else if (name === "type" || name === "format" || name === "game") {
@@ -845,7 +853,11 @@ export const Finder = ({
             className={styles.pick}
             aria-label="Order"
             disabled={search === null}
-            value={filters.sort}
+            // The order the cards are in, which is the one typed into the search where one is: of the answer to what is in the field now, whose spaces at its ends are not searched for.
+            value={
+              (results.of === text.trim() ? results.sort : undefined) ??
+              filters.sort
+            }
             onChange={picked}
           >
             {SORTS.map(({ key, name }) => (

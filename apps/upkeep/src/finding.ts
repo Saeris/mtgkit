@@ -176,6 +176,17 @@ export const counted = (written: string): { count?: number; rest: string } => {
     : { count: Number(count), rest };
 };
 
+/**
+ * A search without what it says of its order (`order:`, `direction:`), the rest as it was typed: an order chosen beside the search is the order, and one typed before it would go on overruling the choice. A term is what stands between spaces, with what it has in quotation marks. A search that says nothing of its order is as it was, to the space.
+ */
+export const unordered = (text: string): string => {
+  const terms = text.match(/(?:[^\s"]+|"[^"]*"?)+/gu) ?? [];
+  const rest = terms.filter(
+    (term) => !/^-?(?:order|direction)[:=]/iu.test(term)
+  );
+  return rest.length === terms.length ? text : rest.join(" ");
+};
+
 // The words of a type line a term can be written with as they stand: letters, and a hyphen within them.
 const words = (text: string): string[] =>
   text
