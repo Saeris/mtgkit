@@ -2070,13 +2070,6 @@ describe("keeping decks in your own account", () => {
     );
     // Reading goes from card to card by the arrows, in the one place. Shut from inside it, the card stays shut and the focus is on the card that was being read: the browser sends it back to the one reading began at, which once opened that card again.
     await page.keyboard.press("Enter");
-    // The card the keys are on is drawn whole, with the ring round it that says so. A card out of sight is not drawn at all, since the cards found may be hundreds, and what does that also cuts off whatever a card draws outside itself, which the ring is: four specks at its corners were all that said where the keys had gone.
-    await expect(
-      page.evaluate(() => {
-        const card = document.activeElement?.closest("li");
-        return card ? getComputedStyle(card).contentVisibility : "";
-      })
-    ).resolves.toBe("visible");
     await page.keyboard.press("i");
     const read = page.locator("#reading");
     // The card's name is the heading next under the deck's own, which is the only one over it here: whoever moves through the page by its headings comes to it from the deck's name without being told a level was skipped.
@@ -2103,6 +2096,20 @@ describe("keeping decks in your own account", () => {
     // Four printings of the card are in the index, and a search finds cards, not printings.
     await page.getByText("1 card", { exact: true }).waitFor();
     await page.keyboard.press("Enter");
+    // The card the keys are on is drawn whole, with the ring round it that says so, before the deck has a copy of it to say so by. A card out of sight is not drawn at all, since the cards found may be hundreds, and what does that also cuts off whatever a card draws outside itself, which the ring is: four specks at its corners were all that said where the keys had gone.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const card = document.activeElement?.closest("li");
+          return card
+            ? [
+                card.querySelector(":scope > span[aria-hidden]") === null,
+                getComputedStyle(card).contentVisibility
+              ]
+            : [];
+        })
+      )
+      .toEqual([true, "visible"]);
     await page.keyboard.press("Enter");
     await page.getByText("Added Llanowar Elves to the deck.").waitFor();
     await page.keyboard.press("Shift+Enter");
