@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chose, chosenFor, readChosen } from "../chosen.ts";
+import { chose, chosenFor, forgot, readChosen } from "../chosen.ts";
 
 describe("what was chosen for what was typed", () => {
   // The point of it: the same letters find the same thing first, however they were capitalised or spaced the second time.
@@ -14,6 +14,21 @@ describe("what was chosen for what was typed", () => {
     // Other letters are other typing: nothing is guessed from a choice made for fewer or more of them.
     expect(chosenFor(choices, "l")).toBeUndefined();
     expect(chosenFor(choices, "lla")).toBeUndefined();
+  });
+
+  // A choice made by a slip of the hand would otherwise be the first answer to those letters for good: choosing something else replaces it, but a person who wants the answers in their own order again has nothing else to choose.
+  it("is forgotten for the typing it was made for, whatever its capitals and spaces, and for no other", () => {
+    const choices = chose(
+      chose([], "ll", "Cards", "llanowar-elves"),
+      "sa",
+      "Commands",
+      "deck.save"
+    );
+    const left = forgot(choices, " LL ");
+    expect(chosenFor(left, "ll")).toBeUndefined();
+    expect(chosenFor(left, "sa")?.id).toBe("deck.save");
+    // Nothing chosen for the typing: the choices are the ones there were, so that nothing is written for it.
+    expect(forgot(left, "ll")).toBe(left);
   });
 
   // A choice that was a mistake, or that a person has grown out of, is put right by choosing something else once.
