@@ -9,5 +9,7 @@ export default defineEnv({
   // Scryfall's API, or what stands in for it in a test.
   SCRYFALL_ORIGIN: url().default("https://api.scryfall.com"),
   // Scryfall's image host, which the app keeps its copy of the card pictures from (src/pictures.ts), or what stands in for it in a test.
-  SCRYFALL_IMAGES: url().default("https://cards.scryfall.io")
+  SCRYFALL_IMAGES: url().default("https://cards.scryfall.io"),
+  // The relay asked which accounts have a deck record, for the list of everyone's decks (src/public-decks.ts), or what stands in for it in a test. Bluesky's, which answers `com.atproto.sync.listReposByCollection`: not every relay does.
+  RELAY_ORIGIN: url().default("https://bsky.network")
 });

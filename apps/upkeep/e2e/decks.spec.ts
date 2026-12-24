@@ -11,6 +11,8 @@ import { exportArena } from "@mtgkit/arena/deck";
 import {
   listDecks,
   reader,
+  saveDeck,
+  signIn as signInWithPassword,
   type Catalogue,
   type Handler
 } from "@mtgkit/decklist-tile/decks";
@@ -51,6 +53,9 @@ import {
 const origin = "https://upkeep.internal";
 const scryfall = "https://scryfall.test";
 const images = "https://cards.scryfall.test";
+const relay = "https://relay.test";
+// The deck an account that never comes to the app has in its repository, written there by another tool.
+const ELSEWHERE = "Burn at the Stake";
 
 // The deck and the card data the Arena package's own tests read.
 const fixtures = join(
@@ -360,6 +365,12 @@ const keysOn = async (): Promise<string> =>
 /** Whether an address is the one a deck with no cards is started at, from whichever page. */
 const starts = (address: URL): boolean => address.search === "?start";
 
+/** What the list of everyone's decks says, as the server draws it for anyone. */
+const everyoneSays = async (): Promise<string> => {
+  const everyone = await terrarium.fetch(new Request(`${origin}/decks`));
+  return everyone.text();
+};
+
 /** Deletes the deck of that name from the list of decks, and waits for the list to be back. */
 const remove = async (called: string): Promise<void> => {
   await page.goto(origin);
@@ -369,14 +380,61 @@ const remove = async (called: string): Promise<void> => {
   await page.getByRole("link", { name: "Import a deck" }).waitFor();
 };
 
+/** A relay, as far as the app asks one: the accounts whose repository has a record of a collection (`com.atproto.sync.listReposByCollection`), which a relay knows from every repository it follows and this one asks each account's own server. */
+const fakeRelay = async (request: Request): Promise<Response> => {
+  const { pathname, searchParams } = new URL(request.url);
+  if (pathname !== "/xrpc/com.atproto.sync.listReposByCollection") {
+    return new Response("", { status: 404 });
+  }
+  const having = await Promise.all(
+    [alice, bob].map(async ({ did, endpoint }) => {
+      const described = await terrarium.fetch(
+        new Request(
+          `${endpoint}/xrpc/com.atproto.repo.describeRepo?repo=${did}`
+        )
+      );
+      const { collections } = v.parse(
+        v.object({ collections: v.array(v.string()) }),
+        await described.json()
+      );
+      return collections.includes(searchParams.get("collection") ?? "")
+        ? [{ did }]
+        : [];
+    })
+  );
+  return Response.json({ repos: having.flat() });
+};
+
 describe("keeping decks in your own account", () => {
   beforeAll(async () => {
     terrarium = await createTerrarium();
     terrarium.mount(new URL(scryfall).host, fakeScryfall);
     terrarium.mount(new URL(images).host, fakeImageHost);
+    terrarium.mount(new URL(relay).host, fakeRelay);
     alice = await terrarium.createAccount({ name: "alice" });
     // Another account, whose address alice can type but whose decks are not hers to change.
     bob = await terrarium.createAccount({ name: "bob" });
+    // Bob has a deck, written to his repository by another tool a day ago: he never comes to the app, which hears of him from the relay alone.
+    await saveDeck(
+      await signInWithPassword(
+        bob.endpoint,
+        bob.handle,
+        bob.password,
+        async (input) => terrarium.fetch(input)
+      ),
+      {
+        $type: "dev.mtgkit.test.deck",
+        name: ELSEWHERE,
+        slots: [
+          {
+            card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Consider" },
+            quantity: 4,
+            section: "mainboard"
+          }
+        ],
+        createdAt: new Date(Date.now() - 86_400_000).toISOString()
+      }
+    );
     signingKey = await generateClientAssertionKey("e2e", "ES256");
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
@@ -388,7 +446,8 @@ describe("keeping decks in your own account", () => {
         PUBLIC_ORIGIN: origin,
         OAUTH_PRIVATE_KEY: JSON.stringify(signingKey),
         SCRYFALL_ORIGIN: scryfall,
-        SCRYFALL_IMAGES: images
+        SCRYFALL_IMAGES: images,
+        RELAY_ORIGIN: relay
       }
     });
     // With scroll bars, as a browser on Windows or Linux draws them, in the width they take: Playwright hides them, where a field that scrolls is narrower for its bar.
@@ -423,6 +482,9 @@ describe("keeping decks in your own account", () => {
 
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await page.getByLabel("Your handle").waitFor();
+    // The front page lists everyone's decks, which were read for the first time to draw it, and bob's among them. His cards were not asked of Scryfall's API, as no deck's are for the list: a list of a great many decks would ask it faster than the twice a second it allows, and it shuts a client that does out of everything, an import included.
+    await page.getByRole("link", { name: ELSEWHERE }).waitFor();
+    expect(askedOfScryfall).not.toContain("/cards/collection");
   });
 
   it("is drawn at a phone's own width, under the app's name", async () => {
@@ -525,11 +587,9 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
 
-    // The import asks Scryfall for the set codes, which are kept from then on, and for the cards, once. The deck's page, shown next, asks for nothing: what the import was told is kept as the deck's cards. Each request is one that Scryfall can refuse, or that counts toward the two a second it takes.
-    expect(askedOfScryfall.slice(asked)).toEqual([
-      "/sets",
-      "/cards/collection"
-    ]);
+    // The import asks Scryfall for the cards, once, and for nothing else: the set codes have been kept since the list of everyone's decks was first read, for the front page that the sign-in began on. The deck's page, shown next, asks for nothing: what the import was told is kept as the deck's cards. Each request is one that Scryfall can refuse, or that counts toward the two a second it takes.
+    expect(askedOfScryfall).toContain("/sets");
+    expect(askedOfScryfall.slice(asked)).toEqual(["/cards/collection"]);
     const [saved, ...others] = await listDecks(repo, alice.did);
     expect(others).toEqual([]);
     // The page is at the record it wrote, by its public address, and the record is the deck to the byte of its export: nothing of the deck lives in this app.
@@ -752,6 +812,59 @@ describe("keeping decks in your own account", () => {
     // The owner's old address names no account, so all it can do for a visitor is offer to sign in.
     await shared.goto(`${origin}/decks/${rkey}`);
     expect(new URL(shared.url()).pathname).toBe("/");
+    await visitor.close();
+  });
+
+  it("lists everyone's decks to someone who is not signed in, one another tool wrote among them", async () => {
+    // A deck record is public, and until now the only way to one was to be given its address. The list needs no sign-in, as a deck's page needs none, and it is of the network's decks and not of this app's: bob's was written by another tool, to the repository of an account that has never been here, and is found because a relay says his repository has a deck record.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    const front = await visitor.newPage();
+    const tiles = front.getByRole("main").getByRole("listitem");
+    // The last saved first: alice's, saved a moment ago, then bob's of yesterday. Alice's is read as it is saved, behind her save, so it is there within a moment of it.
+    await expect
+      .poll(async () => {
+        await front.goto(origin);
+        return tiles.getByRole("heading").allTextContents();
+      })
+      .toEqual(["Izzet Phoenix", ELSEWHERE]);
+    // Beside the way to sign in, which is still what the front page is for.
+    await front.getByLabel("Your handle").waitFor();
+    // Each says whose it is and what it is.
+    await expect(tiles.nth(0).textContent()).resolves.toContain(
+      `@${alice.handle}`
+    );
+    await expect(tiles.nth(1).textContent()).resolves.toContain(`4 cards`);
+    await expect(tiles.nth(1).textContent()).resolves.toContain(
+      `@${bob.handle}`
+    );
+    await expect(visitor.cookies(origin)).resolves.toEqual([]);
+
+    // A tile is the way to its deck, at the address its owner would share.
+    await tiles.nth(1).getByRole("link", { name: ELSEWHERE }).click();
+    await front.getByText(`A deck by @${bob.handle}`).waitFor();
+    expect(decodeURIComponent(new URL(front.url()).pathname)).toMatch(
+      new RegExp(`^/at/${bob.did}/[^/]+$`, "u")
+    );
+
+    // The list has a page of its own, which the app's bar leads to from any page, for whoever is signed in too.
+    await front
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Public decks" })
+      .click();
+    await front
+      .getByRole("heading", { name: "Public decks", level: 1 })
+      .waitFor();
+    await expect(tiles.getByRole("heading").allTextContents()).resolves.toEqual(
+      ["Izzet Phoenix", ELSEWHERE]
+    );
+    await expect(
+      page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Public decks" })
+        .count()
+    ).resolves.toBe(1);
     await visitor.close();
   });
 
@@ -1112,6 +1225,16 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("Deck name").fill("  Phoenix, renamed ");
     await save();
     await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+    // The list of everyone's decks is told of a save made here, and has the deck as it now is: under its old name until the list was next read, it would be a tile called what the deck no longer is.
+    await expect
+      .poll(async () => {
+        const said = await everyoneSays();
+        return [
+          said.includes("Phoenix, renamed"),
+          said.includes("Izzet Phoenix")
+        ];
+      })
+      .toEqual([true, false]);
 
     const [saved, ...others] = await listDecks(repo, alice.did);
     // The same record, changed: a copy under the new name would leave the old deck behind in the account.
@@ -1558,6 +1681,7 @@ describe("keeping decks in your own account", () => {
     await again();
     await page.goto(`${origin}/at/${ofDeck}`);
 
+    await expect(everyoneSays()).resolves.toContain("Phoenix");
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
@@ -1565,6 +1689,13 @@ describe("keeping decks in your own account", () => {
 
     await page.getByText("No decks yet").waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual([]);
+    // Nor is it in the list of everyone's decks, which is told as a deck goes: left there until the list was next read, it would be a tile that leads to a page saying there is no deck.
+    await expect
+      .poll(async () => {
+        const said = await everyoneSays();
+        return [said.includes(ELSEWHERE), said.includes("Phoenix")];
+      })
+      .toEqual([true, false]);
     // Nothing is left of it here either: unsaved changes kept for a deck that is gone would be promised to whoever is signed out, with no deck to go on with.
     await expect.poll(keptFor).toEqual([]);
   });

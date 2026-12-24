@@ -14,6 +14,7 @@ import {
   type InferProps
 } from "void";
 import { ValidationError } from "void/handler";
+import { everyone } from "../../../../durable-objects/account.ts";
 import { readList, resolvedField } from "../../../../src/import.ts";
 import { deckName } from "../../../../src/name.ts";
 import { namesAddress } from "../../../../src/names.ts";
@@ -112,6 +113,7 @@ export const actions = {
       }
       throw error;
     }
+    await everyone.changed(account.did);
     // Back to the deck's page, which shows it as it now is.
     return c.redirect(`/at/${account.did}/${rkey}`);
   }),

@@ -204,6 +204,13 @@ export const cardIndex = (): Cards => lookupsWith();
 /** The lookups of one request, for `cardsOf`: a page that shows several decks makes one and shares it, so that an index that cannot answer is tried, and said so in the log, once. */
 export const cardLookups = (): LookUp => lookupsWith().lookUp;
 
+/** The lookups of the list of everyone's decks (src/public-decks.ts), which are the index's alone: what it does not have is not asked of Scryfall, and the deck is listed by its name until the index has it. The list is read behind a page, a great many decks at a time when it is new, and Scryfall's own word for lookups of that kind is that they "must use the bulk data files", which is what the index is. */
+export const indexLookups = (): LookUp =>
+  // oxlint-disable-next-line typescript/require-await -- a lookup is a promise of cards, and this one only refuses.
+  lookupsWith(async () => {
+    throw new Error("the list of everyone's decks asks Scryfall for no cards");
+  }).lookUp;
+
 /** What Scryfall's data says of the cards a saved deck names: their costs, types, text, pictures and where they are legal, which the record does not hold. Looked up in the index, then Scryfall, and kept as the set codes are, so that a deck seen today is not looked up again until tomorrow. */
 export const cardsOf = async (
   deck: Deck,

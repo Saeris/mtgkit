@@ -1,0 +1,107 @@
+// A deck as a tile, in a list of them: a person's own on the front page, and everyone's (pages/decks/index.tsx).
+import { band } from "@mtgkit/decklist-tile/view";
+import { resolveSymbol } from "@mtgkit/mana";
+import { Mana } from "@mtgkit/react";
+import { Link } from "@void/react";
+import { useMemo } from "react";
+import { keyOf, readKept } from "../../src/draft.ts";
+import type { Look } from "../../src/look.ts";
+import { useBroken } from "./_broken";
+import { Credit } from "./_credit";
+import { useKept } from "./_kept";
+import styles from "./tile.module.css";
+
+/** What a tile is of. A record this app cannot read as a deck, which a person's own list still has so that it can be deleted, has a key and nothing else. */
+export interface Tiled extends Partial<Look> {
+  did: string;
+  rkey: string;
+  path: `/at/${string}/${string}`;
+  name?: string | undefined;
+  cards?: number | undefined;
+  /** Whose it is, where the list is not one person's: their handle, or their DID when they have none. */
+  by?: string;
+}
+
+/** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. A deck this browser has unsaved changes to says so, since the list is where someone comes back to: after signing in again when a save found them signed out, or days after leaving an editor by the back button, and the changes are otherwise out of sight until that deck is opened. It is the browser's to say, so the server draws nothing. */
+export const Tile = ({
+  did,
+  rkey,
+  path,
+  name,
+  cards,
+  cover: art,
+  colours,
+  format,
+  by
+}: Tiled): React.JSX.Element => {
+  const [draft] = useKept(keyOf(did, rkey), readKept);
+  const stripe = useMemo(() => {
+    const colour = band(colours ?? []);
+    return colour === undefined ? undefined : { borderImage: `${colour} 1` };
+  }, [colours]);
+  const { broken, ref, onError } = useBroken(art?.url);
+  const cover = broken ? undefined : art;
+  return (
+    <li
+      className={cover ? styles.deck : `${styles.deck} ${styles.plain}`}
+      style={stripe}
+    >
+      {cover ? (
+        <img
+          ref={ref}
+          src={cover.url}
+          alt=""
+          loading="lazy"
+          // Scryfall is not told whose decks its art is shown among.
+          referrerPolicy="no-referrer"
+          onError={onError}
+        />
+      ) : null}
+      <div className={styles.plate}>
+        <h2>
+          <Link
+            href={path}
+            className={styles.link}
+            aria-describedby={draft ? `unsaved-${rkey}` : undefined}
+          >
+            {name ?? "A record this app cannot read"}
+          </Link>
+        </h2>
+        <p className={styles.meta}>
+          {colours && colours.length > 0 ? (
+            <span className={styles.pips}>
+              {colours.map((colour) => (
+                <Mana
+                  key={colour}
+                  symbol={`{${colour}}`}
+                  cost
+                  title={resolveSymbol(`{${colour}}`)?.name ?? colour}
+                />
+              ))}
+            </span>
+          ) : null}
+          {name === undefined
+            ? `Record ${rkey}`
+            : [
+                `${cards} cards`,
+                ...(format === undefined ? [] : [format])
+              ].join(" · ")}
+        </p>
+        {by === undefined ? null : <p className={styles.by}>{by}</p>}
+      </div>
+      {draft ? (
+        <p id={`unsaved-${rkey}`} className={styles.unsaved}>
+          Unsaved changes
+        </p>
+      ) : null}
+      {cover ? (
+        <Credit
+          id={`credit-${rkey}`}
+          className={styles.credit}
+          name={cover.name}
+          artist={cover.artist}
+        />
+      ) : null}
+    </li>
+  );
+};
