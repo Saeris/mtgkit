@@ -1,5 +1,5 @@
 // This app as an OAuth client of whichever server an account is on.
-// A confidential client: it proves it is this app with a key of its own (`private_key_jwt`), which is what lets a sign-in last longer than two weeks. What it asks for is the least that does the job: to write deck records to the account's repo, and nothing else. It cannot post, follow, or read anything that is not public already.
+// A confidential client: it proves it is this app with a key of its own (`private_key_jwt`), which is what lets a sign-in last longer than two weeks. What it asks for is the least that does the job: to write deck records to the account's repo, and the records that are each deck's versions, and nothing else. It cannot post, follow, or read anything that is not public already.
 import {
   CompositeDidDocumentResolver,
   CompositeHandleResolver,
@@ -16,7 +16,7 @@ import {
   type StateStore,
   type StoredState
 } from "@atcute/oauth-node-client";
-import { DECK } from "@mtgkit/lexicons";
+import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import { env } from "void/env";
 import { kv } from "void/kv";
 
@@ -60,7 +60,7 @@ export const oauthClient = (sessions: SessionStore): OAuthClient => {
       client_name: "Upkeep",
       client_uri: origin,
       redirect_uris: [`${origin}/oauth/callback`],
-      scope: ["atproto", scope.repo({ collection: [DECK] })],
+      scope: ["atproto", scope.repo({ collection: [DECK, DECK_VERSION] })],
       jwks_uri: `${origin}/oauth/jwks.json`
     },
     keyset: [env.OAUTH_PRIVATE_KEY],

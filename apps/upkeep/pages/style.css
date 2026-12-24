@@ -221,6 +221,12 @@
     margin-inline: auto;
   }
 
+  /* An icon near the window's end whose name is long: from the icon's middle the words would reach past the window, and widen the page for whoever scrolls it. They end where the icon does. */
+  .icon.end::after {
+    inset-inline: auto 0;
+    margin-inline: 0;
+  }
+
   /* What a control says of itself at more length than its name (`data-tip`): shown as an icon's name is, from the control's own start, since the words are a sentence and the control may be at the window's edge. */
   .tip {
     position: relative;

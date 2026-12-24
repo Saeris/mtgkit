@@ -35,6 +35,7 @@ import {
   startPainter,
   type Painter
 } from "../src/preview-picture.tsx";
+import { keepsVersions } from "../src/scope.ts";
 
 /** Who is signed in, as a page may know it. */
 export interface Who {
@@ -115,10 +116,12 @@ export class AccountObject extends DurableObject {
     return key;
   }
 
-  /** Who a browser's key signs in, or nobody when it is not one of this account's, or not any more. */
+  /** Who a browser's key signs in, or nobody when it is not one of this account's, or not any more, or when the account's grant is from before the app kept each deck's versions and does not let it (src/oauth.ts): the person signs in again, and is asked for what the app now needs. */
   async who(key: string): Promise<Who | undefined> {
     const grant = this.getGrant();
-    return grant && this.#browsers().includes(await digest(key))
+    return grant &&
+      keepsVersions(grant.tokenSet.scope) &&
+      this.#browsers().includes(await digest(key))
       ? {
           did: grant.tokenSet.sub,
           handle:
