@@ -30,6 +30,10 @@ const regroup = (section, by) => {
     ...titles.map((title) => {
       const group = document.createElement("section");
       group.className = "group";
+      // A group of one card type is beside that type's colour (tile.css); a group of a mana value is of several types, and is beside none.
+      if (by === "type") {
+        group.dataset.type = title;
+      }
       const heading = document.createElement("h3");
       const count = document.createElement("span");
       count.textContent = String(

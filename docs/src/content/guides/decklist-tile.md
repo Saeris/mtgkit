@@ -94,7 +94,16 @@ A [Web Tile](https://dasl.ing/tiles.html) is a small page with all of its files,
 ```ts
 import { buildTile, publishTile, shareTile } from "@mtgkit/decklist-tile";
 
-const tile = buildTile(deck, catalogue, saved); // the { uri, cid } that saveDeck(), updateDeck() or listDecks() gave
+const tile = buildTile(
+  deck,
+  catalogue,
+  saved, // the { uri, cid } that saveDeck(), updateDeck() or listDecks() gave
+  {
+    art: { bytes, contentType: "image/webp" }, // the art of viewDeck(deck, catalogue).cover, fetched by you
+    by: "@alice.example",
+    legal: ["Pioneer", "Modern"]
+  }
+);
 const published = await publishTile(account, tile, now); // each file as a blob, then the ing.dasl.masl record
 await shareTile(
   account,
@@ -109,7 +118,15 @@ await shareTile(
 );
 ```
 
-The tile is the deck written out in full: its cards by type with their mana costs drawn, what each card says in a popover, the Arena export to copy, and the record itself as `/deck.json`. It reads without its script, and loads nothing from outside itself, so it has no card pictures.
+The tile is the picture a link to the deck unfurls with, whole and to be used: the deck's name over the art of the card that stands for it, its colours and size, its mana curve by card type, and its whole list by type, each group beside its type's colour, with no name cut short. Each card's name opens what the card says, the list regroups by mana value, and the Arena export is there to copy, with the record itself as `/deck.json`. It reads without its script, in the light or dark its reader has chosen.
+
+A tile loads nothing from outside itself, so everything it shows is one of its files, and the last argument is what the record and the catalogue cannot give it. All of it is optional:
+
+- **`art`** is the bytes of one picture: the art of the card `viewDeck(deck, catalogue).cover` names, whose `url` is Scryfall's address for it. The tile credits it to the artist the catalogue names, as Scryfall asks of art shown without its card. A tile given none, or built for a deck with no card the catalogue knows, has no art and credits nobody. The cards' own pictures are not in a tile: one for every card would make it several megabytes and slow to start.
+- **`by`** is whose deck it is, as it is to be said.
+- **`legal`** is the formats the deck is legal in, by name, as you worked them out ([`@mtgkit/formats`](https://mtgkit.dev/guides/formats/) says which). A tile told none says nothing of formats.
+
+A deck's commanders are named under its name. The name is set in Beleren ([`@mtgkit/beleren`](https://mtgkit.dev/guides/beleren/)), whose Latin letters travel in the tile; the tile of a 75-card deck, with its art and the face, is under 200 kB.
 
 `shareTile` writes an ordinary Bluesky post with a link card and one field more, a reference to the tile's record. That is a convention a few apps read, not a lexicon: an app that does not know it shows the link card, which goes to `link`.
 
