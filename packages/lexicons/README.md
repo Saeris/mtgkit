@@ -23,17 +23,19 @@ The guide at [mtgkit.dev/guides/lexicons](https://mtgkit.dev/guides/lexicons/) c
 
 ## What is in it
 
-| Export                                                                | What it is                                                                                                                            |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `deck`, `slot`                                                        | The deck record (`dev.mtgkit.test.deck`, keyed by TID) and one card of it (`#slot`), as Valibot schemas.                              |
-| `printingRef`, `cardRef`                                              | The two ways a slot names its card (`dev.mtgkit.test.defs#printingRef`, `#cardRef`).                                                  |
-| `provenance`                                                          | Where a deck came from: the tool, its id for the deck, a URL and when it was imported.                                                |
-| `section`, `format`, `finish`, `language`, `tool`                     | The vocabularies, as schemas.                                                                                                         |
-| `sections`, `formats`, `finishes`, `languages`, `tools`               | Their known values, as arrays.                                                                                                        |
-| `Deck`, `Slot`, `PrintingRef`, `CardRef`                              | The types the schemas infer.                                                                                                          |
-| `DECK`                                                                | The deck collection's NSID.                                                                                                           |
-| `documents`                                                           | Every Lexicon document of the package (`dev.mtgkit.test.defs`, `dev.mtgkit.test.deck`), as it would be published.                     |
-| `@mtgkit/lexicons/lexicons/dev/mtgkit/test/deck.json` and `defs.json` | The same documents as JSON files, for tools that read Lexicon from disk. They are generated from the schemas and tested against them. |
+| Export                                                                                    | What it is                                                                                                                                       |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `deck`, `slot`                                                                            | The deck record (`dev.mtgkit.test.deck`, keyed by TID) and one card of it (`#slot`), as Valibot schemas.                                         |
+| `deckVersion`                                                                             | A deck as it was at one save (`dev.mtgkit.test.deckVersion`, keyed by TID): the whole deck, and the versions it was made from.                   |
+| `strongRef`                                                                               | A record as it was at one moment: its address and the CID of what was there (`com.atproto.repo.strongRef`).                                      |
+| `printingRef`, `cardRef`                                                                  | The two ways a slot names its card (`dev.mtgkit.test.defs#printingRef`, `#cardRef`).                                                             |
+| `provenance`                                                                              | Where a deck came from: the tool, its id for the deck, a URL and when it was imported.                                                           |
+| `section`, `format`, `finish`, `language`, `tool`                                         | The vocabularies, as schemas.                                                                                                                    |
+| `sections`, `formats`, `finishes`, `languages`, `tools`                                   | Their known values, as arrays.                                                                                                                   |
+| `Deck`, `DeckVersion`, `Slot`, `PrintingRef`, `CardRef`, `StrongRef`                      | The types the schemas infer.                                                                                                                     |
+| `DECK`, `DECK_VERSION`                                                                    | The NSIDs of the deck collection and of the collection its versions are in.                                                                      |
+| `documents`                                                                               | Every Lexicon document of the package (`dev.mtgkit.test.defs`, `dev.mtgkit.test.deck`, `dev.mtgkit.test.deckVersion`), as it would be published. |
+| `@mtgkit/lexicons/lexicons/dev/mtgkit/test/deck.json`, `deckVersion.json` and `defs.json` | The same documents as JSON files, for tools that read Lexicon from disk. They are generated from the schemas and tested against them.            |
 
 ## The deck record
 
@@ -43,6 +45,7 @@ One record is one decklist, with its cards inside it:
 - `name`, `format`, `description` and `tags`, all optional.
 - `source`: where it was imported from, optional.
 - `createdAt`, and `updatedAt` once it has been changed.
+- `head`: the version the deck is now, and `forkedFrom`: what it was copied from, if it was. Both optional, and both described under [A deck's history](#a-decks-history).
 
 A slot's `card` is a **printing** when the source named one, and otherwise a **card**:
 
@@ -54,6 +57,17 @@ A record holds references and nothing else: no card text, cost, legality or pict
 Every vocabulary is a string with known values, which keeps it open: a value outside the list still validates, so a new format or a new Scryfall language does not invalidate anyone's records. A companion is stored once, as `companion`, and counts towards the sideboard where the format has one.
 
 Nothing in a record says whether it is public. That is decided by where it is written.
+
+## A deck's history
+
+A repository keeps a record as it is now, and nothing of what it was. A deck's history is therefore records of its own, in a second collection, modelled on git:
+
+- A **version** (`dev.mtgkit.test.deckVersion`) is the deck as it was at one save: `deck`, the record key of the deck it is a version of, in the same repository; the deck's `name`, `format`, `description`, `tags` and `slots`, in the same fields the deck has them; an optional `message`, what changed in its owner's words; and `createdAt`. A version is never changed once written.
+- `parents` is what the version was made from, as strong references (`com.atproto.repo.strongRef`: an address and the CID of what was there). A record's CID is the hash of its content, so a reference names that content and no later one, as a commit's id does. A deck's first version has no parents, and a change has the version before it.
+- A deck's `head` is a strong reference to the version it is now.
+- A **fork** is a deck copied from another. Its `forkedFrom`, written once, and the one parent of its first version, are a strong reference to what was copied, in whichever repository that is: a version of the other deck, or that deck's own record where it had no versions. Followed parent to parent, the versions of decks copied from one another are one graph across the network.
+
+A version holds the whole deck and not a change to it, so any one can be read by itself. What changed between two is worked out by whoever shows it. Nothing merges two versions yet, though `parents` is a list so that one day something can.
 
 ## Not here
 

@@ -53,11 +53,20 @@ The guide at [mtgkit.dev/guides/decklist-tile](https://mtgkit.dev/guides/decklis
 
 ## Decks on a PDS
 
-- `saveDeck(account, deck)` writes a new record and returns its `uri` and `cid`. The deck is checked against its schema first, because a PDS that does not know the lexicon stores whatever it is given.
+- `saveDeck(account, deck)` writes a new record, with its first version (see [A deck's history](#a-decks-history)), and returns the deck's `uri` and `cid`. The deck is checked against its schema first, because a PDS that does not know the lexicon stores whatever it is given.
 - `readDeck(handle, uri)` reads one back (`readDeckVersion(handle, uri)` gives `{ deck, cid }`, the version read), and `listDecks(handle, repo)` every deck of a repository, newest first. Reading needs no session: `reader("https://pds.example")` is a `handle` for anyone. A record under the collection that is not a deck is still listed, without a `deck`, so that it can be found and deleted.
-- `updateDeck(account, rkey, change, now)` reads the record and writes what `change` makes of it over the version it read. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over. Pass `{ from: cid }` as a fifth argument when the change was made from a version read earlier, such as a deck edited on a page: one changed somewhere else since then is refused the same way, before anything is written, whether or not the PDS checks `swapRecord`.
-- `deleteDeck(account, rkey)` deletes one.
+- `updateDeck(account, rkey, change, now)` reads the record and writes what `change` makes of it over the version it read. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over. Pass `{ from: cid }` as a fifth argument when the change was made from a version read earlier, such as a deck edited on a page: one changed somewhere else since then is refused the same way, before anything is written, whether or not the PDS checks `swapRecord`. A change that leaves the deck the same deck (`sameDeck`) writes nothing, and the result's `changed` says which it was.
+- `deleteDeck(account, rkey)` deletes one, and every version of it, in one write.
 - A call the PDS refuses throws a `PdsError`, whose `code` is the error the PDS named, such as `RecordNotFound`.
+
+### A deck's history
+
+A PDS keeps a record as it is now, and nothing of what it was. So each save that changes a deck also writes the whole deck, as it then is, as a `dev.mtgkit.test.deckVersion` record. A version names the version it was made from (`parents`), as a commit names its parent in git, and the deck's record names the last of them (`head`). Both are strong references: an address and the CID of what was there.
+
+- `updateDeck(…, { message })` keeps what the deck's owner says changed with the version. A deck that had no versions (one written before they were kept, or by another tool) has what it was kept first, as the version its first change is made from.
+- `listVersions(handle, repo, rkey)` gives `{ versions, whole }`: the deck's versions, the last saved first, each as `{ uri, cid, version }`. Every deck's versions are in one collection, read a hundred at a time until the deck's first is met; `whole` is false when the repository has more than the ten requests it makes by default reached. `readVersion(handle, uri)` reads one.
+- A **fork** is a copy that says what it was copied from: `saveDeck(account, deck, { forkedFrom })`, where `forkedFrom` is `originOf(uri, await readDeckVersion(handle, uri))`, the version the other deck is at, or its own record where it has no versions. The copy's record says so for good (`forkedFrom`), and its first version is made from it, so the versions of decks copied from one another are one history across repositories.
+- `contentOf(deck)` is what a deck or a version is without when and where it was written, and `sameDeck(a, b)` whether two are the same deck to a reader.
 
 A `Session` is a DID and a function that makes calls to that account's PDS (`{ did, handle }`). `signIn(origin, identifier, password)` makes one from a password or an app password. With OAuth, make it from your OAuth session's own authenticated `fetch`: nothing here depends on how the calls are signed.
 

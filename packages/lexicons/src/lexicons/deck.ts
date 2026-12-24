@@ -1,5 +1,6 @@
 // dev.mtgkit.test.deck: one record per decklist, with its slots embedded (SPEC.md §4.2). A decklist is small and atomic, and a decklist file is naturally one document.
 // Nothing here says whether the record is public: that is decided by where it is written, the account's repository or a space.
+// What a deck was before it was last changed is not in it: a repository keeps a record as it is now, and nothing of what it was. Each change is kept as a record of its own (dev.mtgkit.test.deckVersion, deckVersion.ts), and the deck says which of them it is now (`head`), and which deck it was copied from, if it was (`forkedFrom`).
 import { datetime, object, record, toLexicon, union } from "@saeris/valicon";
 import * as v from "valibot";
 import {
@@ -8,7 +9,8 @@ import {
   format,
   printingRef,
   provenance,
-  section
+  section,
+  strongRef
 } from "./defs.ts";
 
 // oxlint-disable-next-line typescript/explicit-function-return-type -- a Valibot schema's type is what Valibot infers for it
@@ -55,36 +57,57 @@ export const slot = v.pipe(
   v.description("One card in a deck, with how many and where.")
 );
 
+/** What a deck is, to whoever reads it: its name, what it is for, what is said of it, and its cards. A deck's record and each version of it (deckVersion.ts) say it in the same fields, so that a version is the deck as it was. */
+export const content = {
+  name: v.optional(
+    v.pipe(
+      v.string(),
+      v.maxBytes(1280),
+      v.maxGraphemes(128),
+      v.description("Deck name.")
+    )
+  ),
+  format: v.optional(format),
+  description: v.optional(
+    v.pipe(
+      v.string(),
+      v.maxBytes(30_000),
+      v.maxGraphemes(3000),
+      v.description("Plain text.")
+    )
+  ),
+  tags: tags(32, "Deck-level tags."),
+  slots: v.pipe(
+    v.array(slot),
+    v.maxLength(2000),
+    v.description(
+      "The cards, in source order. Array order is meaningful, and an empty deck is valid."
+    )
+  )
+};
+
 export const deck = v.pipe(
   record(
     "dev.mtgkit.test.deck",
     {
-      name: v.optional(
-        v.pipe(
-          v.string(),
-          v.maxBytes(1280),
-          v.maxGraphemes(128),
-          v.description("Deck name.")
-        )
-      ),
-      format: v.optional(format),
-      description: v.optional(
-        v.pipe(
-          v.string(),
-          v.maxBytes(30_000),
-          v.maxGraphemes(3000),
-          v.description("Plain text.")
-        )
-      ),
-      tags: tags(32, "Deck-level tags."),
-      slots: v.pipe(
-        v.array(slot),
-        v.maxLength(2000),
-        v.description(
-          "The cards, in source order. Array order is meaningful, and an empty deck is valid."
-        )
-      ),
+      ...content,
       source: v.optional(provenance),
+      head: v.optional(
+        v.pipe(
+          strongRef,
+          v.description(
+            "The dev.mtgkit.test.deckVersion record that is the deck as it is now. A deck written without its history has none."
+          )
+        )
+      ),
+      forkedFrom: v.optional(
+        v.pipe(
+          strongRef,
+          v.description(
+            "What the deck was copied from, in whichever repository that is: a version of another deck, or that deck's own record where it had no versions. Written once, when the deck is made."
+          )
+        )
+      ),
       createdAt: v.pipe(v.string(), datetime()),
       updatedAt: v.optional(v.pipe(v.string(), datetime()))
     },

@@ -6,12 +6,18 @@ import {
   type slot
 } from "./lexicons/deck.ts";
 import {
+  document as deckVersionDocument,
+  type deckVersion
+} from "./lexicons/deckVersion.ts";
+import {
   document as defsDocument,
   type cardRef,
-  type printingRef
+  type printingRef,
+  type strongRef
 } from "./lexicons/defs.ts";
 
 export { deck, slot } from "./lexicons/deck.ts";
+export { deckVersion } from "./lexicons/deckVersion.ts";
 export {
   cardRef,
   finish,
@@ -24,11 +30,14 @@ export {
   provenance,
   section,
   sections,
+  strongRef,
   tool,
   tools
 } from "./lexicons/defs.ts";
 
 export type Deck = v.InferOutput<typeof deck>;
+export type DeckVersion = v.InferOutput<typeof deckVersion>;
+export type StrongRef = v.InferOutput<typeof strongRef>;
 export type Slot = v.InferOutput<typeof slot>;
 export type PrintingRef = v.InferOutput<typeof printingRef>;
 export type CardRef = v.InferOutput<typeof cardRef>;
@@ -36,5 +45,8 @@ export type CardRef = v.InferOutput<typeof cardRef>;
 /** The collection decks are written to. Every NSID of the package is under `dev.mtgkit.test` while the shapes are being tried in a real app, and moves to `dev.mtgkit` when they settle (SPEC.md, D12). */
 export const DECK = "dev.mtgkit.test.deck";
 
+/** The collection a deck's versions are written to, one record per save (lexicons/deckVersion.ts). */
+export const DECK_VERSION = "dev.mtgkit.test.deckVersion";
+
 /** Every Lexicon document of the package, as it would be published. */
-export const documents = [defsDocument, deckDocument];
+export const documents = [defsDocument, deckDocument, deckVersionDocument];

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { deck, documents } from "../index.ts";
+import { deck, deckVersion, documents } from "../index.ts";
 
 const printing = {
   $type: "dev.mtgkit.test.defs#printingRef",
@@ -101,6 +101,102 @@ describe("dev.mtgkit.test.deck", () => {
   });
 });
 
+// A record as it was at one moment, in someone's repository: its address and the hash of what was there.
+const ref = (collection: string, rkey: string): unknown => ({
+  uri: `at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/${collection}/${rkey}`,
+  cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
+});
+
+describe("a deck's history", () => {
+  // A deck says which of its versions it is now, and which deck it was copied from. Without the first its history cannot be found from it; without the second a copy is a deck that came from nowhere.
+  it("accepts a deck that names the version it is now and what it was forked from", () => {
+    const forked = {
+      $type: "dev.mtgkit.test.deck",
+      slots: [],
+      head: ref("dev.mtgkit.test.deckVersion", "3mcs2xgkq5k2a"),
+      forkedFrom: ref("dev.mtgkit.test.deckVersion", "3mcrzzzzzzz2a"),
+      createdAt: "2026-12-24T08:00:00Z"
+    };
+
+    expect(v.parse(deck, forked)).toEqual(forked);
+  });
+
+  // The reference is to a record as it was, and an address alone names whatever is there now: a head that could come to mean a later version is no head.
+  it("refuses a head that does not say which content it names", () => {
+    expect(
+      v.is(deck, {
+        $type: "dev.mtgkit.test.deck",
+        slots: [],
+        createdAt: "2026-12-09T20:14:03Z",
+        head: { uri: "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/x.y.z/1" }
+      })
+    ).toBe(false);
+  });
+
+  it("accepts a deck's first version, which was made from nothing", () => {
+    const first = {
+      $type: "dev.mtgkit.test.deckVersion",
+      deck: "3mcs2xgkq5j2a",
+      parents: [],
+      name: "Grixis Gyruda",
+      slots: [{ section: "mainboard", quantity: 4, card: printing }],
+      createdAt: "2026-12-24T08:00:00Z"
+    };
+
+    expect(v.parse(deckVersion, first)).toEqual(first);
+  });
+
+  // A fork's first version is made from a version in someone else's repository, and a deck written by a tool that keeps no versions is forked from its own record.
+  it("accepts a version made from a record of either kind, in any repository, and says what changed", () => {
+    const made = {
+      $type: "dev.mtgkit.test.deckVersion",
+      deck: "3mcs2xgkq5j2a",
+      parents: [ref("dev.mtgkit.test.deck", "3mcrzzzzzzz2a")],
+      slots: [],
+      message: "Cut the Opts for more removal",
+      createdAt: "2026-12-24T08:00:00Z"
+    };
+
+    expect(v.parse(deckVersion, made)).toEqual(made);
+  });
+
+  // A version that names no deck is a list of cards that belongs to nothing, and one with no word on what it was made from cannot be told from a first version.
+  it.each(["deck", "parents"])("refuses a version without its %s", (field) => {
+    const whole: Record<string, unknown> = {
+      $type: "dev.mtgkit.test.deckVersion",
+      deck: "3mcs2xgkq5j2a",
+      parents: [],
+      slots: [],
+      createdAt: "2026-12-24T08:00:00Z"
+    };
+
+    expect(v.is(deckVersion, whole)).toBe(true);
+    expect(
+      v.is(
+        deckVersion,
+        Object.fromEntries(
+          Object.entries(whole).filter(([key]) => key !== field)
+        )
+      )
+    ).toBe(false);
+  });
+});
+
+// The fields a record's document gives it.
+const properties = (document: unknown): Record<string, unknown> =>
+  v.parse(
+    v.object({
+      defs: v.object({
+        main: v.object({
+          record: v.object({
+            properties: v.record(v.string(), v.unknown())
+          })
+        })
+      })
+    }),
+    document
+  ).defs.main.record.properties;
+
 describe("the generated Lexicon documents", () => {
   // The JSON is what other apps and a PDS read. If it drifts from the schemas, records this package accepts could be refused elsewhere.
   it("are what the schemas convert to now", () => {
@@ -132,6 +228,44 @@ describe("the generated Lexicon documents", () => {
               ]
             },
             section: { type: "ref", ref: "dev.mtgkit.test.defs#section" }
+          }
+        }
+      }
+    });
+  });
+
+  // A version is the deck as it was: what a deck can say of itself, a version of it can keep, in the same words, or going back to a version would lose whatever the version had no field for.
+  it("give a version every field that says what a deck is, as the deck has it", () => {
+    const [, deckDocument, versionDocument] = documents;
+    const { source, head, forkedFrom, createdAt, updatedAt, ...is } =
+      properties(deckDocument);
+
+    expect(Object.keys(is)).toEqual([
+      "name",
+      "format",
+      "description",
+      "tags",
+      "slots"
+    ]);
+    // The deck's document names its own definitions by `#`, and another document names them in full.
+    expect(properties(versionDocument)).toMatchObject(
+      JSON.parse(JSON.stringify(is).replaceAll('"#', '"dev.mtgkit.test.deck#'))
+    );
+    // And says what it was made from as references to records as they were, in any repository.
+    expect(versionDocument).toMatchObject({
+      id: "dev.mtgkit.test.deckVersion",
+      defs: {
+        main: {
+          type: "record",
+          key: "tid",
+          record: {
+            required: ["deck", "parents", "slots", "createdAt"],
+            properties: {
+              parents: {
+                type: "array",
+                items: { type: "ref", ref: "com.atproto.repo.strongRef" }
+              }
+            }
           }
         }
       }
