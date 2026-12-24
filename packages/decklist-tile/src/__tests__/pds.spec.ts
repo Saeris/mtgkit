@@ -278,6 +278,45 @@ describe("a deck's history, kept in its owner's repository", () => {
     expect(deck?.head).not.toEqual(was?.head);
   });
 
+  // A copy made by a tool that keeps no versions still says what it was copied from. Its first version, made here, is made from that: made from nothing, the lineage the deck's own record states would stop at the deck.
+  it("makes the first version of a copy with no history from what the copy says it was copied from", async () => {
+    const pds = repository(alice);
+    const forkedFrom = {
+      uri: `at://did:plc:z72i7hdynmk6r22z27h6tvur/${DECK}/3mcrzzzzzzz2b`,
+      cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
+    };
+    await pds.put(DECK, "3mcrzzzzzzz2a", { ...phoenix, forkedFrom });
+
+    await updateDeck(
+      pds.account,
+      "3mcrzzzzzzz2a",
+      (deck) => ({ ...deck, name: "Phoenix, renamed" }),
+      "2026-12-24T09:00:00.000Z"
+    );
+
+    const [, first] = versions(pds);
+    expect(first?.parents).toEqual([forkedFrom]);
+  });
+
+  // A form sends the note's field whether or not anything was typed in it. A version with a note that says nothing would be shown as one that has a note.
+  it("keeps no note with a version where the note given says nothing", async () => {
+    const pds = repository(alice);
+    const saved = await saveDeck(pds.account, phoenix, { message: "" });
+
+    await updateDeck(
+      pds.account,
+      keyOf(saved.uri),
+      (deck) => ({ ...deck, name: "Phoenix, renamed" }),
+      "2026-12-24T09:00:00.000Z",
+      { message: "" }
+    );
+
+    expect(versions(pds).map((each) => "message" in each)).toEqual([
+      false,
+      false
+    ]);
+  });
+
   // A deck saved before versions were kept, or by a tool that keeps none, has no version to make its first change from. Were the change its first version, what the deck was before it would be in no record at all.
   it("keeps what a deck with no history was, before its first change, as the version that change was made from", async () => {
     const pds = repository(alice);

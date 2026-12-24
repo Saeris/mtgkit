@@ -1396,6 +1396,16 @@ describe("keeping decks in your own account", () => {
       await page.getByRole("heading", { name: to }).waitFor();
     };
     await restore(1, "Izzet Phoenix");
+    // The list of everyone's decks is told, as it is of any save: it has the deck under the name it has gone back to.
+    await expect
+      .poll(async () => {
+        const said = await everyoneSays();
+        return [
+          said.includes("Izzet Phoenix"),
+          said.includes("Phoenix, renamed")
+        ];
+      })
+      .toEqual([true, false]);
     const [back, ...before] = await versions();
     expect(before).toEqual([renamed, first]);
     expect(back?.version).toMatchObject({
@@ -1427,7 +1437,7 @@ describe("keeping decks in your own account", () => {
     await expect.poll(where).toBe(deckPath);
     await expect(versions()).resolves.toHaveLength(3);
 
-    // And back to its new name, by going back on the going back. The list of everyone's decks is told, as it is of any save.
+    // And back to its new name, by going back on the going back.
     await restore(1, "Phoenix, renamed");
     await expect(versions()).resolves.toHaveLength(4);
     await expect

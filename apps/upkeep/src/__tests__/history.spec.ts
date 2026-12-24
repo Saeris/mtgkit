@@ -34,6 +34,20 @@ const phoenix = {
 };
 
 describe("what changed between two versions of a deck", () => {
+  // A card is the same card however its name is capitalised, as another tool or a list typed by hand may have it: said to have gone and come, four copies of a card that never left would head the history of a save that touched none.
+  it("takes a card's name written in another case for the same card", () => {
+    expect(
+      changesBetween(phoenix, {
+        ...phoenix,
+        slots: [
+          card("Arclight Phoenix", 4),
+          card("opt", 4),
+          card("Blood Moon", 2, "sideboard")
+        ]
+      })
+    ).toMatchObject({ added: [], removed: [] });
+  });
+
   // A history is read for what was put in and what was taken out. A card whose count changed is said by how many copies came or went, in the part of the deck they did.
   it("says the copies that came and the copies that went, each in its part of the deck", () => {
     expect(
@@ -274,11 +288,18 @@ describe("a deck's history, as its page lists it", () => {
       address("1"),
       true
     );
+    // Whatever was read of this repository, a record in another one is not a version of this deck that was not read.
+    const theirsCutShort = historyOf(
+      [version("1", [address("9", "did:plc:z72i7hdynmk6r22z27h6tvur")])],
+      address("1"),
+      false
+    );
 
-    expect([theirs[0]?.from, ownOtherDeck[0]?.from]).toEqual([
-      "elsewhere",
-      "elsewhere"
-    ]);
+    expect([
+      theirs[0]?.from,
+      ownOtherDeck[0]?.from,
+      theirsCutShort[0]?.from
+    ]).toEqual(["elsewhere", "elsewhere", "elsewhere"]);
   });
 
   // The repository has more versions than were read, and the oldest one read was made from one that was not. It is not the deck's beginning, nor a copy of anything: saying either would be saying what is not known.

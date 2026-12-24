@@ -8,6 +8,8 @@ describe("whether a grant lets the app keep a deck's versions", () => {
     expect(keepsVersions(`atproto repo?collection=${DECK}`)).toBe(false);
     expect(keepsVersions(`atproto repo:${DECK}`)).toBe(false);
     expect(keepsVersions("atproto")).toBe(false);
+    // Nor where the collection is named by a scope that lets nothing be written to a repository.
+    expect(keepsVersions(`atproto rpc:${DECK_VERSION}?aud=*`)).toBe(false);
   });
 
   // A server writes a grant its own way. One that covers the versions is not to be read as one that does not, however it is written: that account would be signed out at every visit, with no way in.
