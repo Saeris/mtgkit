@@ -62,6 +62,13 @@
     gap: 0.5rem 1rem;
   }
 
+  /* What is said of the deck under its name, a line to each: said from the head's start, so that the words a mouse is shown under one of them have the head's width to be in. */
+  .said {
+    display: grid;
+    justify-items: start;
+    gap: 0.15rem;
+  }
+
   .buttons {
     display: flex;
     flex-wrap: wrap;

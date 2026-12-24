@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { busy } from "../../src/busy.ts";
 import { resolutions, unknownIn, type Resolution } from "../../src/unknown.ts";
 import { ArenaField, useNameAnswers, useSettled, type Judged } from "./_arena";
+import { Visibility } from "./_visibility";
 import styles from "./new.module.css";
 import type { Props } from "./new.server";
 
@@ -123,6 +124,10 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
           </p>
         ) : null}
         <div className={styles.actions}>
+          {/* Said where the deck is saved, before it is: who will be able to see it. */}
+          <div className={styles.who}>
+            <Visibility id="visibility" above />
+          </div>
           <button type="submit" className="button" {...busy(form.pending)}>
             {form.pending ? "Saving…" : "Save to my account"}
           </button>

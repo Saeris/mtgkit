@@ -168,6 +168,11 @@
     gap: 0.5rem;
   }
 
+  /* Who may see the deck, on a line of its own over the buttons. */
+  .who {
+    flex-basis: 100%;
+  }
+
   /* In a window with the room for it (pages/layout.module.css, which says the same room) the page is as tall as the window: what the deck is called and what to do are a column at the window's start, with what is wrong with the list under them and saving it at the column's foot, and the rest of the window is the field the list is pasted into. Only what is wrong scrolls, when there is more of it than the column holds. The form's parts are laid out by the page, the form itself being no box of its own, since the page's heading stands in the column with them. */
   @media (width >= 64rem) and (height >= 36rem) {
     .screen {

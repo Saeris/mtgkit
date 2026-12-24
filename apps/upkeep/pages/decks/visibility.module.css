@@ -1,0 +1,47 @@
+@layer components {
+  /* Who may see a deck (pages/decks/_visibility.tsx): a switch that is on. A line of text and no box, so that beside a date or under a field it reads as something said of the deck; a finger has more to press than is drawn. */
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font-size: 0.9rem;
+    /* Nothing comes of a press but the note, so it is not offered as something to turn. */
+    cursor: help;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: min(0px, (100% - 2.75rem) / 2) 0;
+    }
+
+    svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+  }
+
+  /* On: the thumb at the far end of a track in the accent's colour, both dimmed, since the switch cannot be turned. */
+  .track {
+    display: flex;
+    justify-content: flex-end;
+    inline-size: 1.9rem;
+    block-size: 1.1rem;
+    padding: 2px;
+    border-radius: 1rem;
+    background: var(--accent);
+    opacity: 0.6;
+
+    &::after {
+      content: "";
+      aspect-ratio: 1;
+      block-size: 100%;
+      border-radius: 50%;
+      background: var(--accent-fg);
+    }
+  }
+}

@@ -583,6 +583,37 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("A deck exported from MTG Arena").fill(arena);
     // Arena wrote the deck's name into the export, so nobody is asked to type it again: it is in the field, where it can be seen and changed, as soon as the text is.
     await expect.poll(async () => name.inputValue()).toBe("Izzet Phoenix");
+    // A deck saved to an account is one anyone can read, which is said before it is saved and not found out afterwards. Nothing can be done about it yet, and the switch says that too, in place of being one that looks as if it could be turned: to whoever has the page read to them, as its state and its description, and to a press, which is all a finger has, as a note.
+    const visibility = page.getByRole("switch", {
+      name: "Public",
+      exact: true
+    });
+    await expect(
+      Promise.all(
+        ["aria-checked", "aria-disabled"].map(async (state) =>
+          visibility.getAttribute(state)
+        )
+      )
+    ).resolves.toEqual(["true", "true"]);
+    const why = page.locator(
+      `[id="${await visibility.getAttribute("aria-describedby")}"]`
+    );
+    await expect(why.isVisible()).resolves.toBe(false);
+    // Pressed as a finger presses it, where it is: Playwright's own click waits for a control that says it cannot be pressed to say otherwise.
+    const {
+      x = 0,
+      y = 0,
+      width = 0,
+      height = 0
+    } = (await visibility.boundingBox()) ?? {};
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await why.waitFor();
+    await expect(why.textContent()).resolves.toBe(
+      "Anyone can see this deck. Private decks are planned, and are not built yet."
+    );
+    // The switch stays on: a press turns nothing.
+    await expect(visibility.getAttribute("aria-checked")).resolves.toBe("true");
+    await page.keyboard.press("Escape");
     const asked = askedOfScryfall.length;
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
@@ -611,6 +642,8 @@ describe("keeping decks in your own account", () => {
     // Its owner edits and deletes it from the page everyone else sees, so there is no other page of it to share by mistake.
     await page.getByRole("link", { name: "Edit the deck" }).waitFor();
     await page.getByRole("button", { name: "Delete", exact: true }).waitFor();
+    // And is told there, as where the deck was saved, that anyone can see it.
+    await page.getByRole("switch", { name: "Public", exact: true }).waitFor();
   });
 
   it("lists the deck's cards by type, and opens a card to its picture and what it says", async () => {
@@ -800,6 +833,8 @@ describe("keeping decks in your own account", () => {
     await expect(
       shared.getByRole("button", { name: "Delete", exact: true }).count()
     ).resolves.toBe(0);
+    // Nor are they told that they can see it, which they know: who may see a deck is its owner's to know, and one day to change.
+    await expect(shared.getByRole("switch").count()).resolves.toBe(0);
     await expect(visitor.cookies(origin)).resolves.toEqual([]);
 
     // An address with no deck behind it says so, and is not an error.
