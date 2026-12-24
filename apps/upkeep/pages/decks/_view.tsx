@@ -646,10 +646,13 @@ export const Deck = ({
   formats,
   check,
   editor,
-  find
+  find,
+  children
 }: {
   view: DeckView;
   formats: readonly Legality[];
+  /** On the deck's own page, its head: over what is said of the deck, and with it beside the cards where the page fits itself to the window. */
+  children?: React.ReactNode;
   /** On the deck's editing page, the deck against the format it is being built for, when one is chosen. */
   check?: Check | undefined;
   /** On the deck's editing page, what its rows can do to it. */
@@ -663,10 +666,10 @@ export const Deck = ({
       setGrouping(event.target.value);
     }
   }, []);
-  // The deck's colours, as a band along the top and as their symbols.
+  // The deck's colours, as a band along the top and as their symbols. The band is named and not drawn here, since what it is drawn along differs: the whole deck where the page is one column, and what is said of the deck where that stands beside its cards (deck.module.css).
   const stripe = useMemo(() => {
     const colour = band(colours);
-    return colour === undefined ? undefined : { borderImage: `${colour} 1` };
+    return colour === undefined ? undefined : { "--band": colour };
   }, [colours]);
   const pips = useMemo(() => colours.map((colour) => `{${colour}}`), [colours]);
   // One bar for each mana value, as tall as its share of the tallest, in a part for each card type that has spells there, each part its share of the bar.
@@ -977,109 +980,116 @@ export const Deck = ({
       className={editor ? `${styles.deck} ${styles.editing}` : styles.deck}
       style={stripe}
     >
-      {editor ? (
-        // Beside a search, in a column that does not scroll with the page, the list is what the room is for: what the deck is stays in one line, and what it is legal in and its charts are under that line when it is opened.
-        <details className={styles.stats}>
-          <summary className={styles.meta}>
-            {facts}
-            {/* The curve's shape, in the line that is always in sight while cards are added. It says nothing the chart under it does not, so it is not read out. */}
-            {curve.some((count) => count > 0) ? (
-              <span className={styles.room} aria-hidden="true">
-                <span className={styles.spark}>
-                  {columns.map(({ value, style }) => (
-                    <i key={value} style={style} />
-                  ))}
+      {/* What is said of the deck, apart from its cards: beside them, and scrolled by itself, on a page that fits itself to the window. */}
+      <div className={styles.side}>
+        {children}
+        {editor ? (
+          // Beside a search, in a column that does not scroll with the page, the list is what the room is for: what the deck is stays in one line, and what it is legal in and its charts are under that line when it is opened.
+          <details className={styles.stats}>
+            <summary className={styles.meta}>
+              {facts}
+              {/* The curve's shape, in the line that is always in sight while cards are added. It says nothing the chart under it does not, so it is not read out. */}
+              {curve.some((count) => count > 0) ? (
+                <span className={styles.room} aria-hidden="true">
+                  <span className={styles.spark}>
+                    {columns.map(({ value, style }) => (
+                      <i key={value} style={style} />
+                    ))}
+                  </span>
                 </span>
-              </span>
-            ) : null}
-            <span>Statistics</span>
-          </summary>
+              ) : null}
+              <span>Statistics</span>
+            </summary>
+            <div className={styles.summary}>
+              <Formats formats={formats} />
+              {charts}
+            </div>
+          </details>
+        ) : (
           <div className={styles.summary}>
-            <Formats formats={formats} />
+            <div className={styles.facts}>
+              <p className={styles.meta}>{facts}</p>
+              <Formats formats={formats} />
+            </div>
             {charts}
           </div>
-        </details>
-      ) : (
-        <div className={styles.summary}>
-          <div className={styles.facts}>
-            <p className={styles.meta}>{facts}</p>
-            <Formats formats={formats} />
-          </div>
-          {charts}
-        </div>
-      )}
-      {editor && check ? <Checked check={check} /> : null}
-      {/* Where the deck's cards will be, while it has none: a deck begun from nothing is saved before it has any. */}
-      {boards.length === 0 ? (
-        <p className={styles.none}>
-          No cards yet.
-          {editor
-            ? " The cards you add from the search are listed here."
-            : null}
-        </p>
-      ) : null}
-      {boards.map(({ key, title, rows }, index) => (
-        <section key={key} aria-labelledby={`board-${key}`}>
-          <div className={styles.board}>
-            <h2 id={`board-${key}`}>
-              {title} <span>{sum(rows)}</span>
-            </h2>
-            {/* How the cards of every board are grouped, on the line of the first board's name. */}
-            {index === 0 ? (
-              <fieldset className={styles.controls}>
-                <legend>Group by</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="group"
-                    value="type"
-                    checked={grouping === "type"}
-                    onChange={regroup}
-                  />
-                  Type
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="group"
-                    value="mv"
-                    checked={grouping === "mv"}
-                    onChange={regroup}
-                  />
-                  Mana value
-                </label>
-              </fieldset>
-            ) : null}
-          </div>
-          <div className={styles.groups}>
-            {groupings[grouping](rows).map((group) => (
-              <section key={group.title} className={styles.group}>
-                <h3>
-                  {group.title} <span>{sum(group.rows)}</span>
-                </h3>
-                <ul className={styles.cards}>
-                  {group.rows.map((row) => {
-                    // A card's place in its board is its own however the board is grouped, so its popover stays its own.
-                    const nth = rows.indexOf(row);
-                    const id = `card-${key}-${nth}`;
-                    return (
-                      <Entry
-                        key={id}
-                        row={row}
-                        id={id}
-                        wrong={check?.wrong.get(row.name)}
-                        {...(editor
-                          ? { edit: { editor, board: key, nth } }
-                          : {})}
-                      />
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </section>
-      ))}
+        )}
+        {editor && check ? <Checked check={check} /> : null}
+      </div>
+      {/* The cards, beside that and scrolled by themselves in the same way. */}
+      <div className={styles.boards}>
+        {/* Where the deck's cards will be, while it has none: a deck begun from nothing is saved before it has any. */}
+        {boards.length === 0 ? (
+          <p className={styles.none}>
+            No cards yet.
+            {editor
+              ? " The cards you add from the search are listed here."
+              : null}
+          </p>
+        ) : null}
+        {boards.map(({ key, title, rows }, index) => (
+          <section key={key} aria-labelledby={`board-${key}`}>
+            <div className={styles.board}>
+              <h2 id={`board-${key}`}>
+                {title} <span>{sum(rows)}</span>
+              </h2>
+              {/* How the cards of every board are grouped, on the line of the first board's name. */}
+              {index === 0 ? (
+                <fieldset className={styles.controls}>
+                  <legend>Group by</legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="group"
+                      value="type"
+                      checked={grouping === "type"}
+                      onChange={regroup}
+                    />
+                    Type
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="group"
+                      value="mv"
+                      checked={grouping === "mv"}
+                      onChange={regroup}
+                    />
+                    Mana value
+                  </label>
+                </fieldset>
+              ) : null}
+            </div>
+            <div className={styles.groups}>
+              {groupings[grouping](rows).map((group) => (
+                <section key={group.title} className={styles.group}>
+                  <h3>
+                    {group.title} <span>{sum(group.rows)}</span>
+                  </h3>
+                  <ul className={styles.cards}>
+                    {group.rows.map((row) => {
+                      // A card's place in its board is its own however the board is grouped, so its popover stays its own.
+                      const nth = rows.indexOf(row);
+                      const id = `card-${key}-${nth}`;
+                      return (
+                        <Entry
+                          key={id}
+                          row={row}
+                          id={id}
+                          wrong={check?.wrong.get(row.name)}
+                          {...(editor
+                            ? { edit: { editor, board: key, nth } }
+                            : {})}
+                        />
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 };

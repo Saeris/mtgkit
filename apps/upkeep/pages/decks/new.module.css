@@ -167,4 +167,63 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+
+  /* In a window with the room for it (pages/layout.module.css, which says the same room) the page is as tall as the window: what the deck is called and what to do are a column at the window's start, with what is wrong with the list under them and saving it at the column's foot, and the rest of the window is the field the list is pasted into. Only what is wrong scrolls, when there is more of it than the column holds. The form's parts are laid out by the page, the form itself being no box of its own, since the page's heading stands in the column with them. */
+  @media (width >= 64rem) and (height >= 36rem) {
+    .screen {
+      display: grid;
+      grid-template-columns: minmax(0, 23rem) minmax(0, 1fr);
+      grid-template-rows: repeat(4, auto) minmax(0, 1fr) repeat(2, auto);
+      gap: 0.75rem 1.5rem;
+      block-size: 100%;
+      padding-block: 1rem;
+
+      > .form {
+        display: contents;
+      }
+
+      > h1 {
+        grid-area: 1 / 1;
+      }
+
+      .name {
+        grid-area: 2 / 1;
+      }
+
+      .form > label {
+        grid-area: 3 / 1;
+      }
+
+      .form > label + p {
+        grid-area: 4 / 1;
+        margin: 0;
+      }
+
+      /* What is wrong with the list, line by line, in the box it is announced from: the part of the column that gives way, and scrolls. */
+      .form > [aria-live] {
+        grid-area: 5 / 1;
+        overflow-y: auto;
+      }
+
+      .form > :global(.problem) {
+        grid-area: 6 / 1;
+        margin: 0;
+      }
+
+      .actions {
+        grid-area: 7 / 1;
+      }
+
+      .field {
+        grid-area: 1 / 2 / -1 / -1;
+      }
+
+      /* As tall as the window leaves it, and so not to be dragged taller. */
+      textarea {
+        block-size: 100%;
+        min-height: 0;
+        resize: none;
+      }
+    }
+  }
 }

@@ -133,39 +133,41 @@ const DeckPage = ({
   formats,
   arena
 }: Props): React.JSX.Element => (
-  <>
-    <Banner view={view}>
-      <div className={styles.title}>
-        <p className="muted">
-          {/* Its owner knows whose it is, and is told when it was saved instead. */}
-          {mine ? (
-            <>
-              {"Saved "}
-              <Day of={createdAt} />
-              {updatedAt === undefined ? null : (
-                <>
-                  {" · changed "}
-                  <Day of={updatedAt} />
-                </>
-              )}
-            </>
-          ) : (
-            `A deck by ${handle === undefined ? did : `@${handle}`}`
-          )}
-        </p>
-        <div className={styles.buttons}>
-          <Share
-            view={view}
-            arena={arena}
-            path={`/at/${did}/${rkey}`}
-            by={handle === undefined ? undefined : `@${handle}`}
-          />
-          {mine ? <Manage did={did} name={view.name} /> : null}
+  // The page fits itself to a window with the room for it (deck.module.css), which the app's frame is told by this (pages/layout.module.css).
+  <div className={styles.sheet} data-fit="">
+    <Deck view={view} formats={formats}>
+      <Banner view={view}>
+        <div className={styles.title}>
+          <p className="muted">
+            {/* Its owner knows whose it is, and is told when it was saved instead. */}
+            {mine ? (
+              <>
+                {"Saved "}
+                <Day of={createdAt} />
+                {updatedAt === undefined ? null : (
+                  <>
+                    {" · changed "}
+                    <Day of={updatedAt} />
+                  </>
+                )}
+              </>
+            ) : (
+              `A deck by ${handle === undefined ? did : `@${handle}`}`
+            )}
+          </p>
+          <div className={styles.buttons}>
+            <Share
+              view={view}
+              arena={arena}
+              path={`/at/${did}/${rkey}`}
+              by={handle === undefined ? undefined : `@${handle}`}
+            />
+            {mine ? <Manage did={did} name={view.name} /> : null}
+          </div>
         </div>
-      </div>
-      {mine ? <Unsaved did={did} /> : null}
-    </Banner>
-    <Deck view={view} formats={formats} />
+        {mine ? <Unsaved did={did} /> : null}
+      </Banner>
+    </Deck>
     {/* The record itself, for whoever is working on the app: the dev server shows where it is. */}
     {import.meta.env.DEV ? (
       <p className={styles.uri}>
@@ -177,7 +179,7 @@ const DeckPage = ({
         </a>
       </p>
     ) : null}
-  </>
+  </div>
 );
 
 export default DeckPage;
