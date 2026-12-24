@@ -20,10 +20,10 @@ import {
   type Spent
 } from "../src/budgets.ts";
 import {
-  EVERY,
   refreshed,
   SHOWN,
   shownOf,
+  stale,
   type Kept,
   type Listed
 } from "../src/listing.ts";
@@ -222,7 +222,7 @@ export class AccountObject extends DurableObject {
     }
     if (
       !this.#asked &&
-      (Date.now() - shown.at > EVERY || kv.get<boolean>("unread") === true)
+      stale(shown.at, Date.now(), kv.get<boolean>("unread") === true)
     ) {
       this.#asked = true;
       this.ctx.waitUntil(this.#read());

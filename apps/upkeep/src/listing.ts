@@ -49,6 +49,10 @@ export interface Sources {
   look: (deck: Deck) => Promise<Look>;
 }
 
+/** Whether the list, read at `at`, is to be read again behind the answer to a visit: once it is ten minutes old, or sooner while the relay has named accounts that no reading has reached yet, so that a list new to a great many accounts is whole after a few visits and not a few hours. */
+export const stale = (at: number, now: number, unread: boolean): boolean =>
+  unread || now - at > EVERY;
+
 /** The accounts to read this time: those never read first, then those read longest ago. */
 export const dueOf = (
   kept: ReadonlyArray<Pick<Kept, "did" | "read">>,

@@ -6,6 +6,7 @@ import {
   readOf,
   refreshed,
   shownOf,
+  stale,
   type Kept,
   type Listed,
   type Sources
@@ -99,6 +100,19 @@ describe("which accounts are read", () => {
         3
       )
     ).toEqual(["did:plc:new", "did:plc:older", "did:plc:old"]);
+  });
+});
+
+describe("when the list is read again", () => {
+  it("is shown as it was for ten minutes, and then read again behind a visit", () => {
+    // Every reading asks other people's servers, up to 41 requests of them: one for each visit would be as many readings as the front page has visitors.
+    expect(stale(NOW, NOW + EVERY, false)).toBe(false);
+    expect(stale(NOW, NOW + EVERY + 1, false)).toBe(true);
+  });
+
+  it("is read again at the next visit while accounts the relay named are still unread", () => {
+    // A reading reaches eight accounts. Waiting ten minutes between readings, a list that has just heard of a hundred accounts would be two hours in the making.
+    expect(stale(NOW, NOW + 1, true)).toBe(true);
   });
 });
 
