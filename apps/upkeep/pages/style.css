@@ -189,6 +189,7 @@
 
   /* What an icon says, and the note that a press of one leaves open: one look for both, no wider than the tile or the window they are in. */
   .icon::after,
+  .tip::after,
   .note {
     inline-size: max-content;
     max-inline-size: min(18rem, 100cqi - 1rem);
@@ -204,32 +205,52 @@
     text-align: start;
   }
 
-  .icon::after {
-    content: attr(aria-label);
+  .icon::after,
+  .tip::after {
     position: absolute;
     z-index: 3;
     inset-block-start: calc(100% + 0.4rem);
-    /* Under the middle of the icon, however much wider than it the words are. */
-    inset-inline: -8rem;
-    margin-inline: auto;
     opacity: 0;
     pointer-events: none;
   }
 
-  .icon:focus-visible::after {
+  .icon::after {
+    content: attr(aria-label);
+    /* Under the middle of the icon, however much wider than it the words are. */
+    inset-inline: -8rem;
+    margin-inline: auto;
+  }
+
+  /* What a control says of itself at more length than its name (`data-tip`): shown as an icon's name is, from the control's own start, since the words are a sentence and the control may be at the window's edge. */
+  .tip {
+    position: relative;
+  }
+
+  .tip::after {
+    content: attr(data-tip);
+    inset-inline-start: 0;
+  }
+
+  .tip.above::after {
+    inset-block: auto calc(100% + 0.4rem);
+  }
+
+  .icon:focus-visible::after,
+  .tip:focus-visible::after {
     opacity: 1;
   }
 
   @media (hover: hover) and (pointer: fine) {
     /* After a moment, so that a mouse on its way across the buttons is not told what each one is. */
-    .icon:hover::after {
+    .icon:hover::after,
+    .tip:hover::after {
       opacity: 1;
       transition: opacity 120ms ease-out 350ms;
     }
   }
 
   /* What a press opened is where the words would be, or is the words themselves. */
-  :root:has(:popover-open) .icon::after {
+  :root:has(:popover-open) :is(.icon, .tip)::after {
     opacity: 0;
     transition: none;
   }

@@ -10,6 +10,7 @@ import { write } from "../../../src/keys/kept.ts";
 import styles from "../../decks/deck.module.css";
 import { useKept } from "../../decks/_kept";
 import { Share } from "../../decks/_share";
+import { Visibility } from "../../decks/_visibility";
 import { Banner, Deck } from "../../decks/_view";
 import type { Props } from "./[rkey].server";
 
@@ -138,23 +139,27 @@ const DeckPage = ({
     <Deck view={view} formats={formats}>
       <Banner view={view}>
         <div className={styles.title}>
-          <p className="muted">
-            {/* Its owner knows whose it is, and is told when it was saved instead. */}
-            {mine ? (
-              <>
-                {"Saved "}
-                <Day of={createdAt} />
-                {updatedAt === undefined ? null : (
-                  <>
-                    {" · changed "}
-                    <Day of={updatedAt} />
-                  </>
-                )}
-              </>
-            ) : (
-              `A deck by ${handle === undefined ? did : `@${handle}`}`
-            )}
-          </p>
+          <div className={styles.said}>
+            <p className="muted">
+              {/* Its owner knows whose it is, and is told when it was saved instead. */}
+              {mine ? (
+                <>
+                  {"Saved "}
+                  <Day of={createdAt} />
+                  {updatedAt === undefined ? null : (
+                    <>
+                      {" · changed "}
+                      <Day of={updatedAt} />
+                    </>
+                  )}
+                </>
+              ) : (
+                `A deck by ${handle === undefined ? did : `@${handle}`}`
+              )}
+            </p>
+            {/* Who may see the deck is its owner's to know, and one day to change. */}
+            {mine ? <Visibility id="visibility" /> : null}
+          </div>
           <div className={styles.buttons}>
             <Share
               view={view}
