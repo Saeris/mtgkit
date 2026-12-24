@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AT_ONCE,
   dueOf,
+  EVERY,
   readOf,
   refreshed,
   shownOf,
@@ -201,8 +202,11 @@ describe("an account's decks", () => {
 
   it("lists a deck whose cards cannot be looked up by its name, and looks it up again the next time", async () => {
     // The card index is somewhere else, and may not answer (src/cards.ts). A deck read while it does not is still a deck to list; kept as it was read until it was next saved, it would be a tile with no art for good.
+    const dated = {
+      records: [record("one", { savedAt: "2027-12-25T00:00:00Z" })]
+    };
     const without: Sources = {
-      ...network({ "did:plc:a": { records: [record("one")] } }),
+      ...network({ "did:plc:a": dated }),
       look: async () => {
         throw new Error("the card index cannot answer");
       }
@@ -215,15 +219,20 @@ describe("an account's decks", () => {
         cid: "cid-one",
         name: "Deck one",
         cards: 60,
-        at: Date.parse("2026-12-20T00:00:00Z"),
+        at: NOW,
         colours: [],
         unseen: true
       }
     ]);
-    const sources = network({ "did:plc:a": { records: [record("one")] } });
+    const sources = network({ "did:plc:a": dated });
     const after = await readOf("did:plc:a", before, NOW + 1000, sources);
     expect(sources.looked()).toBe(1);
-    expect(after.decks[0]).toMatchObject({ colours: ["U"], format: "Pioneer" });
+    // In the place it had: looked up again is not saved again, and a deck dated to come would otherwise go to the top of the list each time.
+    expect(after.decks[0]).toMatchObject({
+      colours: ["U"],
+      format: "Pioneer",
+      at: NOW
+    });
     expect(after.decks[0]).not.toHaveProperty("unseen");
     // And is not looked up a third time.
     await readOf("did:plc:a", after, NOW + 2000, sources);
@@ -278,6 +287,64 @@ describe("reading the list again", () => {
       dids.slice(AT_ONCE)
     );
     expect(cursor).toBe("next");
+  });
+
+  it("reads an account that has just saved a deck here, however lately it was read and whoever else is waiting", async () => {
+    // Someone who saves a deck and looks for it in the list should find it. Their account was read a moment ago, as their last save was, and more accounts than one reading may ask have never been read: by its turn alone it would be the last of them.
+    const waiting = Array.from({ length: AT_ONCE }, (_, index): Kept => ({
+      did: `did:plc:${index}`,
+      read: 0,
+      decks: []
+    }));
+    const sources = network(
+      {
+        ...Object.fromEntries(waiting.map(({ did }) => [did, { records: [] }])),
+        "did:plc:saver": { records: [record("new")] },
+        "did:plc:stranger": { records: [record("first")] }
+      },
+      async () => ({ dids: [] })
+    );
+    const { all } = await refreshed(
+      [...waiting, { did: "did:plc:saver", read: NOW - 1, decks: [] }],
+      undefined,
+      NOW,
+      sources,
+      "did:plc:saver"
+    );
+    expect(sources.asked()).toContain("did:plc:saver");
+    expect(sources.asked()).toHaveLength(AT_ONCE);
+    expect(
+      all
+        .find(({ did }) => did === "did:plc:saver")
+        ?.decks.map(({ rkey }) => rkey)
+    ).toEqual(["new"]);
+    // And one the relay has not named yet, saving here for the first time.
+    const known = await refreshed(
+      [],
+      undefined,
+      NOW,
+      sources,
+      "did:plc:stranger"
+    );
+    expect(known.all.map(({ did, decks }) => [did, decks.length])).toEqual([
+      ["did:plc:stranger", 1]
+    ]);
+  });
+
+  it("knows an account the relay names again for the one it has", async () => {
+    // The relay's list is gone through again and again, and names the same accounts each time: taken for new, each would be listed twice and read before the accounts whose turn it is.
+    const had = [listed("did:plc:a", "one", 5)];
+    const sources = network({}, async () => ({
+      dids: ["did:plc:a", "did:plc:a"]
+    }));
+    const { all, changed } = await refreshed(
+      [{ did: "did:plc:a", read: NOW, decks: had }],
+      undefined,
+      NOW + EVERY,
+      { ...sources, records: async () => ({ records: [] }) }
+    );
+    expect(all).toHaveLength(1);
+    expect(changed).toHaveLength(1);
   });
 
   it("goes on from where the relay's list was left, and starts it again at its end", async () => {

@@ -130,13 +130,20 @@ const said = (error: unknown): string =>
  * The accounts kept, with what the relay names next and the accounts due read again: all of them as they now are, those of them that changed, to be kept, and where the relay's list goes on.
  *
  * Nothing here fails the whole: a relay that does not answer leaves the accounts already known to be read, and an account that cannot be asked keeps the decks it had, and waits its turn again.
+ *
+ * `first` is an account that has just saved or deleted a deck with this app: it is read this time, however lately it was read and whether or not it was known of.
  */
 export const refreshed = async (
-  kept: readonly Kept[],
+  had: readonly Kept[],
   cursor: string | undefined,
   now: number,
-  sources: Sources
+  sources: Sources,
+  first?: string
 ): Promise<{ all: Kept[]; changed: Kept[]; cursor?: string }> => {
+  const kept =
+    first === undefined || had.some(({ did }) => did === first)
+      ? had
+      : [...had, { did: first, read: 0, decks: [] }];
   let named: Awaited<ReturnType<Sources["accounts"]>> = { dids: [] };
   let next = cursor;
   try {
@@ -150,7 +157,13 @@ export const refreshed = async (
   const heard = [...new Set(named.dids)]
     .filter((did) => !known.has(did))
     .map((did): Kept => ({ did, read: 0, decks: [] }));
-  const due = dueOf([...kept, ...heard], AT_ONCE);
+  const due = dueOf(
+    [...kept, ...heard].map(({ did, read }) => ({
+      did,
+      read: did === first ? -1 : read
+    })),
+    AT_ONCE
+  );
   const read = new Map(
     await Promise.all(
       due.map(async (did): Promise<[string, Kept]> => {

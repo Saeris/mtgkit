@@ -235,7 +235,7 @@ export class AccountObject extends DurableObject {
     this.ctx.waitUntil(this.#read(did));
   }
 
-  // Reads the list again (src/listing.ts `refreshed`), after any reading already going on, with `first` as an account never read. It never fails: what cannot be read is as it was.
+  // Reads the list again (src/listing.ts `refreshed`), after any reading already going on, and `first` with it whoever else is due. It never fails: what cannot be read is as it was.
   async #read(first?: string): Promise<void> {
     const before = this.#readings;
     this.#readings = (async (): Promise<void> => {
@@ -245,17 +245,12 @@ export class AccountObject extends DurableObject {
         // Loaded when the list is first read, and not with this file: what reads the list looks cards up, which is charged to the budgets, which are asked of an object of this class (`budget`, below).
         const { network } = await import("../src/public-decks.ts");
         const { kv } = this.ctx.storage;
-        const kept = [...kv.list<Kept>({ prefix: "repo:" })].map(
-          ([, account]) =>
-            account.did === first ? { ...account, read: 0 } : account
-        );
         const { all, changed, cursor } = await refreshed(
-          first === undefined || kept.some(({ did }) => did === first)
-            ? kept
-            : [...kept, { did: first, read: 0, decks: [] }],
+          [...kv.list<Kept>({ prefix: "repo:" })].map(([, account]) => account),
           kv.get<string>("cursor"),
           Date.now(),
-          network()
+          network(),
+          first
         );
         for (const account of changed) {
           kv.put(`repo:${account.did}`, account);

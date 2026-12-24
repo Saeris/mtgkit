@@ -365,6 +365,12 @@ const keysOn = async (): Promise<string> =>
 /** Whether an address is the one a deck with no cards is started at, from whichever page. */
 const starts = (address: URL): boolean => address.search === "?start";
 
+/** What the list of everyone's decks says, as the server draws it for anyone. */
+const everyoneSays = async (): Promise<string> => {
+  const everyone = await terrarium.fetch(new Request(`${origin}/decks`));
+  return everyone.text();
+};
+
 /** Deletes the deck of that name from the list of decks, and waits for the list to be back. */
 const remove = async (called: string): Promise<void> => {
   await page.goto(origin);
@@ -476,6 +482,9 @@ describe("keeping decks in your own account", () => {
 
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await page.getByLabel("Your handle").waitFor();
+    // The front page lists everyone's decks, which were read for the first time to draw it, and bob's among them. His cards were not asked of Scryfall's API, as no deck's are for the list: a list of a great many decks would ask it faster than the twice a second it allows, and it shuts a client that does out of everything, an import included.
+    await page.getByRole("link", { name: ELSEWHERE }).waitFor();
+    expect(askedOfScryfall).not.toContain("/cards/collection");
   });
 
   it("is drawn at a phone's own width, under the app's name", async () => {
@@ -1216,6 +1225,16 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("Deck name").fill("  Phoenix, renamed ");
     await save();
     await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+    // The list of everyone's decks is told of a save made here, and has the deck as it now is: under its old name until the list was next read, it would be a tile called what the deck no longer is.
+    await expect
+      .poll(async () => {
+        const said = await everyoneSays();
+        return [
+          said.includes("Phoenix, renamed"),
+          said.includes("Izzet Phoenix")
+        ];
+      })
+      .toEqual([true, false]);
 
     const [saved, ...others] = await listDecks(repo, alice.did);
     // The same record, changed: a copy under the new name would leave the old deck behind in the account.
@@ -1662,6 +1681,7 @@ describe("keeping decks in your own account", () => {
     await again();
     await page.goto(`${origin}/at/${ofDeck}`);
 
+    await expect(everyoneSays()).resolves.toContain("Phoenix");
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
@@ -1672,9 +1692,8 @@ describe("keeping decks in your own account", () => {
     // Nor is it in the list of everyone's decks, which is told as a deck goes: left there until the list was next read, it would be a tile that leads to a page saying there is no deck.
     await expect
       .poll(async () => {
-        const everyone = await terrarium.fetch(new Request(`${origin}/decks`));
-        const said = await everyone.text();
-        return [said.includes(ELSEWHERE), said.includes("Izzet Phoenix")];
+        const said = await everyoneSays();
+        return [said.includes(ELSEWHERE), said.includes("Phoenix")];
       })
       .toEqual([true, false]);
     // Nothing is left of it here either: unsaved changes kept for a deck that is gone would be promised to whoever is signed out, with no deck to go on with.
