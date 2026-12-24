@@ -80,7 +80,8 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
     form.setData("resolved", resolutions(form.data.arena, answerOf));
   }, [form, answerOf]);
   return (
-    <>
+    // The page fits itself to a window with the room for it (new.module.css), which the app's frame is told by this (pages/layout.module.css).
+    <div className={styles.screen} data-fit="">
       <h1>Import a deck</h1>
       <form action={form.post} className={styles.form} onSubmit={send}>
         <div className={styles.name}>
@@ -130,7 +131,7 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
           </Link>
         </div>
       </form>
-    </>
+    </div>
   );
 };
 

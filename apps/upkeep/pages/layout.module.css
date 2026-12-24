@@ -9,10 +9,17 @@
     white-space: nowrap;
   }
 
+  /* Every page has the whole window, as an app's screens do and a document's pages do not: the bar along its top and whose the cards are along its foot, each from one edge of the window to the other, and between them the page, as wide as the window less a margin that grows with it. A page shorter than the window is as tall as the window all the same, so the foot is at the window's foot and not under the last thing on the page. */
   .page {
-    max-width: 46rem;
-    margin-inline: auto;
-    padding: 0 1rem 4rem;
+    --gutter: clamp(1rem, 2.5vw, 2rem);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-block-size: 100dvh;
+    padding-inline: var(--gutter);
+
+    > main {
+      padding-block: 1.5rem 3rem;
+    }
   }
 
   .bar {
@@ -21,9 +28,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1rem;
-    padding-block: 1rem;
-    margin-bottom: 2rem;
+    /* As tall with nobody signed in, when it has no button, as with. */
+    min-block-size: 3.3rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 0.4rem var(--gutter);
     border-bottom: 1px solid var(--border);
+    background: var(--bg);
+
+    /* It stays at the top of the window as the page under it scrolls, where it is one line: the way to the decks and to the search are then a press away from anywhere on a long page. Where it wraps to two, on a phone, it is too much of the window to keep there, and goes with the page. Over whatever the page lifts off itself (a deck's tile lifts its name over its art). */
+    @media (width >= 56rem) {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 10;
+    }
   }
 
   .name {
@@ -128,8 +145,8 @@
 
   /* Whose the cards and their pictures are, on every page that shows them. */
   .foot {
-    margin-block-start: 4rem;
-    padding-block-start: 1rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 0.6rem var(--gutter) 1rem;
     border-block-start: 1px solid var(--border);
     color: var(--fg-muted);
     font-size: 0.75rem;
@@ -140,21 +157,31 @@
     padding: 0 0.75rem;
   }
 
-  /* A page that is a workspace (the deck's editor) has the whole window, as tall as it is and no taller: what is in it scrolls, and the page does not. */
-  .page:has([data-workspace]) {
+  /* A page that is a few words and a way on (nothing here, something went wrong): in the middle of the window, which is where a window with nothing else in it is looked at. */
+  .alone {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    max-width: none;
-    block-size: 100dvh;
-    padding-block-end: 0;
+    place-content: center;
+    justify-items: center;
+    gap: 0.75rem;
+    min-block-size: 100%;
+    text-align: center;
 
-    > .bar {
-      margin-bottom: 0;
-      padding-block: 0.4rem;
+    > * {
+      margin: 0;
     }
+
+    > p {
+      max-inline-size: 34rem;
+    }
+  }
+
+  /* A page that is a workspace (the deck's editor) is as tall as the window and no taller: what is in it scrolls, and the page does not. */
+  .page:has([data-workspace]) {
+    block-size: 100dvh;
 
     > main {
       min-block-size: 0;
+      padding-block: 0;
     }
 
     /* But for a window too short for it: a phone on its side, or a page zoomed large, has room for the workspace's own lines and nothing between them, and the cards found were a sliver there. In such a window the workspace is as tall as its lines and a row of cards take, and the page scrolls to the rest of it as any page does. */
@@ -193,19 +220,43 @@
         }
       }
     }
+  }
 
-    /* Whose the cards are, on one line: all of it is there to be read by pointing at it, or by a screen reader. */
-    > .foot {
-      margin-block-start: 0;
-      padding-block: 0.3rem;
-      font-size: 0.7rem;
+  /* A page that fits itself to the window where the window has the room (a deck's own page, at a desk) is as tall as the window there, as a workspace is, and a page that scrolls anywhere else. The room it asks for is the page's own to say, where it lays itself out (pages/decks/deck.module.css), and is said the same here. */
+  @media (width >= 64rem) and (height >= 36rem) {
+    .page:has([data-fit]) {
+      block-size: 100dvh;
+
+      > main {
+        min-block-size: 0;
+        padding-block: 0;
+      }
     }
+  }
+
+  /* Whose the cards are, on one line, on a page as tall as the window, whose lines are the page's: all of it is there to be read by pointing at it, or by a screen reader. */
+  .page:has([data-workspace]) > .foot {
+    padding-block: 0.3rem;
+    font-size: 0.7rem;
 
     /* Cut where the line of words is, which is the paragraph: an ellipsis is drawn by the block the words are set in, and not by one around it. */
-    > .foot p {
+    p {
       white-space: nowrap;
       overflow: clip;
       text-overflow: ellipsis;
+    }
+  }
+
+  @media (width >= 64rem) and (height >= 36rem) {
+    .page:has([data-fit]) > .foot {
+      padding-block: 0.3rem;
+      font-size: 0.7rem;
+
+      p {
+        white-space: nowrap;
+        overflow: clip;
+        text-overflow: ellipsis;
+      }
     }
   }
 }

@@ -68,10 +68,88 @@
     gap: 0.5rem;
   }
 
-  /* The band along the top is the deck's colours, set inline; a colourless deck keeps the neutral. */
-  .deck {
+  /* The band is the deck's colours, named inline; a colourless deck keeps the neutral. Where the deck is built it is along the top of the deck, and on the deck's own page along the top of what is said of it, under its head. */
+  .editing.deck,
+  .deck:not(.editing) > .side > .summary {
     padding-block-start: 1rem;
     border-block-start: 6px solid var(--border-strong);
+    border-image: var(--band) 1;
+  }
+
+  /* A deck's own page, in a window with the room for it, is as tall as the window and no taller (pages/layout.module.css, which says the same room): what is said of the deck is a column at the window's start, and the rest of the window is the deck's cards, in as many columns as fit, so that a deck is seen whole and not a screen of it at a time. Each scrolls by itself when it has to, and the page does not. Anywhere else the page is one column, the head and what is said over the cards, and scrolls as a page does. */
+  @media (width >= 64rem) and (height >= 36rem) {
+    .sheet {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      block-size: 100%;
+    }
+
+    .sheet > .deck {
+      display: grid;
+      grid-template-columns: minmax(0, 23rem) minmax(0, 1fr);
+      min-block-size: 0;
+    }
+
+    .sheet .side,
+    .sheet .boards {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    /* The room a bar to scroll by takes is kept whether or not there is one, so that the column is as wide with it as without. */
+    .sheet .side {
+      padding-block: 1rem 1.5rem;
+      padding-inline-end: 1.5rem;
+      border-inline-end: 1px solid var(--border);
+      scrollbar-gutter: stable;
+    }
+
+    /* What a column of a chart says while it is pointed at is placed under the chart, and is there, unseen, when it is not: under the last chart it was past the end of the column, which then scrolled by its height into nothing. Cut off at its chart until it is shown, it takes no room there. */
+    .sheet .chart:not(:has(li:hover, :focus-visible)) {
+      overflow: clip;
+    }
+
+    /* In a window with little height the charts are shorter, so that what is said of a deck is all in sight at a laptop's size too; and in the shortest a laptop has, with a browser's own bars over it, shorter again, with less room over and under the column. */
+    @media (height < 48rem) {
+      .sheet .curve,
+      .sheet .balance {
+        block-size: 5.2rem;
+      }
+    }
+
+    @media (height < 42rem) {
+      .sheet .curve,
+      .sheet .balance {
+        block-size: 4.4rem;
+      }
+
+      .sheet .side {
+        padding-block: 0.5rem;
+      }
+    }
+
+    /* The cards' columns are closer than on a page that scrolls, so that a column more fits a wide window, and no narrower: narrower, a fourth column fitted a laptop's window and the long names in it were cut to their first letters. With a pointer that can press a line of text, their rows are as close as lines of text, and a deck of a hundred cards is in sight at once in a wide window. */
+    .sheet .groups {
+      column-gap: 1.5rem;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .sheet .cards li {
+        padding-block: 0;
+      }
+    }
+
+    /* To the window's edge, where a bar to scroll by is looked for, with the page's margin inside it. A row's mark reaches past its words (`.cards li`), into the room at its start. */
+    .sheet .boards {
+      margin-inline-end: calc(-1 * var(--gutter));
+      padding-inline: 1.5rem var(--gutter);
+      padding-block-end: 1rem;
+    }
+
+    .sheet .uri {
+      margin: 0;
+      padding-block: 0.25rem;
+    }
   }
 
   /* What the deck is, in words, at one end, and in charts at the other; the charts go under the words where there is no room beside them. */
@@ -707,7 +785,7 @@
   }
 
   /* Where the deck is built its first board has no line of its own: how many cards it has is in the line over it, which says what the deck is, and how its cards are grouped is chosen at the end of the first group's line. A line fewer over the list, in a column whose height is what the list has. Its name is still there for whoever has the page read out, and names the board. */
-  .editing > section:first-of-type {
+  .editing > .boards > section:first-of-type {
     > .board {
       position: relative;
       justify-content: flex-end;

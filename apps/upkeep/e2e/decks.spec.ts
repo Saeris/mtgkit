@@ -597,10 +597,10 @@ describe("keeping decks in your own account", () => {
     ).resolves.toMatch(/Mana value 2 9Creatures 7Enchantments 2$/u);
     await expect(curveRead.getByRole("button").count()).resolves.toBe(0);
     await expect(page.getByText(/^Tap a column/u).count()).resolves.toBe(0);
-    // On the deck's own page the charts have the page's width, and the curve takes what the other two leave: each of its columns is wider than the least it can be, which is what it is beside a search. A column is measured and not the chart, which is as wide as its room whether or not its columns fill it.
+    // On the deck's own page the curve has the width of what is said of the deck, a column beside the cards in a window of this size: each of its columns is wider than the least it can be, which is what it is beside a search. A column is measured and not the chart, which is as wide as its room whether or not its columns fill it.
     await expect(
       widthOf(curveRead.getByRole("listitem").first())
-    ).resolves.toBeGreaterThan(1.75 + 1);
+    ).resolves.toBeGreaterThan(1.75 + 0.5);
     const phoenix = page
       .getByRole("listitem")
       .filter({ hasText: "Arclight Phoenix" });
@@ -2812,6 +2812,126 @@ describe("keeping decks in your own account", () => {
     );
     expect(dropdowns.length).toBeGreaterThan(3);
     expect(dropdowns).not.toContain(false);
+  });
+
+  it("gives every page the whole window, and fits a deck's own page to it where there is the room: what is said of the deck beside its cards, each scrolled by itself, and one column that scrolls as a page anywhere else", async () => {
+    const [deck] = await listDecks(repo, alice.did);
+    const size = page.viewportSize();
+    onTestFinished(async () => {
+      if (size) {
+        await page.setViewportSize(size);
+      }
+    });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(
+      `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}`
+    );
+    await page.locator("main h2").first().waitFor();
+
+    // How the deck's page is laid out: where what is said of the deck (under its name) and its cards (under a board's name) are, what each is scrolled by, and whether the page itself scrolls.
+    const laidOut = async (): Promise<{
+      scrolls: boolean;
+      said: { left: number; right: number; top: number } | undefined;
+      cards: { left: number; right: number; top: number } | undefined;
+      apart: boolean;
+      wide: number;
+      under: boolean;
+      spare: number;
+    }> =>
+      page.evaluate(() => {
+        const name = document.querySelector("main h1");
+        const board = document.querySelector("main h2");
+        // What each is scrolled by: the nearest box around it that scrolls, short of the page itself.
+        const [said, cards] = [name, board].map((from) => {
+          let around = from?.parentElement ?? undefined;
+          while (
+            around &&
+            around !== document.documentElement &&
+            !/auto|scroll/u.test(getComputedStyle(around).overflowY)
+          ) {
+            around = around.parentElement ?? undefined;
+          }
+          return around === document.documentElement ? undefined : around;
+        });
+        const [saidAt, cardsAt] = [said, cards].map((of) => {
+          const edges = of?.getBoundingClientRect();
+          return edges
+            ? { left: edges.left, right: edges.right, top: edges.top }
+            : undefined;
+        });
+        // What the column of what is said scrolls past its last chart, which is the last thing in it: the room under it that the column itself leaves, and no more.
+        const charts = [...(said?.querySelectorAll("figure") ?? [])];
+        const last = charts.at(-1)?.getBoundingClientRect().bottom ?? 0;
+        const spare =
+          said === undefined
+            ? 0
+            : said.scrollHeight -
+              Math.max(
+                said.clientHeight,
+                last -
+                  said.getBoundingClientRect().top +
+                  said.scrollTop +
+                  Number.parseFloat(getComputedStyle(said).paddingBottom)
+              );
+        return {
+          scrolls:
+            document.documentElement.scrollHeight >
+            document.documentElement.clientHeight,
+          said: saidAt,
+          cards: cardsAt,
+          apart: said !== cards,
+          wide: innerWidth,
+          under:
+            (board?.getBoundingClientRect().top ?? 0) >
+            (name?.getBoundingClientRect().bottom ?? 0) + 100,
+          spare
+        };
+      });
+
+    // At a desk the page is the window, and does not scroll: scrolling a deck a screen at a time to see what is in it is what its page is there to spare. What is said of the deck is a column at the window's start and the cards are the rest of the window, to its far edge, where the bar they are scrolled by is.
+    const fitted = await laidOut();
+    expect(fitted.scrolls).toBe(false);
+    expect(fitted.apart).toBe(true);
+    expect(fitted.said?.left).toBeLessThanOrEqual(32);
+    expect(fitted.cards?.left).toBeGreaterThanOrEqual(fitted.said?.right ?? 0);
+    expect(fitted.cards?.right).toBeGreaterThanOrEqual(fitted.wide - 1);
+    // Level with what is said, and not under it.
+    expect(fitted.under).toBe(false);
+
+    // In a window shorter than what is said of the deck, that column scrolls to its last chart and stops: what a column of a chart says while it is pointed at is placed under its chart, there but unseen until then, and the column scrolled on into it, past everything in sight.
+    await page.setViewportSize({ width: 1100, height: 580 });
+    await page.mouse.move(0, 0);
+    const short = await laidOut();
+    expect(short.scrolls).toBe(false);
+    expect(short.spare).toBeLessThanOrEqual(2);
+
+    // In a window without the room for two columns the page is one, as on a phone: the cards under what is said, and the page scrolled as a page is, by the window.
+    await page.setViewportSize({ width: 900, height: 720 });
+    const flowing = await laidOut();
+    expect(flowing.said).toBeUndefined();
+    expect(flowing.cards).toBeUndefined();
+    expect(flowing.under).toBe(true);
+    expect(flowing.scrolls).toBe(true);
+
+    // Every other page has the window's width too: the list of decks is as many tiles across as the window holds, and not a column in the middle of it.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(origin);
+    await page.getByRole("heading", { name: "Your decks" }).waitFor();
+    await expect(widthOf(page.locator("main"))).resolves.toBeGreaterThan(
+      (1280 - 100) / 16
+    );
+
+    // And where a list is pasted in, the field for it is the window less a column for the deck's name and what to do: beside the name, and down to the window's foot.
+    await page.goto(`${origin}/decks/new`);
+    const pasted = await page
+      .getByLabel("A deck exported from MTG Arena")
+      .boundingBox();
+    const named = await page.getByLabel("Deck name").boundingBox();
+    expect(pasted?.x).toBeGreaterThanOrEqual(
+      (named?.x ?? 0) + (named?.width ?? 0)
+    );
+    expect((pasted?.y ?? 0) + (pasted?.height ?? 0)).toBeGreaterThan(720 - 80);
+    expect((pasted?.x ?? 0) + (pasted?.width ?? 0)).toBeGreaterThan(1280 - 60);
   });
 
   it("narrows a search by filters the browser keeps for the deck, says the search back in words, and offers again the searches a card was found by", async () => {
