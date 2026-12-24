@@ -98,12 +98,11 @@ const Layout = ({
               <Link href="/" className={styles.name}>
                 Upkeep
               </Link>
-              {/* The way back to the decks from any page, for whoever has decks here. Link marks the one for the page that is open. */}
-              {account ? (
-                <nav aria-label="Main" className={styles.nav}>
-                  <Link href="/">Your decks</Link>
-                </nav>
-              ) : null}
+              {/* The way to the decks from any page: a person's own, for whoever has decks here, and everyone's, for anyone. Link marks the one for the page that is open. */}
+              <nav aria-label="Main" className={styles.nav}>
+                {account ? <Link href="/">Your decks</Link> : null}
+                <Link href="/decks">Public decks</Link>
+              </nav>
             </div>
             <Find />
             {account ? (

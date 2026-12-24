@@ -2,6 +2,7 @@ import { importArena } from "@mtgkit/arena/deck";
 import { saveDeck } from "@mtgkit/decklist-tile/decks";
 import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
+import { everyone } from "../../durable-objects/account.ts";
 import { readList, resolvedField } from "../../src/import.ts";
 import { deckName } from "../../src/name.ts";
 import { namesAddress } from "../../src/names.ts";
@@ -34,6 +35,7 @@ export const action = defineHandler.withValidator({
   };
   const { uri } = await saveDeck(account, deck);
   await keepCardsOf(deck, catalogue);
+  await everyone.changed(account.did);
   // To the deck's one page, at its public address, so that the address in the person's address bar is one they can share. Written by hand, because `routeUrl` escapes the colons of a DID, which a path has no need to.
   return c.redirect(
     `/at/${account.did}/${uri.slice(uri.lastIndexOf("/") + 1)}`

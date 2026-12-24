@@ -1,17 +1,10 @@
-import {
-  listDecks,
-  saveDeck,
-  viewDeck,
-  type Card,
-  type LookUp
-} from "@mtgkit/decklist-tile/decks";
-import type { SetCode } from "@mtgkit/arena/deck";
-import type { Deck } from "@mtgkit/lexicons";
+import { listDecks, saveDeck } from "@mtgkit/decklist-tile/decks";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { legalityOf } from "../src/legality.ts";
-import { ourCopy } from "../src/pictures.ts";
-import { cardLookups, cardsOf, sets, unanswered } from "../src/scryfall.ts";
+import { everyone } from "../durable-objects/account.ts";
+import { lookOf } from "../src/look.ts";
+import { cardLookups, sets } from "../src/scryfall.ts";
 import { signedIn } from "../src/session.ts";
+import { shown } from "./decks/_everyone";
 
 export type Props = InferProps<typeof loader>;
 
@@ -28,37 +21,19 @@ const problems: Record<string, string> = {
     "You are no longer signed in, so that was not done. Sign in again to carry on."
 };
 
-/** What tells one deck from another in the list: the art that stands for it, its colours, and the first format it is legal in. Scryfall's, so without Scryfall a deck is listed by its name and size alone. */
-const lookOf = async (
-  deck: Deck,
-  codes: SetCode[],
-  lookUp: LookUp
-): Promise<{
-  cover: ReturnType<typeof viewDeck>["cover"];
-  colours: string[];
-  format: string | undefined;
-}> => {
-  let cards: Card[] = [];
-  try {
-    cards = await cardsOf(deck, lookUp);
-  } catch (error) {
-    unanswered(error);
-  }
-  const { cover, colours } = viewDeck(deck, { sets: codes, cards }, ourCopy);
-  return {
-    cover,
-    colours,
-    format: legalityOf(deck, cards).find(({ legal }) => legal)?.name
-  };
-};
-
 // The front page is titled with the app's name alone, outside the template every other page's title is wrapped in (void.config.ts).
 export const head = defineHead(() => ({ title: "Upkeep", titleTemplate: "" }));
 
 export const loader = defineHandler(async (c) => {
   const problem = problems[c.req.query("problem") ?? ""];
   if (!c.get("account")) {
-    return { problem, did: undefined, decks: undefined };
+    // Whoever is not signed in is shown what needs no sign-in beside the way in: everyone's decks (src/listing.ts).
+    return {
+      problem,
+      did: undefined,
+      decks: undefined,
+      everyone: (await everyone.decks()).map(shown)
+    };
   }
   const { did, handle } = signedIn(c);
   const listed = await listDecks(handle, did);
@@ -70,6 +45,7 @@ export const loader = defineHandler(async (c) => {
     problem,
     // Whose decks they are, which is what the browser keeps a deck's unsaved changes under.
     did,
+    everyone: [],
     decks: await Promise.all(
       listed.map(async ({ uri, deck }) => {
         const rkey = uri.slice(uri.lastIndexOf("/") + 1);

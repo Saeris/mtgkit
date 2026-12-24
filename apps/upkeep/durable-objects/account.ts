@@ -1,4 +1,4 @@
-// An account that has signed in: the grant its server gave this app, and the browsers signed in with it. One Durable Object per account, named by its DID. It also draws the picture a link to one of the account's decks unfurls with (`preview`), which needs more CPU than the Worker may spend. One object of the class, named `budgets`, is no account's: it counts what the app spends of R2 (`charge`, src/budgets.ts).
+// An account that has signed in: the grant its server gave this app, and the browsers signed in with it. One Durable Object per account, named by its DID. It also draws the picture a link to one of the account's decks unfurls with (`preview`), which needs more CPU than the Worker may spend. Two objects of the class are no account's: the one named `budgets` counts what the app spends of R2 (`charge`, src/budgets.ts), and the one named `listing` keeps the list of everyone's decks (`listing`, src/listing.ts).
 // The grant stays here. A page that wants something of the account's PDS asks this object to make the call, so its tokens are never in a cookie or a page's data, and they are refreshed in one place: a refresh token works once, and two requests using the same one would end the grant.
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -19,6 +19,14 @@ import {
   type Charges,
   type Spent
 } from "../src/budgets.ts";
+import {
+  EVERY,
+  refreshed,
+  SHOWN,
+  shownOf,
+  type Kept,
+  type Listed
+} from "../src/listing.ts";
 import { oauthClient } from "../src/oauth.ts";
 import { picture, pictureAt } from "../src/pictures.ts";
 import type { Preview } from "../src/preview.ts";
@@ -73,6 +81,10 @@ export class AccountObject extends DurableObject {
   #client: OAuthClient | undefined;
   // takumi and its fonts, started by the first picture this object draws, and kept for the next while the object is awake.
   #painter: Promise<Painter> | undefined;
+  // The readings of the list of everyone's decks, one after another: each reads what the one before it kept.
+  #readings: Promise<void> = Promise.resolve();
+  // Whether a visit has already asked for the list to be read again, and is still waiting.
+  #asked = false;
 
   /** The grant, for the OAuth client: this object is the client's session store. */
   getGrant(): StoredSession | undefined {
@@ -198,6 +210,76 @@ export class AccountObject extends DurableObject {
     return answer;
   }
 
+  /**
+   * The decks anyone has saved, the last saved first (src/listing.ts). Only the object named `listing` keeps them: one list for the whole app. It is shown as it was last read, and read again behind the answer when that was a while ago, or when the relay has named accounts not read yet: nobody waits for other people's servers but the first visitor there ever is.
+   */
+  async listing(): Promise<Listed[]> {
+    const { kv } = this.ctx.storage;
+    const shown = kv.get<{ at: number; decks: Listed[] }>("listing");
+    if (shown === undefined) {
+      await this.#read();
+      return kv.get<{ decks: Listed[] }>("listing")?.decks ?? [];
+    }
+    if (
+      !this.#asked &&
+      (Date.now() - shown.at > EVERY || kv.get<boolean>("unread") === true)
+    ) {
+      this.#asked = true;
+      this.ctx.waitUntil(this.#read());
+    }
+    return shown.decks;
+  }
+
+  /** An account saved or deleted a deck with this app: it is read first, now, so that the list has what was done without the wait that a deck written by another tool has. */
+  seen(did: string): void {
+    this.ctx.waitUntil(this.#read(did));
+  }
+
+  // Reads the list again (src/listing.ts `refreshed`), after any reading already going on, with `first` as an account never read. It never fails: what cannot be read is as it was.
+  async #read(first?: string): Promise<void> {
+    const before = this.#readings;
+    this.#readings = (async (): Promise<void> => {
+      await before;
+      this.#asked = false;
+      try {
+        // Loaded when the list is first read, and not with this file: what reads the list looks cards up, which is charged to the budgets, which are asked of an object of this class (`budget`, below).
+        const { network } = await import("../src/public-decks.ts");
+        const { kv } = this.ctx.storage;
+        const kept = [...kv.list<Kept>({ prefix: "repo:" })].map(
+          ([, account]) =>
+            account.did === first ? { ...account, read: 0 } : account
+        );
+        const { all, changed, cursor } = await refreshed(
+          first === undefined || kept.some(({ did }) => did === first)
+            ? kept
+            : [...kept, { did: first, read: 0, decks: [] }],
+          kv.get<string>("cursor"),
+          Date.now(),
+          network()
+        );
+        for (const account of changed) {
+          kv.put(`repo:${account.did}`, account);
+        }
+        if (cursor === undefined) {
+          kv.delete("cursor");
+        } else {
+          kv.put("cursor", cursor);
+        }
+        kv.put(
+          "unread",
+          all.some(({ read }) => read === 0)
+        );
+        kv.put("listing", { at: Date.now(), decks: shownOf(all, SHOWN) });
+      } catch (error) {
+        console.error(
+          "the list of everyone's decks was not read again:",
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    })();
+    return this.#readings;
+  }
+
   #browsers(): string[] {
     return this.ctx.storage.kv.get<string[]>("browsers") ?? [];
   }
@@ -223,5 +305,30 @@ export const Account = defineDurableObject({
 export const budget = spender(async (charges) =>
   Account.get("budgets").charge(charges)
 );
+
+/** The list of everyone's decks, for a page, and the word to it that an account's decks have changed. Neither fails what asks: a list that cannot be had is no decks, and a word that does not arrive is a deck listed later. */
+export const everyone = {
+  decks: async (): Promise<Listed[]> => {
+    try {
+      return await Account.get("listing").listing();
+    } catch (error) {
+      console.error(
+        "the list of everyone's decks could not be had:",
+        error instanceof Error ? error.message : String(error)
+      );
+      return [];
+    }
+  },
+  changed: async (did: string): Promise<void> => {
+    try {
+      await Account.get("listing").seen(did);
+    } catch (error) {
+      console.error(
+        "the list of everyone's decks was not told of a change:",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  }
+};
 
 export default Account;

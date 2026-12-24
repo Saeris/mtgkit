@@ -213,6 +213,11 @@
         display: none;
       }
 
+      /* Nor is the way to everyone's decks, which the field that finds anything still leads to: beside the way back to a person's own it took the bar to a second line. */
+      .nav a[href="/decks"] {
+        display: none;
+      }
+
       /* And on a window narrower than most phones, with one way back to the decks and not two: the app's name goes where the link beside it goes. With both, the bar took a second line from the cards, broke the words of the button that signs out in two, and left what opens the search narrower than a finger. */
       @media (width < 22.5rem) {
         .name:has(+ .nav) {

@@ -2,6 +2,7 @@ import { exportArena } from "@mtgkit/arena/deck";
 import { deleteDeck } from "@mtgkit/decklist-tile/decks";
 import { tint } from "@mtgkit/decklist-tile/view";
 import { defineHandler, defineHead, type InferProps } from "void";
+import { everyone } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { readPublicDeck } from "../../../src/public-deck.ts";
@@ -93,6 +94,7 @@ export const actions = {
   delete: defineHandler(async (c) => {
     const { account, rkey } = ownDeck(c);
     await deleteDeck(account, rkey);
+    await everyone.changed(account.did);
     return c.redirect("/");
   })
 };
