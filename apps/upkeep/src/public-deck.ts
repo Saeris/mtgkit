@@ -1,27 +1,147 @@
-// A deck at its public address, `/at/<handle or DID>/<record key>`, as anyone may read it: for its page, and for the picture its link unfurls with (routes/at/[repo]/[rkey]/preview.jpg.ts), which read it the same way so that the picture is of the deck the page shows.
-import { isActorIdentifier } from "@atcute/lexicons/syntax";
+// A deck at its public address, `/at/<handle or DID>/<record key>`, as anyone may read it: for its page, and for the picture its link unfurls with (routes/at/[repo]/[rkey]/preview.jpg.ts), which read it the same way so that the picture is of the deck the page shows. And the deck as it was at one of its versions, which is as public as the deck is, and what a deck says it was copied from.
+import { isActorIdentifier, isDid } from "@atcute/lexicons/syntax";
 import {
+  contentOf,
+  originOf,
   PdsError,
   readDeck,
+  readDeckVersion,
   reader,
+  readVersion,
   viewDeck,
   type Card,
-  type DeckView
+  type DeckView,
+  type Handler,
+  type StrongRef
 } from "@mtgkit/decklist-tile/decks";
 import type { SetCode } from "@mtgkit/arena/deck";
-import { DECK, type Deck } from "@mtgkit/lexicons";
+import { DECK, DECK_VERSION, type Deck } from "@mtgkit/lexicons";
 import { legalityOf, type Legality } from "./legality.ts";
 import { actorResolver } from "./oauth.ts";
 import { ourCopy } from "./pictures.ts";
 import { previewOf, versionOf, type Preview } from "./preview.ts";
 import { cardsOf, sets, unanswered } from "./scryfall.ts";
 
-export interface PublicDeck {
+// How long another account's server is waited on for what a deck was copied from: the deck's page is shown without it sooner than it is held up for it.
+const WAIT = 3000;
+
+export interface Found {
   did: string;
   /** The account's handle, unless it has none that leads back to it. */
   handle?: string;
   rkey: string;
+  /** The account's own server, as anyone reads it. */
+  read: Handler;
   deck: Deck;
+  /** What a copy of what was found says it was copied from: the version asked for, or the version the deck is at, or the deck's own record where it has no versions. */
+  origin: StrongRef;
+  /** When the deck was as it was found, where what was asked for is one of its versions and not the deck as it is now. */
+  asOf?: string;
+}
+
+/** The deck at `repo` and `rkey`, as its record has it, or as it was at the version whose record key is `at`. Nothing, when there is no such deck or version to whoever followed the link; an error, when the account's server is failing. */
+export const findDeck = async (
+  repo: string,
+  rkey: string,
+  at?: string
+): Promise<Found | undefined> => {
+  if (!isActorIdentifier(repo) || rkey === "" || at === "") {
+    return undefined;
+  }
+  try {
+    const actor = await actorResolver().resolve(repo);
+    const read = reader(actor.pds.replace(/\/$/u, ""));
+    const who = {
+      did: actor.did,
+      // An account whose handle does not lead back to it has none to show.
+      ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle }),
+      rkey,
+      read
+    };
+    if (at === undefined) {
+      const uri = `at://${actor.did}/${DECK}/${rkey}`;
+      const found = await readDeckVersion(read, uri);
+      return { ...who, deck: found.deck, origin: originOf(uri, found) };
+    }
+    const { uri, cid, version } = await readVersion(
+      read,
+      `at://${actor.did}/${DECK_VERSION}/${at}`
+    );
+    // A version of another of the account's decks is no version of this one.
+    if (version.deck !== rkey) {
+      return undefined;
+    }
+    return {
+      ...who,
+      deck: {
+        $type: DECK,
+        ...contentOf(version),
+        createdAt: version.createdAt
+      },
+      origin: { uri, cid },
+      asOf: version.createdAt
+    };
+  } catch (error) {
+    // An account's server that is failing is not a deck that is not there.
+    if (error instanceof PdsError && error.status >= 500) {
+      throw error;
+    }
+    // No such account, no such record, or a record this app cannot read as a deck: to whoever followed the link, there is no deck here.
+    console.error("no deck could be read", repo, rkey, at, error);
+    return undefined;
+  }
+};
+
+/** A deck another was copied from, as a page names it: whose it is, where its page is, and what it was called when it was copied. */
+export interface Source {
+  did: string;
+  handle?: string;
+  rkey: string;
+  name: string;
+}
+
+/** What a deck says it was copied from (`forkedFrom`), read from the repository it is in: a version of a deck, which says which deck, or a deck's own record. Nothing, when it cannot be read in a few seconds: the account or the record is gone, or its server is not answering, and the copy's page is shown all the same. */
+export const sourceOf = async (ref: StrongRef): Promise<Source | undefined> => {
+  const [did = "", collection = "", key = ""] = ref.uri
+    .replace("at://", "")
+    .split("/");
+  // What a record names is taken for nothing more than a name to look up.
+  if (!isDid(did) || (collection !== DECK && collection !== DECK_VERSION)) {
+    return undefined;
+  }
+  try {
+    const actor = await actorResolver().resolve(did, {
+      signal: AbortSignal.timeout(WAIT)
+    });
+    const read = reader(actor.pds.replace(/\/$/u, ""), async (input) =>
+      fetch(input, { signal: AbortSignal.timeout(WAIT) })
+    );
+    const who = {
+      did,
+      ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle })
+    };
+    if (collection === DECK) {
+      return {
+        ...who,
+        rkey: key,
+        name: (await readDeck(read, ref.uri)).name ?? ""
+      };
+    }
+    const { version } = await readVersion(read, ref.uri);
+    return { ...who, rkey: version.deck, name: version.name ?? "" };
+  } catch (error) {
+    console.error(
+      "what a deck was copied from could not be read",
+      ref.uri,
+      error instanceof Error ? error.message : String(error)
+    );
+    return undefined;
+  }
+};
+
+export interface PublicDeck extends Omit<Found, "read"> {
+  /** What the deck was copied from, where it is a copy: `source` is that deck, when it could be read. */
+  forked?: { source?: Source };
   codes: SetCode[];
   view: DeckView;
   formats: Legality[];
@@ -30,49 +150,41 @@ export interface PublicDeck {
   version: string;
 }
 
-/** The deck at `repo` and `rkey`. Nothing, when there is no deck there to whoever followed the link; an error, when the account's server is failing. */
+/** The deck at `repo` and `rkey`, with all a page shows of it, or the deck as it was at the version `at`. Nothing, when there is no deck there to whoever followed the link; an error, when the account's server is failing. */
 export const readPublicDeck = async (
   repo: string,
-  rkey: string
+  rkey: string,
+  at?: string
 ): Promise<PublicDeck | undefined> => {
-  if (!isActorIdentifier(repo) || rkey === "") {
+  const found = await findDeck(repo, rkey, at);
+  if (!found) {
     return undefined;
   }
-  let actor;
-  let deck;
-  try {
-    actor = await actorResolver().resolve(repo);
-    deck = await readDeck(
-      reader(actor.pds.replace(/\/$/u, "")),
-      `at://${actor.did}/${DECK}/${rkey}`
-    );
-  } catch (error) {
-    // An account's server that is failing is not a deck that is not there.
-    if (error instanceof PdsError && error.status >= 500) {
-      throw error;
-    }
-    // No such account, no such record, or a record this app cannot read as a deck: to whoever followed the link, there is no deck here.
-    console.error("no deck could be read", repo, rkey, error);
-    return undefined;
-  }
-  const codes = await sets();
+  const { read: _, deck, ...where } = found;
   // The record names its cards; what they cost and say is Scryfall's. Without Scryfall the deck is still shown, by its cards' names alone.
-  let cards: Card[] = [];
-  try {
-    cards = await cardsOf(deck);
-  } catch (error) {
-    unanswered(error);
-  }
-  // An account whose handle does not lead back to it has none to show.
-  const handle = actor.handle === "handle.invalid" ? undefined : actor.handle;
+  const lookedUp = async (): Promise<Card[]> => {
+    try {
+      return await cardsOf(deck);
+    } catch (error) {
+      unanswered(error);
+      return [];
+    }
+  };
+  // What the deck was copied from is in someone else's repository, and is asked for while the cards are: the page waits for the slower of the two, and not for both.
+  const [codes, cards, source] = await Promise.all([
+    sets(),
+    lookedUp(),
+    deck.forkedFrom === undefined ? undefined : sourceOf(deck.forkedFrom)
+  ]);
   const view = viewDeck(deck, { sets: codes, cards }, ourCopy);
   const formats = legalityOf(deck, cards);
-  const preview = previewOf(view, formats, handle);
+  const preview = previewOf(view, formats, where.handle);
   return {
-    did: actor.did,
-    ...(handle === undefined ? {} : { handle }),
-    rkey,
+    ...where,
     deck,
+    ...(deck.forkedFrom === undefined
+      ? {}
+      : { forked: source === undefined ? {} : { source } }),
     codes,
     view,
     formats,

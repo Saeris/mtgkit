@@ -10,13 +10,15 @@ import {
 import { exportArena } from "@mtgkit/arena/deck";
 import {
   listDecks,
+  listVersions,
   reader,
-  saveDeck,
+  type ListedDeck,
+  type ListedVersion,
   signIn as signInWithPassword,
   type Catalogue,
   type Handler
 } from "@mtgkit/decklist-tile/decks";
-import { DECK } from "@mtgkit/lexicons";
+import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import {
   createTerrarium,
   type Account,
@@ -414,27 +416,36 @@ describe("keeping decks in your own account", () => {
     alice = await terrarium.createAccount({ name: "alice" });
     // Another account, whose address alice can type but whose decks are not hers to change.
     bob = await terrarium.createAccount({ name: "bob" });
-    // Bob has a deck, written to his repository by another tool a day ago: he never comes to the app, which hears of him from the relay alone.
-    await saveDeck(
-      await signInWithPassword(
-        bob.endpoint,
-        bob.handle,
-        bob.password,
-        async (input) => terrarium.fetch(input)
-      ),
-      {
-        $type: "dev.mtgkit.test.deck",
-        name: ELSEWHERE,
-        slots: [
-          {
-            card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Consider" },
-            quantity: 4,
-            section: "mainboard"
-          }
-        ],
-        createdAt: new Date(Date.now() - 86_400_000).toISOString()
-      }
+    // Bob has a deck, written to his repository by another tool a day ago: he never comes to the app, which hears of him from the relay alone. The tool wrote the deck and nothing else: it keeps no versions of it.
+    const bobs = await signInWithPassword(
+      bob.endpoint,
+      bob.handle,
+      bob.password,
+      async (input) => terrarium.fetch(input)
     );
+    const written = await bobs.handle("/xrpc/com.atproto.repo.createRecord", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        repo: bob.did,
+        collection: DECK,
+        record: {
+          $type: DECK,
+          name: ELSEWHERE,
+          slots: [
+            {
+              card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Consider" },
+              quantity: 4,
+              section: "mainboard"
+            }
+          ],
+          createdAt: new Date(Date.now() - 86_400_000).toISOString()
+        }
+      })
+    });
+    if (!written.ok) {
+      throw new Error(`bob's deck was not written: ${await written.text()}`);
+    }
     signingKey = await generateClientAssertionKey("e2e", "ES256");
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
@@ -466,7 +477,7 @@ describe("keeping decks in your own account", () => {
     await terrarium.dispose();
   });
 
-  it("asks an account for its deck records and nothing else", async () => {
+  it("asks an account for its deck records, and the records of their versions, and nothing else", async () => {
     const metadata = await terrarium.fetch(
       new Request(`${origin}/oauth/client-metadata.json`)
     );
@@ -474,7 +485,7 @@ describe("keeping decks in your own account", () => {
     // What a person agrees to when they sign in. Anything wider here is something this app could do to their account that it has no use for.
     expect(
       v.parse(v.object({ scope: v.string() }), await metadata.json()).scope
-    ).toBe(`atproto repo?collection=${DECK}`);
+    ).toBe(`atproto repo?collection=${DECK}&collection=${DECK_VERSION}`);
   });
 
   it("sends someone who is not signed in to the front page to sign in", async () => {
@@ -1293,6 +1304,168 @@ describe("keeping decks in your own account", () => {
     expect(image).not.toBe(unfurled);
   });
 
+  it("keeps every save that changed a deck as a version of it, which its history lists, shows and goes back to", async () => {
+    const [saved] = await listDecks(repo, alice.did);
+    const rkey = saved?.uri.split("/").at(-1) ?? "";
+    const deckPath = `/at/${alice.did}/${rkey}`;
+    const versions = async (): Promise<ListedVersion[]> =>
+      (await listVersions(repo, alice.did, rkey)).versions;
+    const where = (): string => {
+      const { pathname, search } = new URL(page.url());
+      return decodeURIComponent(pathname) + search;
+    };
+    // Two saves changed the deck: the import that made it, and its new name. Each is a record of its own beside the deck, the later made from the earlier, and the deck says which of them it is at: that chain is what a history, and one day a merge, is read from.
+    const [renamed, first, ...more] = await versions();
+    expect(more).toEqual([]);
+    expect(first?.version).toMatchObject({
+      deck: rkey,
+      name: "Izzet Phoenix",
+      parents: []
+    });
+    expect(renamed?.version).toMatchObject({
+      deck: rkey,
+      name: "Phoenix, renamed",
+      parents: [{ uri: first?.uri, cid: first?.cid }]
+    });
+    expect(saved?.deck?.head).toMatchObject({
+      uri: renamed?.uri,
+      cid: renamed?.cid
+    });
+
+    // A save that changes nothing is no version, and no change to the deck. The editor offers no save of a draft that is the deck, so this is the save of a second tab whose change the first already saved: kept, a history would fill with versions that changed nothing, and the deck would say it was changed on a day it was not.
+    const status = await page.evaluate(
+      async ([address, body]) =>
+        (
+          await fetch(address, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body
+          })
+        ).status,
+      [
+        `${deckPath}/edit`,
+        JSON.stringify({
+          name: saved?.deck?.name,
+          slots: saved?.deck?.slots,
+          cid: saved?.cid
+        })
+      ] as const
+    );
+    expect(status).toBe(200);
+    await expect(versions()).resolves.toHaveLength(2);
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      { cid: saved?.cid, deck: { updatedAt: saved?.deck?.updatedAt } }
+    ]);
+
+    // The deck's page leads to its history: the versions, the last first, each saying what it changed in the one before it.
+    const entries = page.getByRole("main").locator("ol > li");
+    const history = async (): Promise<void> => {
+      await page.getByRole("link", { name: "History" }).click();
+      await page.getByRole("heading", { name: "History", level: 1 }).waitFor();
+    };
+    await history();
+    await expect(entries.count()).resolves.toBe(2);
+    await expect(entries.nth(0).textContent()).resolves.toContain(
+      "Renamed from Izzet Phoenix to Phoenix, renamed"
+    );
+    await entries.nth(0).getByText("Current").waitFor();
+    await entries.nth(1).getByText("The deck as it was first saved.").waitFor();
+    // The version the deck is at is not one to go back to.
+    await expect(
+      entries.nth(0).getByRole("button", { name: "Restore" }).count()
+    ).resolves.toBe(0);
+
+    // A version is seen as the deck was, on the deck's own page, which says that it is not the deck as it is and offers nothing that is done to the deck itself.
+    await entries.nth(1).getByRole("link", { name: "View" }).click();
+    await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+    await page.getByText(/^This is the deck as it was saved on /u).waitFor();
+    expect(where()).toBe(`${deckPath}?at=${first?.uri.split("/").at(-1)}`);
+    await expect(
+      page.getByRole("link", { name: "Edit the deck" }).count()
+    ).resolves.toBe(0);
+    await expect(page.getByRole("switch").count()).resolves.toBe(0);
+    await page.getByRole("link", { name: "See it as it is now" }).click();
+    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+    expect(where()).toBe(deckPath);
+
+    // Going back to a version is a save like any other: a new version, made from the one the deck was at. Nothing of the history is taken away by it, so going back can itself be gone back on.
+    const restore = async (entry: number, to: string): Promise<void> => {
+      await history();
+      await entries.nth(entry).getByRole("button", { name: "Restore" }).click();
+      await expect.poll(where).toBe(deckPath);
+      await page.getByRole("heading", { name: to }).waitFor();
+    };
+    await restore(1, "Izzet Phoenix");
+    // The list of everyone's decks is told, as it is of any save: it has the deck under the name it has gone back to.
+    await expect
+      .poll(async () => {
+        const said = await everyoneSays();
+        return [
+          said.includes("Izzet Phoenix"),
+          said.includes("Phoenix, renamed")
+        ];
+      })
+      .toEqual([true, false]);
+    const [back, ...before] = await versions();
+    expect(before).toEqual([renamed, first]);
+    expect(back?.version).toMatchObject({
+      name: "Izzet Phoenix",
+      parents: [{ uri: renamed?.uri, cid: renamed?.cid }],
+      message: expect.stringMatching(
+        /^Restored the version of \d{4}-\d{2}-\d{2}$/u
+      )
+    });
+    await expect(listDecks(repo, alice.did)).resolves.toMatchObject([
+      // Still the deck that was made then, with what a version does not hold: going back is to a list, not to another record.
+      {
+        uri: saved?.uri,
+        deck: {
+          name: "Izzet Phoenix",
+          createdAt: saved?.deck?.createdAt,
+          head: { uri: back?.uri, cid: back?.cid }
+        }
+      }
+    ]);
+    await history();
+    await expect(entries.count()).resolves.toBe(3);
+    await expect(entries.nth(0).textContent()).resolves.toMatch(
+      /Restored the version of .*Renamed from Phoenix, renamed to Izzet Phoenix/u
+    );
+
+    // The deck's first version is the deck as it now is again, and going back to it changes nothing, so nothing is written.
+    await entries.nth(2).getByRole("button", { name: "Restore" }).click();
+    await expect.poll(where).toBe(deckPath);
+    await expect(versions()).resolves.toHaveLength(3);
+
+    // And back to its new name, by going back on the going back.
+    await restore(1, "Phoenix, renamed");
+    await expect(versions()).resolves.toHaveLength(4);
+    await expect
+      .poll(async () => {
+        const said = await everyoneSays();
+        return [
+          said.includes("Phoenix, renamed"),
+          said.includes("Izzet Phoenix")
+        ];
+      })
+      .toEqual([true, false]);
+
+    // The versions are records as public as the deck, so its history is read by anyone who has its address, who is offered no going back.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    const shared = await visitor.newPage();
+    await shared.goto(`${origin}${deckPath}/history`);
+    const seen = shared.getByRole("main").locator("ol > li");
+    await expect(seen.count()).resolves.toBe(4);
+    await shared.getByText(`by @${alice.handle}`).waitFor();
+    await expect(
+      shared.getByRole("button", { name: "Restore" }).count()
+    ).resolves.toBe(0);
+    await expect(visitor.cookies(origin)).resolves.toEqual([]);
+    await visitor.close();
+  });
+
   it("changes a deck card by card, showing it as it would be, and writes nothing until it is saved", async () => {
     const [before] = await listDecks(repo, alice.did);
     const rkey = before?.uri.split("/").at(-1) ?? "";
@@ -1339,11 +1512,28 @@ describe("keeping decks in your own account", () => {
       .getByText(/^Your changes from .+ are back, unsaved\.$/u)
       .waitFor();
     await page.getByText("59 cards · 15 sideboard").waitFor();
-    await save();
-    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+    // What changed can be said with the save, behind a button that most saves go past. The note's own field saves by Enter, and the button says there is a note once there is one.
+    await page.getByRole("button", { name: "Add a note to this save" }).click();
+    await page.getByLabel("What changed?").fill("  One Opt fewer, for room ");
+    await page
+      .getByRole("button", { name: "Change the note on this save" })
+      .waitFor();
+    await page.keyboard.press("Enter");
 
     // Back on the deck's own page, at the address it is shared by.
-    expect(new URL(page.url()).pathname).toBe(`/at/${alice.did}/${rkey}`);
+    await expect
+      .poll(() => decodeURIComponent(new URL(page.url()).pathname))
+      .toBe(`/at/${alice.did}/${rkey}`);
+    await page.getByRole("heading", { name: "Phoenix, renamed" }).waitFor();
+    // The note is kept with the version the save made, where the deck's history shows it beside what the save changed.
+    const { versions } = await listVersions(repo, alice.did, rkey);
+    expect(versions[0]?.version.message).toBe("One Opt fewer, for room");
+    await page.getByRole("link", { name: "History" }).click();
+    const noted = page.getByRole("main").locator("ol > li").first();
+    await noted.getByText("One Opt fewer, for room").waitFor();
+    await noted.getByText("−1 Opt").waitFor();
+    await page.goBack();
+    await page.getByRole("link", { name: "Edit the deck" }).waitFor();
     const [saved, ...others] = await listDecks(repo, alice.did);
     // The same record, changed: a copy would leave the old deck behind, and break every link to it.
     expect(others).toEqual([]);
@@ -1677,6 +1867,108 @@ describe("keeping decks in your own account", () => {
       { deck: { name: "Phoenix, renamed" } }
     ]);
     await page.goto(`${origin}/at/${alice.did}/${rkey}`);
+  });
+
+  it("forks a deck into the account of whoever is signed in, as a deck of theirs that says for good what it was forked from", async () => {
+    const [mine] = await listDecks(repo, alice.did);
+    const rkey = mine?.uri.split("/").at(-1) ?? "";
+    const kept = await listVersions(repo, alice.did, rkey);
+    const [source] = await listDecks(
+      reader(bob.endpoint, async (input) => terrarium.fetch(input)),
+      bob.did
+    );
+    const from = `/at/${bob.did}/${source?.uri.split("/").at(-1)}`;
+    const forks = async (): Promise<ListedDeck[]> =>
+      (await listDecks(repo, alice.did)).filter(({ uri }) => uri !== mine?.uri);
+    const where = (): string =>
+      decodeURIComponent(new URL(page.url()).pathname);
+
+    // Someone who is not signed in has no account for a copy to be saved to, and is told so where they asked, with the way to sign in.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    const shared = await visitor.newPage();
+    await shared.goto(`${origin}${from}`);
+    await shared.getByRole("button", { name: "Fork" }).click();
+    await shared
+      .getByText(new RegExp(`^Sign in to fork ${ELSEWHERE}:`, "u"))
+      .waitFor();
+    await shared
+      .locator("#confirm-fork")
+      .getByRole("link", { name: "Sign in" })
+      .click();
+    await shared.getByLabel("Your handle").waitFor();
+    await expect(visitor.cookies(origin)).resolves.toEqual([]);
+    await visitor.close();
+
+    // Bob's deck, which another tool wrote and which keeps no versions, forked by alice. A fork writes a deck to an account, where anyone can see it, so the press of the button asks first.
+    await page.goto(`${origin}${from}`);
+    await page.getByRole("button", { name: "Fork" }).click();
+    await page.getByText(new RegExp(`^Fork ${ELSEWHERE}\\?`, "u")).waitFor();
+    await expect(forks()).resolves.toEqual([]);
+    await page.getByRole("button", { name: "Fork this deck" }).click();
+
+    // The copy is alice's, at an address of her own, to change as any deck of hers; and its page says which deck it was forked from, whose that is, and leads to it.
+    const credit = page.getByText(`Forked from ${ELSEWHERE} by @${bob.handle}`);
+    await credit.waitFor();
+    await page.getByRole("link", { name: "Edit the deck" }).waitFor();
+    await expect(
+      credit.getByRole("link", { name: ELSEWHERE }).getAttribute("href")
+    ).resolves.toBe(from);
+    const [fork, ...others] = await forks();
+    expect(others).toEqual([]);
+    const forkKey = fork?.uri.split("/").at(-1) ?? "";
+    expect(where()).toBe(`/at/${alice.did}/${forkKey}`);
+    // The record says what it was copied from as it was at that moment, by address and by content: bob's deck has no versions, so that is the deck's own record. The copy's first version is made from it, which is where a lineage across accounts is read from.
+    const origin_ = { uri: source?.uri, cid: source?.cid };
+    expect(fork?.deck).toMatchObject({
+      name: ELSEWHERE,
+      slots: source?.deck?.slots,
+      forkedFrom: origin_
+    });
+    expect(fork?.deck?.createdAt).not.toBe(source?.deck?.createdAt);
+    const { versions: forked } = await listVersions(repo, alice.did, forkKey);
+    expect(forked).toMatchObject([
+      { version: { deck: forkKey, name: ELSEWHERE, parents: [origin_] } }
+    ]);
+    expect(fork?.deck?.head).toMatchObject({
+      uri: forked[0]?.uri,
+      cid: forked[0]?.cid
+    });
+    await page.getByRole("link", { name: "History" }).click();
+    await page.getByText("The deck as it was forked.").waitFor();
+
+    // A version is its own deck's. At another deck's address it is no deck at all: shown there, it would be one deck's list under another's address, to be forked as that deck.
+    const first = kept.versions.at(-1);
+    const firstKey = first?.uri.split("/").at(-1);
+    const misplaced = await page.goto(
+      `${origin}/at/${alice.did}/${forkKey}?at=${firstKey}`
+    );
+    expect(misplaced?.status()).toBe(404);
+
+    // A deck as it was is forked as it was: the copy of alice's own deck's first version has that version's name and cards, and says that version is what it was made from.
+    await page.goto(`${origin}/at/${alice.did}/${rkey}?at=${firstKey}`);
+    await page.getByRole("button", { name: "Fork" }).click();
+    await page.getByRole("button", { name: "Fork this deck" }).click();
+    await page
+      .getByText(`Forked from Izzet Phoenix by @${alice.handle}`)
+      .waitFor();
+    const old = (await forks()).find(
+      ({ deck }) => deck?.name === "Izzet Phoenix"
+    );
+    expect(old?.deck).toMatchObject({
+      slots: first?.version.slots,
+      forkedFrom: { uri: first?.uri, cid: first?.cid }
+    });
+
+    // A deck deleted takes its versions with it, and no other deck's: left behind, they would be records of a deck nobody can reach, in an account whose owner was told the deck was gone.
+    await remove(ELSEWHERE);
+    await remove("Izzet Phoenix");
+    await expect(forks()).resolves.toEqual([]);
+    await expect(listVersions(repo, alice.did, forkKey)).resolves.toMatchObject(
+      { versions: [] }
+    );
+    await expect(listVersions(repo, alice.did, rkey)).resolves.toEqual(kept);
   });
 
   it("deletes a deck from the repository, once the person confirms, and what the browser kept for it with it", async () => {

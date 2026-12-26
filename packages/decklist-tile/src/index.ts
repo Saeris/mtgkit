@@ -17,13 +17,18 @@ export {
 } from "./view.ts";
 export type { Art, Board, DeckView, Face, Group, Row } from "./view.ts";
 export {
+  contentOf,
   deleteDeck,
   listDecks,
+  listVersions,
+  originOf,
   PdsError,
   publishTile,
   readDeck,
   readDeckVersion,
   reader,
+  readVersion,
+  sameDeck,
   saveDeck,
   shareTile,
   signIn,
@@ -32,8 +37,10 @@ export {
 } from "./pds.ts";
 export type {
   Call,
+  Content,
   Handler,
   ListedDeck,
+  ListedVersion,
   PublishedTile,
   Request,
   Session,

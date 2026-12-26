@@ -79,6 +79,33 @@
     font-size: 0.85rem;
   }
 
+  /* The note a save may carry, in the popover its button opens: a field, what it is for, and saving with it. */
+  .noting {
+    display: grid;
+    gap: 0.5rem;
+    inline-size: min(20rem, 100vw - 3rem);
+    padding: 0.25rem;
+
+    label {
+      font-weight: 600;
+    }
+
+    input {
+      min-height: 2.5rem;
+      padding: 0 0.6rem;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--bg);
+      color: var(--fg);
+      font: inherit;
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.8rem;
+    }
+  }
+
   /* What the page has to say about the draft: one brought back, or a save refused. */
   .note {
     grid-area: note;
@@ -1622,6 +1649,16 @@
 
     .state + * {
       margin-inline-start: auto;
+    }
+
+    /* The save button says "Save" and is still named "Save changes": with the note's button beside it, the whole name would put it on a third line of a phone's bar, which is a row of cards fewer. */
+    .rest {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: clip;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
 
     .find,

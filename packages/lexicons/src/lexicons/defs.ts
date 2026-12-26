@@ -1,6 +1,8 @@
 // dev.mtgkit.test.defs: the references and vocabularies the record lexicons share (SPEC.md §4.1). This prototype holds the part a deck needs; condition, money and the collection's entry source come with the binder.
 // Every vocabulary is a string with known values, which keeps it open: a value outside the list still validates, so a new Scryfall language or a new format does not invalidate anyone's records.
 import {
+  atUri,
+  cid,
   datetime,
   id,
   knownValues,
@@ -9,6 +11,15 @@ import {
   uri
 } from "@saeris/valicon";
 import * as v from "valibot";
+
+/** A record as it was at one moment: where it is, and the CID of what was there (com.atproto.repo.strongRef, which is the protocol's own and so in no document of this package). A record's CID is the hash of its content, so the reference names that content and no later one, as a commit's id does in git. */
+export const strongRef = v.pipe(
+  object("com.atproto.repo.strongRef", {
+    uri: v.pipe(v.string(), atUri()),
+    cid: v.pipe(v.string(), cid())
+  }),
+  v.description("A record as it was at one moment.")
+);
 
 // Scryfall ids are UUIDs written out: exactly 36 bytes. The shape is checked by codecs, not here, so that this schema accepts exactly what the published Lexicon accepts (SPEC.md §4.10, limitation 1).
 // oxlint-disable-next-line typescript/explicit-function-return-type -- a Valibot schema's type is what Valibot infers for it

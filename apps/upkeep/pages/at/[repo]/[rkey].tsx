@@ -1,6 +1,6 @@
 import { action, Link, useParams } from "@void/react";
-import { FilePenLine, Trash2 } from "lucide-react";
-import { useActionState, useSyncExternalStore } from "react";
+import { FilePenLine, History, Trash2 } from "lucide-react";
+import { useActionState } from "react";
 import { ago } from "../../../src/ago.ts";
 import { answered } from "../../../src/answered.ts";
 import { busy } from "../../../src/busy.ts";
@@ -8,32 +8,13 @@ import { deletedAt, keyOf, readKept } from "../../../src/draft.ts";
 import { filtersKey } from "../../../src/finding.ts";
 import { write } from "../../../src/keys/kept.ts";
 import styles from "../../decks/deck.module.css";
+import { Day } from "../../decks/_day";
+import { Fork } from "../../decks/_fork";
 import { useKept } from "../../decks/_kept";
 import { Share } from "../../decks/_share";
 import { Visibility } from "../../decks/_visibility";
 import { Banner, Deck } from "../../decks/_view";
 import type { Props } from "./[rkey].server";
-
-// The day by the server's clock, which is the one the server and the page's script, as it takes over what the server drew, can agree on: their clocks differ.
-const serversDay = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeZone: "UTC"
-});
-// And by the reader's own, which is the day they saved it on.
-const ownDay = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
-const unchanging = (): (() => void) => () => undefined;
-const taken = (): boolean => true;
-const notYet = (): boolean => false;
-
-/** The day of a moment, as the reader's own clock has it once the page's script has taken over. Until then it is the server's day, which for a deck saved in an evening west of Greenwich, or a morning east of it, is the day after or the day before. */
-const Day = ({ of }: { of: string }): React.JSX.Element => {
-  const own = useSyncExternalStore(unchanging, taken, notYet);
-  return (
-    <time dateTime={of}>
-      {(own ? ownDay : serversDay).format(new Date(of))}
-    </time>
-  );
-};
 
 /** What only the deck's owner is offered: editing it, its name and its list, on a page of its own, and deleting it, behind a popover that asks first. */
 const Manage = ({
@@ -123,11 +104,35 @@ const Unsaved = ({ did }: { did: string }): React.JSX.Element | null => {
   );
 };
 
+/** What a copy says it was copied from, under whose it is: the deck it was forked from, by its name as it was then and whose it is, which leads to it. A deck that can no longer be read (deleted, or its account gone, or its server not answering just now) is still said to have been one. */
+const Forked = ({
+  source
+}: {
+  source: NonNullable<Props["forked"]>["source"];
+}): React.JSX.Element => (
+  <p className="muted">
+    {source === null ? (
+      "Forked from a deck that cannot be found now"
+    ) : (
+      <>
+        {"Forked from "}
+        <Link href={`/at/${source.did}/${source.rkey}`}>
+          {source.name === "" ? "an unnamed deck" : source.name}
+        </Link>
+        {` by ${source.handle === undefined ? source.did : `@${source.handle}`}`}
+      </>
+    )}
+  </p>
+);
+
 const DeckPage = ({
   did,
   handle,
   rkey,
+  me,
   mine,
+  at,
+  forked,
   createdAt,
   updatedAt,
   view,
@@ -142,7 +147,7 @@ const DeckPage = ({
           <div className={styles.said}>
             <p className="muted">
               {/* Its owner knows whose it is, and is told when it was saved instead. */}
-              {mine ? (
+              {mine && at === null ? (
                 <>
                   {"Saved "}
                   <Day of={createdAt} />
@@ -157,20 +162,43 @@ const DeckPage = ({
                 `A deck by ${handle === undefined ? did : `@${handle}`}`
               )}
             </p>
+            {forked === null ? null : <Forked source={forked.source} />}
             {/* Who may see the deck is its owner's to know, and one day to change. */}
-            {mine ? <Visibility id="visibility" /> : null}
+            {mine && at === null ? <Visibility id="visibility" /> : null}
           </div>
           <div className={styles.buttons}>
-            <Share
-              view={view}
-              arena={arena}
-              path={`/at/${did}/${rkey}`}
-              by={handle === undefined ? undefined : `@${handle}`}
-            />
-            {mine ? <Manage did={did} name={view.name} /> : null}
+            {/* The deck as it was is not what its address leads to, so it is not what is shared; nor is it there to be edited or deleted. It can be copied, as the deck can, and the copy is of what the page shows. */}
+            {at === null ? (
+              <Share
+                view={view}
+                arena={arena}
+                path={`/at/${did}/${rkey}`}
+                by={handle === undefined ? undefined : `@${handle}`}
+              />
+            ) : null}
+            <Fork name={view.name} me={me} at={at?.key} />
+            <Link
+              href={`/at/${did}/${rkey}/history`}
+              className="button quiet icon"
+              aria-label="History"
+            >
+              <History aria-hidden />
+            </Link>
+            {mine && at === null ? <Manage did={did} name={view.name} /> : null}
           </div>
         </div>
-        {mine ? <Unsaved did={did} /> : null}
+        {at === null ? null : (
+          <div className={styles.notice}>
+            <output>
+              {"This is the deck as it was saved on "}
+              <Day of={at.saved} time />.
+            </output>
+            <Link href={`/at/${did}/${rkey}`} className="button quiet">
+              See it as it is now
+            </Link>
+          </div>
+        )}
+        {mine && at === null ? <Unsaved did={did} /> : null}
       </Banner>
     </Deck>
     {/* The record itself, for whoever is working on the app: the dev server shows where it is. */}

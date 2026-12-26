@@ -91,18 +91,27 @@ export const actions = {
       name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
       slots: v.array(slot),
       // The version of the deck the page was given, which is the one the draft was made from.
-      cid: v.pipe(v.string(), v.nonEmpty())
+      cid: v.pipe(v.string(), v.nonEmpty()),
+      // What its owner says changed, kept with the version this save makes (the deck's history shows it).
+      message: v.optional(
+        v.pipe(
+          v.string(),
+          v.trim(),
+          v.maxGraphemes(300, "Keep the note to 300 characters.")
+        )
+      )
     })
-  })(async (c, { body: { name, slots, cid } }) => {
+  })(async (c, { body: { name, slots, cid, message } }) => {
     const { account, rkey } = ownDeck(c);
+    let changed;
     try {
-      await updateDeck(
+      ({ changed } = await updateDeck(
         account,
         rkey,
         (before) => ({ ...before, name, slots }),
         new Date().toISOString(),
-        { from: cid }
-      );
+        { from: cid, ...(message ? { message } : {}) }
+      ));
     } catch (error) {
       // Another app, or another tab of this one, changed the deck after this page read it. Saved, the draft would undo that change unseen.
       if (error instanceof PdsError && error.code === "InvalidSwap") {
@@ -113,7 +122,10 @@ export const actions = {
       }
       throw error;
     }
-    await everyone.changed(account.did);
+    // A save that changed nothing wrote nothing (`updateDeck`), and there is nothing new for the list of everyone's decks to read.
+    if (changed) {
+      await everyone.changed(account.did);
+    }
     // Back to the deck's page, which shows it as it now is.
     return c.redirect(`/at/${account.did}/${rkey}`);
   }),

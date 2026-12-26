@@ -1,0 +1,81 @@
+{
+  "lexicon": 1,
+  "id": "dev.mtgkit.test.deckVersion",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A Magic: The Gathering decklist as it was at one save: the whole deck, and the versions it was made from.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "deck",
+          "parents",
+          "slots",
+          "createdAt"
+        ],
+        "properties": {
+          "deck": {
+            "type": "string",
+            "format": "record-key",
+            "description": "The record key of the dev.mtgkit.test.deck this is a version of, in the same repository."
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "com.atproto.repo.strongRef"
+            },
+            "maxLength": 8,
+            "description": "What this version was made from. None for a deck's first version. For a change, the version before it. For the first version of a fork, what was forked, in whichever repository that is: a version of another deck, or that deck's own record where it had no versions."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1280,
+            "maxGraphemes": 128,
+            "description": "Deck name."
+          },
+          "format": {
+            "type": "ref",
+            "ref": "dev.mtgkit.test.defs#format"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 30000,
+            "maxGraphemes": 3000,
+            "description": "Plain text."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 640,
+              "maxGraphemes": 64
+            },
+            "maxLength": 32,
+            "description": "Deck-level tags."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "ref",
+              "ref": "dev.mtgkit.test.deck#slot"
+            },
+            "maxLength": 2000,
+            "description": "The cards, in source order. Array order is meaningful, and an empty deck is valid."
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 3000,
+            "maxGraphemes": 300,
+            "description": "What changed, in the words of whoever changed it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

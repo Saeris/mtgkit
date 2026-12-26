@@ -5,7 +5,15 @@ import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
-import { Keyboard, Minus, Plus, Redo2, Undo2 } from "lucide-react";
+import {
+  Keyboard,
+  MessageSquarePlus,
+  MessageSquareText,
+  Minus,
+  Plus,
+  Redo2,
+  Undo2
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -516,6 +524,8 @@ const Editor = ({
   );
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // What the person says changed, kept with the version this save makes, which the deck's history shows. Nothing, unless they open the note and write one.
+  const [note, setNote] = useState("");
   const draft = history.present;
   const dirty = !same(draft, base);
   const key = keyOf(did, rkey);
@@ -1266,7 +1276,12 @@ const Editor = ({
         inTurn(async () =>
           action("/at/[repo]/[rkey]/edit?default", {
             params: { repo, rkey },
-            data: { name: sent.name, slots: sent.slots, cid: from }
+            data: {
+              name: sent.name,
+              slots: sent.slots,
+              cid: from,
+              ...(note.trim() === "" ? {} : { message: note.trim() })
+            }
           })
         )
       );
@@ -1287,10 +1302,23 @@ const Editor = ({
     } finally {
       setSaving(false);
     }
-  }, [repo, rkey, did, draft, from, key, base, inTurn]);
+  }, [repo, rkey, did, draft, note, from, key, base, inTurn]);
   const send = useCallback(() => {
     void save();
   }, [save]);
+  const noted = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    setNote(event.target.value);
+  }, []);
+  // The note's own form, sent by Enter in its field or by its button: the deck is saved, with the note.
+  const sendNoted = useCallback(
+    (event: React.SubmitEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!saving) {
+        send();
+      }
+    },
+    [saving, send]
+  );
   // Asked for by the keys, which work from inside a field: a number still in its field is done first, by the field being left and come back to, and the deck is saved a frame later, as the deck it is once it has that number.
   const saves = useRef<() => void>(undefined);
   useEffect(() => {
@@ -1381,6 +1409,47 @@ const Editor = ({
               <button type="button" className="button quiet" onClick={discard}>
                 Discard
               </button>
+              {/* A word on what changed, for the deck's history, which most saves go without: behind a button, so that it is no line of the page and nothing to get past on the way to saving. The button says whether there is one. */}
+              <button
+                type="button"
+                className="button quiet icon end"
+                aria-label={
+                  note.trim() === ""
+                    ? "Add a note to this save"
+                    : "Change the note on this save"
+                }
+                popoverTarget="save-note"
+              >
+                {note.trim() === "" ? (
+                  <MessageSquarePlus aria-hidden />
+                ) : (
+                  <MessageSquareText aria-hidden />
+                )}
+              </button>
+              <div id="save-note" popover="auto" className={styles.share}>
+                <form className={space.noting} onSubmit={sendNoted}>
+                  <label htmlFor="note">What changed?</label>
+                  <input
+                    id="note"
+                    maxLength={300}
+                    autoComplete="off"
+                    aria-describedby="note-help"
+                    value={note}
+                    onChange={noted}
+                  />
+                  <p id="note-help" className="muted">
+                    Optional. Kept with this version in the deck’s history,
+                    which anyone can read.
+                  </p>
+                  <button
+                    type="submit"
+                    className="button"
+                    aria-disabled={saving ? true : undefined}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </button>
+                </form>
+              </div>
               {/* Not disabled while it saves, which would take the keys off it (src/busy.ts): it says it cannot be pressed, and is not. */}
               <button
                 type="button"
@@ -1388,7 +1457,13 @@ const Editor = ({
                 aria-disabled={saving ? true : undefined}
                 onClick={saving ? undefined : send}
               >
-                {saving ? "Saving…" : "Save changes"}
+                {saving ? (
+                  "Saving…"
+                ) : (
+                  <>
+                    Save<span className={space.rest}> changes</span>
+                  </>
+                )}
               </button>
             </>
           ) : (

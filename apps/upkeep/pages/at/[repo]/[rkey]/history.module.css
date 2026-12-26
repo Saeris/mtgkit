@@ -1,0 +1,130 @@
+@layer components {
+  /* A deck's history: its versions down the page, the last saved first, each a line across the window where there is the room for one. */
+  .page {
+    display: grid;
+    gap: 1.5rem;
+
+    /* A card that came and one that went, by the sign before its count and, for whoever sees them, a colour each: the page's own, lightened or darkened with the scheme. */
+    --came: light-dark(oklch(0.42 0.12 150), oklch(0.82 0.13 150));
+    --went: var(--danger);
+  }
+
+  .head {
+    display: grid;
+    gap: 0.25rem;
+
+    > p {
+      margin: 0;
+    }
+  }
+
+  .versions {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border-block-start: 1px solid var(--border);
+    list-style: none;
+  }
+
+  /* When, what and what to do with it: one under another on a narrow window, and side by side on a wide one, where what changed has the room between the other two. */
+  .version {
+    display: grid;
+    gap: 0.6rem 2rem;
+    padding-block: 1rem;
+    border-block-end: 1px solid var(--border);
+
+    @media (width >= 56rem) {
+      grid-template-columns: 15rem minmax(0, 1fr) auto;
+      align-items: start;
+    }
+  }
+
+  .when {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    font-weight: 600;
+
+    > :global(.muted) {
+      flex-basis: 100%;
+      font-size: 0.85rem;
+      font-weight: 400;
+    }
+  }
+
+  /* The version the deck is at. */
+  .current {
+    padding: 0.05rem 0.5rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 1rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .what {
+    display: grid;
+    gap: 0.5rem;
+
+    > p {
+      margin: 0;
+    }
+  }
+
+  /* What the deck's owner said of the change, in their words. */
+  .message {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  /* The cards that came and went, in as many columns as the window has the room for: a deck rebuilt is a long list. */
+  .changes {
+    columns: 15rem;
+    column-gap: 2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.92rem;
+    font-variant-numeric: tabular-nums;
+
+    > li {
+      break-inside: avoid;
+      padding-block: 0.1rem;
+    }
+  }
+
+  /* A line that says something of the whole deck, which has the list's whole width: in one of its columns, a long name is broken where a card's would be. */
+  .whole {
+    column-span: all;
+  }
+
+  .added {
+    color: var(--came);
+  }
+
+  .removed {
+    color: var(--went);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 0.5rem;
+
+    :global(.button) {
+      min-height: 2.25rem;
+      padding-inline: 0.8rem;
+    }
+  }
+
+  .restore {
+    display: grid;
+    gap: 0.5rem;
+
+    > p {
+      margin: 0;
+      max-inline-size: 16rem;
+    }
+  }
+}
