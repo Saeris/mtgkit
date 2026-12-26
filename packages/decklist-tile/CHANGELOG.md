@@ -1,5 +1,16 @@
 # Changelog
 
+
+## 0.2.0
+<sub>2026-12-26</sub>
+
+- [#146](https://github.com/Saeris/mtgkit/pull/146)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  Decks keep their history on the PDS. `saveDeck` writes a deck's first version with it, and takes `{ forkedFrom }` to make a copy that says what it was copied from (`originOf` gives that from a deck read with `readDeckVersion`). `updateDeck` writes a version for each change, made from the one before, with an optional `message`, and now writes nothing at all when the change leaves the deck the same deck: its result says which with `changed`. `deleteDeck` deletes a deck's versions with it, in one write. New: `listVersions` and `readVersion` to read a deck's history, `contentOf` and `sameDeck` to compare two decks or versions, and the `Content` and `ListedVersion` types. Signing in with OAuth, ask for the `dev.mtgkit.test.deckVersion` collection as well as the deck's.
+- [#147](https://github.com/Saeris/mtgkit/pull/147)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  The tile is drawn as the picture a link to a deck unfurls with, whole and interactive: the deck's name in Beleren over its art, its colours and size, a mana curve by card type, and the whole list by type, each group beside its type's colour, with no name cut short. `buildTile` takes a fourth argument, `{ art, by, legal }`: the bytes of the cover's art, which the tile carries as a file and credits to its artist, whose deck it is, and the formats it is legal in. All are optional, and a tile given none has no art and says nothing of formats. A deck's commanders are named under its name. The colour band is along the tile's foot. New type: `TileOptions`.
+- [#150](https://github.com/Saeris/mtgkit/pull/150)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  A tile can be made and kept where there is no disk, a Worker included. New entry `@mtgkit/decklist-tile/tile`: `drawTile(deck, catalogue, assets, saved?, shown?)` is `buildTile` with the tile's own files handed to it (`TileAssets`), and `tileAssets()`, from the Node entry, reads them from disk. The package's `files/tile.css` and `files/tile.js` can be imported for it. `publishTile` takes a record key as its fourth argument and writes the tile there, over the one that was there, so that a deck has one tile; `removeTile(account, rkey)` takes it away.
+
 ## 0.1.0
 <sub>2026-12-23</sub>
 

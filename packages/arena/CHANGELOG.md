@@ -1,5 +1,11 @@
 # Changelog
 
+
+## 0.1.1
+<sub>2026-12-26</sub>
+
+- *(patch)* Updated dependency `@mtgkit/lexicons` v0.2.0
+
 ## 0.1.0
 <sub>2026-12-23</sub>
 
