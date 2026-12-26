@@ -7,7 +7,8 @@ const Decks = ({ decks }: Props): React.JSX.Element => (
     <div className={styles.head}>
       <h1>Public decks</h1>
       <p className="muted">
-        Decks people have saved to their own accounts, the last saved first.
+        Decks people have saved to their own accounts that are legal in at least
+        one format, the last saved first.
       </p>
     </div>
     <Everyone decks={decks} />
