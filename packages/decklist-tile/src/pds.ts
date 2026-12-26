@@ -502,11 +502,16 @@ export interface PublishedTile extends StrongRef {
   manifestCid: string;
 }
 
-/** Publishes a tile: every file as a blob, then the record that lists them. `now` is the record's `createdAt`. */
+/**
+ * Publishes a tile: every file as a blob, then the record that lists them. `now` is the record's `createdAt`.
+ *
+ * With `rkey`, the record is written at that key, over whatever tile was there: a tile that stands for one thing, as a deck's does, is kept at one address and is that thing as it now is, where a new record each time would leave every tile it ever had in the repository. A tile's key is a TID, as a deck's is (`tid`), so a deck's own key will do.
+ */
 export const publishTile = async (
   account: Session,
   tile: Tile,
-  now: string
+  now: string,
+  rkey?: string
 ): Promise<PublishedTile> => {
   const resources = await Promise.all(
     [...tile.files].map(async ([path, { bytes, contentType }]) => {
@@ -540,12 +545,32 @@ export const publishTile = async (
     resources: Object.fromEntries(resources)
   };
   const manifestCid = toString(await create(CODEC_DCBOR, encode(manifest)));
-  const reference = await createRecord(account, TILE, {
-    cid: manifestCid,
-    tile: manifest,
-    createdAt: now
-  });
+  const record = { cid: manifestCid, tile: manifest, createdAt: now };
+  const reference =
+    rkey === undefined
+      ? await createRecord(account, TILE, record)
+      : v.parse(
+          strongRef,
+          await procedure(account.handle, "com.atproto.repo.putRecord", {
+            repo: account.did,
+            collection: TILE,
+            rkey,
+            record: { $type: TILE, ...record }
+          })
+        );
   return { ...reference, manifestCid };
+};
+
+/** Takes away the tile at `rkey`. One that is not there is left not there: a PDS answers the same for both. Its files go when the PDS next clears the blobs no record names. */
+export const removeTile = async (
+  account: Session,
+  rkey: string
+): Promise<void> => {
+  await procedure(account.handle, "com.atproto.repo.deleteRecord", {
+    repo: account.did,
+    collection: TILE,
+    rkey
+  });
 };
 
 export interface Share {

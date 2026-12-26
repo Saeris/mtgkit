@@ -23,11 +23,12 @@ export default defineConfig({
     }
   },
   pack: {
-    // `decks` is the part a Worker or a browser can run (src/decks.ts), and `view` the part of that a page needs to show a deck, with nothing of a PDS in it.
+    // `decks` is the part a Worker or a browser can run (src/decks.ts), `view` the part of that a page needs to show a deck, with nothing of a PDS in it, and `tile` what makes and publishes a tile from files it is handed (src/tiles.ts).
     entry: {
       index: "src/index.ts",
       decks: "src/decks.ts",
-      view: "src/view.ts"
+      view: "src/view.ts",
+      tile: "src/tiles.ts"
     },
     // No source maps in the tarball: declaration maps would point at src/, which is not published. Turning them off here also drops the JavaScript maps, which the unminified output does not need.
     dts: { sourcemap: false }

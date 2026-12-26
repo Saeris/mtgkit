@@ -1,9 +1,7 @@
 // A deck record as a Web Tile (https://dasl.ing/tiles.html): the manifest and every file the tile is made of. A tile runs with no network, so the page is written out in full here, with the deck's cards, the symbols of their mana costs and the Arena export inside it, and it reads without its script.
 // It is the picture a link to the deck unfurls with (apps/upkeep, src/preview-picture.tsx), whole and to be used: the deck's name over the art of the card that stands for it, its colours, size and formats, its commanders, its mana curve by card type, and its list by type beside each type's colour. Where the picture has room for some of a list, the tile has all of it, and each card opens to what it says.
 // Card names, costs, types and text come from the catalogue: the tile is a view of the record, made when it is shared, and the record itself travels in the tile as /deck.json. The cards' pictures are not in it: a tile's frame loads nothing from outside the tile, and a picture for every card makes a tile slow to start. The one piece of art it has is given to it as bytes (`art`). Each card links to its printing on Scryfall, which the tile's host opens if it chooses to.
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { join } from "node:path";
+// Nothing here reads a file: the tile's own files are handed to `drawTile` (`TileAssets`), so that it draws wherever it is run, a Worker included. `buildTile` (build.ts) is the same with the files read from disk, for Node.
 import { exportArena } from "@mtgkit/arena/deck";
 import type { Deck } from "@mtgkit/lexicons";
 import { renderToString, resolveSymbol } from "@mtgkit/mana";
@@ -38,10 +36,21 @@ export interface TileOptions {
   legal?: readonly string[];
 }
 
-const require = createRequire(import.meta.url);
-// The tile's stylesheet and script are published as they are, in src/tile, which is one folder up and over from this module and from the built one (dist) alike.
-const asset = (name: string): string =>
-  readFileSync(join(import.meta.dirname, "..", "src", "tile", name), "utf8");
+/** The files every tile carries, which are the same whatever the deck: `drawTile` is handed them, as text and bytes, by whoever can read them where it runs. `tileAssets()` reads them from disk, in Node; a bundler imports them (`…/tile.css?raw` in Vite, and so on). */
+export interface TileAssets {
+  /** The tile's stylesheet: this package's `@mtgkit/decklist-tile/files/tile.css`. */
+  css: string;
+  /** The tile's script: this package's `@mtgkit/decklist-tile/files/tile.js`. */
+  script: string;
+  /** The stylesheet of the mana symbols: `@mtgkit/mana/css`. */
+  mana: string;
+  /** The mana symbols' sprite, `@mtgkit/mana/sprite.svg`, whole: a tile carries only the glyphs it draws, cut from it. */
+  sprite: string;
+  /** The face the deck's name is set in, a WOFF2: `@mtgkit/beleren/files/beleren-latin-700-normal.woff2`. */
+  face: Uint8Array<ArrayBuffer>;
+  /** The marks a tile's icon is one of, as SVG, by the letter of the colour each stands for: `@mtgkit/mana/svg/w.svg`, and so on for `u`, `b`, `r`, `g` and `c`, which is the mark of a deck with no colour. */
+  marks: Readonly<Record<string, string>>;
+}
 
 const escape = (text: string): string =>
   text
@@ -97,10 +106,11 @@ const encode = (text: string): Uint8Array<ArrayBuffer> =>
 const check =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** Builds the tile for `deck`. `saved` is where the deck record is, once it has been saved: its `uri`, or the `{ uri, cid }` that saveDeck(), updateDeck() and listDecks() give, whose CID names the version of the record the tile shows. With the CID, the tile checks the record on a host that speaks the proposed `atproto` tiles protocol, and says when it has changed or gone since. `shown` is what the tile shows besides: the deck's art, whose it is, and the formats it is legal in. */
-export const buildTile = (
+/** Draws the tile for `deck`, from the files every tile carries (`assets`). `saved` is where the deck record is, once it has been saved: its `uri`, or the `{ uri, cid }` that saveDeck(), updateDeck() and listDecks() give, whose CID names the version of the record the tile shows. With the CID, the tile checks the record on a host that speaks the proposed `atproto` tiles protocol, and says when it has changed or gone since. `shown` is what the tile shows besides: the deck's art, whose it is, and the formats it is legal in. */
+export const drawTile = (
   deck: Deck,
   catalogue: Catalogue,
+  assets: TileAssets,
   saved?: string | StrongRef,
   { art, by, legal = [] }: TileOptions = {}
 ): Tile => {
@@ -215,10 +225,6 @@ ${boards.join("\n")}
 `;
 
   // The tile's sprite holds only the glyphs its page draws (a hybrid cost draws its two colours' glyphs), cut from the package's.
-  const sprite = readFileSync(
-    require.resolve("@mtgkit/mana/sprite.svg"),
-    "utf8"
-  );
   const glyphs = [
     ...new Set(
       [...page.matchAll(/href="\/mana\.svg#(?<id>[^"]+)"/g)].flatMap(
@@ -227,7 +233,8 @@ ${boards.join("\n")}
     )
   ].flatMap(
     (id) =>
-      new RegExp(`<symbol id="${id}"[^]*?</symbol>`).exec(sprite)?.[0] ?? []
+      new RegExp(`<symbol id="${id}"[^]*?</symbol>`).exec(assets.sprite)?.[0] ??
+      []
   );
   const [firstColour = "c"] = colours;
   const mark = resolveSymbol(`{${firstColour}}`)?.icon ?? "c";
@@ -237,23 +244,21 @@ ${boards.join("\n")}
     [
       "/tile.css",
       {
-        bytes: encode(asset("tile.css")),
+        bytes: encode(assets.css),
         contentType: "text/css; charset=utf-8"
       }
     ],
     [
       "/tile.js",
       {
-        bytes: encode(asset("tile.js")),
+        bytes: encode(assets.script),
         contentType: "text/javascript; charset=utf-8"
       }
     ],
     [
       "/mana.css",
       {
-        bytes: encode(
-          readFileSync(require.resolve("@mtgkit/mana/css"), "utf8")
-        ),
+        bytes: encode(assets.mana),
         contentType: "text/css; charset=utf-8"
       }
     ],
@@ -270,11 +275,7 @@ ${boards.join("\n")}
     [
       "/beleren.woff2",
       {
-        bytes: new Uint8Array(
-          readFileSync(
-            require.resolve("@mtgkit/beleren/files/beleren-latin-700-normal.woff2")
-          )
-        ),
+        bytes: assets.face,
         contentType: "font/woff2"
       }
     ],
@@ -282,9 +283,7 @@ ${boards.join("\n")}
     [
       "/icon.svg",
       {
-        bytes: new Uint8Array(
-          readFileSync(require.resolve(`@mtgkit/mana/svg/${mark}.svg`))
-        ),
+        bytes: encode(assets.marks[mark] ?? assets.marks["c"] ?? ""),
         contentType: "image/svg+xml"
       }
     ],
