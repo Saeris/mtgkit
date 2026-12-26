@@ -18,6 +18,7 @@ import {
   type Catalogue,
   type Handler
 } from "@mtgkit/decklist-tile/decks";
+import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import {
   createTerrarium,
@@ -369,6 +370,57 @@ const keysOn = async (): Promise<string> =>
 /** Whether an address is the one a deck with no cards is started at, from whichever page. */
 const starts = (address: URL): boolean => address.search === "?start";
 
+const tileRecord = v.object({
+  value: v.object({
+    tile: v.object({
+      name: v.string(),
+      resources: v.record(
+        v.string(),
+        v.object({ src: v.object({ ref: v.object({ $link: v.string() }) }) })
+      )
+    })
+  })
+});
+
+/** The Web Tile alice's repository has for her deck at `rkey`, as anyone reads it: its name, its files by their paths, and what one of them holds. Nothing, where the deck has none. The app makes it behind a save, so it is asked for until it is as expected. */
+const tileOf = async (
+  rkey: string
+): Promise<
+  | { name: string; files: string[]; read: (path: string) => Promise<string> }
+  | undefined
+> => {
+  const found = await terrarium.fetch(
+    new Request(
+      `${alice.endpoint}/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: alice.did, collection: TILE, rkey }).toString()}`
+    )
+  );
+  if (!found.ok) {
+    return undefined;
+  }
+  const { tile } = v.parse(tileRecord, await found.json()).value;
+  return {
+    name: tile.name,
+    files: Object.keys(tile.resources).toSorted(),
+    read: async (path) => {
+      const blob = await terrarium.fetch(
+        new Request(
+          `${alice.endpoint}/xrpc/com.atproto.sync.getBlob?${new URLSearchParams({ did: alice.did, cid: tile.resources[path]?.src.ref.$link ?? "" }).toString()}`
+        )
+      );
+      return blob.text();
+    }
+  };
+};
+
+/** The key of alice's one deck. */
+const deckKey = async (): Promise<string> => {
+  const [deck] = await listDecks(repo, alice.did);
+  return deck?.uri.split("/").at(-1) ?? "";
+};
+
+// How long a tile is waited for: it is made behind a save, and tried once more five seconds on where the deck's cards were not yet kept (durable-objects/account.ts).
+const TILE_WAIT = { timeout: 20_000, interval: 250 };
+
 /** What the list of everyone's decks says, as the server draws it for anyone. */
 const everyoneSays = async (): Promise<string> => {
   const everyone = await terrarium.fetch(new Request(`${origin}/decks`));
@@ -479,7 +531,7 @@ describe("keeping decks in your own account", () => {
     await terrarium.dispose();
   });
 
-  it("asks an account for its deck records, and the records of their versions, and nothing else", async () => {
+  it("asks an account for its deck records, the records of their versions and their tiles, and nothing else", async () => {
     const metadata = await terrarium.fetch(
       new Request(`${origin}/oauth/client-metadata.json`)
     );
@@ -487,7 +539,10 @@ describe("keeping decks in your own account", () => {
     // What a person agrees to when they sign in. Anything wider here is something this app could do to their account that it has no use for.
     expect(
       v.parse(v.object({ scope: v.string() }), await metadata.json()).scope
-    ).toBe(`atproto repo?collection=${DECK}&collection=${DECK_VERSION}`);
+    ).toBe(
+      // A tile is a record and the files it lists, which are of several types: a page, a face, a picture.
+      `atproto repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE} blob?accept=*/*`
+    );
   });
 
   it("sends someone who is not signed in to the front page to sign in", async () => {
@@ -928,6 +983,54 @@ describe("keeping decks in your own account", () => {
     await visitor.close();
   });
 
+  it("publishes the tile of a deck that can be played to its owner's repository, at the deck's own key", async () => {
+    // A Web Tile is the deck as an app that knows tiles shows it, where a link would be a picture. Nobody asks for one: the app keeps it for every deck that is legal in a format, from the save that made the deck so, in the account the deck is in.
+    const [deck] = await listDecks(repo, alice.did);
+    const rkey = await deckKey();
+    await expect
+      .poll(async () => (await tileOf(rkey))?.name, TILE_WAIT)
+      .toBe("Izzet Phoenix");
+    const tile = await tileOf(rkey);
+    // The whole of it is in her repository: its page, the record it was made from, and what the page draws with, the art of the deck's cover among it.
+    expect(tile?.files).toEqual([
+      "/",
+      "/art",
+      "/beleren.woff2",
+      "/deck.json",
+      "/icon.svg",
+      "/mana.css",
+      "/mana.svg",
+      "/tile.css",
+      "/tile.js"
+    ]);
+    // It is the deck as it was saved, and says which version of it that is, so that a host can tell its reader when the deck has changed since.
+    expect(JSON.parse((await tile?.read("/deck.json")) ?? "")).toEqual({
+      uri: deck?.uri,
+      cid: deck?.cid,
+      record: structuredClone(deck?.deck)
+    });
+    const drawn = (await tile?.read("/")) ?? "";
+    expect(drawn).toContain(`Deck by @${alice.handle}`);
+    expect(drawn).toMatch(/<span class="legal">.*Pioneer<\/span>/u);
+    // The glyphs its costs draw are cut from the app's own sprite of them, which is not in the Worker but among its static files.
+    await expect(tile?.read("/mana.svg")).resolves.toContain(
+      '<symbol id="ms-u"'
+    );
+    // And the files every tile has are the real ones, out of the Worker's bundle: a stylesheet that names its face, and the face.
+    await expect(tile?.read("/tile.css")).resolves.toContain("@font-face");
+    await expect(tile?.read("/beleren.woff2")).resolves.toMatch(/^wOF2/u);
+    // One tile, for her one deck.
+    const all = await terrarium.fetch(
+      new Request(
+        `${alice.endpoint}/xrpc/com.atproto.repo.listRecords?${new URLSearchParams({ repo: alice.did, collection: TILE }).toString()}`
+      )
+    );
+    expect(
+      v.parse(v.object({ records: v.array(v.unknown()) }), await all.json())
+        .records
+    ).toHaveLength(1);
+  });
+
   it("shows a deck whose pictures do not arrive as a deck that has none", async () => {
     // On 12 December 2026 Scryfall's image host refused every connection while its API still named the pictures. The art was a broken frame then, and a card kept an empty place for its picture. The app keeps a copy of every picture it has had, but one it has never had cannot be had while the host is down: it answers with an error, which no browser keeps, so that the next page asks again.
     imageHost.down = true;
@@ -1296,6 +1399,10 @@ describe("keeping decks in your own account", () => {
       })
       .toEqual([true, false]);
 
+    // Its tile is the deck as it now is, at the same key: written over, and not one more tile beside the old.
+    await expect
+      .poll(async () => (await tileOf(await deckKey()))?.name, TILE_WAIT)
+      .toBe("Phoenix, renamed");
     const [saved, ...others] = await listDecks(repo, alice.did);
     // The same record, changed: a copy under the new name would leave the old deck behind in the account.
     expect(others).toEqual([]);
@@ -1557,6 +1664,10 @@ describe("keeping decks in your own account", () => {
         .replace("Name Izzet Phoenix", "Name Phoenix, renamed")
         .replace("4 Opt (XLN) 65", "3 Opt (XLN) 65")
     );
+    // A card short of sixty, the deck is legal nowhere, and a tile that said it was legal in Pioneer is taken away, as the deck is from the list of everyone's.
+    await expect
+      .poll(async () => tileOf(await deckKey()), TILE_WAIT)
+      .toBeUndefined();
     // Still the deck that was made then, changed now.
     expect(saved?.deck).toMatchObject({ createdAt: before?.deck?.createdAt });
     expect(saved?.deck?.updatedAt).not.toBe(before?.deck?.updatedAt);
@@ -1974,11 +2085,18 @@ describe("keeping decks in your own account", () => {
       slots: first?.version.slots,
       forkedFrom: { uri: first?.uri, cid: first?.cid }
     });
+    // A fork that can be played has a tile of its own from the moment it is made, as any deck of hers has. The copy of bob's four cards has none.
+    const oldKey = old?.uri.split("/").at(-1) ?? "";
+    await expect
+      .poll(async () => (await tileOf(oldKey))?.name, TILE_WAIT)
+      .toBe("Izzet Phoenix");
+    await expect(tileOf(forkKey)).resolves.toBeUndefined();
 
     // A deck deleted takes its versions with it, and no other deck's: left behind, they would be records of a deck nobody can reach, in an account whose owner was told the deck was gone.
     await remove(ELSEWHERE);
     await remove("Izzet Phoenix");
     await expect(forks()).resolves.toEqual([]);
+    await expect.poll(async () => tileOf(oldKey), TILE_WAIT).toBeUndefined();
     await expect(listVersions(repo, alice.did, forkKey)).resolves.toMatchObject(
       { versions: [] }
     );
@@ -2030,6 +2148,11 @@ describe("keeping decks in your own account", () => {
       .click();
     await page.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
     await expect.poll(everyoneSays).toContain("Izzet Phoenix");
+    // And one to have a tile again.
+    const doomedKey = await deckKey();
+    await expect
+      .poll(async () => (await tileOf(doomedKey))?.name, TILE_WAIT)
+      .toBe("Izzet Phoenix");
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
@@ -2044,6 +2167,8 @@ describe("keeping decks in your own account", () => {
         return [said.includes("Public decks"), said.includes("Phoenix")];
       })
       .toEqual([true, false]);
+    // Its tile goes with it: left in her repository, it would be shown wherever tiles are as a deck she no longer has.
+    await expect.poll(async () => tileOf(doomedKey), TILE_WAIT).toBeUndefined();
     // Nothing is left of it here either: unsaved changes kept for a deck that is gone would be promised to whoever is signed out, with no deck to go on with.
     await expect.poll(keptFor).toEqual([]);
   });
