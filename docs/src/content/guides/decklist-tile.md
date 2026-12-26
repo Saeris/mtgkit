@@ -46,11 +46,12 @@ const view = viewDeck(deck, catalogue); // its name, colours, mana curve and boa
 
 ## Entry points
 
-| Entry                         | Runs in                    | What it has                                                                                               |
-| ----------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `@mtgkit/decklist-tile/view`  | anywhere                   | What a view of a deck shows, and the deck as plain text and as Markdown. Nothing of a PDS or of Scryfall. |
-| `@mtgkit/decklist-tile/decks` | anywhere, Workers included | The view, the card lookups, and decks on a PDS.                                                           |
-| `@mtgkit/decklist-tile`       | Node                       | All of that, and tiles: building one reads the tile's own files from disk.                                |
+| Entry                         | Runs in                    | What it has                                                                                                       |
+| ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `@mtgkit/decklist-tile/view`  | anywhere                   | What a view of a deck shows, and the deck as plain text and as Markdown. Nothing of a PDS or of Scryfall.         |
+| `@mtgkit/decklist-tile/decks` | anywhere, Workers included | The view, the card lookups, and decks on a PDS.                                                                   |
+| `@mtgkit/decklist-tile/tile`  | anywhere, Workers included | A tile drawn from files it is handed, and its record on a PDS: published, published again at one key, taken away. |
+| `@mtgkit/decklist-tile`       | Node                       | All of that, and `buildTile`, which reads the tile's own files from disk.                                         |
 
 ## Decks on a PDS
 
@@ -129,6 +130,44 @@ A tile loads nothing from outside itself, so everything it shows is one of its f
 A deck's commanders are named under its name. The name is set in Beleren ([`@mtgkit/beleren`](https://mtgkit.dev/guides/beleren/)), whose Latin letters travel in the tile; the tile of a 75-card deck, with its art and the face, is under 200 kB.
 
 `shareTile` writes an ordinary Bluesky post with a link card and one field more, a reference to the tile's record. That is a convention a few apps read, not a lexicon: an app that does not know it shows the link card, which goes to `link`.
+
+### Anywhere but Node
+
+`buildTile` reads the tile's own files from disk: its stylesheet and script, the mana symbols' stylesheet and sprite, the Beleren face, and the mark that is its icon. Where there is no disk, as in a Worker, `drawTile` from `@mtgkit/decklist-tile/tile` is the same function with those files handed to it, as text and bytes, by whatever can read them there. With Vite:
+
+```ts
+import face from "@mtgkit/beleren/files/beleren-latin-700-normal.woff2?inline";
+import css from "@mtgkit/decklist-tile/files/tile.css?raw";
+import script from "@mtgkit/decklist-tile/files/tile.js?raw";
+import { drawTile, publishTile } from "@mtgkit/decklist-tile/tile";
+import mana from "@mtgkit/mana/css?raw";
+import sprite from "@mtgkit/mana/sprite.svg?raw";
+import c from "@mtgkit/mana/svg/c.svg?raw";
+import u from "@mtgkit/mana/svg/u.svg?raw";
+
+const tile = drawTile(
+  deck,
+  catalogue,
+  {
+    css,
+    script,
+    mana,
+    sprite,
+    face: Uint8Array.from(atob(face.slice(face.indexOf(",") + 1)), (char) =>
+      char.charCodeAt(0)
+    ),
+    marks: { u, c } // and w, b, r and g: the icon is the mark of the deck's first colour, or `c`
+  },
+  saved,
+  { by: "@alice.example" }
+);
+```
+
+The sprite is two thirds of a megabyte, of which a tile carries the few glyphs it draws: where a bundle has a size to keep to, read it at run time from wherever the app already serves it. `tileAssets()`, from the Node entry, is the same files read from disk.
+
+### One tile for one deck
+
+`publishTile(account, tile, now)` writes a new record each time. An app that keeps a tile for a deck gives it a key, `publishTile(account, tile, now, rkey)`: the record is written at that key, over the tile that was there, so the deck has one tile, which is the deck as it now is. A tile's key is a TID, as a deck's is, so the deck's own key will do, and the tile is then found from the deck (`at://<did>/ing.dasl.masl/<the deck's key>`). `removeTile(account, rkey)` takes it away, and does nothing where there is none.
 
 ### The deck as it is now
 

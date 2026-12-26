@@ -43,6 +43,12 @@
       "types": "./dist/view.d.mts",
       "default": "./dist/view.mjs"
     },
+    "./tile": {
+      "@mtgkit/source": "./src/tiles.ts",
+      "types": "./dist/tile.d.mts",
+      "default": "./dist/tile.mjs"
+    },
+    "./files/*": "./src/tile/*",
     "./package.json": "./package.json"
   },
   "publishConfig": {

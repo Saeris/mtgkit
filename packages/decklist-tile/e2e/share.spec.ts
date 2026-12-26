@@ -27,6 +27,7 @@ import {
   publishTile,
   readDeck,
   reader,
+  removeTile,
   saveDeck,
   shareTile,
   signIn,
@@ -37,7 +38,8 @@ import {
   type Session,
   type StrongRef
 } from "../src/pds.ts";
-import { buildTile, type Tile } from "../src/tile.ts";
+import { buildTile } from "../src/build.ts";
+import type { Tile } from "../src/tile.ts";
 import { startStage, type Stage } from "./stage.ts";
 
 // The deck and its card data are the Arena package's fixtures.
@@ -214,6 +216,47 @@ describe("an Arena decklist, shared as a tile", () => {
       expect(new Map(blobs)).toEqual(
         new Map([...tile.files].map(([path, { bytes }]) => [path, bytes]))
       );
+    });
+
+    it("is published at a key of its own, over the tile that was there, and taken away from it", async () => {
+      // An app that keeps a tile for each deck publishes one every time the deck is saved. A new record each time would leave every tile the deck ever had in its owner's repository, each of them a deck that no longer is; at the deck's own key there is one, which is the deck as it now is.
+      const key = rkeyOf(deck.uri);
+      // A moment after the tile above, as it would be, so that the two records are not the same record to the byte: Terrarium 0.16.1's PDS loses a record that another key also holds when either is written over or deleted, which is its fault to mend and not this test's to trip on.
+      const later = new Date(Date.parse(now) + 60_000).toISOString();
+      const first = await publishTile(session, tile, later, key);
+      expect(first.uri).toBe(`at://${alice.did}/${TILE}/${key}`);
+      const again = await publishTile(
+        session,
+        { ...tile, name: "Phoenix, as it is now" },
+        later,
+        key
+      );
+      expect(again.uri).toBe(first.uri);
+      expect(again.manifestCid).not.toBe(first.manifestCid);
+      const named = async (): Promise<unknown> => {
+        const response = await xrpc("com.atproto.repo.getRecord", {
+          repo: alice.did,
+          collection: TILE,
+          rkey: key
+        });
+        return v.parse(
+          v.union([
+            v.object({
+              value: v.object({ tile: v.object({ name: v.string() }) })
+            }),
+            v.object({ error: v.string() })
+          ]),
+          await response.json()
+        );
+      };
+      await expect(named()).resolves.toEqual({
+        value: { tile: { name: "Phoenix, as it is now" } }
+      });
+
+      // A deck that is deleted takes its tile with it. Taking away one that is not there is not an error: whoever asks does not know whether the deck ever had one.
+      await removeTile(session, key);
+      await expect(named()).resolves.toMatchObject({ error: "RecordNotFound" });
+      await removeTile(session, key);
     });
 
     it("is posted with a link card that names the tile", async () => {

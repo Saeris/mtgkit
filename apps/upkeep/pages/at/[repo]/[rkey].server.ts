@@ -5,7 +5,7 @@ import { DECK } from "@mtgkit/lexicons";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { everyone } from "../../../durable-objects/account.ts";
+import { everyone, tiles } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { findDeck, readPublicDeck } from "../../../src/public-deck.ts";
@@ -139,16 +139,18 @@ export const actions = {
       },
       { forkedFrom: found.origin }
     );
+    const forked = uri.slice(uri.lastIndexOf("/") + 1);
     await everyone.changed(account.did);
-    return c.redirect(
-      `/at/${account.did}/${uri.slice(uri.lastIndexOf("/") + 1)}`
-    );
+    await tiles.changed(c.get("account"), forked);
+    return c.redirect(`/at/${account.did}/${forked}`);
   }),
 
   delete: defineHandler(async (c) => {
     const { account, rkey } = ownDeck(c);
     await deleteDeck(account, rkey);
     await everyone.changed(account.did);
+    // Its tile goes with it.
+    await tiles.changed(c.get("account"), rkey);
     return c.redirect("/");
   })
 };

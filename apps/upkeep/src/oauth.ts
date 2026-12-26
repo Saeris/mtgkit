@@ -1,5 +1,5 @@
 // This app as an OAuth client of whichever server an account is on.
-// A confidential client: it proves it is this app with a key of its own (`private_key_jwt`), which is what lets a sign-in last longer than two weeks. What it asks for is the least that does the job: to write deck records to the account's repo, and the records that are each deck's versions, and nothing else. It cannot post, follow, or read anything that is not public already.
+// A confidential client: it proves it is this app with a key of its own (`private_key_jwt`), which is what lets a sign-in last longer than two weeks. What it asks for is the least that does the job: to write deck records to the account's repo, the records that are each deck's versions, and each deck's Web Tile (src/tiles.ts), which is a record and the files it lists, uploaded as blobs. It cannot post, follow, or read anything that is not public already.
 import {
   CompositeDidDocumentResolver,
   CompositeHandleResolver,
@@ -16,6 +16,7 @@ import {
   type StateStore,
   type StoredState
 } from "@atcute/oauth-node-client";
+import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import { env } from "void/env";
 import { kv } from "void/kv";
@@ -60,7 +61,12 @@ export const oauthClient = (sessions: SessionStore): OAuthClient => {
       client_name: "Upkeep",
       client_uri: origin,
       redirect_uris: [`${origin}/oauth/callback`],
-      scope: ["atproto", scope.repo({ collection: [DECK, DECK_VERSION] })],
+      scope: [
+        "atproto",
+        scope.repo({ collection: [DECK, DECK_VERSION, TILE] }),
+        // A tile's files are a page, its stylesheets and script, a face, a picture and the record it was made from. They are uploaded typed as bytes and nothing more, as the Web Tiles specification has it, but a server may go by the type it recognises in a file and not the one it was told (Terrarium's refuses a WebP under a grant for bytes alone), so no one type will do.
+        scope.blob({ accept: ["*/*"] })
+      ],
       jwks_uri: `${origin}/oauth/jwks.json`
     },
     keyset: [env.OAUTH_PRIVATE_KEY],

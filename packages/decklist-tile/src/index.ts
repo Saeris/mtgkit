@@ -28,6 +28,7 @@ export {
   readDeckVersion,
   reader,
   readVersion,
+  removeTile,
   sameDeck,
   saveDeck,
   shareTile,
@@ -47,5 +48,6 @@ export type {
   Share,
   StrongRef
 } from "./pds.ts";
-export { buildTile } from "./tile.ts";
-export type { Tile, TileFile, TileOptions } from "./tile.ts";
+export { buildTile, tileAssets } from "./build.ts";
+export { drawTile } from "./tile.ts";
+export type { Tile, TileAssets, TileFile, TileOptions } from "./tile.ts";

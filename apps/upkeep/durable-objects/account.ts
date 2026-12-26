@@ -8,7 +8,7 @@ import {
   type OAuthClient,
   type StoredSession
 } from "@atcute/oauth-node-client";
-import type { Call } from "@mtgkit/decklist-tile/decks";
+import type { Call, Session } from "@mtgkit/decklist-tile/decks";
 // The WebAssembly module itself, as a Worker imports one: compiled with the Worker, not fetched and compiled when a picture is asked for.
 import wasm from "@takumi-rs/wasm/auto";
 import { defineDurableObject } from "void/durable";
@@ -35,7 +35,7 @@ import {
   startPainter,
   type Painter
 } from "../src/preview-picture.tsx";
-import { keepsVersions } from "../src/scope.ts";
+import { keepsVersions, publishesTiles } from "../src/scope.ts";
 
 /** Who is signed in, as a page may know it. */
 export interface Who {
@@ -45,6 +45,8 @@ export interface Who {
 
 // How many browsers an account stays signed in on: the oldest gives way to a new one.
 const BROWSERS = 8;
+// How long a tile that could not be made waits to be tried once more, in milliseconds.
+const AGAIN = 5000;
 
 const digest = async (key: string): Promise<string> =>
   new Uint8Array(
@@ -84,6 +86,8 @@ export class AccountObject extends DurableObject {
   #painter: Promise<Painter> | undefined;
   // The readings of the list of everyone's decks, one after another: each reads what the one before it kept.
   #readings: Promise<void> = Promise.resolve();
+  // The tiles being made, one after another (`tile`).
+  #tiles: Promise<void> = Promise.resolve();
   // Whether a visit has already asked for the list to be read again, and is still waiting.
   #asked = false;
 
@@ -116,11 +120,12 @@ export class AccountObject extends DurableObject {
     return key;
   }
 
-  /** Who a browser's key signs in, or nobody when it is not one of this account's, or not any more, or when the account's grant is from before the app kept each deck's versions and does not let it (src/oauth.ts): the person signs in again, and is asked for what the app now needs. */
+  /** Who a browser's key signs in, or nobody when it is not one of this account's, or not any more, or when the account's grant is from before the app kept each deck's versions or its tile and does not let it (src/oauth.ts): the person signs in again, and is asked for what the app now needs. */
   async who(key: string): Promise<Who | undefined> {
     const grant = this.getGrant();
     return grant &&
       keepsVersions(grant.tokenSet.scope) &&
+      publishesTiles(grant.tokenSet.scope) &&
       this.#browsers().includes(await digest(key))
       ? {
           did: grant.tokenSet.sub,
@@ -154,6 +159,64 @@ export class AccountObject extends DurableObject {
       }
       throw error;
     }
+  }
+
+  /**
+   * One of the account's decks has been saved or deleted, by a browser signed in with `key`: its Web Tile is brought in step with it (src/tiles.ts), behind the answer, so that nobody waits on a save for the dozen calls a tile is.
+   *
+   * It is done here, and not in the Worker that was asked to save, for the reason a link's picture is drawn here: a tile is hashed file by file, which is more than the 10 ms of CPU a request to a Worker may spend on the free plan. One tile at a time, in the order they were asked for: each reads the deck as it then is, so the last to finish is of the deck as it was last saved. It never fails: a tile that could not be written is as it was, and is said in the log.
+   */
+  async tile(key: string, rkey: string): Promise<void> {
+    const who = await this.who(key);
+    if (!who) {
+      return;
+    }
+    const account: Session = {
+      did: who.did,
+      handle: async (pathname, init) => {
+        const response = await this.handle(key, pathname, init);
+        if (!response) {
+          throw new Error("the account is no longer signed in");
+        }
+        return response;
+      }
+    };
+    const before = this.#tiles;
+    this.#tiles = (async (): Promise<void> => {
+      await before;
+      try {
+        // Loaded when a tile is first made, and not with this file, as what reads the list of everyone's decks is (`#read`): it looks cards up, which is charged to the budgets.
+        const [{ keepTile }, { tileSources }] = await Promise.all([
+          import("../src/tiles.ts"),
+          import("../src/tile-sources.ts")
+        ]);
+        const keep = async (): Promise<unknown> =>
+          keepTile(
+            account,
+            rkey,
+            {
+              // An account with no handle that leads back to it is known here by its DID, which is no name to sign a deck with.
+              ...(who.handle === who.did ? {} : { by: `@${who.handle}` }),
+              now: new Date().toISOString()
+            },
+            tileSources(artOf)
+          );
+        try {
+          await keep();
+        } catch {
+          // Most often the deck has a card the index does not have yet, which the deck's page, shown next, asks Scryfall for and keeps: once more, when it has had the time to.
+          await scheduler.wait(AGAIN);
+          await keep();
+        }
+      } catch (error) {
+        console.error(
+          "a deck's tile was not brought in step with it:",
+          rkey,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    })();
+    this.ctx.waitUntil(this.#tiles);
   }
 
   /** Signs a browser out. Once none is left, the grant is given back: revoked at the account's server, and forgotten here. */
@@ -303,6 +366,26 @@ export const Account = defineDurableObject({
 export const budget = spender(async (charges) =>
   Account.get("budgets").charge(charges)
 );
+
+/** The word to an account's object that one of its decks was saved or deleted, by whoever is signed in to this request, so that the deck's tile is brought in step (`tile`). It fails nothing that asks: a word that does not arrive is a tile put right by the deck's next save. */
+export const tiles = {
+  changed: async (
+    who: { did: string; key: string } | undefined,
+    rkey: string
+  ): Promise<void> => {
+    if (!who) {
+      return;
+    }
+    try {
+      await Account.get(who.did).tile(who.key, rkey);
+    } catch (error) {
+      console.error(
+        "an account was not told that a deck's tile is to be made again:",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  }
+};
 
 /** The list of everyone's decks, for a page, and the word to it that an account's decks have changed. Neither fails what asks: a list that cannot be had is no decks, and a word that does not arrive is a deck listed later. */
 export const everyone = {

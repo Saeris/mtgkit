@@ -8,7 +8,7 @@ import { DECK_VERSION } from "@mtgkit/lexicons";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { everyone } from "../../../../durable-objects/account.ts";
+import { everyone, tiles } from "../../../../durable-objects/account.ts";
 import { historyOf, restored } from "../../../../src/history.ts";
 import { findDeck } from "../../../../src/public-deck.ts";
 import { ownDeck } from "../../../../src/session.ts";
@@ -77,6 +77,7 @@ export const actions = {
     );
     if (changed) {
       await everyone.changed(account.did);
+      await tiles.changed(c.get("account"), rkey);
     }
     return c.redirect(`/at/${account.did}/${rkey}`);
   })

@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { importArena } from "@mtgkit/arena/deck";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../catalogue.ts";
-import { buildTile, type Tile } from "../tile.ts";
+import { buildTile, tileAssets } from "../build.ts";
+import { drawTile, type Tile, type TileAssets } from "../tile.ts";
 import { viewDeck } from "../view.ts";
 
 // The decks and their card data are the Arena package's fixtures.
@@ -27,6 +28,9 @@ const read = (path: string): string =>
 
 const pageOf = (built: Tile): string =>
   new TextDecoder().decode(built.files.get("/")?.bytes);
+
+const fileOf = (built: Tile, path: string): string =>
+  new TextDecoder().decode(built.files.get(path)?.bytes);
 
 describe("a decklist tile", () => {
   // A tile's frame has no network: a path the page names that is not a resource of the tile is a missing stylesheet or a blank symbol.
@@ -409,6 +413,57 @@ describe("what a card says, in a decklist tile", () => {
     expect(
       new TextDecoder().decode(tampered.files.get("/")?.bytes)
     ).not.toContain("<img");
+  });
+});
+
+describe("a tile drawn where no file can be read", () => {
+  // A Worker has no disk, and a tile is made of files: its stylesheet, its script, the symbols' and the face. `drawTile` is handed them and reads nothing, so an app on a Worker can make the tile a script in Node makes.
+  const handed: TileAssets = {
+    css: "/* the tile's stylesheet, as it was handed */",
+    script: "// the tile's script, as it was handed",
+    mana: "/* the symbols' stylesheet, as it was handed */",
+    sprite: tileAssets().sprite,
+    face: new Uint8Array([1, 2, 3]),
+    marks: { u: "<svg>blue</svg>", c: "<svg>none</svg>" }
+  };
+  const drawn = drawTile(deck, catalogue, handed);
+
+  it("is made of the files it was handed, and of the deck", () => {
+    expect(fileOf(drawn, "/tile.css")).toBe(handed.css);
+    expect(fileOf(drawn, "/tile.js")).toBe(handed.script);
+    expect(fileOf(drawn, "/mana.css")).toBe(handed.mana);
+    expect(drawn.files.get("/beleren.woff2")?.bytes).toEqual(handed.face);
+    // The page and the glyphs are the deck's, as a tile built from disk has them.
+    expect(pageOf(drawn)).toBe(
+      pageOf(tile).replace(/ at <code>[^<]+<\/code>/, "")
+    );
+    expect(fileOf(drawn, "/mana.svg")).toBe(read("/mana.svg"));
+  });
+
+  it("takes the mark of the deck's first colour for its icon, and the mark of no colour where it has none", () => {
+    // The icon is what a host shows for the tile before it opens: a blue and red deck's is blue's, which is the first of its colours as Magic orders them.
+    expect(viewDeck(deck, catalogue).colours[0]).toBe("U");
+    expect(fileOf(drawn, "/icon.svg")).toBe("<svg>blue</svg>");
+    // A deck of cards the catalogue does not know has no colours to go by, and neither has one whose colour's mark was not handed over: a tile with no icon file is refused by a PDS, which is told the file's size.
+    const unknown = drawTile(
+      {
+        ...deck,
+        slots: [
+          {
+            section: "mainboard",
+            quantity: 60,
+            card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Mystery" }
+          }
+        ]
+      },
+      catalogue,
+      handed
+    );
+    expect(fileOf(unknown, "/icon.svg")).toBe("<svg>none</svg>");
+    const { u: _, ...rest } = handed.marks;
+    expect(
+      fileOf(drawTile(deck, catalogue, { ...handed, marks: rest }), "/icon.svg")
+    ).toBe("<svg>none</svg>");
   });
 });
 

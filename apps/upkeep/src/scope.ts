@@ -1,4 +1,5 @@
 // What this app is granted of an account, read for what it lets the app do (src/oauth.ts asks for it).
+import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK_VERSION } from "@mtgkit/lexicons";
 
 /**
@@ -15,3 +16,21 @@ export const keepsVersions = (granted: string): boolean =>
         (each.startsWith("repo") &&
           (each.includes(DECK_VERSION) || each.includes("*")))
     );
+
+/**
+ * Whether what an account granted lets this app keep each deck's Web Tile (src/tiles.ts): to write the tile's record, and to upload its files, which are blobs of several types, so nothing less than any type will do (src/oauth.ts). A grant given before the app published tiles has neither, and every save with it would leave the deck without its tile, so whoever holds one is asked to sign in again, as for `keepsVersions`.
+ */
+export const publishesTiles = (granted: string): boolean => {
+  const each = granted.split(" ");
+  return (
+    each.includes("transition:generic") ||
+    (each.some(
+      (one) =>
+        one.startsWith("repo") && (one.includes(TILE) || one.includes("*"))
+    ) &&
+      each.some(
+        (one) =>
+          one.startsWith("blob") && decodeURIComponent(one).includes("*/*")
+      ))
+  );
+};

@@ -15,7 +15,8 @@ import {
   type Catalogue
 } from "../src/catalogue.ts";
 import { publishTile, saveDeck, shareTile, signIn } from "../src/pds.ts";
-import { buildTile, type TileOptions } from "../src/tile.ts";
+import { buildTile } from "../src/build.ts";
+import type { TileOptions } from "../src/tile.ts";
 import { viewDeck } from "../src/view.ts";
 
 const fixtures = join(
