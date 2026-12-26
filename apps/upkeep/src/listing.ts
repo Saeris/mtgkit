@@ -25,7 +25,7 @@ export interface Listed extends Look {
   cards: number;
   /** When it was last saved, in milliseconds, as the record says, and never later than when it was first read here. */
   at: number;
-  /** Its cards could not be looked up when it was read, so it is listed by its name and size alone, and looked up again the next time its account is read. */
+  /** Its cards could not be looked up when it was read, so nothing says whether it can be played: it is kept by its name and size alone, not shown (`shownOf`), and looked up again the next time its account is read. */
   unseen?: true;
 }
 
@@ -63,15 +63,20 @@ export const dueOf = (
     .slice(0, most)
     .map(({ did }) => did);
 
-/** The list: every account's decks, the last saved first. */
+/**
+ * The list: every account's decks that can be played, the last saved first.
+ *
+ * A deck is shown once it is legal in at least one format (`format`, the first of them): a few cards saved to try the app out are a deck record like any other, and a list of everyone's decks that showed them would be a list of whatever anyone has typed. One that is legal nowhere, or whose cards could not be looked up to say, is kept all the same, so that it is not looked up again until it changes, and has its own page as every deck has.
+ */
 export const shownOf = (kept: readonly Kept[], most: number): Listed[] =>
   kept
     .flatMap(({ decks }) => decks)
+    .filter(({ format }) => format !== undefined)
     .toSorted((a, b) => b.at - a.at)
     .slice(0, most);
 
 /**
- * An account, read again. A record that has not changed since it was last read is listed as it was, and nothing is looked up for it. One this app cannot read as a deck is not listed, and neither is a deck with no cards: a deck is saved the moment it is started (pages/index.server.ts), and a list of everyone's is no place for the ones nobody has put a card in.
+ * An account, read again. A record that has not changed since it was last read is kept as it was, and nothing is looked up for it. One this app cannot read as a deck is not kept, and neither is a deck with no cards: a deck is saved the moment it is started (pages/index.server.ts), and a list of everyone's is no place for the ones nobody has put a card in.
  */
 export const readOf = async (
   did: string,

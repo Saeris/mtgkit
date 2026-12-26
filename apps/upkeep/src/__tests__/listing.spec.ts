@@ -50,14 +50,21 @@ const record = (
   }
 });
 
-const listed = (did: string, rkey: string, at: number): Listed => ({
+// A deck as it is kept, legal in `format` unless it is said to be legal in none.
+const listed = (
+  did: string,
+  rkey: string,
+  at: number,
+  format: string | false = "Pioneer"
+): Listed => ({
   did,
   rkey,
   cid: `cid-${rkey}`,
   name: `Deck ${rkey}`,
   cards: 60,
   at,
-  colours: []
+  colours: [],
+  ...(format === false ? {} : { format })
 });
 
 // The network, with the accounts a relay names and each account's records. An account with no entry cannot be asked.
@@ -127,6 +134,32 @@ describe("the list", () => {
       { did: "did:plc:b", read: NOW, decks: [listed("did:plc:b", "b1", 30)] }
     ];
     expect(shownOf(kept, 2).map(({ rkey }) => rkey)).toEqual(["a2", "b1"]);
+  });
+
+  it("is of the decks that are legal in a format, and of no other", () => {
+    // A deck record is whatever its owner saved, and a handful of cards saved to try the app out is one: on 26 December 2026 such a deck was in the list beside the real ones. A list for anyone to browse is of decks that can be played. One the card index could not answer for is not known to be, so it waits too.
+    const kept: Kept[] = [
+      {
+        did: "did:plc:a",
+        read: NOW,
+        decks: [
+          listed("did:plc:a", "handful", 40, false),
+          listed("did:plc:a", "playable", 30),
+          { ...listed("did:plc:a", "unknown", 20, false), unseen: true }
+        ]
+      }
+    ];
+    expect(shownOf(kept, 10).map(({ rkey }) => rkey)).toEqual(["playable"]);
+    // And it is the ones shown that are counted: three that cannot be played do not take the places of three that can.
+    expect(
+      shownOf(
+        [
+          ...kept,
+          { did: "did:plc:b", read: NOW, decks: [listed("did:plc:b", "b", 10)] }
+        ],
+        2
+      ).map(({ rkey }) => rkey)
+    ).toEqual(["playable", "b"]);
   });
 });
 
@@ -214,8 +247,31 @@ describe("an account's decks", () => {
     expect(nameless.decks[0]).not.toHaveProperty("handle");
   });
 
-  it("lists a deck whose cards cannot be looked up by its name, and looks it up again the next time", async () => {
-    // The card index is somewhere else, and may not answer (src/cards.ts). A deck read while it does not is still a deck to list; kept as it was read until it was next saved, it would be a tile with no art for good.
+  it("keeps a deck that is legal nowhere without showing it, and does not look it up again until it changes", async () => {
+    // Left out of what is kept, it would be looked up at every reading, and a lookup reads the card index, which is budgeted (src/budgets.ts): the decks nobody is shown would be the ones that cost the most.
+    const records = { records: [record("handful", { cards: 4 })] };
+    const sources: Sources & { looked: () => number } = {
+      ...network({ "did:plc:a": records }),
+      look: async () => ({ colours: ["U"] })
+    };
+    const nowhere = network({ "did:plc:a": records });
+    const before = await readOf("did:plc:a", undefined, NOW, sources);
+    expect(before.decks.map(({ rkey }) => rkey)).toEqual(["handful"]);
+    expect(shownOf([before], 10)).toEqual([]);
+    const after = await readOf("did:plc:a", before, NOW + 1000, nowhere);
+    expect(nowhere.looked()).toBe(0);
+    expect(shownOf([after], 10)).toEqual([]);
+    // Saved again with the cards a format asks for, it is looked up, and shown.
+    const grown = network({
+      "did:plc:a": { records: [record("handful", { cid: "cid-grown" })] }
+    });
+    const later = await readOf("did:plc:a", after, NOW + 2000, grown);
+    expect(grown.looked()).toBe(1);
+    expect(shownOf([later], 10).map(({ rkey }) => rkey)).toEqual(["handful"]);
+  });
+
+  it("does not show a deck whose cards cannot be looked up, and looks it up again the next time", async () => {
+    // The card index is somewhere else, and may not answer (src/cards.ts). A deck read while it does not cannot be said to be legal anywhere, so it is not shown; kept as it was read until it was next saved, it would be out of the list for good.
     const dated = {
       records: [record("one", { savedAt: "2027-12-25T00:00:00Z" })]
     };
@@ -238,6 +294,7 @@ describe("an account's decks", () => {
         unseen: true
       }
     ]);
+    expect(shownOf([before], 10)).toEqual([]);
     const sources = network({ "did:plc:a": dated });
     const after = await readOf("did:plc:a", before, NOW + 1000, sources);
     expect(sources.looked()).toBe(1);
@@ -248,6 +305,7 @@ describe("an account's decks", () => {
       at: NOW
     });
     expect(after.decks[0]).not.toHaveProperty("unseen");
+    expect(shownOf([after], 10)).toHaveLength(1);
     // And is not looked up a third time.
     await readOf("did:plc:a", after, NOW + 2000, sources);
     expect(sources.looked()).toBe(1);

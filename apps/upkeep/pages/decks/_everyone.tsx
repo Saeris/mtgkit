@@ -52,7 +52,7 @@ export const Everyone = ({
     </ul>
   ) : (
     <p className="muted">
-      No decks have been found yet. One saved here is listed as soon as it has a
-      card in it.
+      No decks have been found yet. One saved here is listed as soon as it is
+      legal in a format.
     </p>
   );
