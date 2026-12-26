@@ -15,7 +15,8 @@ import {
   type Catalogue
 } from "../src/catalogue.ts";
 import { publishTile, saveDeck, shareTile, signIn } from "../src/pds.ts";
-import { buildTile } from "../src/tile.ts";
+import { buildTile, type TileOptions } from "../src/tile.ts";
+import { viewDeck } from "../src/view.ts";
 
 const fixtures = join(
   dirname(createRequire(import.meta.url).resolve("@mtgkit/arena/package.json")),
@@ -47,7 +48,28 @@ const now = new Date().toISOString();
 const session = await signIn(alice.local, alice.handle, alice.password);
 const record = importArena(arena, catalogue, now);
 const deck = await saveDeck(session, record);
-const tile = buildTile(record, catalogue, deck);
+// The art of the card that stands for the deck, from Scryfall's image host: a tile loads nothing itself, so it is fetched here and travels in the tile. Without it (offline, or a deck with no card the catalogue knows), the tile has none.
+const cover = viewDeck(record, catalogue).cover;
+let art: TileOptions["art"];
+if (cover !== undefined) {
+  try {
+    const response = await fetch(cover.url, {
+      headers: { "user-agent": "mtgkit-decklist-tile/0.0" }
+    });
+    if (response.ok) {
+      art = {
+        bytes: new Uint8Array(await response.arrayBuffer()),
+        contentType: response.headers.get("content-type") ?? "image/webp"
+      };
+    }
+  } catch {
+    // No network: the tile is the deck without its art.
+  }
+}
+const tile = buildTile(record, catalogue, deck, {
+  ...(art === undefined ? {} : { art }),
+  by: `@${alice.handle}`
+});
 const published = await publishTile(session, tile, now);
 const post = await shareTile(
   session,

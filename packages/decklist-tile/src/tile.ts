@@ -1,5 +1,6 @@
 // A deck record as a Web Tile (https://dasl.ing/tiles.html): the manifest and every file the tile is made of. A tile runs with no network, so the page is written out in full here, with the deck's cards, the symbols of their mana costs and the Arena export inside it, and it reads without its script.
-// Card names, costs, types and text come from the catalogue: the tile is a view of the record, made when it is shared, and the record itself travels in the tile as /deck.json. A card's picture is not in it: a tile's frame loads nothing from outside the tile, and a picture for every card makes a tile slow to start. Each card links to its printing on Scryfall, which the tile's host opens if it chooses to.
+// It is the picture a link to the deck unfurls with (apps/upkeep, src/preview-picture.tsx), whole and to be used: the deck's name over the art of the card that stands for it, its colours, size and formats, its commanders, its mana curve by card type, and its list by type beside each type's colour. Where the picture has room for some of a list, the tile has all of it, and each card opens to what it says.
+// Card names, costs, types and text come from the catalogue: the tile is a view of the record, made when it is shared, and the record itself travels in the tile as /deck.json. The cards' pictures are not in it: a tile's frame loads nothing from outside the tile, and a picture for every card makes a tile slow to start. The one piece of art it has is given to it as bytes (`art`). Each card links to its printing on Scryfall, which the tile's host opens if it chooses to.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -25,6 +26,16 @@ export interface Tile {
   /** What the tile asks of a host that speaks the proposed `atproto` tiles protocol (https://tangled.org/ngerakines.me/tp-atproto): to read the deck's record as it is now, and nothing else. Only a tile that knows the version of the record it shows has it. */
   protocols?: { atproto: { signIn: "optional"; scopes: string[] } };
   files: Map<string, TileFile>;
+}
+
+/** What a tile shows that the record and the catalogue do not say. */
+export interface TileOptions {
+  /** The art of the card that stands for the deck, the one `viewDeck(deck, catalogue).cover` names, as bytes: a tile loads nothing from outside itself, so its art travels in it. The tile credits it to the artist the catalogue names, as Scryfall asks of art shown without its card. Without it, or where the deck has no such card, the tile has no art and no credit. */
+  art?: TileFile;
+  /** Whose deck it is, as it is to be said: a handle, `@alice.example`. */
+  by?: string;
+  /** The formats the deck is legal in, by their names, as whoever builds the tile worked them out (`@mtgkit/formats` says which). */
+  legal?: readonly string[];
 }
 
 const require = createRequire(import.meta.url);
@@ -82,11 +93,16 @@ const says = ({ faces, url }: NonNullable<Row["card"]>, id: string): string =>
 const encode = (text: string): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(text);
 
-/** Builds the tile for `deck`. `saved` is where the deck record is, once it has been saved: its `uri`, or the `{ uri, cid }` that saveDeck(), updateDeck() and listDecks() give, whose CID names the version of the record the tile shows. With the CID, the tile checks the record on a host that speaks the proposed `atproto` tiles protocol, and says when it has changed or gone since. */
+// The mark of a format the deck is legal in.
+const check =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** Builds the tile for `deck`. `saved` is where the deck record is, once it has been saved: its `uri`, or the `{ uri, cid }` that saveDeck(), updateDeck() and listDecks() give, whose CID names the version of the record the tile shows. With the CID, the tile checks the record on a host that speaks the proposed `atproto` tiles protocol, and says when it has changed or gone since. `shown` is what the tile shows besides: the deck's art, whose it is, and the formats it is legal in. */
 export const buildTile = (
   deck: Deck,
   catalogue: Catalogue,
-  saved?: string | StrongRef
+  saved?: string | StrongRef,
+  { art, by, legal = [] }: TileOptions = {}
 ): Tile => {
   const { uri, cid }: Partial<StrongRef> =
     typeof saved === "string" ? { uri: saved } : (saved ?? {});
@@ -111,22 +127,54 @@ export const buildTile = (
       )
         .map(
           (group) =>
-            `<section class="group"><h3>${group.title} <span>${sum(group.rows)}</span></h3><ul class="cards">${group.rows
+            `<section class="group" data-type="${group.title}"><h3>${group.title} <span>${sum(group.rows)}</span></h3><ul class="cards">${group.rows
               .map((row) => entry(row))
               .join("")}</ul></section>`
         )
         .join("")}</div></section>`
   );
-  const { name, summary, colours, curve: values } = view;
+  const { name, summary, colours, curve: values, curveByType } = view;
   const band = bandOf(colours);
+  // The art is the cover's, and is credited to whoever the catalogue says made it: art for a deck with no cover is art of nothing the tile can name.
+  const cover = art === undefined ? undefined : view.cover;
 
+  // A bar for each mana value, each bar its spells by type, the first type at the foot, as the deck's picture draws it. What a bar is made of is said in words too, for whoever cannot tell its colours apart or has it read to them.
   const tallest = Math.max(1, ...values);
-  const curve = `<ol class="curve" aria-label="Mana curve of the deck's spells">${values
-    .map(
-      (count, value) =>
-        `<li title="${count} at mana value ${value}${value === 7 ? " or more" : ""}"><i style="height:${Math.round((count / tallest) * 100)}%"></i>${value}${value === 7 ? "+" : ""}</li>`
-    )
+  const curve = `<ol class="curve" aria-label="Mana curve of the deck's spells, by card type">${values
+    .map((count, value) => {
+      const parts = curveByType.flatMap(({ type, counts }) => {
+        const of = counts[value] ?? 0;
+        return of > 0 ? [{ type, of }] : [];
+      });
+      const said = parts.map(({ type, of }) => `${of} ${type}`).join(", ");
+      return `<li title="${count} at mana value ${value}${value === 7 ? " or more" : ""}${said ? `: ${said}` : ""}"><span class="bar">${parts
+        .map(
+          ({ type, of }) =>
+            `<i data-type="${type}" style="height:${Math.round((of / tallest) * 1000) / 10}%"></i>`
+        )
+        .join("")}</span>${value}${value === 7 ? "+" : ""}</li>`;
+    })
     .join("")}</ol>`;
+
+  const commanders =
+    view.boards.find(({ key }) => key === "commander")?.rows ?? [];
+  const led =
+    commanders.length === 0
+      ? ""
+      : `<p class="commanders"><span class="label">${commanders.length > 1 ? "Commanders" : "Commander"}</span>${commanders
+          .map(
+            (row) =>
+              `<span class="commander" data-type="${row.group}">${escape(row.name)}<span class="cost">${cost(row.costs)}</span></span>`
+          )
+          .join("")}</p>`;
+  const formats =
+    legal.length === 0
+      ? ""
+      : `<p class="formats"><span class="label">Legal in</span>${legal
+          .map(
+            (format) => `<span class="legal">${check}${escape(format)}</span>`
+          )
+          .join("")}</p>`;
 
   const arena = exportArena(deck, catalogue);
   const file = `${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.txt`;
@@ -141,10 +189,10 @@ export const buildTile = (
 </head>
 <body>
 <main class="deck"${band ? ` style="--identity:${band}"` : ""}>
-<header>
-<div>
+<header${cover ? ' class="has-art"' : ""}>${cover ? '\n<img class="art" src="/art" alt="">' : ""}
+<div class="title">
 <h1>${escape(name)}</h1>
-<p class="meta"><span class="pips">${colours.map((colour) => symbol(`{${colour}}`)).join("")}</span>${summary}</p>
+<p class="meta"><span class="pips">${colours.map((colour) => symbol(`{${colour}}`)).join("")}</span>${summary}</p>${formats ? `\n${formats}` : ""}${led ? `\n${led}` : ""}
 </div>
 ${curve}
 </header>
@@ -155,7 +203,11 @@ ${boards.join("\n")}
 <textarea readonly rows="10" aria-label="The deck as MTG Arena imports it">${escape(arena)}</textarea>
 <p class="actions"><button type="button" data-copy hidden>Copy</button><a download="${file}" href="data:text/plain;charset=utf-8,${encodeURIComponent(arena)}">Download</a></p>
 </details>
-<footer>A <code>dev.mtgkit.test.deck</code> record${uri ? ` at <code>${escape(uri)}</code>` : ""}</footer>
+<footer>${by === undefined ? "" : `<p class="by">Deck by ${escape(by)}</p>`}<p>A <code>dev.mtgkit.test.deck</code> record${uri ? ` at <code>${escape(uri)}</code>` : ""}</p>${
+    cover
+      ? `<p class="credit">Art of ${escape(cover.name)} by ${escape(cover.artist)} © Wizards of the Coast</p>`
+      : ""
+  }</footer>
 </main>
 <script type="module" src="/tile.js"></script>
 </body>
@@ -214,6 +266,19 @@ ${boards.join("\n")}
         contentType: "image/svg+xml"
       }
     ],
+    // The face the deck's name is set in, as it is in the deck's picture: the Latin letters, which is what the package has.
+    [
+      "/beleren.woff2",
+      {
+        bytes: new Uint8Array(
+          readFileSync(
+            require.resolve("@mtgkit/beleren/files/beleren-latin-700-normal.woff2")
+          )
+        ),
+        contentType: "font/woff2"
+      }
+    ],
+    ...(cover && art ? ([["/art", art]] as const) : []),
     [
       "/icon.svg",
       {

@@ -2423,7 +2423,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@mtgkit/beleren@workspace:*, @mtgkit/beleren@workspace:packages/beleren":
+"@mtgkit/beleren@workspace:*, @mtgkit/beleren@workspace:^, @mtgkit/beleren@workspace:packages/beleren":
   version: 0.0.0-use.local
   resolution: "@mtgkit/beleren@workspace:packages/beleren"
   dependencies:
@@ -2444,6 +2444,7 @@ __metadata:
     "@dasl/tile-loader": "npm:^5.1.0"
     "@dasl/tile-server": "npm:^4.4.0"
     "@mtgkit/arena": "workspace:^"
+    "@mtgkit/beleren": "workspace:^"
     "@mtgkit/lexicons": "workspace:^"
     "@mtgkit/mana": "workspace:^"
     "@mtgkit/scrykit": "workspace:^"

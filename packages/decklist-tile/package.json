@@ -62,6 +62,7 @@
     "@atcute/cid": "^2.5.0",
     "@dasl/tile-lexicon": "^4.1.0",
     "@mtgkit/arena": "workspace:^",
+    "@mtgkit/beleren": "workspace:^",
     "@mtgkit/lexicons": "workspace:^",
     "@mtgkit/mana": "workspace:^",
     "@mtgkit/scrykit": "workspace:^",

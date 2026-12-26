@@ -1,20 +1,58 @@
-/* The decklist tile's own styles. A tile has no network, so everything it shows is in the tile: system fonts, the mana symbols from its own /mana.svg, and these rules. */
+/* The decklist tile's own styles. A tile has no network, so everything it shows is in the tile: the face its name is set in, the mana symbols from its own /mana.svg, the deck's art where it was given any, and these rules. Its colours are those of the picture a link to the deck unfurls with, light and dark. */
+@font-face {
+  font-family: Beleren;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/beleren.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light dark;
-  --ink: light-dark(#1d1b19, #efeae2);
-  --muted: light-dark(#6b645b, #a69f94);
-  --paper: light-dark(#fbf9f5, #1b1917);
-  --rule: light-dark(#e4ded3, #34302b);
-  --bar: light-dark(#cfc7b9, #4a443c);
-  --accent: light-dark(#8a4b12, #e9b36b);
+  --ink: light-dark(#192738, #eef2f5);
+  --muted: light-dark(#4f606f, #b4bec8);
+  --paper: light-dark(#f8fafc, #0d141c);
+  --rule: light-dark(#d9e0e6, #263340);
+  --bar: light-dark(#aeb9c2, #4a5763);
+  --accent: light-dark(oklch(0.385 0.052 236), oklch(0.82 0.07 230));
   /* The deck's colours, set on <main> by the builder; a colourless deck keeps the neutral. */
   --identity: linear-gradient(90deg, var(--bar), var(--bar));
+  /* The colour of a card type, in the curve's bars and beside the list's groups: whatever is of no one type has the neutral. */
+  --type: var(--bar);
   font:
     15px/1.45 system-ui,
     -apple-system,
     "Segoe UI",
     Roboto,
     sans-serif;
+}
+
+/* A colour to each card type, light and dark, chosen to be told apart pair by pair by people who see colour fully and by people who do not. What they mark is always said in words as well. */
+[data-type="Creatures"] {
+  --type: light-dark(#0f8f6c, #45ae8b);
+}
+
+[data-type="Planeswalkers"] {
+  --type: light-dark(#9b1254, #c63d76);
+}
+
+[data-type="Battles"] {
+  --type: light-dark(#d45725, #f26a36);
+}
+
+[data-type="Instants"] {
+  --type: light-dark(#287ee2, #4b9bfe);
+}
+
+[data-type="Sorceries"] {
+  --type: light-dark(#215891, #3c72ad);
+}
+
+[data-type="Artifacts"] {
+  --type: light-dark(#854b0b, #a35f17);
+}
+
+[data-type="Enchantments"] {
+  --type: light-dark(#9f65a7, #bd7ec7);
 }
 
 * {
@@ -27,40 +65,144 @@ body {
   color: var(--ink);
 }
 
+/* The deck's colours as a band along the tile's foot, as along the picture's. */
 .deck {
-  padding: 1.1rem 1.25rem 1rem;
-  border-block-start: 6px solid transparent;
+  border-block-end: 8px solid transparent;
   border-image: var(--identity) 1;
 }
 
+/* The header reaches the tile's edges, for the art; everything under it keeps the tile's margin. */
+.deck > :not(header) {
+  margin-inline: 1.25rem;
+}
+
 header {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
+  padding: 1.1rem 1.25rem 0.9rem;
+}
+
+/* With art, the name stands lower, so that the top of the art is the art's own. */
+header.has-art {
+  padding-block-start: 6rem;
+}
+
+/* The art behind the header, cropped to fill it and not stretched, kept at its top, where what a card's art is of is more often than not. */
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Washed with the page's own colour, least at the top and wholly at the foot, where the list begins on the page itself. */
+header.has-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--paper) 10%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 30%, transparent) 28%,
+    color-mix(in srgb, var(--paper) 68%, transparent) 50%,
+    color-mix(in srgb, var(--paper) 88%, transparent) 74%,
+    var(--paper) 100%
+  );
+}
+
+/* Words and marks on the art stand clear of it wherever it shows through. */
+header.has-art :is(.title, .curve) {
+  filter: drop-shadow(0 0 0.35rem var(--paper))
+    drop-shadow(0 0 1px var(--paper));
+}
+
+.title {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-family: Beleren, Georgia, serif;
+  font-size: 2rem;
   line-height: 1.15;
-  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
 .meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.3rem 0 0;
-  color: var(--muted);
+  gap: 0.2rem 0.5rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.95rem;
+}
+
+/* The formats the deck is legal in, and its commanders: a small word that says which, and then each. */
+.formats,
+.commanders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin: 0.45rem 0 0;
   font-size: 0.87rem;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.legal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.6rem 0.05rem 0.45rem;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.legal svg {
+  inline-size: 0.8rem;
+  block-size: 0.8rem;
+}
+
+/* A commander, beside its type's colour. */
+.commander {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-inline-start: 0.45rem;
+  border-inline-start: 3px solid var(--type);
+}
+
+.commander .cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  font-size: 0.72rem;
 }
 
 /* What the tile's host said of the record since it was shared (tile.js): a quiet line under the header, never in place of the deck. */
 .record {
-  margin: 0.6rem 0 0;
+  margin-block: 0.6rem 0;
   color: var(--accent);
   font-size: 0.8rem;
 }
@@ -71,40 +213,48 @@ h1 {
   font-size: 0.85rem;
 }
 
-/* The mana curve: one column per mana value, each bar's height set inline as a share of the tallest. */
+/* The mana curve: one column per mana value, each bar its spells by type, the first type at the foot. A part's height is set inline, as a share of the tallest bar. */
 .curve {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1.5rem;
-  align-items: end;
+  grid-auto-columns: 1.6rem;
   gap: 0.25rem;
-  height: 3.4rem;
+  height: 4.2rem;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.68rem;
-  color: var(--muted);
+  font-size: 0.72rem;
   text-align: center;
 }
 
 .curve li {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.15rem;
   height: 100%;
 }
 
+/* The rule a bar stands on, which is all there is of a mana value no spell has. */
+.curve .bar {
+  display: flex;
+  flex-direction: column-reverse;
+  border-block-end: 2px solid var(--bar);
+}
+
 .curve i {
-  align-self: end;
-  min-height: 1px;
+  flex: none;
+  background: var(--type);
+}
+
+.curve i:last-child {
   border-radius: 2px 2px 0 0;
-  background: var(--bar);
 }
 
 .controls {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  margin: 0.9rem 0 0;
+  margin-block: 0.9rem 0;
   padding: 0;
   border: 0;
   font-size: 0.8rem;
@@ -144,7 +294,7 @@ h2 {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  margin: 1.1rem 0 0.2rem;
+  margin-block: 1.1rem 0.2rem;
   padding-block-end: 0.3rem;
   border-block-end: 1px solid var(--rule);
   font-size: 0.78rem;
@@ -166,18 +316,19 @@ h3 span {
 
 .group {
   break-inside: avoid;
-  padding-block-start: 0.6rem;
+  padding-block-start: 0.7rem;
 }
 
 h3 {
-  margin: 0 0 0.15rem;
+  margin: 0 0 0.2rem;
   font-size: 0.82rem;
-  color: var(--accent);
 }
 
+/* A group's cards, beside a bar in the group's colour. */
 ul.cards {
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 0.55rem;
+  border-inline-start: 3px solid var(--type);
   list-style: none;
 }
 
@@ -194,10 +345,10 @@ ul.cards {
   font-variant-numeric: tabular-nums;
 }
 
+/* A name is never cut short: one too long for its column goes on to a second line, beside its cost. */
 .cards .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* A card the catalogue knows: its name is the button that opens what the card says. */
@@ -207,6 +358,7 @@ ul.cards {
   border: 0;
   border-radius: 2px;
   color: inherit;
+  line-height: inherit;
   text-align: start;
 }
 
@@ -340,10 +492,20 @@ button,
 }
 
 footer {
-  margin-block-start: 1rem;
+  margin-block: 1rem 0.9rem;
   color: var(--muted);
   font-size: 0.72rem;
   overflow-wrap: anywhere;
+}
+
+footer p {
+  margin: 0.15rem 0 0;
+}
+
+/* Whose deck it is, in the page's own ink. */
+footer .by {
+  color: var(--ink);
+  font-size: 0.82rem;
 }
 
 code {

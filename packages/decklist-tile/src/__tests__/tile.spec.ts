@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { importArena } from "@mtgkit/arena/deck";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../catalogue.ts";
-import { buildTile } from "../tile.ts";
+import { buildTile, type Tile } from "../tile.ts";
+import { viewDeck } from "../view.ts";
 
 // The decks and their card data are the Arena package's fixtures.
 const fixtures = join(
@@ -23,6 +24,9 @@ const tile = buildTile(
 );
 const read = (path: string): string =>
   new TextDecoder().decode(tile.files.get(path)?.bytes);
+
+const pageOf = (built: Tile): string =>
+  new TextDecoder().decode(built.files.get("/")?.bytes);
 
 describe("a decklist tile", () => {
   // A tile's frame has no network: a path the page names that is not a resource of the tile is a missing stylesheet or a blank symbol.
@@ -89,6 +93,186 @@ describe("a decklist tile", () => {
     expect(new TextDecoder().decode(named.files.get("/")?.bytes)).not.toContain(
       "<img"
     );
+  });
+});
+
+describe("a decklist tile, drawn as the picture a link to the deck unfurls with", () => {
+  const art = {
+    bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+    contentType: "image/webp"
+  };
+
+  // A tile loads nothing from outside itself, so art it is not handed it does not have; and art shown without its card is shown with who made it, which Scryfall asks and the artist is owed.
+  it("has the art it is given among its files, under the name of who made it", () => {
+    const drawn = buildTile(deck, catalogue, undefined, { art });
+    const page = pageOf(drawn);
+
+    expect(drawn.files.get("/art")).toEqual(art);
+    expect(page).toContain('<img class="art" src="/art" alt="">');
+    expect(page).toContain(
+      "Art of Arclight Phoenix by Slawomir Maniak © Wizards of the Coast"
+    );
+  });
+
+  it("has no art, and credits nobody, when it is given none", () => {
+    const page = read("/");
+
+    expect(tile.files.has("/art")).toBe(false);
+    expect(page).not.toContain("<img");
+    expect(page).not.toContain("Wizards of the Coast");
+  });
+
+  // The art is credited to the artist of the card that stands for the deck. A deck none of whose cards the catalogue knows has no such card, and art shown for it would be art of nothing the tile can name, by nobody it can credit.
+  it("shows no art for a deck with no card to credit it to", () => {
+    const unknown = buildTile(
+      {
+        ...deck,
+        slots: [
+          {
+            card: {
+              $type: "dev.mtgkit.test.defs#cardRef",
+              name: "A card nobody printed"
+            },
+            quantity: 4,
+            section: "mainboard"
+          }
+        ]
+      },
+      catalogue,
+      undefined,
+      { art }
+    );
+
+    expect(unknown.files.has("/art")).toBe(false);
+    expect(pageOf(unknown)).not.toContain("<img");
+  });
+
+  // The curve's colours say which card types a mana value's spells are. Whoever cannot tell the colours apart, or has the tile read to them, is told in words.
+  it("draws each bar of the curve by card type, and says what it is made of", () => {
+    const page = read("/");
+    const two =
+      /<li title="(?<said>[^"]*at mana value 2[^"]*)">(?<bar>.*?)<\/li>/u.exec(
+        page
+      )?.groups;
+
+    expect(two?.["said"]).toBe(
+      "9 at mana value 2: 7 Creatures, 2 Enchantments"
+    );
+    expect(
+      [...(two?.["bar"] ?? "").matchAll(/data-type="(?<type>[^"]+)"/gu)].map(
+        (match) => match.groups?.["type"]
+      )
+    ).toEqual(["Creatures", "Enchantments"]);
+    // The parts of a bar add up to the bar: the tallest is the whole height, and none is taller.
+    const heights = [
+      ...page.matchAll(/<span class="bar">(?<bar>.*?)<\/span>/gu)
+    ].map((match) =>
+      [...(match.groups?.["bar"] ?? "").matchAll(/height:(?<of>[\d.]+)%/gu)]
+        .map((part) => Number(part.groups?.["of"]))
+        .reduce((sum, of) => sum + of, 0)
+    );
+    // Every bar is drawn against the tallest, which is the whole height: a bar's parts add up to its share of that.
+    const { curve } = viewDeck(deck, catalogue);
+    const tallest = Math.max(...curve);
+    expect(heights.map((height) => Math.round(height))).toEqual(
+      curve.map((count) => Math.round((count / tallest) * 100))
+    );
+    expect(new Set(heights).size).toBeGreaterThan(2);
+  });
+
+  // A group of the list is beside its type's colour, which the stylesheet gives by the type's name: the name the builder writes is the one the stylesheet knows.
+  it("marks each group of the list with its card type, each of which the stylesheet has a colour for", () => {
+    const marked = new Set(
+      [...read("/").matchAll(/class="group" data-type="(?<type>[^"]+)"/gu)].map(
+        (match) => match.groups?.["type"] ?? ""
+      )
+    );
+    const coloured = new Set(
+      [...read("/tile.css").matchAll(/\[data-type="(?<type>[^"]+)"\]/gu)].map(
+        (match) => match.groups?.["type"] ?? ""
+      )
+    );
+
+    expect([...marked]).toContain("Creatures");
+    // Lands have no colour of their own: they are beside the neutral.
+    expect([...marked].filter((type) => !coloured.has(type))).toEqual([
+      "Lands"
+    ]);
+  });
+
+  it("says whose deck it is and the formats it is legal in, where it is told them", () => {
+    const told = pageOf(
+      buildTile(deck, catalogue, undefined, {
+        by: "@alice.example<i>",
+        legal: ["Pioneer", "<b>Modern</b>"]
+      })
+    );
+
+    // Both are whatever the tile's builder was told, by a record or a person, and are written as words.
+    expect(told).toContain('<p class="by">Deck by @alice.example&lt;i&gt;</p>');
+    expect(told).toMatch(
+      /<span class="label">Legal in<\/span><span class="legal"><svg.*?<\/svg>Pioneer<\/span>/u
+    );
+    expect(told).toContain("&lt;b&gt;Modern&lt;/b&gt;");
+    // Told neither, it says neither: a tile does not guess at a format.
+    expect(read("/")).not.toContain("Legal in");
+    expect(read("/")).not.toContain("Deck by");
+  });
+
+  // A Commander deck is its commander's: the picture names it under the deck's name, and so does the tile.
+  it("names a deck's commanders under its name, each with its cost", () => {
+    const led = pageOf(
+      buildTile(
+        {
+          ...deck,
+          slots: [
+            ...deck.slots,
+            {
+              card: {
+                $type: "dev.mtgkit.test.defs#cardRef",
+                name: "Narset, Parter of Veils"
+              },
+              quantity: 1,
+              section: "commander"
+            }
+          ]
+        },
+        catalogue
+      )
+    );
+
+    expect(led).toMatch(
+      /<p class="commanders"><span class="label">Commander<\/span><span class="commander" data-type="Planeswalkers">Narset, Parter of Veils<span class="cost"><svg/u
+    );
+    expect(read("/")).not.toContain('class="commanders"');
+    // Two of them are commanders.
+    const partners = pageOf(
+      buildTile(
+        {
+          ...deck,
+          slots: ["Narset, Parter of Veils", "Brazen Borrower"].map((name) => ({
+            card: { $type: "dev.mtgkit.test.defs#cardRef" as const, name },
+            quantity: 1,
+            section: "commander"
+          }))
+        },
+        catalogue
+      )
+    );
+    expect(partners).toContain('<span class="label">Commanders</span>');
+    expect(partners.split('class="commander"')).toHaveLength(3);
+  });
+
+  // The deck's name is set in Beleren, as it is in the picture. A tile has no network, so the face is one of its files, and the stylesheet names it by the path it has there.
+  it("holds the face its name is set in, at the address its stylesheet loads it from", () => {
+    const path =
+      /url\("(?<path>\/[^"]+\.woff2)"\)/u.exec(read("/tile.css"))?.groups?.[
+        "path"
+      ] ?? "";
+
+    expect(path).not.toBe("");
+    expect(tile.files.get(path)?.contentType).toBe("font/woff2");
+    expect(tile.files.get(path)?.bytes.byteLength).toBeGreaterThan(10_000);
   });
 });
 

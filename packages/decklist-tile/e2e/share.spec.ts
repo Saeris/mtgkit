@@ -156,7 +156,20 @@ describe("an Arena decklist, shared as a tile", () => {
       tile = buildTile(
         await readDeck(reader(alice.endpoint, request), deck.uri),
         catalogue,
-        deck
+        deck,
+        // Art for the deck, which a tile carries as one of its files: here a picture of one dot, a WebP as Scryfall's art is.
+        {
+          art: {
+            bytes: new Uint8Array(
+              Buffer.from(
+                "UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQoqIUq/+BiOh/AAA=",
+                "base64"
+              )
+            ),
+            contentType: "image/webp"
+          },
+          by: `@${alice.handle}`
+        }
       );
       published = await publishTile(session, tile, now);
 
@@ -352,6 +365,39 @@ describe("an Arena decklist, shared as a tile", () => {
             svg.querySelector("use") !== null
         );
       expect(drawn).toBe(true);
+      // So are its art and the face its name is set in: files of the tile, which arrive as blobs or not at all. Art that did not arrive is a header with nothing behind it, and a face that did not is the deck's name in whatever the reader's system has.
+      await expect
+        .poll(async () =>
+          frame
+            .locator("header img.art")
+            .evaluate((img) => ("naturalWidth" in img ? img.naturalWidth : 0))
+        )
+        .toBe(1);
+      await expect
+        .poll(async () =>
+          frame
+            .locator("h1")
+            .evaluate((name) =>
+              [...name.ownerDocument.fonts].map(
+                ({ family, status }) => `${family} ${status}`
+              )
+            )
+        )
+        .toEqual(["Beleren loaded"]);
+      await expect(frame.locator("footer").textContent()).resolves.toContain(
+        `Deck by @${alice.handle}`
+      );
+      // A group of the list is beside its type's colour, and lands, which have none, beside the neutral: the two are not the same colour.
+      const barOf = async (type: string): Promise<string> =>
+        frame
+          .locator(`.group[data-type="${type}"] ul`)
+          .first()
+          .evaluate(
+            (list) =>
+              list.ownerDocument.defaultView?.getComputedStyle(list)
+                .borderInlineStartColor ?? ""
+          );
+      await expect(barOf("Creatures")).resolves.not.toBe(await barOf("Lands"));
 
       const shot = process.env["TILE_SHOT"];
       if (shot !== undefined) {
@@ -361,6 +407,10 @@ describe("an Arena decklist, shared as a tile", () => {
 
     it("runs its script: the cards regroup by mana value", async () => {
       const frame = await tileFrame();
+      const typed = frame.locator(
+        '[data-section="mainboard"] .group[data-type]'
+      );
+      await expect(typed.count()).resolves.toBeGreaterThan(0);
 
       await frame.getByText("Mana value", { exact: true }).click();
 
@@ -369,6 +419,17 @@ describe("an Arena decklist, shared as a tile", () => {
           frame.locator('[data-section="mainboard"] h3').first().textContent()
         )
         .toMatch(/^Mana value 1/);
+      // A group of a mana value is of several card types, and is beside no one type's colour; by type again, each group is beside its own.
+      await expect(typed.count()).resolves.toBe(0);
+      await frame.getByText("Type", { exact: true }).click();
+      await expect
+        .poll(async () =>
+          typed.evaluateAll((groups) =>
+            groups.map((group) => group.dataset["type"])
+          )
+        )
+        .toContain("Creatures");
+      await frame.getByText("Mana value", { exact: true }).click();
     });
 
     it("shows what a card says beside its row while the pointer rests on it", async () => {
