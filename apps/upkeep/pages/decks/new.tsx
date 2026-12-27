@@ -80,11 +80,29 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
     setJudged(undefined);
     form.setData("resolved", resolutions(form.data.arena, answerOf));
   }, [form, answerOf]);
+  // What was typed before the page's script had come is told to the form a moment after React has the page (the effect above), and a send can land in that moment, or be one React kept from before and does first. The form would then send a deck with no name and no cards from under fields that show both. So what goes is what the fields hold, wherever the form knows otherwise.
+  const post = useCallback(
+    (fields: FormData) => {
+      const [named, pasted] = [fields.get("name"), fields.get("arena")];
+      if (typeof named === "string" && typeof pasted === "string") {
+        const arena = pasted.replaceAll("\r\n", "\n");
+        if (named !== form.data.name || arena !== form.data.arena) {
+          sent.current = arena;
+          form.setData("name", named);
+          form.setData("arena", arena);
+          // What each line was read as was worked out for the text the form knew, which is not this one: the list is read as it is written.
+          form.setData("resolved", []);
+        }
+      }
+      form.post(fields);
+    },
+    [form]
+  );
   return (
     // The page fits itself to a window with the room for it (new.module.css), which the app's frame is told by this (pages/layout.module.css).
     <div className={styles.screen} data-fit="">
       <h1>Import a deck</h1>
-      <form action={form.post} className={styles.form} onSubmit={send}>
+      <form action={post} className={styles.form} onSubmit={send}>
         <div className={styles.name}>
           <label htmlFor="name">Deck name</label>
           <input

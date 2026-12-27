@@ -3370,6 +3370,50 @@ describe("keeping decks in your own account", () => {
     await page.unroute(scripts);
   });
 
+  it("saves a deck by the name and the list its fields hold, where the form was not told of them", async () => {
+    // The form to import a deck is drawn by the server and can be filled in before the page's script has come. React leaves what was typed in the fields as it takes the page over, and the form is told of it a moment later: a send that landed in that moment (one in fifteen or so of those made as the page loaded, when it was measured) went with a form that knew nothing, and the deck was refused for having no name under a field that showed one. The moment cannot be hit on purpose, so the fields are set here as it leaves them: holding what the form was never told.
+    await page.goto(`${origin}/decks/new`);
+    const name = page.getByLabel("Deck name");
+    const list = page.getByLabel("A deck exported from MTG Arena");
+    // Once the script has the page, which the name it takes from a list shows: the form knows a name and a list by then, and they are not the ones the fields are about to hold.
+    await expect
+      .poll(async () => {
+        await list.fill(
+          ["About", "Name Told", "", "Deck", "1 Plains (REX) 21"].join("\n")
+        );
+        return name.inputValue();
+      })
+      .toBe("Told");
+    // Set and sent in one breath, as the moment was: the form does nothing in between, such as putting back what it knows.
+    await page.evaluate(
+      (held) => {
+        for (const [id, value] of held) {
+          const field = document.querySelector(`#${id}`);
+          // The value as the browser sets it, with no word to React, which watches the field's own setter.
+          Object.getOwnPropertyDescriptor(
+            Object.getPrototypeOf(field),
+            "value"
+          )?.set?.call(field, value);
+        }
+        document.querySelector("#name")?.closest("form")?.requestSubmit();
+      },
+      [
+        ["name", "Sent early"],
+        ["arena", ["Deck", "4 Llanowar Elves (DAR) 168"].join("\n")]
+      ] as const
+    );
+
+    await page.getByRole("heading", { name: "Sent early" }).waitFor();
+    const saved = (await listDecks(repo, alice.did)).find(
+      ({ deck }) => deck?.name === "Sent early"
+    );
+    expect(
+      saved?.deck?.slots.map(({ quantity, card }) => [quantity, card["name"]])
+    ).toEqual([[4, "Llanowar Elves"]]);
+    // Taken away again, so that the decks the rest of the run looks at are the ones it made.
+    await remove("Sent early");
+  });
+
   it("has room for a row of the cards found in a window too short to hold the editor, where the page scrolls to the rest", async () => {
     // The editor is one screen, each part scrolling by itself, and its own lines (the bars, the search, the tabs along its foot) are most of 400 pixels of it. A phone on its side has no more than that, and neither has a page zoomed large: the cards found were 20 pixels between the lines there, with nothing to scroll to.
     const [deck] = await listDecks(repo, alice.did);
