@@ -1338,6 +1338,10 @@
     background: var(--surface);
     color: var(--fg);
     box-shadow: 0 8px 30px oklch(0 0 0 / 0.25);
+    /* Never taller than the window, nor as wide: what of it does not fit is scrolled to, inside it. */
+    max-inline-size: calc(100dvi - 2rem);
+    max-block-size: calc(100dvb - 1rem);
+    overflow-y: auto;
 
     @supports (position-area: block-end) {
       inset: auto;
@@ -1346,8 +1350,16 @@
       position-try-fallbacks:
         flip-inline,
         flip-block,
-        flip-block flip-inline;
+        flip-block flip-inline,
+        --share-window;
     }
+  }
+
+  /* Where the menu fits neither under its button nor over it, as on a short window: in the middle of the window, where a popover is that has no button to be by. */
+  @position-try --share-window {
+    position-area: none;
+    inset: 0;
+    margin: auto;
   }
 
   .share output {
@@ -1365,7 +1377,7 @@
     display: grid;
   }
 
-  .menu button {
+  .menu :is(button, a) {
     min-height: 2.5rem;
     padding: 0 0.75rem;
     border: 0;
@@ -1378,6 +1390,38 @@
     &:hover {
       background: var(--surface-2);
     }
+  }
+
+  /* A way out of the app among the copies: laid out as they are, with the mark that says it leaves at its end. */
+  .menu a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-decoration: none;
+
+    & svg {
+      flex: none;
+      inline-size: 1em;
+      block-size: 1em;
+      color: var(--fg-muted);
+    }
+  }
+
+  /* Between the deck as text and pictures and the deck as a tile. */
+  .menu hr {
+    inline-size: 100%;
+    margin-block: 0.25rem;
+    border: 0;
+    border-block-start: 1px solid var(--border);
+  }
+
+  /* Why a deck has no tile yet, to its owner: no wider than the menu it is under. */
+  .share p {
+    max-inline-size: 16rem;
+    margin: 0;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.85rem;
   }
 
   /* The record's own address, which the dev server shows under a deck. */
