@@ -30,6 +30,21 @@ import {
   type Listed
 } from "../src/listing.ts";
 import { oauthClient } from "../src/oauth.ts";
+import { ratedBy } from "../src/rated-by.ts";
+import { collectionsOf, deckAt, type Rated } from "../src/rating.ts";
+import { raters } from "../src/rating-sources.ts";
+import {
+  afterRating,
+  countedOf,
+  ratersRead,
+  readingDue,
+  standingOf,
+  tallied,
+  type Counted,
+  type Rater,
+  type Read,
+  type Standing
+} from "../src/ratings.ts";
 import { picture, pictureAt } from "../src/pictures.ts";
 import type { Preview } from "../src/preview.ts";
 import {
@@ -37,7 +52,7 @@ import {
   startPainter,
   type Painter
 } from "../src/preview-picture.tsx";
-import { keepsVersions, publishesTiles } from "../src/scope.ts";
+import { keepsVersions, publishesTiles, ratesDecks } from "../src/scope.ts";
 
 /** Who is signed in, as a page may know it. */
 export interface Who {
@@ -49,6 +64,12 @@ export interface Who {
 const BROWSERS = 8;
 // How long a tile that could not be made waits to be tried once more, in milliseconds.
 const AGAIN = 5000;
+
+/** What the object named `listing` keeps of the ratings as a whole: when they were last read, how many parts the accounts that hold them are kept in, whether the relay has named accounts no reading has reached, and where the relay's list goes on. */
+interface RatingsRead extends Read {
+  parts: number;
+  cursor?: string;
+}
 
 const digest = async (key: string): Promise<string> =>
   new Uint8Array(
@@ -94,6 +115,9 @@ export class AccountObject extends DurableObject {
   #asked = false;
   // The list of everyone's decks as it was last read, while this object is awake: every search is of it.
   #shown: Listed[] | undefined;
+  // The accounts that hold ratings of decks, as they were last read, and the ratings that count, by the deck each is of, while this object is awake.
+  #rating: Rater[] | undefined;
+  #counting: Map<string, Counted[]> | undefined;
 
   /** The grant, for the OAuth client: this object is the client's session store. */
   getGrant(): StoredSession | undefined {
@@ -124,12 +148,15 @@ export class AccountObject extends DurableObject {
     return key;
   }
 
-  /** Who a browser's key signs in, or nobody when it is not one of this account's, or not any more, or when the account's grant is from before the app kept each deck's versions or its tile and does not let it (src/oauth.ts): the person signs in again, and is asked for what the app now needs. */
+  /** Who a browser's key signs in, or nobody when it is not one of this account's, or not any more, or when the account's grant is from before the app kept each deck's versions or its tile, or from before the instance rated decks, and does not let it (src/oauth.ts): the person signs in again, and is asked for what the app now needs. */
   async who(key: string): Promise<Who | undefined> {
     const grant = this.getGrant();
+    const prompt = ratedBy();
     return grant &&
       keepsVersions(grant.tokenSet.scope) &&
       publishesTiles(grant.tokenSet.scope) &&
+      (prompt === undefined ||
+        ratesDecks(grant.tokenSet.scope, collectionsOf(prompt).rate)) &&
       this.#browsers().includes(await digest(key))
       ? {
           did: grant.tokenSet.sub,
@@ -289,14 +316,191 @@ export class AccountObject extends DurableObject {
     // Never read, or read before the list was kept whole, when only its first decks were.
     if (read?.parts === undefined) {
       await this.#read();
-    } else if (
-      !this.#asked &&
-      stale(read.at, Date.now(), kv.get<boolean>("unread") === true)
-    ) {
-      this.#asked = true;
-      this.ctx.waitUntil(this.#read());
+    } else {
+      this.#behind(
+        readingDue(
+          Date.now(),
+          { at: read.at, unread: kv.get<boolean>("unread") === true },
+          this.#ratingsRead()
+        )
+      );
     }
     return answerOf(this.#decks(), asked);
+  }
+
+  // Reads the decks or the ratings again behind the answer to a visit, unless a visit has already asked and is still waiting.
+  #behind(due: "decks" | "ratings" | undefined): void {
+    if (this.#asked || due === undefined) {
+      return;
+    }
+    this.#asked = true;
+    this.ctx.waitUntil(due === "decks" ? this.#read() : this.#rate());
+  }
+
+  /**
+   * How a deck stands with those who rated it (src/ratings.ts), as its page says it: `cid` is the version the deck is at, and `viewer` whoever is looking, where they are signed in. Nothing, where the instance rates no decks. Only the object named `listing` keeps the ratings, beside the list of everyone's decks, which is drawn with them.
+   *
+   * They are as they were last read, and read again behind the answer when that was a while ago: a rating given with this app is counted at once (`rated`), so this is how long one given with another tool waits.
+   */
+  standing(
+    did: string,
+    rkey: string,
+    cid: string,
+    viewer?: string
+  ): Standing | undefined {
+    const prompt = ratedBy();
+    const read = this.#ratingsRead();
+    if (prompt === undefined || read === undefined) {
+      return undefined;
+    }
+    if (stale(read.at, Date.now(), read.unread)) {
+      this.#behind("ratings");
+    }
+    return standingOf(
+      this.#counted().get(deckAt(did, rkey)) ?? [],
+      prompt,
+      cid,
+      viewer
+    );
+  }
+
+  /** Where `rater` keeps their ratings of a deck, by their record keys, the one that counts first: it is the one changed when they rate the deck again, and all of them go when they take their rating back, or an older one would count in its place. */
+  mine(did: string, rkey: string, rater: string): string[] {
+    const subject = deckAt(did, rkey);
+    const counts = this.#counted()
+      .get(subject)
+      ?.find((rating) => rating.rater === rater)?.rkey;
+    return counts === undefined
+      ? []
+      : [
+          counts,
+          ...(this.#raters().find((one) => one.did === rater)?.ratings ?? [])
+            .filter((one) => one.subject === subject && one.rkey !== counts)
+            .map((one) => one.rkey)
+        ];
+  }
+
+  /** `rater` rated a deck with this app, or took their rating of one back: the records at `gone` are no longer in their repository, and `given` is the one that now is. Counted now, and the list of everyone's decks drawn with it, without the wait that a rating given with another tool has. */
+  rated(rater: string, gone: string[], given?: Rated): void {
+    const { kv } = this.ctx.storage;
+    let all: Rater[] = this.#raters();
+    for (const rkey of gone) {
+      all = afterRating(all, rater, rkey);
+    }
+    if (given !== undefined) {
+      all = afterRating(all, rater, given.rkey, given);
+    }
+    this.#keepRaters(all);
+    const read = kv.get<{ at: number; parts?: number }>("listing");
+    // A list never read is drawn with its ratings when it is.
+    if (read?.parts !== undefined) {
+      this.#keepShown(tallied(this.#decks(), this.#counted()), read.at);
+    }
+  }
+
+  // When the ratings were last read, where the instance rates decks: never, until they have been.
+  #ratingsRead(): Read | undefined {
+    return ratedBy() === undefined
+      ? undefined
+      : (this.ctx.storage.kv.get<RatingsRead>("ratings") ?? {
+          at: 0,
+          unread: false
+        });
+  }
+
+  // The accounts that hold ratings, as they are kept: whole, in a few parts, as the list of decks is.
+  #raters(): Rater[] {
+    if (this.#rating === undefined) {
+      const { kv } = this.ctx.storage;
+      const parts = kv.get<RatingsRead>("ratings")?.parts ?? 0;
+      this.#rating = Array.from(
+        { length: parts },
+        (_, part) => kv.get<Rater[]>(`raters:${part}`) ?? []
+      ).flat();
+    }
+    return this.#rating;
+  }
+
+  // The ratings that count, by the deck each is of. None, where the instance rates no decks: what was counted while it did is not shown.
+  #counted(): Map<string, Counted[]> {
+    this.#counting ??=
+      ratedBy() === undefined ? new Map() : countedOf(this.#raters());
+    return this.#counting;
+  }
+
+  // Keeps the accounts that hold ratings as they now are: read at `at`, with the relay's list going on from `cursor`, or as lately read as they were where `read` is not given.
+  #keepRaters(all: Rater[], read?: { at: number; cursor?: string }): void {
+    const { kv } = this.ctx.storage;
+    const before = kv.get<RatingsRead>("ratings");
+    const parts = inParts(all, KEPT_AT_ONCE);
+    for (const [part, some] of parts.entries()) {
+      kv.put(`raters:${part}`, some);
+    }
+    for (let part = parts.length; part < (before?.parts ?? 0); part += 1) {
+      kv.delete(`raters:${part}`);
+    }
+    const { at, cursor } = read ?? { at: 0, ...before };
+    kv.put("ratings", {
+      at,
+      parts: parts.length,
+      unread: all.some((rater) => rater.read === 0),
+      ...(cursor === undefined ? {} : { cursor })
+    } satisfies RatingsRead);
+    this.#rating = all;
+    this.#counting = undefined;
+  }
+
+  // Keeps the list of everyone's decks as it is now shown, read at `at`: whole, in a few parts.
+  #keepShown(shown: Listed[], at: number): void {
+    const { kv } = this.ctx.storage;
+    const parts = inParts(shown, KEPT_AT_ONCE);
+    for (const [part, decks] of parts.entries()) {
+      kv.put(`shown:${part}`, decks);
+    }
+    // What a longer list left behind.
+    const had = kv.get<{ parts?: number }>("listing")?.parts ?? 0;
+    for (let part = parts.length; part < had; part += 1) {
+      kv.delete(`shown:${part}`);
+    }
+    kv.put("listing", { at, parts: parts.length });
+    this.#shown = shown;
+  }
+
+  // Reads the ratings again (src/ratings.ts `ratersRead`), after any reading already going on. It never fails: what cannot be read is as it was.
+  async #rate(): Promise<void> {
+    const before = this.#readings;
+    this.#readings = (async (): Promise<void> => {
+      await before;
+      this.#asked = false;
+      const prompt = ratedBy();
+      if (prompt === undefined) {
+        return;
+      }
+      try {
+        const { kv } = this.ctx.storage;
+        const { all, cursor } = await ratersRead(
+          this.#raters(),
+          kv.get<RatingsRead>("ratings")?.cursor,
+          Date.now(),
+          prompt,
+          raters(prompt)
+        );
+        this.#keepRaters(all, {
+          at: Date.now(),
+          ...(cursor === undefined ? {} : { cursor })
+        });
+        const read = kv.get<{ at: number; parts?: number }>("listing");
+        if (read?.parts !== undefined) {
+          this.#keepShown(tallied(this.#decks(), this.#counted()), read.at);
+        }
+      } catch (error) {
+        console.error(
+          "the ratings of decks were not read again:",
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    })();
+    return this.#readings;
   }
 
   // The list as it is kept: whole, in a few parts (src/listing.ts `inParts`), so that an object that has just woken has it in as many reads, and not in one for every account there is.
@@ -346,18 +550,8 @@ export class AccountObject extends DurableObject {
           "unread",
           all.some(({ read }) => read === 0)
         );
-        const shown = shownOf(all);
-        const parts = inParts(shown, KEPT_AT_ONCE);
-        for (const [part, decks] of parts.entries()) {
-          kv.put(`shown:${part}`, decks);
-        }
-        // What a longer list left behind.
-        const had = kv.get<{ parts?: number }>("listing")?.parts ?? 0;
-        for (let part = parts.length; part < had; part += 1) {
-          kv.delete(`shown:${part}`);
-        }
-        kv.put("listing", { at: Date.now(), parts: parts.length });
-        this.#shown = shown;
+        // Each deck with how it stands with those who rated it (src/ratings.ts).
+        this.#keepShown(tallied(shownOf(all), this.#counted()), Date.now());
       } catch (error) {
         console.error(
           "the list of everyone's decks was not read again:",
@@ -433,6 +627,45 @@ export const everyone = {
     } catch (error) {
       console.error(
         "the list of everyone's decks was not told of a change:",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  }
+};
+
+/** The ratings of decks, as they are counted beside the list of everyone's decks, where the instance rates decks. */
+export const ratings = {
+  /** How a deck stands, for its page. Nothing, where it cannot be had: the page is the deck's, and is shown without. */
+  of: async (
+    did: string,
+    rkey: string,
+    cid: string,
+    viewer?: string
+  ): Promise<Standing | undefined> => {
+    try {
+      return await Account.get("listing").standing(did, rkey, cid, viewer);
+    } catch (error) {
+      console.error(
+        "how a deck stands could not be had:",
+        error instanceof Error ? error.message : String(error)
+      );
+      return undefined;
+    }
+  },
+  /** Where `rater` keeps their ratings of a deck. An error, where that cannot be had: a rating written without knowing would be a second one. */
+  mine: async (did: string, rkey: string, rater: string): Promise<string[]> =>
+    Account.get("listing").mine(did, rkey, rater),
+  /** The word that `rater` rated a deck, or took a rating back. It fails nothing that asks: a word that does not arrive is a rating counted when its account is next read. */
+  changed: async (
+    rater: string,
+    gone: string[],
+    given?: Rated
+  ): Promise<void> => {
+    try {
+      await Account.get("listing").rated(rater, gone, given);
+    } catch (error) {
+      console.error(
+        "the ratings were not told of a change:",
         error instanceof Error ? error.message : String(error)
       );
     }

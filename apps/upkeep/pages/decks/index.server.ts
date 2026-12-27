@@ -1,6 +1,7 @@
 import { defineHandler, defineHead, type InferProps } from "void";
 import { everyone } from "../../durable-objects/account.ts";
 import { addressOf, askedOf, PAGE } from "../../src/browse.ts";
+import { ratedBy } from "../../src/rated-by.ts";
 import { shown } from "./_everyone";
 
 export type Props = InferProps<typeof loader>;
@@ -13,9 +14,12 @@ export const loader = defineHandler(async (c) => {
     c: (c.req.queries("c") ?? []).join("")
   });
   const { decks, ...answer } = await everyone.find(asked);
+  const prompt = ratedBy();
   return {
     asked,
-    decks: decks.map((deck) => shown(deck, asked.format)),
+    // Whether decks are rated here, and so whether the list can be put in the order of their ratings.
+    rated: prompt !== undefined,
+    decks: decks.map((deck) => shown(deck, asked.format, prompt)),
     ...answer
   };
 });

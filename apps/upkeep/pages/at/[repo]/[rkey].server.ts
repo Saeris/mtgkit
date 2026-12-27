@@ -5,10 +5,12 @@ import { DECK } from "@mtgkit/lexicons";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
-import { everyone, tiles } from "../../../durable-objects/account.ts";
+import { everyone, ratings, tiles } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { findDeck, readPublicDeck } from "../../../src/public-deck.ts";
+import { ratedBy } from "../../../src/rated-by.ts";
+import { deckAt, rate } from "../../../src/rating.ts";
 import { ownDeck, signedIn } from "../../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
@@ -31,6 +33,7 @@ export const loader = defineHandler(async (c) => {
     handle,
     rkey,
     deck,
+    cid,
     codes,
     view,
     formats,
@@ -41,6 +44,12 @@ export const loader = defineHandler(async (c) => {
     tile
   } = found;
   const account = c.get("account");
+  // How the deck stands with those who rated it, where the instance rates decks (src/rating.ts), and what whoever is looking gave it. Not for the deck as it was: what is rated is the deck.
+  const prompt = ratedBy();
+  const standing =
+    prompt === undefined || cid === undefined
+      ? undefined
+      : await ratings.of(did, rkey, cid, account?.did);
   return {
     did,
     handle,
@@ -62,7 +71,17 @@ export const loader = defineHandler(async (c) => {
     preview,
     version,
     // The deck's Web Tile, by its address, where its owner's repository has one: the share menu offers it.
-    tile: tile ?? null
+    tile: tile ?? null,
+    // The stars the deck is rated in, and how it stands in them.
+    rating:
+      prompt === undefined || standing === undefined
+        ? null
+        : {
+            min: prompt.min,
+            max: prompt.max,
+            unitsPerWhole: prompt.unitsPerWhole,
+            ...standing
+          }
   };
 });
 
@@ -147,6 +166,46 @@ export const actions = {
     await everyone.changed(account.did);
     await tiles.changed(c.get("account"), forked);
     return c.redirect(`/at/${account.did}/${forked}`);
+  }),
+
+  // What whoever is signed in thinks of the deck, in steps of the scale, or their rating taken back, where no value is sent. It is written to their own repository, as a record anyone can read, and counted here at once. The deck is read again from its owner's server, so the rating is of the version that is there and not of one a page was sent.
+  rate: defineHandler.withValidator({
+    body: v.object({ value: v.optional(v.pipe(v.number(), v.integer())) })
+  })(async (c, { body: { value } }) => {
+    const prompt = ratedBy();
+    if (prompt === undefined) {
+      throw new HTTPException(404, { message: "Decks are not rated here." });
+    }
+    const account = signedIn(c);
+    const found = await findDeck(
+      c.req.param("repo") ?? "",
+      c.req.param("rkey") ?? ""
+    );
+    if (found?.cid === undefined) {
+      throw new HTTPException(404, {
+        message: "That deck is no longer there to rate."
+      });
+    }
+    if (found.did === account.did) {
+      throw new HTTPException(400, {
+        message: "A deck is not rated by whose it is."
+      });
+    }
+    const done = await rate(
+      account,
+      prompt,
+      { uri: deckAt(found.did, found.rkey), cid: found.cid },
+      value,
+      await ratings.mine(found.did, found.rkey, account.did),
+      new Date()
+    );
+    if (done === undefined) {
+      throw new HTTPException(400, {
+        message: "That is not something a deck can be given."
+      });
+    }
+    await ratings.changed(account.did, done.gone, done.given);
+    return { rated: value ?? null };
   }),
 
   delete: defineHandler(async (c) => {

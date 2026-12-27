@@ -291,6 +291,58 @@ describe("what a search is answered with", () => {
     ).toEqual([2, 1]);
   });
 
+  it("puts the best rated first by what many people say of a deck, and not by what one does", () => {
+    const rated = (
+      name: string,
+      count: number,
+      sum: number,
+      at = 0
+    ): Listed => ({
+      ...deck(name, {
+        at,
+        formats: name === "Disliked" ? ["legacy"] : ["modern"]
+      }),
+      rated: { count, sum }
+    });
+    const decks = [
+      deck("Unrated and old", { at: 1 }),
+      // One person's five stars, three people's four and two thirds, forty people's four and a third, twenty people's two and a half.
+      rated("One fan", 1, 10),
+      rated("Disliked", 20, 100),
+      rated("Well liked", 40, 344),
+      deck("Unrated and new", { at: 2 }),
+      rated("A few fans", 3, 28)
+    ];
+    const order = (asked: Partial<Asked>): string[] =>
+      answerOf(decks, asking({ sort: "rated", ...asked })).decks.map(
+        ({ name }) => name
+      );
+
+    // By the mean alone the one fan's deck would be first and the forty's third.
+    expect(order({})).toEqual([
+      "Well liked",
+      "A few fans",
+      "One fan",
+      "Disliked",
+      // Those nobody has rated are not below a deck people rated badly for any reason of theirs: they come after, the newest first.
+      "Unrated and new",
+      "Unrated and old"
+    ]);
+    // What a deck's ratings are weighed against is the ratings of every deck there is, and not of the decks a search happens to find: the same three decks are in the same order with the fourth filtered away.
+    expect(order({ format: "modern" }).slice(0, 3)).toEqual([
+      "Well liked",
+      "A few fans",
+      "One fan"
+    ]);
+    // Two that stand the same, the newer first.
+    expect(
+      answerOf(
+        [rated("Older", 2, 16, 1), rated("Newer", 2, 16, 2)],
+        asking({ sort: "rated" })
+      ).decks.map(({ name }) => name)
+    ).toEqual(["Newer", "Older"]);
+  });
+
   it("shows as many as were asked for, and says how many there are", () => {
     const many = Array.from({ length: PAGE + 5 }, (_, at) =>
       deck(`Deck ${at}`, { at })

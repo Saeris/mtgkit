@@ -48,6 +48,12 @@ import { NO_ANSWER } from "../src/answered.ts";
 import { budgets, type BudgetName } from "../src/budgets.ts";
 import { atLeastOne } from "../src/hands.ts";
 import {
+  collectionsOf,
+  publishPrompt,
+  rateRecord,
+  type Prompt
+} from "../src/rating.ts";
+import {
   buildIndex,
   objectsOf,
   scryfallCards
@@ -234,6 +240,10 @@ let context: BrowserContext;
 let page: Page;
 let alice: Account;
 let bob: Account;
+// Someone who rates decks with another tool, and never comes to the app.
+let carol: Account;
+// The question decks are rated by here, which an account of the sandbox's published before the app was started.
+let prompt: Prompt;
 // Alice's repository as anyone may read it, with no session: what the app says it saved is checked against what her PDS holds.
 let repo: Handler;
 // The address of the picture a link to the deck unfurls with, as it was before the deck was renamed.
@@ -360,6 +370,31 @@ const save = async (on: Page = page): Promise<void> => {
   await expect.poll(where).toBe(deck);
 };
 
+/** Presses what opens something until it is open: a press that lands while the page's script is taking the page over may be lost. */
+const pressOpen = async (button: Locator, what: Locator): Promise<void> => {
+  await expect
+    .poll(async () => {
+      if (!(await what.isVisible())) {
+        await button.click();
+      }
+      return what.isVisible();
+    })
+    .toBe(true);
+};
+
+/** Takes back the rating whoever is signed in gave, in the sheet of a deck's ratings: pressed until it is taken back, since a press before the page's script has come does nothing. */
+const takenBack = async (sheet: Locator): Promise<void> => {
+  const back = sheet.getByRole("button", { name: "Take it back" });
+  await expect
+    .poll(async () => {
+      if (await back.isVisible()) {
+        await back.click();
+      }
+      return sheet.getByText("You have not rated it.").isVisible();
+    })
+    .toBe(true);
+};
+
 /** What has the keys, by the name it is read out with. */
 const keysOn = async (): Promise<string> =>
   page.evaluate(() => {
@@ -427,6 +462,12 @@ const everyoneSays = async (): Promise<string> => {
   return everyone.text();
 };
 
+/** What a page says, as the server draws it for anyone. */
+const pageSays = async (address: string): Promise<string> => {
+  const answer = await terrarium.fetch(new Request(`${origin}${address}`));
+  return answer.text();
+};
+
 /** Deletes the deck of that name from the list of decks, and waits for the list to be back. */
 const remove = async (called: string): Promise<void> => {
   await page.goto(origin);
@@ -443,7 +484,7 @@ const fakeRelay = async (request: Request): Promise<Response> => {
     return new Response("", { status: 404 });
   }
   const having = await Promise.all(
-    [alice, bob].map(async ({ did, endpoint }) => {
+    [alice, bob, carol].map(async ({ did, endpoint }) => {
       const described = await terrarium.fetch(
         new Request(
           `${endpoint}/xrpc/com.atproto.repo.describeRepo?repo=${did}`
@@ -500,6 +541,47 @@ describe("keeping decks in your own account", () => {
     if (!written.ok) {
       throw new Error(`bob's deck was not written: ${await written.text()}`);
     }
+    // The question decks are rated by, and its scale, published as whoever runs an instance publishes them (scripts/rating-prompt.ts), to an account that does nothing else here.
+    const upkeep = await terrarium.createAccount({ name: "upkeep" });
+    prompt = await publishPrompt(
+      await signInWithPassword(
+        upkeep.endpoint,
+        upkeep.handle,
+        upkeep.password,
+        async (input) => terrarium.fetch(input)
+      ),
+      "garden.lexicon.avid-antelope-359377",
+      new Date().toISOString()
+    );
+    // Carol has rated bob's deck four stars, with another tool, when it was not yet the deck it now is: the record is in her repository, which is all there is to say so.
+    carol = await terrarium.createAccount({ name: "carol" });
+    const carols = await signInWithPassword(
+      carol.endpoint,
+      carol.handle,
+      carol.password,
+      async (input) => terrarium.fetch(input)
+    );
+    const rated = await carols.handle("/xrpc/com.atproto.repo.createRecord", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        repo: carol.did,
+        collection: collectionsOf(prompt).rate,
+        record: rateRecord(
+          prompt,
+          {
+            uri: v.parse(v.object({ uri: v.string() }), await written.json())
+              .uri,
+            cid: "bafyreib2rxk3rh6kzwq5uyhtxgfvhcbjmsxqz7sozhwbjgm4ifxspvczvi"
+          },
+          8,
+          new Date(Date.now() - 3_600_000).toISOString()
+        )
+      })
+    });
+    if (!rated.ok) {
+      throw new Error(`carol's rating was not written: ${await rated.text()}`);
+    }
     signingKey = await generateClientAssertionKey("e2e", "ES256");
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
@@ -512,7 +594,8 @@ describe("keeping decks in your own account", () => {
         OAUTH_PRIVATE_KEY: JSON.stringify(signingKey),
         SCRYFALL_ORIGIN: scryfall,
         SCRYFALL_IMAGES: images,
-        RELAY_ORIGIN: relay
+        RELAY_ORIGIN: relay,
+        RATING_PROMPT: JSON.stringify(prompt)
       }
     });
     // With scroll bars, as a browser on Windows or Linux draws them, in the width they take: Playwright hides them, where a field that scrolls is narrower for its bar.
@@ -531,7 +614,7 @@ describe("keeping decks in your own account", () => {
     await terrarium.dispose();
   });
 
-  it("asks an account for its deck records, the records of their versions and their tiles, and nothing else", async () => {
+  it("asks an account for its deck records, the records of their versions, their tiles and its ratings of decks, and nothing else", async () => {
     const metadata = await terrarium.fetch(
       new Request(`${origin}/oauth/client-metadata.json`)
     );
@@ -541,7 +624,8 @@ describe("keeping decks in your own account", () => {
       v.parse(v.object({ scope: v.string() }), await metadata.json()).scope
     ).toBe(
       // A tile is a record and the files it lists, which are of several types: a page, a face, a picture.
-      `atproto repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE} blob?accept=*/*`
+      // And what the account thinks of other people's decks, which is a record in its own repository.
+      `atproto repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE}&collection=${collectionsOf(prompt).rate} blob?accept=*/*`
     );
   });
 
@@ -1149,6 +1233,114 @@ describe("keeping decks in your own account", () => {
     );
     expect(junk).toContain("Izzet Phoenix");
     expect(junk).toContain(`<link rel="canonical" href="${origin}/decks"`);
+  });
+
+  it("counts what anyone gave a deck, with whatever tool, and keeps what whoever is signed in gives it in their own repository, as one record that is theirs to change and take back", async () => {
+    const [bobs] = await listDecks(
+      reader(bob.endpoint, async (input) => terrarium.fetch(input)),
+      bob.did
+    );
+    const address = `/at/${bob.did}/${bobs?.uri.split("/").at(-1)}`;
+    const { rate } = collectionsOf(prompt);
+    // What alice's repository holds of ratings, as anyone reads it.
+    const hers = async (): Promise<{ uri: string; value: unknown }[]> => {
+      const listed = await repo(
+        `/xrpc/com.atproto.repo.listRecords?${new URLSearchParams({ repo: alice.did, collection: rate }).toString()}`
+      );
+      return v.parse(
+        v.object({
+          records: v.array(v.object({ uri: v.string(), value: v.unknown() }))
+        }),
+        await listed.json()
+      ).records;
+    };
+
+    // Nothing gathers ratings on the network: each is in its rater's repository. The app hears from a relay who holds any and reads theirs, behind a visit, so carol's, which no page here was ever told of, is on bob's deck's page for anyone, as the server sends it.
+    await expect
+      .poll(async () => pageSays(address), { timeout: 20_000 })
+      .toContain("Rated 4.0 of 5 stars by 1 person");
+    // Someone who is not signed in is told what signing in would let them do.
+    await expect(pageSays(address)).resolves.toContain("to rate this deck");
+
+    await page.goto(`${origin}${address}`);
+    const standing = page.getByRole("button", { name: /^Rated / });
+    await expect(standing.getAttribute("aria-label")).resolves.toBe(
+      "Rated 4.0 of 5 stars by 1 person. Rate this deck"
+    );
+    const sheet = page.locator("#rating");
+    await pressOpen(standing, sheet);
+    // A rating names the version of the deck it was given to, and carol's was given to another than the deck is at.
+    await sheet
+      .getByText("It was given before the deck last changed.")
+      .waitFor();
+    await sheet.getByText("You have not rated it.").waitFor();
+    // Each value of the scale is a choice, half a star to five: ten of them.
+    await expect(sheet.getByRole("radio").count()).resolves.toBe(10);
+
+    await sheet.getByRole("radio", { name: "5 stars", exact: true }).check();
+    await sheet.getByText("You gave it 5 stars.").waitFor();
+    // Counted at once, and not when alice's repository is next read: four stars and five.
+    await expect
+      .poll(async () => standing.getAttribute("aria-label"))
+      .toBe("Rated 4.5 of 5 stars by 2 people. Change your rating");
+    await sheet
+      .getByText("1 of them was given before the deck last changed.")
+      .waitFor();
+    // The rating is a record in alice's own repository, of bob's deck at the version she saw, in answer to the question at the version she was asked.
+    const [given, ...more] = await hers();
+    expect(more).toEqual([]);
+    expect(given?.value).toEqual({
+      $type: rate,
+      subject: {
+        $type: "com.atproto.repo.strongRef",
+        uri: bobs?.uri,
+        cid: bobs?.cid
+      },
+      prompt: { uri: prompt.uri, cid: prompt.cid },
+      value: {
+        $type: "garden.lexicon.avid-antelope-359377.scale#intervalValue",
+        value: 10
+      },
+      createdAt: expect.any(String)
+    });
+
+    // Changing her mind changes that record: a second beside it would be a second opinion of one person's.
+    await sheet.getByRole("radio", { name: "3 stars", exact: true }).check();
+    await sheet.getByText("You gave it 3 stars.").waitFor();
+    await expect
+      .poll(async () => standing.getAttribute("aria-label"))
+      .toBe("Rated 3.5 of 5 stars by 2 people. Change your rating");
+    const changed = await hers();
+    expect(changed.map(({ uri }) => uri)).toEqual([given?.uri]);
+    expect(changed[0]?.value).toMatchObject({ value: { value: 6 } });
+    // The page as it is read again has what she gave it, chosen.
+    await page.reload();
+    await pressOpen(standing, sheet);
+    await expect(
+      sheet.getByRole("radio", { name: "3 stars", exact: true }).isChecked()
+    ).resolves.toBe(true);
+    await expect(pageSays(address)).resolves.toContain(
+      "Rated 3.5 of 5 stars by 2 people"
+    );
+
+    // Taken back, the record is gone from her repository, and the deck stands as it did.
+    await takenBack(sheet);
+    await expect
+      .poll(async () => standing.getAttribute("aria-label"))
+      .toBe("Rated 4.0 of 5 stars by 1 person. Rate this deck");
+    await expect(hers()).resolves.toEqual([]);
+    await page.keyboard.press("Escape");
+
+    // A deck is not rated by whose it is: alice's own says how it stands, and offers her nothing to give it.
+    await page.goto(`${origin}/at/${alice.did}/${await deckKey()}`);
+    const own = page.getByRole("button", {
+      name: "Nobody has rated this deck yet",
+      exact: true
+    });
+    await pressOpen(own, sheet);
+    await sheet.getByText("Nobody has rated this deck yet.").waitFor();
+    await expect(sheet.getByRole("radio").count()).resolves.toBe(0);
+    await page.keyboard.press("Escape");
   });
 
   it("publishes the tile of a deck that can be played to its owner's repository, at the deck's own key", async () => {
@@ -2903,6 +3095,101 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
+    await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
+  it("says on the list of everyone's decks how each stands with those who rated it, and puts the best rated first where it is asked to", async () => {
+    // What each tile of the list says, in the order they are in, as the server sends them to anyone.
+    const tiles = async (address: string): Promise<string[]> => {
+      const visitor = await browser.newContext({ javaScriptEnabled: false });
+      await route(visitor, terrarium);
+      const list = await visitor.newPage();
+      await list.goto(`${origin}${address}`);
+      const said = await list
+        .getByRole("main")
+        .getByRole("listitem")
+        .allTextContents();
+      await visitor.close();
+      return said;
+    };
+    // A deck of alice's that can be played, saved after bob's: the newest of the list. Its cards are ones the index has, since Scryfall is not answering here.
+    await page.goto(`${origin}/decks/new`);
+    await page.getByLabel("Deck name").fill("Newer than bob's");
+    await page
+      .getByLabel("A deck exported from MTG Arena")
+      .fill(
+        ["Deck", "4 Llanowar Elves (DAR) 168", "56 Plains (REX) 21"].join("\n")
+      );
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Newer than bob's" }).waitFor();
+    await expect
+      .poll(async () => (await tiles("/decks"))[0], { timeout: 20_000 })
+      .toContain("Newer than bob's");
+
+    // Alice gives bob's deck five stars, on its page.
+    const [, bobs] = (
+      await listDecks(
+        reader(bob.endpoint, async (input) => terrarium.fetch(input)),
+        bob.did
+      )
+    ).toSorted((a, b) => a.uri.localeCompare(b.uri));
+    const address = `${origin}/at/${bob.did}/${bobs?.uri.split("/").at(-1)}`;
+    // And before the page's script has come: the server draws the stars, which are radio buttons the browser checks by itself, in a sheet the browser opens by itself. React leaves a checked one as it finds it and tells nobody, so a star chosen on a slow connection would look chosen and be kept nowhere. It is given once the script is there.
+    const scripts = /\.js(?:\?|$)/u;
+    const come = Promise.withResolvers<undefined>();
+    await page.route(scripts, async (asking) => {
+      await come.promise;
+      await asking.fallback();
+    });
+    await page.goto(address, { waitUntil: "commit" });
+    const standing = page.getByRole("button", {
+      name: /Nobody has rated this deck yet|^Rated /
+    });
+    const sheet = page.locator("#rating");
+    await standing.click();
+    await sheet.getByRole("radio", { name: "5 stars", exact: true }).check();
+    await expect(
+      sheet.getByText("You have not rated it.").isVisible()
+    ).resolves.toBe(true);
+    come.resolve(undefined);
+    await sheet.getByText("You gave it 5 stars.").waitFor();
+    await page.waitForLoadState("networkidle");
+    await page.unroute(scripts);
+
+    // Its tile says so at once, in words for whoever does not see the star, and no other tile says anything of the kind.
+    const listed = await tiles("/decks");
+    expect(listed[0]).toContain("Newer than bob's");
+    expect(listed.filter((tile) => tile.includes("Rated"))).toEqual([
+      expect.stringMatching(
+        new RegExp(`^${PLAYABLE}.*Rated 5\\.0 of 5 stars by 1 person`, "u")
+      )
+    ]);
+    // The order is one the list can be asked for, by an address like any other of its searches: the deck someone rated, then those nobody has, the newest first as they were.
+    const best = await tiles("/decks?sort=rated");
+    expect(best[0]).toContain(PLAYABLE);
+    expect(best.slice(1)).toEqual(
+      listed.filter((tile) => !tile.includes(PLAYABLE))
+    );
+    await page.goto(`${origin}/decks`);
+    await expect(
+      page
+        .getByRole("search")
+        .getByLabel("Order")
+        .locator("option")
+        .allTextContents()
+    ).resolves.toEqual(["Newest", "Name", "Top rated"]);
+
+    // Taken back, and the deck taken away again, so that the rest of the run has the decks and the list it had.
+    await page.goto(address);
+    await pressOpen(standing, sheet);
+    await takenBack(sheet);
+    await expect
+      .poll(async () =>
+        (await tiles("/decks")).some((tile) => tile.includes("Rated"))
+      )
+      .toBe(false);
+    await page.keyboard.press("Escape");
+    await remove("Newer than bob's");
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
   });
 

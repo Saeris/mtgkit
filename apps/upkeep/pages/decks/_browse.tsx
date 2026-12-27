@@ -30,10 +30,13 @@ const PAUSE = 250;
 
 export const Browse = ({
   asked,
-  formats
+  formats,
+  rated
 }: {
   asked: Asked;
   formats: Found["formats"];
+  /** Whether decks are rated here, and the list can be put in the order of their ratings. */
+  rated: boolean;
 }): React.JSX.Element => {
   const router = useRouter();
   const field = useRef<HTMLInputElement>(null);
@@ -195,7 +198,10 @@ export const Browse = ({
               value={want.sort}
               onChange={pick}
             >
-              {SORTS.map(({ key, name }) => (
+              {SORTS.filter(
+                // An address may ask for the order all the same, and what was asked for is there to be seen chosen.
+                ({ key }) => key !== "rated" || rated || want.sort === key
+              ).map(({ key, name }) => (
                 <option key={key} value={key}>
                   {name}
                 </option>

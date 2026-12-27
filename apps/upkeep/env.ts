@@ -1,5 +1,6 @@
 import type { ClientAssertionPrivateJwk } from "@atcute/oauth-node-client";
 import { defineEnv, json, url } from "void/env";
+import type { Prompt } from "./src/rating.ts";
 
 export default defineEnv({
   // Where people reach this app, such as https://upkeep.example. It is also where each account's server reads who is asking to sign in: the client metadata and its keys are served from here (routes/oauth).
@@ -11,5 +12,7 @@ export default defineEnv({
   // Scryfall's image host, which the app keeps its copy of the card pictures from (src/pictures.ts), or what stands in for it in a test.
   SCRYFALL_IMAGES: url().default("https://cards.scryfall.io"),
   // The relay asked which accounts have a deck record, for the list of everyone's decks (src/public-decks.ts), or what stands in for it in a test. Bluesky's, which answers `com.atproto.sync.listReposByCollection`: not every relay does.
-  RELAY_ORIGIN: url().default("https://bsky.network")
+  RELAY_ORIGIN: url().default("https://bsky.network"),
+  // The question decks are rated by, and the range of its scale, as scripts/rating-prompt.ts prints them once it has published the two records. Without it the instance rates no decks (src/rated-by.ts).
+  RATING_PROMPT: json<Prompt>().optional()
 });

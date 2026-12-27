@@ -8,19 +8,14 @@ import { PdsError, reader } from "@mtgkit/decklist-tile/decks";
 import type { SetCode } from "@mtgkit/arena/deck";
 import { DECK } from "@mtgkit/lexicons";
 import * as v from "valibot";
-import { env } from "void/env";
 import { PER_ACCOUNT, type Sources } from "./listing.ts";
 import { indexFrom } from "./indexed.ts";
 import { actorResolver } from "./oauth.ts";
+import { holders } from "./relay.ts";
 import { cardsOf, indexLookups, sets } from "./scryfall.ts";
 
 // How long any one server is waited on: the list is read behind a page, and an account whose server does not answer is read the next time its turn comes.
 const WAIT = 5000;
-
-const named = v.object({
-  cursor: v.optional(v.string()),
-  repos: v.array(v.object({ did: v.string() }))
-});
 
 const listed = v.object({
   records: v.array(
@@ -34,28 +29,7 @@ export const network = (): Sources => {
   const lookUp = indexLookups();
   let codes: Promise<SetCode[]> | undefined;
   return {
-    // `com.atproto.sync.listReposByCollection`, which a relay answers from the collections of every repository it follows. 500 accounts at a time, the relay's own default.
-    accounts: async (cursor) => {
-      const address = new URL(
-        "/xrpc/com.atproto.sync.listReposByCollection",
-        env.RELAY_ORIGIN
-      );
-      address.searchParams.set("collection", DECK);
-      if (cursor !== undefined) {
-        address.searchParams.set("cursor", cursor);
-      }
-      const response = await fetch(address, {
-        signal: AbortSignal.timeout(WAIT)
-      });
-      if (!response.ok) {
-        throw new Error(`the relay answered ${response.status}`);
-      }
-      const { repos, cursor: next } = v.parse(named, await response.json());
-      return {
-        dids: repos.map(({ did }) => did),
-        ...(next === undefined ? {} : { cursor: next })
-      };
-    },
+    accounts: async (cursor) => holders(DECK, cursor),
     records: async (did) => {
       // What a relay names is taken for nothing more than a name to look up.
       if (!isDid(did)) {

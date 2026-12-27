@@ -30,6 +30,8 @@ export interface Listed extends Look {
   formats?: string[];
   /** The names of the cards it plays, each once, which a search by a card's name is asked of (src/browse.ts). A deck kept before searches were, which has none, is looked up again the next time its account is read. */
   plays?: string[];
+  /** How it stands with those who rated it, where anyone has (src/ratings.ts): how many, and what their ratings add up to in steps of the scale. Put with the list as it is shown, and not kept with its account's decks. */
+  rated?: { count: number; sum: number };
   /** Its cards could not be looked up when it was read, so nothing says whether it can be played: it is kept by its name and size alone, not shown (`shownOf`), and looked up again the next time its account is read. */
   unseen?: true;
 }
@@ -79,9 +81,9 @@ export const shownOf = (kept: readonly Kept[]): Listed[] =>
     .filter(({ format }) => format !== undefined)
     .toSorted((a, b) => b.at - a.at);
 
-/** The list in parts, each no longer as JSON than `most`, in the order it is in: it is kept whole so that it is had again in a few reads, and no one value may be as large as the whole list can come to be. A deck longer than `most` by itself is a part by itself. */
-export const inParts = (decks: readonly Listed[], most: number): Listed[][] => {
-  const parts: Listed[][] = [];
+/** The list in parts, each no longer as JSON than `most`, in the order it is in: it is kept whole so that it is had again in a few reads, and no one value may be as large as the whole list can come to be. A deck longer than `most` by itself is a part by itself. The accounts that hold ratings are kept the same way (src/ratings.ts). */
+export const inParts = <One>(decks: readonly One[], most: number): One[][] => {
+  const parts: One[][] = [];
   let room = 0;
   for (const deck of decks) {
     const size = JSON.stringify(deck).length;

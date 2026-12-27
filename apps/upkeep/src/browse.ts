@@ -12,10 +12,11 @@ const SAID = 3;
 /** The colours a deck may be asked for by, as Magic orders them, and `C` for a deck of none. */
 export const COLOURS = ["W", "U", "B", "R", "G", "C"] as const;
 
-/** The orders the list can be put in. The first is the one it is in when none is asked for. */
+/** The orders the list can be put in. The first is the one it is in when none is asked for; the last is offered only where decks are rated (src/rating.ts). */
 export const SORTS = [
   { key: "new", name: "Newest" },
-  { key: "name", name: "Name" }
+  { key: "name", name: "Name" },
+  { key: "rated", name: "Top rated" }
 ] as const;
 export type Sort = (typeof SORTS)[number]["key"];
 
@@ -215,11 +216,41 @@ export interface Found {
   all: number;
 }
 
-const orders: Record<Sort, (a: Listed, b: Listed) => number> = {
-  new: (a, b) => b.at - a.at,
+type Order = (a: Listed, b: Listed) => number;
+
+// How many ratings at the mean every deck is taken to have before its own are counted.
+const PRIOR = 5;
+
+/**
+ * The best rated first, of `decks`, and those nobody has rated after them, the newest first.
+ *
+ * Not by the mean of a deck's ratings alone, which puts a deck one person gave five stars above one forty people gave four and a half. Each deck is taken to start with a few ratings at the mean of all the ratings there are, which its own then move: one rating moves it a little, and forty say what the deck is. It is the average a list of films or of board games is ordered by, for the same reason.
+ */
+const byRating = (decks: readonly Listed[]): Order => {
+  const all = decks.reduce(
+    (sums, { rated }) => ({
+      count: sums.count + (rated?.count ?? 0),
+      sum: sums.sum + (rated?.sum ?? 0)
+    }),
+    { count: 0, sum: 0 }
+  );
+  const mean = all.count === 0 ? 0 : all.sum / all.count;
+  const score = ({ rated }: Listed): number =>
+    rated === undefined
+      ? Number.NEGATIVE_INFINITY
+      : (PRIOR * mean + rated.sum) / (PRIOR + rated.count);
+  return (a, b) => {
+    const [one, other] = [score(a), score(b)];
+    return one === other ? b.at - a.at : other - one;
+  };
+};
+
+const orders: Record<Sort, (decks: readonly Listed[]) => Order> = {
+  new: () => (a, b) => b.at - a.at,
   // By name as a person reads names, whatever their case, and the newer first of two called the same.
-  name: (a, b) =>
-    a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || b.at - a.at
+  name: () => (a, b) =>
+    a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || b.at - a.at,
+  rated: byRating
 };
 
 /** The list, as it answers a search. */
@@ -247,7 +278,7 @@ export const answerOf = (decks: readonly Listed[], asked: Asked): Found => {
       ? answering
       : answering.filter(({ formats: legal }) => legal?.includes(asked.format));
   return {
-    decks: of.toSorted(orders[asked.sort]).slice(0, asked.shown),
+    decks: of.toSorted(orders[asked.sort](decks)).slice(0, asked.shown),
     total: of.length,
     formats: formats
       .map(({ key, name }) => ({ key, name, count: counts.get(key) ?? 0 }))

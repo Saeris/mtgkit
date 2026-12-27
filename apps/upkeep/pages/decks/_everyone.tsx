@@ -2,6 +2,7 @@
 import { formats } from "@mtgkit/formats";
 import type { FoundDeck } from "../../src/browse.ts";
 import type { Listed } from "../../src/listing.ts";
+import { meanOf, starsOf, type Prompt } from "../../src/rating.ts";
 import { Tile } from "./_tile";
 import styles from "./tile.module.css";
 
@@ -10,9 +11,12 @@ export type Shown = Pick<
   Listed,
   "did" | "handle" | "rkey" | "name" | "cards" | "cover" | "colours" | "format"
 > &
-  Pick<FoundDeck, "matched">;
+  Pick<FoundDeck, "matched"> & {
+    /** How it stands with those who rated it, where anyone has: the mean of what they gave it, in stars, out of how many, and how many they are. */
+    stars?: { mean: string; of: number; count: number };
+  };
 
-/** A deck of the list as a page is sent it: without what only the list's keeping needs. Where the list was asked for the decks of one format, each is said to be of that one, which is why it is there, and not of the first it is legal in. */
+/** A deck of the list as a page is sent it: without what only the list's keeping needs, and with its ratings in the stars of `prompt`, where the instance rates decks. Where the list was asked for the decks of one format, each is said to be of that one, which is why it is there, and not of the first it is legal in. */
 export const shown = (
   {
     did,
@@ -24,9 +28,11 @@ export const shown = (
     colours,
     format,
     formats: legal,
-    matched
+    matched,
+    rated
   }: FoundDeck,
-  asked = ""
+  asked = "",
+  prompt?: Prompt
 ): Shown => {
   const said = legal?.includes(asked)
     ? formats.find(({ key }) => key === asked)?.name
@@ -40,7 +46,16 @@ export const shown = (
     ...(cover === undefined ? {} : { cover }),
     colours,
     ...(said === undefined ? {} : { format: said }),
-    ...(matched === undefined ? {} : { matched })
+    ...(matched === undefined ? {} : { matched }),
+    ...(rated === undefined || prompt === undefined
+      ? {}
+      : {
+          stars: {
+            mean: meanOf(rated, prompt),
+            of: starsOf(prompt),
+            count: rated.count
+          }
+        })
   };
 };
 

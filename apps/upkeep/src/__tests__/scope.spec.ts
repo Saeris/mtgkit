@@ -1,7 +1,7 @@
 import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import { describe, expect, it } from "vitest";
 import { TILE } from "@mtgkit/decklist-tile/tile";
-import { keepsVersions, publishesTiles } from "../scope.ts";
+import { keepsVersions, publishesTiles, ratesDecks } from "../scope.ts";
 
 describe("whether a grant lets the app keep a deck's versions", () => {
   // Someone who signed in before versions were kept granted the deck's collection alone. Their next save would write a version first, and their server would refuse it: they are asked to sign in again instead, before anything is tried.
@@ -57,5 +57,33 @@ describe("whether a grant lets the app keep a deck's tile", () => {
     "atproto transition:generic"
   ])("does, written as %s", (granted) => {
     expect(publishesTiles(granted)).toBe(true);
+  });
+});
+
+describe("whether a grant lets the app write ratings of decks", () => {
+  const RATE = "garden.lexicon.avid-antelope-359377.rate";
+  const decks = `repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE}`;
+
+  // Someone who signed in before the instance rated decks did not grant the collection ratings are records of. Their first rating would be refused by their server: they are asked to sign in again, and for this too.
+  it("does not, where it does not name the collection ratings are records of", () => {
+    expect(ratesDecks(`atproto ${decks} blob:*/*`, RATE)).toBe(false);
+    // The collections of the same family are not the one written to.
+    expect(
+      ratesDecks(
+        `atproto ${decks}&collection=garden.lexicon.avid-antelope-359377.prompt`,
+        RATE
+      )
+    ).toBe(false);
+    // Nor where it is named by a scope that lets nothing be written to a repository.
+    expect(ratesDecks(`atproto ${decks} rpc:${RATE}?aud=*`, RATE)).toBe(false);
+  });
+
+  it.each([
+    `atproto ${decks}&collection=${RATE} blob?accept=*/*`,
+    `atproto repo:${RATE} repo:${DECK}`,
+    "atproto repo:*",
+    "atproto transition:generic"
+  ])("does, written as %s", (granted) => {
+    expect(ratesDecks(granted, RATE)).toBe(true);
   });
 });
