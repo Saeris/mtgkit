@@ -4,6 +4,7 @@ import {
   dueOf,
   EVERY,
   readOf,
+  inParts,
   refreshed,
   shownOf,
   stale,
@@ -64,7 +65,10 @@ const listed = (
   cards: 60,
   at,
   colours: [],
-  ...(format === false ? {} : { format })
+  ...(format === false
+    ? { formats: [] }
+    : { format, formats: [format.toLowerCase()] }),
+  plays: ["Island", "Negate"]
 });
 
 // The network, with the accounts a relay names and each account's records. An account with no entry cannot be asked.
@@ -86,7 +90,12 @@ const network = (
     },
     look: async () => {
       looked += 1;
-      return { colours: ["U"], format: "Pioneer" };
+      return {
+        colours: ["U"],
+        format: "Pioneer",
+        formats: ["pioneer"],
+        plays: ["Island", "Negate"]
+      };
     },
     looked: () => looked,
     asked: () => asked
@@ -124,7 +133,7 @@ describe("when the list is read again", () => {
 });
 
 describe("the list", () => {
-  it("is of everyone's decks together, the last saved first, and no more than it shows", () => {
+  it("is of everyone's decks together, the last saved first", () => {
     const kept: Kept[] = [
       {
         did: "did:plc:a",
@@ -133,7 +142,7 @@ describe("the list", () => {
       },
       { did: "did:plc:b", read: NOW, decks: [listed("did:plc:b", "b1", 30)] }
     ];
-    expect(shownOf(kept, 2).map(({ rkey }) => rkey)).toEqual(["a2", "b1"]);
+    expect(shownOf(kept).map(({ rkey }) => rkey)).toEqual(["a2", "b1", "a1"]);
   });
 
   it("is of the decks that are legal in a format, and of no other", () => {
@@ -149,17 +158,27 @@ describe("the list", () => {
         ]
       }
     ];
-    expect(shownOf(kept, 10).map(({ rkey }) => rkey)).toEqual(["playable"]);
-    // And it is the ones shown that are counted: three that cannot be played do not take the places of three that can.
-    expect(
-      shownOf(
-        [
-          ...kept,
-          { did: "did:plc:b", read: NOW, decks: [listed("did:plc:b", "b", 10)] }
-        ],
-        2
-      ).map(({ rkey }) => rkey)
-    ).toEqual(["playable", "b"]);
+    expect(shownOf(kept).map(({ rkey }) => rkey)).toEqual(["playable"]);
+  });
+
+  it("is kept in parts no larger than one value may be, in its order, with nothing left out", () => {
+    // The whole list is kept, to be had again in a few reads by an object that has just woken, and a value a Durable Object keeps has a size it may not pass: a list of a few thousand decks is past it. Cut by count, a part of decks with long lists of cards would be too large, so it is cut by what the decks come to.
+    const decks = Array.from({ length: 7 }, (_, at) =>
+      listed("did:plc:a", `deck-${at}`, 100 - at)
+    );
+    const [first] = decks;
+    const size = JSON.stringify(first).length;
+    const parts = inParts(decks, size * 3);
+    expect(parts.map((part) => part.length)).toEqual([3, 3, 1]);
+    expect(parts.flat()).toEqual(decks);
+    for (const part of parts) {
+      expect(JSON.stringify(part).length).toBeLessThanOrEqual(size * 3 + 8);
+    }
+    // A deck larger than a part by itself is still kept, alone: left out, it would be a deck that is in nobody's list for being long.
+    expect(inParts(decks, 1).map((part) => part.length)).toEqual([
+      1, 1, 1, 1, 1, 1, 1
+    ]);
+    expect(inParts([], size)).toEqual([]);
   });
 });
 
@@ -183,11 +202,33 @@ describe("an account's decks", () => {
             cards: 60,
             at: Date.parse("2026-12-20T00:00:00Z"),
             colours: ["U"],
-            format: "Pioneer"
+            format: "Pioneer",
+            // Every format it is legal in, and the cards it plays, which a search of the list is asked of (src/browse.ts).
+            formats: ["pioneer"],
+            plays: ["Island", "Negate"]
           }
         ]
       }
     );
+  });
+
+  it("looks up again a deck that was kept before its cards were, though it has not changed", async () => {
+    // A deck read before the list could be searched was kept without the cards it plays or the formats it is legal in. It has not changed, so nothing would ever look it up again, and it would be a deck that no search by a card and no format finds, for as long as its owner leaves it alone.
+    const sources = network({ "did:plc:a": { records: [record("one")] } });
+    const { plays: _, formats: __, ...old } = listed("did:plc:a", "one", 5);
+    const after = await readOf(
+      "did:plc:a",
+      { did: "did:plc:a", read: NOW - 1000, decks: [old] },
+      NOW,
+      sources
+    );
+    expect(sources.looked()).toBe(1);
+    expect(after.decks[0]).toMatchObject({
+      formats: ["pioneer"],
+      plays: ["Island", "Negate"],
+      // It keeps its place in the list: it has not been saved again.
+      at: 5
+    });
   });
 
   it("leaves out a deck with no cards, and a record that is no deck", async () => {
@@ -252,22 +293,22 @@ describe("an account's decks", () => {
     const records = { records: [record("handful", { cards: 4 })] };
     const sources: Sources & { looked: () => number } = {
       ...network({ "did:plc:a": records }),
-      look: async () => ({ colours: ["U"] })
+      look: async () => ({ colours: ["U"], formats: [], plays: ["Island"] })
     };
     const nowhere = network({ "did:plc:a": records });
     const before = await readOf("did:plc:a", undefined, NOW, sources);
     expect(before.decks.map(({ rkey }) => rkey)).toEqual(["handful"]);
-    expect(shownOf([before], 10)).toEqual([]);
+    expect(shownOf([before])).toEqual([]);
     const after = await readOf("did:plc:a", before, NOW + 1000, nowhere);
     expect(nowhere.looked()).toBe(0);
-    expect(shownOf([after], 10)).toEqual([]);
+    expect(shownOf([after])).toEqual([]);
     // Saved again with the cards a format asks for, it is looked up, and shown.
     const grown = network({
       "did:plc:a": { records: [record("handful", { cid: "cid-grown" })] }
     });
     const later = await readOf("did:plc:a", after, NOW + 2000, grown);
     expect(grown.looked()).toBe(1);
-    expect(shownOf([later], 10).map(({ rkey }) => rkey)).toEqual(["handful"]);
+    expect(shownOf([later]).map(({ rkey }) => rkey)).toEqual(["handful"]);
   });
 
   it("does not show a deck whose cards cannot be looked up, and looks it up again the next time", async () => {
@@ -294,7 +335,7 @@ describe("an account's decks", () => {
         unseen: true
       }
     ]);
-    expect(shownOf([before], 10)).toEqual([]);
+    expect(shownOf([before])).toEqual([]);
     const sources = network({ "did:plc:a": dated });
     const after = await readOf("did:plc:a", before, NOW + 1000, sources);
     expect(sources.looked()).toBe(1);
@@ -305,7 +346,7 @@ describe("an account's decks", () => {
       at: NOW
     });
     expect(after.decks[0]).not.toHaveProperty("unseen");
-    expect(shownOf([after], 10)).toHaveLength(1);
+    expect(shownOf([after])).toHaveLength(1);
     // And is not looked up a third time.
     await readOf("did:plc:a", after, NOW + 2000, sources);
     expect(sources.looked()).toBe(1);

@@ -1,9 +1,11 @@
 import { action, Link } from "@void/react";
+import { Search } from "lucide-react";
 import { useActionState } from "react";
 import { answered } from "../src/answered.ts";
 import { busy } from "../src/busy.ts";
 import { anyKept } from "../src/draft.ts";
-import { Everyone } from "./decks/_everyone";
+import browse from "./decks/browse.module.css";
+import { Everyone, Nobody } from "./decks/_everyone";
 import { useKeptAny } from "./decks/_kept";
 import { Tile } from "./decks/_tile";
 import tiles from "./decks/tile.module.css";
@@ -110,10 +112,29 @@ const Home = ({ problem, did, decks, everyone }: Props): React.JSX.Element => (
       <div className={styles.out}>
         <SignIn />
         <section aria-labelledby="everyone">
-          <h2 id="everyone" className={styles.everyone}>
-            Public decks
-          </h2>
-          <Everyone decks={everyone} />
+          <div className={styles.everyone}>
+            <h2 id="everyone">Public decks</h2>
+            {/* The list's own search (pages/decks/_browse.tsx), asked from here: a form sent to the list's address, which answers it with or without the page's script. */}
+            {everyone.length > 0 ? (
+              <search aria-label="Public decks">
+                <form method="get" action="/decks" className={browse.seek}>
+                  <Search aria-hidden />
+                  <input
+                    type="search"
+                    name="q"
+                    className={browse.field}
+                    aria-label="Search the decks"
+                    placeholder="Search by deck, card or player"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={200}
+                  />
+                </form>
+              </search>
+            ) : null}
+          </div>
+          {everyone.length > 0 ? <Everyone decks={everyone} /> : <Nobody />}
         </section>
       </div>
     )}

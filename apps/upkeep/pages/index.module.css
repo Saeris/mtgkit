@@ -21,9 +21,25 @@
     }
   }
 
+  /* What the list is called, and the field that searches it, at the line's other end where there is the room. */
   .everyone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
     margin-block-end: 1rem;
-    font-size: 1.15rem;
+
+    > h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    > search {
+      display: flex;
+      flex: 1 1 16rem;
+      max-inline-size: 24rem;
+    }
   }
 
   /* That unsaved changes are kept here, for someone sent to sign in. */

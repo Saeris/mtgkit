@@ -1,15 +1,4 @@
 @layer components {
-  /* What a list of everyone's decks is called, and what it is, over it. */
-  .head {
-    display: grid;
-    gap: 0.25rem;
-    margin-block-end: 1.5rem;
-
-    > p {
-      margin: 0;
-    }
-  }
-
   /* The decks as tiles, as many to a row as fit. */
   .decks {
     display: grid;
@@ -155,6 +144,15 @@
     z-index: 3;
     place-self: start end;
     margin: 0.4rem;
+  }
+
+  /* The cards a search found in the deck, in a list that was searched: one line, cut at its end. */
+  .plays {
+    overflow: hidden;
+    font-size: 0.78rem;
+    font-style: italic;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Whose deck it is, in a list of everyone's: under what the deck is, and quieter. */
