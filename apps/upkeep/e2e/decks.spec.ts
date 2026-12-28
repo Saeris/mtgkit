@@ -752,6 +752,36 @@ describe("keeping decks in your own account", () => {
     await expect(sources.count()).resolves.toBe(2);
     // Read here, and not pressed: a deck's own page has no search for a column to lead to.
     await expect(sources.getByRole("button").count()).resolves.toBe(0);
+    // And whether that is enough, which the charts leave to the reader: the lands against what the deck's costs ask for, and each colour's sources against the spell that asks the most of it, by Frank Karsten's figures (src/mana.ts). Each line says how it came out in a word, for whoever cannot see its mark.
+    const castable = page
+      .getByRole("list", {
+        name: "Whether the deck's mana can cast its spells"
+      })
+      .getByRole("listitem");
+    await expect(
+      castable
+        .allInnerTexts()
+        .then((lines) =>
+          lines.map((line) => line.replaceAll(/\s+/gu, " ").trim())
+        )
+    ).resolves.toEqual([
+      "Fine: 22 lands, where about 22 suit spells that average 2.66 mana with 10 cheap ways to draw or ramp.",
+      // Twenty lands make blue, for a spell of three mana with two blue in it; sixteen make red, for one of five with two red and blue besides, which asks one more for its two colours.
+      "Fine: 20 of 18 blue sources for Brazen Borrower",
+      "Fine: 16 of 16 red sources for Expansion // Explosion"
+    ]);
+    // Where the figures are from, and what they leave out, is a press away.
+    await page.getByRole("button", { name: "How is this worked out?" }).click();
+    await expect(
+      page.getByRole("link", { name: "his formula" }).getAttribute("href")
+    ).resolves.toContain("How-Many-Lands-Do-You-Need-in-Your-Deck");
+    await expect(
+      page.getByRole("link", { name: "his table" }).getAttribute("href")
+    ).resolves.toContain("How-Many-Sources-Do-You-Need");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("link", { name: "his table" })
+      .waitFor({ state: "hidden" });
     // And what it can do when: its curve, each bar in the card types that make it up.
     const curveRead = page.getByRole("list", {
       name: "Mana curve of the deck's spells"

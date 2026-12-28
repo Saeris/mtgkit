@@ -19,6 +19,7 @@ import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import type { Check, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
+import { ManaChecks } from "./_mana";
 import styles from "./deck.module.css";
 
 const groupings = { type: byType, mv: byManaValue };
@@ -973,6 +974,7 @@ export const Deck = ({
           ) : null}
         </figure>
       ) : null}
+      <ManaChecks boards={boards} />
     </div>
   );
   return (
