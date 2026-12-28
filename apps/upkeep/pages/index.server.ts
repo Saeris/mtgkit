@@ -32,7 +32,7 @@ export const loader = defineHandler(async (c) => {
       problem,
       did: undefined,
       decks: undefined,
-      everyone: (await everyone.decks()).map(shown)
+      everyone: (await everyone.find()).decks.map((deck) => shown(deck))
     };
   }
   const { did, handle } = signedIn(c);

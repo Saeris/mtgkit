@@ -19,9 +19,11 @@ import {
   type Charges,
   type Spent
 } from "../src/budgets.ts";
+import { answerOf, EVERYTHING, type Asked, type Found } from "../src/browse.ts";
 import {
+  inParts,
+  KEPT_AT_ONCE,
   refreshed,
-  SHOWN,
   shownOf,
   stale,
   type Kept,
@@ -90,6 +92,8 @@ export class AccountObject extends DurableObject {
   #tiles: Promise<void> = Promise.resolve();
   // Whether a visit has already asked for the list to be read again, and is still waiting.
   #asked = false;
+  // The list of everyone's decks as it was last read, while this object is awake: every search is of it.
+  #shown: Listed[] | undefined;
 
   /** The grant, for the OAuth client: this object is the client's session store. */
   getGrant(): StoredSession | undefined {
@@ -277,23 +281,35 @@ export class AccountObject extends DurableObject {
   }
 
   /**
-   * The decks anyone has saved, the last saved first (src/listing.ts). Only the object named `listing` keeps them: one list for the whole app. It is shown as it was last read, and read again behind the answer when that was a while ago, or when the relay has named accounts not read yet: nobody waits for other people's servers but the first visitor there ever is.
+   * The decks anyone has saved, as they answer a search (src/browse.ts, of src/listing.ts). Only the object named `listing` keeps them: one list for the whole app. It is searched as it was last read, and read again behind the answer when that was a while ago, or when the relay has named accounts not read yet: nobody waits for other people's servers but the first visitor there ever is.
    */
-  async listing(): Promise<Listed[]> {
+  async find(asked: Asked): Promise<Found> {
     const { kv } = this.ctx.storage;
-    const shown = kv.get<{ at: number; decks: Listed[] }>("listing");
-    if (shown === undefined) {
+    const read = kv.get<{ at: number; parts?: number }>("listing");
+    // Never read, or read before the list was kept whole, when only its first decks were.
+    if (read?.parts === undefined) {
       await this.#read();
-      return kv.get<{ decks: Listed[] }>("listing")?.decks ?? [];
-    }
-    if (
+    } else if (
       !this.#asked &&
-      stale(shown.at, Date.now(), kv.get<boolean>("unread") === true)
+      stale(read.at, Date.now(), kv.get<boolean>("unread") === true)
     ) {
       this.#asked = true;
       this.ctx.waitUntil(this.#read());
     }
-    return shown.decks;
+    return answerOf(this.#decks(), asked);
+  }
+
+  // The list as it is kept: whole, in a few parts (src/listing.ts `inParts`), so that an object that has just woken has it in as many reads, and not in one for every account there is.
+  #decks(): Listed[] {
+    if (this.#shown === undefined) {
+      const { kv } = this.ctx.storage;
+      const parts = kv.get<{ parts?: number }>("listing")?.parts ?? 0;
+      this.#shown = Array.from(
+        { length: parts },
+        (_, part) => kv.get<Listed[]>(`shown:${part}`) ?? []
+      ).flat();
+    }
+    return this.#shown;
   }
 
   /** An account saved or deleted a deck with this app: it is read first, now, so that the list has what was done without the wait that a deck written by another tool has. */
@@ -330,7 +346,18 @@ export class AccountObject extends DurableObject {
           "unread",
           all.some(({ read }) => read === 0)
         );
-        kv.put("listing", { at: Date.now(), decks: shownOf(all, SHOWN) });
+        const shown = shownOf(all);
+        const parts = inParts(shown, KEPT_AT_ONCE);
+        for (const [part, decks] of parts.entries()) {
+          kv.put(`shown:${part}`, decks);
+        }
+        // What a longer list left behind.
+        const had = kv.get<{ parts?: number }>("listing")?.parts ?? 0;
+        for (let part = parts.length; part < had; part += 1) {
+          kv.delete(`shown:${part}`);
+        }
+        kv.put("listing", { at: Date.now(), parts: parts.length });
+        this.#shown = shown;
       } catch (error) {
         console.error(
           "the list of everyone's decks was not read again:",
@@ -387,17 +414,17 @@ export const tiles = {
   }
 };
 
-/** The list of everyone's decks, for a page, and the word to it that an account's decks have changed. Neither fails what asks: a list that cannot be had is no decks, and a word that does not arrive is a deck listed later. */
+/** The list of everyone's decks as it answers a search, for a page, and the word to it that an account's decks have changed. Neither fails what asks: a list that cannot be had is no decks, and a word that does not arrive is a deck listed later. */
 export const everyone = {
-  decks: async (): Promise<Listed[]> => {
+  find: async (asked: Asked = EVERYTHING): Promise<Found> => {
     try {
-      return await Account.get("listing").listing();
+      return await Account.get("listing").find(asked);
     } catch (error) {
       console.error(
         "the list of everyone's decks could not be had:",
         error instanceof Error ? error.message : String(error)
       );
-      return [];
+      return { decks: [], total: 0, formats: [], all: 0 };
     }
   },
   changed: async (did: string): Promise<void> => {

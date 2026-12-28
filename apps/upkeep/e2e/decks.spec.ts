@@ -983,6 +983,144 @@ describe("keeping decks in your own account", () => {
     await visitor.close();
   });
 
+  it("finds a deck by a card it plays or by whose it is, narrows the list by format and colour, and gives each search an address that answers without the page's script", async () => {
+    // A list is of use once it is long only if a deck can be found in it, and what people know of a deck they are looking for is seldom its name: it is a card it plays, who built it, the format it is for. The search is asked of the list's own address, so that what was found can be sent to someone, gone back to, and read by whatever follows a link and runs no script.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    const list = await visitor.newPage();
+    await list.goto(`${origin}/decks`);
+    const field = list.getByRole("searchbox", { name: "Search the decks" });
+    const within = list.getByRole("search", { name: "Public decks" });
+    const found = list.getByRole("region", { name: "The decks found" });
+    const tiles = found.getByRole("listitem");
+    const count = list.getByRole("status");
+    const search = (): string => new URL(list.url()).search;
+    const focused = async (): Promise<boolean> =>
+      field.evaluate((el) => el === document.activeElement);
+    await expect(count.textContent()).resolves.toBe("1 deck");
+
+    // By a card: the key that goes to the field, then the words, with no press to send them. The deck is called nothing like the card, so its tile says which card it was found by.
+    await expect
+      .poll(async () => {
+        // The key is the page's script's to hear, which is a moment in coming.
+        if (!(await focused())) await list.keyboard.press("/");
+        return focused();
+      })
+      .toBe(true);
+    await list.keyboard.type("treasure cr");
+    await tiles.getByText("Plays Treasure Cruise").waitFor();
+    expect(search()).toBe("?q=treasure+cr");
+    await expect(count.textContent()).resolves.toBe("1 of 1 deck");
+    await expect(list.title()).resolves.toContain("treasure cr · Public decks");
+    // The list answers under the field without taking it from whoever is typing: the next letter goes where the last did.
+    await expect(focused()).resolves.toBe(true);
+    await list.keyboard.type(" zzzz");
+    await found.getByText("No deck answers that.").waitFor();
+    await expect(field.inputValue()).resolves.toBe("treasure cr zzzz");
+    await expect(count.textContent()).resolves.toBe("0 of 1 deck");
+    await expect(tiles.count()).resolves.toBe(0);
+
+    // The way back to all of them, which empties the field: it says what the address says.
+    await list.getByRole("link", { name: "See every deck" }).click();
+    await tiles.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+    expect(search()).toBe("");
+    await expect(field.inputValue()).resolves.toBe("");
+    await expect(found.textContent()).resolves.not.toContain("Plays");
+
+    // By whose it is, as a handle is written. A deck found by its owner or its own name says nothing of its cards.
+    await field.fill(`@${alice.handle}`);
+    await expect
+      .poll(search)
+      .toBe(`?q=${encodeURIComponent(`@${alice.handle}`)}`);
+    await tiles.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+    await expect(found.textContent()).resolves.not.toContain("Plays");
+    await list.getByRole("button", { name: "Clear the search" }).click();
+    await expect.poll(search).toBe("");
+    await expect(focused()).resolves.toBe(true);
+
+    // By format: the formats offered are the ones with a deck in them, each with how many, and a deck found by one is said to be of that one. It is listed under the first it is legal in otherwise.
+    const format = within.getByLabel("Format");
+    await expect(format.locator("option").allTextContents()).resolves.toEqual([
+      "Any format",
+      "Pioneer (1)",
+      "Historic (1)",
+      "Timeless (1)"
+    ]);
+    await expect(tiles.nth(0).textContent()).resolves.toContain("Pioneer");
+    await format.selectOption("historic");
+    await expect.poll(search).toBe("?format=historic");
+    await expect
+      .poll(async () => tiles.nth(0).textContent())
+      .toContain("60 cards · Historic");
+
+    // By colour: a deck has every colour asked for, and with "only these", no other. A box says it is ticked as it is ticked, and not once the list has answered.
+    const colour = (name: string): Locator =>
+      within.getByRole("checkbox", { name, exact: true });
+    const only = within.getByRole("checkbox", { name: "Only these" });
+    await expect(only.isDisabled()).resolves.toBe(true);
+    await colour("Green").check();
+    await found.getByText("No deck answers that.").waitFor();
+    await colour("Green").uncheck();
+    await colour("Blue").check();
+    await tiles.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+    await only.check();
+    await found.getByText("No deck answers that.").waitFor();
+    await colour("Red").check();
+    await tiles.getByRole("heading", { name: "Izzet Phoenix" }).waitFor();
+    expect(search()).toBe("?format=historic&c=ur&only=1");
+    // No colour is asked for in place of the colours, since no deck is both.
+    await colour("Colourless").check();
+    await expect.poll(search).toBe("?format=historic&c=c");
+    await expect(colour("Red").isChecked()).resolves.toBe(false);
+    await expect(only.isDisabled()).resolves.toBe(true);
+
+    // An address is the search: gone to, it is what the page shows and what its controls say.
+    await list.goto(`${origin}/decks?q=prankster&format=timeless&c=r`);
+    await tiles.getByText("Plays Picklock Prankster").waitFor();
+    await expect(field.inputValue()).resolves.toBe("prankster");
+    await expect(format.inputValue()).resolves.toBe("timeless");
+    await expect(colour("Red").isChecked()).resolves.toBe(true);
+
+    // The front page shows the list beside the way to sign in, and has the list's field: what is typed there is asked of the list's page.
+    await list.goto(origin);
+    await list.getByLabel("Your handle").waitFor();
+    await field.fill("consider");
+    await list.keyboard.press("Enter");
+    await tiles.getByText("Plays Consider").waitFor();
+    expect(`${new URL(list.url()).pathname}${search()}`).toBe(
+      "/decks?q=consider"
+    );
+    await visitor.close();
+
+    // Without the page's script, the form is sent as a form: a `c` for each colour ticked, in whatever order. The server answers it with the decks, and says which address is the search's own.
+    const answered = async (query: string): Promise<string> => {
+      const response = await terrarium.fetch(
+        new Request(`${origin}/decks${query}`)
+      );
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    const sent = await answered(
+      "?q=Arclight&format=historic&c=r&c=u&only=1&sort=new"
+    );
+    expect(sent).toContain("Izzet Phoenix");
+    expect(sent).toContain("Arclight Phoenix");
+    expect(sent).toContain(
+      `<link rel="canonical" href="${origin}/decks?q=Arclight&amp;format=historic&amp;c=ur&amp;only=1"`
+    );
+    await expect(answered("?q=zzzz")).resolves.toContain(
+      "No deck answers that."
+    );
+    await expect(answered("?c=g")).resolves.not.toContain("Izzet Phoenix");
+    // What an address asks that the list cannot be asked is not an error, and not an empty list said to be of a format there is none of.
+    const junk = await answered(
+      "?format=moden&sort=best&shown=-1&c=xyz&only=maybe"
+    );
+    expect(junk).toContain("Izzet Phoenix");
+    expect(junk).toContain(`<link rel="canonical" href="${origin}/decks"`);
+  });
+
   it("publishes the tile of a deck that can be played to its owner's repository, at the deck's own key", async () => {
     // A Web Tile is the deck as an app that knows tiles shows it, where a link would be a picture. Nobody asks for one: the app keeps it for every deck that is legal in a format, from the save that made the deck so, in the account the deck is in.
     const [deck] = await listDecks(repo, alice.did);

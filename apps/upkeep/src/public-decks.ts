@@ -10,7 +10,7 @@ import { DECK } from "@mtgkit/lexicons";
 import * as v from "valibot";
 import { env } from "void/env";
 import { PER_ACCOUNT, type Sources } from "./listing.ts";
-import { lookFrom } from "./look.ts";
+import { indexFrom } from "./indexed.ts";
 import { actorResolver } from "./oauth.ts";
 import { cardsOf, indexLookups, sets } from "./scryfall.ts";
 
@@ -107,7 +107,7 @@ export const network = (): Sources => {
     // From the cards kept for the deck, where a page of it has been shown lately, or else the index. An error, where neither has them.
     look: async (deck) => {
       codes ??= sets();
-      return lookFrom(deck, await codes, await cardsOf(deck, lookUp));
+      return indexFrom(deck, await codes, await cardsOf(deck, lookUp));
     }
   };
 };

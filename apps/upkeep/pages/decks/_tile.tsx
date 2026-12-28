@@ -20,6 +20,8 @@ export interface Tiled extends Partial<Look> {
   cards?: number | undefined;
   /** Whose it is, where the list is not one person's: their handle, or their DID when they have none. */
   by?: string;
+  /** The cards a search found in it, where it is in a list for having them (src/browse.ts). */
+  matched?: string[] | undefined;
 }
 
 /** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. A deck this browser has unsaved changes to says so, since the list is where someone comes back to: after signing in again when a save found them signed out, or days after leaving an editor by the back button, and the changes are otherwise out of sight until that deck is opened. It is the browser's to say, so the server draws nothing. */
@@ -32,7 +34,8 @@ export const Tile = ({
   cover: art,
   colours,
   format,
-  by
+  by,
+  matched
 }: Tiled): React.JSX.Element => {
   const [draft] = useKept(keyOf(did, rkey), readKept);
   const stripe = useMemo(() => {
@@ -88,6 +91,10 @@ export const Tile = ({
               ].join(" · ")}
         </p>
         {by === undefined ? null : <p className={styles.by}>{by}</p>}
+        {/* Why a deck is in a list that was searched, where its name does not say. */}
+        {matched === undefined ? null : (
+          <p className={styles.plays}>Plays {matched.join(", ")}</p>
+        )}
       </div>
       {draft ? (
         <p id={`unsaved-${rkey}`} className={styles.unsaved}>

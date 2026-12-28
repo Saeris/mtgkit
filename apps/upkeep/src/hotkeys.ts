@@ -15,6 +15,14 @@ export const appHotkeys = defineAppHotkeys({
     hotkey: "/",
     meta: { name: "Search the cards", group: "Go to" }
   },
+  "go.decks": {
+    hotkey: "/",
+    meta: {
+      name: "Search the decks",
+      description: "Goes to the search of everyone's decks, on their page.",
+      group: "Go to"
+    }
+  },
   "go.filters": {
     hotkey: "F",
     meta: {

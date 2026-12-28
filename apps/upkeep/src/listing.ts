@@ -1,6 +1,7 @@
 // The decks people have saved, whoever they are, as the app lists them to anyone (pages/decks/index.tsx, and the front page of whoever is not signed in). A deck record is public the moment it is saved, in its owner's own repository, and nothing gathers them: a relay says which accounts have one, and each account's own server says what they are. So the list is kept, by the Durable Object named `listing` (durable-objects/account.ts), and read again a few accounts at a time: a request to a Worker on Cloudflare's free plan may ask 50 things of the network, which is no more than a handful of accounts.
 import { deck as deckSchema, type Deck } from "@mtgkit/lexicons";
 import * as v from "valibot";
+import type { Indexed } from "./indexed.ts";
 import type { Look } from "./look.ts";
 
 // How long the list is shown as it was before it is read again, by a visit that finds it older: ten minutes. A deck saved with this app is read at once (`seen`), so this is how long one written by another tool waits, at the least.
@@ -9,8 +10,8 @@ export const EVERY = 10 * 60_000;
 export const AT_ONCE = 8;
 // How many of an account's decks are read, its newest: one page of its records, and so one request.
 export const PER_ACCOUNT = 20;
-// How many decks the list shows.
-export const SHOWN = 60;
+// How much of the list is kept under one key, as the length of its JSON: a value a Durable Object keeps may be 2 MiB, and what is kept is no smaller than its JSON is long.
+export const KEPT_AT_ONCE = 512 * 1024;
 
 /** One deck of the list. */
 export interface Listed extends Look {
@@ -25,6 +26,10 @@ export interface Listed extends Look {
   cards: number;
   /** When it was last saved, in milliseconds, as the record says, and never later than when it was first read here. */
   at: number;
+  /** The formats it is legal in, by their keys, the narrowest card pool first (`format` is the name of the first). */
+  formats?: string[];
+  /** The names of the cards it plays, each once, which a search by a card's name is asked of (src/browse.ts). A deck kept before searches were, which has none, is looked up again the next time its account is read. */
+  plays?: string[];
   /** Its cards could not be looked up when it was read, so nothing says whether it can be played: it is kept by its name and size alone, not shown (`shownOf`), and looked up again the next time its account is read. */
   unseen?: true;
 }
@@ -45,8 +50,8 @@ export interface Sources {
     handle?: string;
     records: Array<{ rkey: string; cid: string; value: unknown }>;
   }>;
-  /** How a deck looks. An error, when its cards cannot be looked up just now. */
-  look: (deck: Deck) => Promise<Look>;
+  /** How a deck looks, where it is legal and what it plays. An error, when its cards cannot be looked up just now. */
+  look: (deck: Deck) => Promise<Indexed>;
 }
 
 /** Whether the list, read at `at`, is to be read again behind the answer to a visit: once it is ten minutes old, or sooner while the relay has named accounts that no reading has reached yet, so that a list new to a great many accounts is whole after a few visits and not a few hours. */
@@ -68,12 +73,29 @@ export const dueOf = (
  *
  * A deck is shown once it is legal in at least one format (`format`, the first of them): a few cards saved to try the app out are a deck record like any other, and a list of everyone's decks that showed them would be a list of whatever anyone has typed. One that is legal nowhere, or whose cards could not be looked up to say, is kept all the same, so that it is not looked up again until it changes, and has its own page as every deck has.
  */
-export const shownOf = (kept: readonly Kept[], most: number): Listed[] =>
+export const shownOf = (kept: readonly Kept[]): Listed[] =>
   kept
     .flatMap(({ decks }) => decks)
     .filter(({ format }) => format !== undefined)
-    .toSorted((a, b) => b.at - a.at)
-    .slice(0, most);
+    .toSorted((a, b) => b.at - a.at);
+
+/** The list in parts, each no longer as JSON than `most`, in the order it is in: it is kept whole so that it is had again in a few reads, and no one value may be as large as the whole list can come to be. A deck longer than `most` by itself is a part by itself. */
+export const inParts = (decks: readonly Listed[], most: number): Listed[][] => {
+  const parts: Listed[][] = [];
+  let room = 0;
+  for (const deck of decks) {
+    const size = JSON.stringify(deck).length;
+    const part = parts.at(-1);
+    if (part === undefined || size > room) {
+      parts.push([deck]);
+      room = most - size;
+    } else {
+      part.push(deck);
+      room -= size;
+    }
+  }
+  return parts;
+};
 
 /**
  * An account, read again. A record that has not changed since it was last read is kept as it was, and nothing is looked up for it. One this app cannot read as a deck is not kept, and neither is a deck with no cards: a deck is saved the moment it is started (pages/index.server.ts), and a list of everyone's is no place for the ones nobody has put a card in.
@@ -92,7 +114,7 @@ export const readOf = async (
   const decks = await Promise.all(
     records.map(async ({ rkey, cid, value }): Promise<Listed[]> => {
       const same = known.get(`${rkey} ${cid}`);
-      if (same && !same.unseen) {
+      if (same && !same.unseen && same.plays !== undefined) {
         // Whose it is may be called something else since.
         const { handle: _, ...rest } = same;
         return [{ ...rest, ...whose }];
