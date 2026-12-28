@@ -12,11 +12,12 @@ import {
 } from "@mtgkit/decklist-tile/view";
 import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
-import { ArrowRightLeft, Minus, Plus } from "lucide-react";
+import { ArrowRightLeft, Info, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ends } from "../../src/ends.tsx";
 import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
-import type { Check, Legality } from "../../src/legality.ts";
+import { aboutOf } from "../../src/format-about.ts";
+import type { Check, Fault, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
 import { ManaChecks } from "./_mana";
@@ -279,97 +280,12 @@ export const Banner = ({
   );
 };
 
-/** The formats the deck is legal in, and for the others, why not. */
-const Formats = ({
-  formats
-}: {
-  formats: readonly Legality[];
-}): React.JSX.Element | null => {
-  const legal = formats.filter((format) => format.legal);
-  const others = formats.filter((format) => !format.legal);
-  if (formats.length === 0) {
-    return null;
-  }
-  return (
-    <div className={styles.formats}>
-      {legal.length > 0 ? (
-        <>
-          <span id="legal-in">Legal in</span>
-          <ul aria-labelledby="legal-in">
-            {legal.map(({ format, name }) => (
-              <li key={format}>{name}</li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <span>Not legal in any format as it is.</span>
-      )}
-      {others.length > 0 ? (
-        <>
-          <button type="button" className={styles.why} popoverTarget="why-not">
-            {legal.length > 0 ? "Why not the others?" : "Why not?"}
-          </button>
-          <div id="why-not" popover="auto" className={styles.reasons}>
-            <dl>
-              {others.map(({ format, name, problems, more }) => (
-                <div key={format}>
-                  <dt>{name}</dt>
-                  {problems.map((problem) => (
-                    <dd key={problem}>{problem}</dd>
-                  ))}
-                  {more > 0 ? <dd>And {more} more.</dd> : null}
-                </div>
-              ))}
-            </dl>
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-};
-
-/** The deck against the format it is being built for, in the line that stays in sight while cards are added: how far along it is, which "not legal" does not say of a deck half built, and what would still be wrong with every card in. */
-const Checked = ({
-  check: { name, legal, count, size, problems }
-}: {
-  check: Check;
-}): React.JSX.Element => (
-  <p className={styles.check}>
-    {legal ? (
-      <span>
-        <b>{name}</b> {count} cards, and legal
-      </span>
-    ) : (
-      <span>
-        <b>{name}</b>{" "}
-        {count === size || (count > size && problems.length > 0)
-          ? `${count} cards`
-          : `${count} of ${size} cards`}
-      </span>
-    )}
-    {problems.length > 0 ? (
-      <>
-        <button type="button" className={styles.why} popoverTarget="check-why">
-          {problems.length} to put right
-        </button>
-        <div id="check-why" popover="auto" className={styles.reasons}>
-          <ul>
-            {problems.map((problem) => (
-              <li key={problem}>{problem}</li>
-            ))}
-          </ul>
-        </div>
-      </>
-    ) : null}
-  </p>
-);
-
 /** How long a mouse rests on a row before its card opens, so that one on its way down the list opens nothing, and how long after it leaves before the card closes, so that it can cross to the card, whose link is there to be pressed. */
 const OPENS = 250;
 const CLOSES = 200;
 
 /**
- * A row's card for a mouse that rests on the row, as the Web Tile's opens (tile.js). A press or the keyboard opens the card from its name with no help from here; a mouse has this third way to ask, and a finger has not, so touches are left to the button. The card is inside its row, so a pointer on the card has not left the row.
+ * A row's card for a mouse that rests on the row, as the Web Tile's opens (tile.js); what a format's name opens to, and why the deck is not legal in the others, open by it too. A press or the keyboard opens the card from its name with no help from here; a mouse has this third way to ask, and a finger has not, so touches are left to the button. The card is inside its row, so a pointer on the card has not left the row.
  *
  * Only where the card is placed by its row, which the stylesheet decides (deck.module.css: a page wide enough, in a browser that has CSS anchor positioning): elsewhere a card opens in the middle of the window, over the list, and one that closed when the pointer left its row could never be reached.
  */
@@ -448,6 +364,206 @@ const useResting = (
   }, [id]);
   return { near, want, enter, leave, press, hush };
 };
+
+/** A format the deck is legal in: its name, which opens to what the format is and how a deck of it is built, for whoever does not know it by its name. It opens as a row's card does, when it is pressed or a mouse rests on it. */
+const Format = ({
+  format,
+  name
+}: {
+  format: string;
+  name: string;
+}): React.JSX.Element => {
+  const id = `format-${format}`;
+  const { enter, leave, press } = useResting(id);
+  const about = aboutOf(format);
+  // The card is placed under its name, by name: one a resting mouse opens has no button that opened it to be placed by.
+  const [anchor, under] = useMemo(
+    () => [
+      { anchorName: `--format-${format}` },
+      { positionAnchor: `--format-${format}` }
+    ],
+    [format]
+  );
+  if (about === undefined) {
+    return <li>{name}</li>;
+  }
+  return (
+    <li onPointerEnter={enter} onPointerLeave={leave}>
+      <button
+        type="button"
+        className={styles.format}
+        style={anchor}
+        popoverTarget={id}
+        onClick={press}
+      >
+        {name}
+      </button>
+      <div id={id} popover="auto" className={styles.about} style={under}>
+        <p>
+          <b>{name}</b>
+        </p>
+        <p>{about.pool}</p>
+        <ul>
+          {about.rules.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ul>
+      </div>
+    </li>
+  );
+};
+
+// What each kind of fault with a deck's cards is called, over the cards it is found with.
+const kinds: Partial<Record<Fault["code"], string>> = {
+  "unexpected-commander": "Named as a commander",
+  "not-a-commander": "Cannot be a commander",
+  "colour-identity": "Outside the commander's colours",
+  "unknown-card": "Not known to Scryfall",
+  "not-legal": "Not in the format",
+  banned: "Banned",
+  restricted: "Restricted to one",
+  "too-many-copies": "Too many copies"
+};
+
+/** Why the deck is not legal in the other formats, behind a mark beside the ones it is legal in: each format with what keeps the deck out of it, the formats it is nearest to first, since those are the ones a few changes would reach. */
+const WhyNot = ({
+  formats
+}: {
+  formats: readonly Legality[];
+}): React.JSX.Element | null => {
+  const { enter, leave, press } = useResting("why-not");
+  const nearest = useMemo(
+    () =>
+      formats
+        .filter(({ legal }) => !legal)
+        .toSorted((a, b) => a.count - b.count),
+    [formats]
+  );
+  // Whether the deck is legal in no format at all.
+  const only = nearest.length === formats.length;
+  if (nearest.length === 0) {
+    return null;
+  }
+  return (
+    // The card is inside what the mouse rests on, so a pointer that has crossed to it, to scroll it, has not left.
+    <span onPointerEnter={enter} onPointerLeave={leave}>
+      <button
+        type="button"
+        className={styles.info}
+        popoverTarget="why-not"
+        aria-label={only ? "Why not?" : "Why not the others?"}
+        onClick={press}
+      >
+        <Info aria-hidden />
+      </button>
+      <div
+        id="why-not"
+        popover="auto"
+        className={`${styles.reasons} ${styles.others}`}
+      >
+        <p className={styles.lede}>
+          What keeps it out of {only ? "each format" : "the other formats"}, the
+          nearest first.
+        </p>
+        <div className={styles.kept}>
+          {nearest.map(({ format, name, count, shape, faults }) => (
+            <section key={format} aria-label={name}>
+              <p className={styles.out}>
+                <b>{name}</b>
+                <span>{count} to put right</span>
+              </p>
+              {shape.map((sentence) => (
+                <p key={sentence}>{sentence}</p>
+              ))}
+              {faults.length > 0 ? (
+                <dl>
+                  {faults.map(({ code, cards, more }) => (
+                    <div key={code}>
+                      <dt>{kinds[code] ?? code}</dt>
+                      <dd>
+                        <ul>
+                          {cards.map((card) => (
+                            <li key={card}>{card}</li>
+                          ))}
+                          {more > 0 ? <li>{more} more</li> : null}
+                        </ul>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </section>
+          ))}
+        </div>
+      </div>
+    </span>
+  );
+};
+
+/** The formats the deck is legal in, each of which opens to what the format is, and for the others, why not. */
+const Formats = ({
+  formats
+}: {
+  formats: readonly Legality[];
+}): React.JSX.Element | null => {
+  const legal = formats.filter((format) => format.legal);
+  if (formats.length === 0) {
+    return null;
+  }
+  return (
+    <div className={styles.formats}>
+      {legal.length > 0 ? (
+        <>
+          <span id="legal-in">Legal in</span>
+          <ul aria-labelledby="legal-in">
+            {legal.map(({ format, name }) => (
+              <Format key={format} format={format} name={name} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <span>Not legal in any format as it is.</span>
+      )}
+      <WhyNot formats={formats} />
+    </div>
+  );
+};
+
+/** The deck against the format it is being built for, in the line that stays in sight while cards are added: how far along it is, which "not legal" does not say of a deck half built, and what would still be wrong with every card in. */
+const Checked = ({
+  check: { name, legal, count, size, problems }
+}: {
+  check: Check;
+}): React.JSX.Element => (
+  <p className={styles.check}>
+    {legal ? (
+      <span>
+        <b>{name}</b> {count} cards, and legal
+      </span>
+    ) : (
+      <span>
+        <b>{name}</b>{" "}
+        {count === size || (count > size && problems.length > 0)
+          ? `${count} cards`
+          : `${count} of ${size} cards`}
+      </span>
+    )}
+    {problems.length > 0 ? (
+      <>
+        <button type="button" className={styles.why} popoverTarget="check-why">
+          {problems.length} to put right
+        </button>
+        <div id="check-why" popover="auto" className={styles.reasons}>
+          <ul>
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      </>
+    ) : null}
+  </p>
+);
 
 /** What a deck's owner can do to its cards on its editing page. A card is named by its board and where it is among that board's rows, which are the board's slots in order. */
 export interface Editor {

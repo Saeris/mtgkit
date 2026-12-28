@@ -83,7 +83,7 @@
     border-image: var(--band) 1;
   }
 
-  /* A deck's own page, in a window with the room for it, is as tall as the window and no taller (pages/layout.module.css, which says the same room): what is said of the deck is a column at the window's start, and the rest of the window is the deck's cards, in as many columns as fit, so that a deck is seen whole and not a screen of it at a time. Each scrolls by itself when it has to, and the page does not. Anywhere else the page is one column, the head and what is said over the cards, and scrolls as a page does. */
+  /* A deck's own page, in a window with the room for it, is as tall as the window and no taller (pages/layout.module.css, which says the same room): what is said of the deck is a column at the window's end, where the deck is while it is built (workspace.module.css), and the rest of the window is the deck's cards, in as many columns as fit, so that a deck is seen whole and not a screen of it at a time. Each scrolls by itself when it has to, and the page does not. Anywhere else the page is one column, the head and what is said over the cards, and scrolls as a page does. */
   @media (width >= 64rem) and (height >= 36rem) {
     .sheet {
       display: grid;
@@ -93,8 +93,22 @@
 
     .sheet > .deck {
       display: grid;
-      grid-template-columns: minmax(0, 23rem) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
       min-block-size: 0;
+    }
+
+    /* The cards are placed before what is said of the deck, which comes first in the page: read out, and on a page of one column, a deck is its name before its cards. */
+    .sheet .side,
+    .sheet .boards {
+      grid-row: 1;
+    }
+
+    .sheet .boards {
+      grid-column: 1;
+    }
+
+    .sheet .side {
+      grid-column: 2;
     }
 
     .sheet .side,
@@ -103,11 +117,12 @@
       overscroll-behavior: contain;
     }
 
-    /* The room a bar to scroll by takes is kept whether or not there is one, so that the column is as wide with it as without. */
+    /* To the window's edge, where a bar to scroll by is looked for, with the page's margin inside it. The room that bar takes is kept whether or not there is one, so that the column is as wide with it as without. */
     .sheet .side {
+      margin-inline-end: calc(-1 * var(--gutter));
       padding-block: 1rem 1.5rem;
-      padding-inline-end: 1.5rem;
-      border-inline-end: 1px solid var(--border);
+      padding-inline: 1.5rem var(--gutter);
+      border-inline-start: 1px solid var(--border);
       scrollbar-gutter: stable;
     }
 
@@ -146,10 +161,10 @@
       }
     }
 
-    /* To the window's edge, where a bar to scroll by is looked for, with the page's margin inside it. A row's mark reaches past its words (`.cards li`), into the room at its start. */
+    /* A row's mark reaches past its words (`.cards li`), into the room at its start, which is the page's margin: the cards are scrolled from there, so that the mark is not cut off. */
     .sheet .boards {
-      margin-inline-end: calc(-1 * var(--gutter));
-      padding-inline: 1.5rem var(--gutter);
+      margin-inline-start: calc(-1 * var(--gutter));
+      padding-inline: var(--gutter) 1.5rem;
       padding-block-end: 1rem;
     }
 
@@ -544,17 +559,83 @@
   }
 
   /* The tags are laid out with the words before and after them, so a line breaks between tags and not around all of them. */
-  .formats ul {
+  .formats > ul {
     display: contents;
     list-style: none;
   }
 
-  .formats li {
+  /* A format's name, which opens to what the format is. */
+  .format {
     padding: 0.15rem 0.6rem;
+    border: 0;
     border-radius: 999px;
     background: color-mix(in oklch, var(--accent) 12%, transparent);
     color: var(--accent);
+    font: inherit;
     font-weight: 600;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    &:active,
+    &:has(+ :popover-open) {
+      background: color-mix(in oklch, var(--accent) 24%, transparent);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in oklch, var(--accent) 20%, transparent);
+      }
+    }
+
+    /* Under a finger a name is as tall as a finger needs. */
+    @media (pointer: coarse) {
+      padding-block: 0.45rem;
+    }
+  }
+
+  /* The mark that opens why the deck is not legal in the other formats: as large to press as a line of the page is tall. */
+  .info {
+    display: grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--accent);
+    cursor: pointer;
+    anchor-name: --why-not;
+
+    & svg {
+      inline-size: 1.1rem;
+      block-size: 1.1rem;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    &:active,
+    &:has(+ :popover-open) {
+      background: color-mix(in oklch, var(--accent) 20%, transparent);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in oklch, var(--accent) 12%, transparent);
+      }
+    }
+
+    @media (pointer: coarse) {
+      inline-size: 2.5rem;
+      block-size: 2.5rem;
+    }
   }
 
   .why {
@@ -591,19 +672,137 @@
     }
   }
 
-  .reasons dl {
-    display: grid;
-    gap: 0.6rem;
-    margin: 0;
+  /* What a format is, under its name: a card as wide as a few lines of reading, in the middle under the name where it fits there, and inside the window where it does not. */
+  .about {
+    inline-size: max-content;
+    max-inline-size: min(21rem, calc(100vw - 2rem));
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 8px 30px oklch(0 0 none / 0.25);
+    font-size: 0.85rem;
+    font-weight: 400;
+
+    @supports (position-area: block-end) {
+      inset: auto;
+      margin: 0.35rem 0.5rem;
+      position-area: block-end;
+      position-try-fallbacks: flip-block;
+    }
+
+    & p {
+      margin: 0;
+    }
+
+    & p + p {
+      margin-block-start: 0.3rem;
+      color: var(--fg-muted);
+    }
+
+    & ul {
+      display: grid;
+      gap: 0.25rem;
+      margin: 0.6rem 0 0;
+      padding: 0.6rem 0 0 1.1rem;
+      border-block-start: 1px solid var(--border);
+      list-style: disc;
+    }
   }
 
-  .reasons dt {
-    font-weight: 600;
+  /* Why not the other formats: wide enough for two formats side by side, each with what keeps the deck out of it, so that nine formats are read without scrolling where the window has the room. */
+  .others {
+    inline-size: max-content;
+    max-inline-size: min(44rem, calc(100vw - 2rem));
+
+    @supports (position-area: block-end) {
+      margin: 0.35rem 0.5rem;
+      position-anchor: --why-not;
+      position-area: block-end;
+      position-try-fallbacks: flip-block;
+    }
+
+    & p {
+      margin: 0;
+    }
+
+    /* The names of cards, one after another on as many lines as they take, with a mark between two: a comma would be read as part of a name that has one. */
+    & ul {
+      display: inline;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    /* A name is kept whole on its line where it fits one, and its mark with it. */
+    & li {
+      display: inline-block;
+      max-inline-size: 100%;
+
+      &:not(:last-child)::after {
+        content: "·";
+        margin-inline: 0.35em;
+        color: var(--fg-muted);
+      }
+    }
+
+    & dl {
+      display: grid;
+      gap: 0.3rem;
+      margin: 0;
+    }
+
+    /* A kind of fault and, beside it, the cards it is found with; under it where a format has not the width for both, as in a window a phone has. */
+    & dl > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 0.75rem;
+    }
+
+    & dt {
+      flex: 0 0 7.5rem;
+      color: var(--fg-muted);
+    }
+
+    & dd {
+      flex: 1 1 10rem;
+      margin: 0;
+    }
   }
 
-  .reasons dd {
-    margin: 0;
+  .lede {
     color: var(--fg-muted);
+  }
+
+  /* The formats, in as many columns as fit, a format never broken over two. */
+  .kept {
+    columns: 2 17rem;
+    column-gap: 1.75rem;
+    column-rule: 1px solid var(--border);
+    margin-block-start: 0.75rem;
+
+    & section {
+      display: grid;
+      gap: 0.35rem;
+      break-inside: avoid;
+      padding-block-end: 0.9rem;
+    }
+  }
+
+  /* A format's name, and at the line's end how much keeps the deck out of it. */
+  .out {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+
+    & span {
+      color: var(--fg-muted);
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
   }
 
   /* One line, and not by `flex`: Safari draws the legend of a fieldset that is a flex container on a line of its own over it, whatever the legend's float, where a legend floated in a fieldset that is a block is beside what follows it in every browser. */
