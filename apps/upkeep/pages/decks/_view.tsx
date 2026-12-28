@@ -262,6 +262,7 @@ export const Banner = ({
             ref={ref}
             className={styles.art}
             src={cover.url}
+            data-framed={cover.framed}
             alt=""
             referrerPolicy="no-referrer"
             onError={onError}

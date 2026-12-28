@@ -40,6 +40,16 @@
     mask-composite: intersect;
   }
 
+  /* Art with the card's frame down its sides, a planeswalker's (`FRAMED`, in @mtgkit/decklist-tile's view): drawn a tenth larger from the middle of its top and cut back to its own box, which leaves the frame outside it and the top of the art where it was. The box's one rounded corner is cut again, since the cut is what now ends the art there. */
+  .art[data-framed] {
+    transform-origin: top;
+    scale: 1.1;
+    clip-path: inset(
+      0 calc(50% - 50% / 1.1) calc(100% - 100% / 1.1) round 0
+        calc(var(--radius) / 1.1) 0 0
+    );
+  }
+
   /* Where the brush is: the art's upper corner. */
   .credit {
     position: absolute;

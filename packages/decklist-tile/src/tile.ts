@@ -203,7 +203,7 @@ export const drawTile = (
 </head>
 <body>
 <main class="deck"${band ? ` style="--identity:${band}"` : ""}>
-<header${cover ? ' class="has-art"' : ""}>${cover ? '\n<img class="art" src="/art" alt="">' : ""}
+<header${cover ? ' class="has-art"' : ""}>${cover ? `\n<img class="art"${cover.framed ? " data-framed" : ""} src="/art" alt="">` : ""}
 <div class="title">
 <h1>${escape(name)}</h1>
 <p class="meta"><span class="pips">${colours.map((colour) => symbol(`{${colour}}`)).join("")}</span>${summary}</p>${formats ? `\n${formats}` : ""}${led ? `\n${led}` : ""}

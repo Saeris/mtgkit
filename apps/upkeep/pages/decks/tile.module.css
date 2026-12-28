@@ -83,6 +83,15 @@
     object-position: 50% 25%;
   }
 
+  /* Art with the card's frame down its sides, a planeswalker's (`FRAMED`, in @mtgkit/decklist-tile's view): drawn a tenth larger from the place in it that the tile keeps and cut back to its own box, which leaves the frame outside it. */
+  .deck img[data-framed] {
+    transform-origin: 50% 25%;
+    scale: 1.1;
+    clip-path: inset(
+      calc(25% - 25% / 1.1) calc(50% - 50% / 1.1) calc(75% - 75% / 1.1)
+    );
+  }
+
   .plate {
     z-index: 2;
     display: grid;

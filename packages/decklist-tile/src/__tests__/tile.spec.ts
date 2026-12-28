@@ -140,6 +140,34 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
     expect(tile.files.has("/picture")).toBe(false);
   });
 
+  // A planeswalker's art comes with the card's frame in its corners (view.ts): the tile's stylesheet leaves that rim out of art the page marks, and of no other, so the mark and the rule that reads it go together.
+  it("marks art that has the card's frame in its corners, which its stylesheet then leaves the rim out of", () => {
+    const led = buildTile(
+      {
+        ...deck,
+        slots: [
+          ...deck.slots,
+          {
+            card: {
+              $type: "dev.mtgkit.test.defs#cardRef",
+              name: "Narset, Parter of Veils"
+            },
+            quantity: 1,
+            section: "commander"
+          }
+        ]
+      },
+      catalogue,
+      undefined,
+      { art }
+    );
+
+    expect(pageOf(led)).toContain(
+      '<img class="art" data-framed src="/art" alt="">'
+    );
+    expect(read("/tile.css")).toContain(".art[data-framed] {");
+  });
+
   it("has no art, and credits nobody, when it is given none", () => {
     const page = read("/");
 

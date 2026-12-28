@@ -50,7 +50,12 @@ export interface Face {
 export interface Art {
   url: string;
   artist: string;
+  /** Set where the picture has the card's frame down its sides, as Scryfall's crop of a planeswalker has: the box a planeswalker's art is printed in is narrower at its top, and the crop is a rectangle around it, so the black of the frame is a sliver down each side from the upper corners. Whatever shows such art draws it {@link FRAMED} times the size about the middle of its width and leaves out what is then past the edge, so that the slivers are not seen. Nothing need be cut from its top, where the frame is only at the corners. */
+  framed?: true;
 }
+
+/** How much larger framed art ({@link Art}) is drawn than art that is not: what is then left out of each side is 4.5% of its width, where the frame reaches 3.6% in at its widest, measured on Scryfall's crop. */
+export const FRAMED = 1.1;
 
 export interface Row {
   quantity: number;
@@ -176,7 +181,13 @@ const rowOf = (
       url: `https://scryfall.com/card/${encodeURIComponent(card.set)}/${encodeURIComponent(card.collector_number)}`,
       ...(crop === undefined || artist === undefined
         ? {}
-        : { art: { url: picture(crop), artist } })
+        : {
+            art: {
+              url: picture(crop),
+              artist,
+              ...(front.includes("Planeswalker") ? { framed: true } : {})
+            }
+          })
     }
   };
 };
