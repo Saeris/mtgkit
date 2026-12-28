@@ -284,6 +284,33 @@ describe("the pictures of a deck", () => {
     });
   });
 
+  // Scryfall's crop of a planeswalker's art is a rectangle around a box with rounded corners, so the card's black frame is in the corners of it, and a deck that a planeswalker stands for has dark corners wherever its art is shown whole. The view says which art that is, since only it knows the card; no other card's crop has the frame in it, and is to be shown whole.
+  it("says of a planeswalker's art that the card's frame is in its corners, and of no other card's", () => {
+    const led = viewDeck(
+      {
+        ...deck,
+        slots: [
+          ...deck.slots,
+          {
+            card: {
+              $type: "dev.mtgkit.test.defs#cardRef",
+              name: "Narset, Parter of Veils"
+            },
+            quantity: 1,
+            section: "commander"
+          }
+        ]
+      },
+      catalogue
+    );
+
+    expect(led.cover).toMatchObject({
+      name: "Narset, Parter of Veils",
+      framed: true
+    });
+    expect(view.cover).not.toHaveProperty("framed");
+  });
+
   // A picture is half the bytes as Scryfall's WebP as it is as its JPEG, at the same size, and a deck's page shows dozens.
   it("shows Scryfall's WebP pictures, and none of its JPEGs", () => {
     const pictures = [

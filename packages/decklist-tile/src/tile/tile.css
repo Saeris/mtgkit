@@ -103,6 +103,13 @@ header.has-art {
   object-position: top;
 }
 
+/* Art with the card's frame down its sides, a planeswalker's (view.ts, `FRAMED`): drawn a tenth larger from the middle of its top and cut back to its own box, which leaves the frame outside it and the top of the art where it was. */
+.art[data-framed] {
+  transform-origin: top;
+  scale: 1.1;
+  clip-path: inset(0 calc(50% - 50% / 1.1) calc(100% - 100% / 1.1));
+}
+
 /* Washed with the page's own colour, least at the top and wholly at the foot, where the list begins on the page itself. */
 header.has-art::before {
   content: "";

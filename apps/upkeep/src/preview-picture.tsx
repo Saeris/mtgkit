@@ -5,7 +5,7 @@ import inter400 from "@fontsource/inter/files/inter-latin-400-normal.woff2?inlin
 import inter500 from "@fontsource/inter/files/inter-latin-500-normal.woff2?inline";
 import inter600 from "@fontsource/inter/files/inter-latin-600-normal.woff2?inline";
 import beleren from "@mtgkit/beleren/files/beleren-latin-700-normal.woff2?inline";
-import { tint } from "@mtgkit/decklist-tile/view";
+import { FRAMED, tint } from "@mtgkit/decklist-tile/view";
 import { iconElement as keyruneElement } from "@mtgkit/keyrune";
 import keyruneCss from "@mtgkit/keyrune/css?raw";
 import { ssLeg } from "@mtgkit/keyrune/icons";
@@ -111,6 +111,33 @@ const BAR = 64;
 
 // How the art fills the picture: all of its width, cropped at the foot and not the top, where what a card's art is of is more often than not, so that the top of a head or a creature is not cut off.
 const crop: CSSProperties = { objectFit: "cover", objectPosition: "top" };
+
+/**
+ * The art over the whole of what it is in, cropped to fill it, nothing of it stretched. What it is in has to be `position: relative`, and to hide what is past its own edges.
+ *
+ * Framed art, a planeswalker's, has the card's frame down its sides (`Art`, in @mtgkit/decklist-tile's view): it is drawn larger from the middle of its top, which puts the frame past the edges and leaves the top of the art where it was.
+ */
+export const Cover = ({
+  framed = false
+}: {
+  framed?: boolean;
+}): ReactElement => (
+  <img
+    src="cover"
+    style={{
+      position: "absolute",
+      top: 0,
+      ...(framed
+        ? {
+            left: `${-((FRAMED - 1) / 2) * 100}%`,
+            width: `${FRAMED * 100}%`,
+            height: `${FRAMED * 100}%`
+          }
+        : { left: 0, width: "100%", height: "100%" }),
+      ...crop
+    }}
+  />
+);
 
 const typeColour = (theme: Theme, group: string): string =>
   theme.types[group] ?? theme.neutral;
@@ -513,22 +540,13 @@ const Picture = ({
           display: "flex",
           position: "relative",
           flexGrow: 1,
-          minHeight: 0
+          minHeight: 0,
+          overflow: "hidden"
         }}
       >
         {cover ? (
           <>
-            {/* The art over the whole picture, cropped to fill it, nothing of it stretched. */}
-            <img
-              src="cover"
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                ...crop
-              }}
-            />
+            <Cover framed={cover.framed === true} />
             {/* Washed out where the words are, less where the art has the picture to itself. */}
             <div
               style={{
@@ -815,14 +833,25 @@ export const startPainter = async (wasm: InitInput): Promise<Painter> => {
 // How light the top of the art may be, at most, for the picture to be dark: the wash is thinnest there, where the deck's name is.
 const DARK = 0.4;
 
-/** Whether `art` is more dark than light where the picture's name and curve go, the top half of it as the picture crops it: there the wash lets most of it through, and dark words would be lost on dark art. */
+/** Whether `art` is more dark than light where the picture's name and curve go, the top half of it as the picture crops it, `framed` art without its frame: there the wash lets most of it through, and dark words would be lost on dark art. */
 export const isDark = async (
   renderer: Renderer,
-  art: Uint8Array
+  art: Uint8Array,
+  framed = false
 ): Promise<boolean> => {
   const [width, height] = [48, 25];
   const { node } = await fromJsx(
-    <img src="cover" style={{ width: "100%", height: "100%", ...crop }} />
+    <div
+      style={{
+        display: "flex",
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        overflow: "hidden"
+      }}
+    >
+      <Cover framed={framed} />
+    </div>
   );
   const pixels = await renderer.render(node, {
     width,
@@ -846,7 +875,10 @@ export const drawPreview = async (
   art?: Uint8Array
 ): Promise<Uint8Array> => {
   const theme =
-    art !== undefined && (await isDark(renderer, art)) ? dark : light;
+    art !== undefined &&
+    (await isDark(renderer, art, preview.cover?.framed === true))
+      ? dark
+      : light;
   const { node, css } = await fromJsx(
     <Picture
       preview={preview}

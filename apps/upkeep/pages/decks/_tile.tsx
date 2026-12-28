@@ -57,6 +57,7 @@ export const Tile = ({
         <img
           ref={ref}
           src={cover.url}
+          data-framed={cover.framed}
           alt=""
           loading="lazy"
           // Scryfall is not told whose decks its art is shown among.
