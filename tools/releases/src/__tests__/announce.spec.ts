@@ -265,12 +265,43 @@ describe("announcing a release", () => {
     const state = world({ npm: new Set(["@mtgkit/keyrune@0.2.0"]) });
 
     await expect(run(state)).rejects.toThrow(
-      /@mtgkit\/react@0\.1\.1 is not on npm/
+      /@mtgkit\/react@0\.1\.1 is not on npm \(HTTP 404, looked 3 times\)/
     );
     expect(state.records.size).toBe(0);
     expect(
       state.calls.every((call) => call.includes("registry.npmjs.org"))
     ).toBe(true);
+    // Looked for as often as it was told to, and no more: a version that is never coming is said so in the time that takes.
+    expect(
+      state.calls.filter((call) => call.endsWith("/@mtgkit/react/0.1.1"))
+    ).toHaveLength(3);
+  });
+
+  // The registry does not have a version the moment its publish succeeds, and the announcement runs straight after the publish: on 28 December 2026 that lag failed it, with every package published. A version that is late is waited for, and the release is then announced as any other.
+  it("waits for a version npm does not have yet, and announces the release once it has it", async () => {
+    const state = world({ npm: new Set(["@mtgkit/keyrune@0.2.0"]) });
+    const said: string[] = [];
+    let waited = 0;
+
+    const post = await announce(release, {
+      password: "app-password",
+      thumbnail: new Uint8Array([1, 2, 3]),
+      fetch: server(state),
+      log: (line) => said.push(line),
+      attempts: 3,
+      // The registry catches up during the second wait.
+      pause: async () => {
+        waited += 1;
+        if (waited === 2) {
+          state.npm.add("@mtgkit/react@0.1.1");
+        }
+      }
+    });
+
+    expect(waited).toBe(2);
+    expect(said).toContain("Waiting for @mtgkit/react@0.1.1 on npm (2/3)");
+    expect(posts(state)).toHaveLength(1);
+    expect(post.uri).toContain("app.bsky.feed.post");
   });
 
   // The post's link card would otherwise lead to a 404, or to a page without this release.

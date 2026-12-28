@@ -25,7 +25,7 @@ export interface AnnounceOptions {
   /** Every release, newest first, when `release` may not be the newest: a package's `latest` channel moves only to its newest version. Without it, `release` is taken to be the newest. */
   releases?: readonly Release[];
   fetch?: typeof fetch;
-  /** How many times to look for the release page before giving up. */
+  /** How many times to look for each version on npm, and then for the release page, before giving up. */
   attempts?: number;
   /** Waits between looks. */
   pause?: () => Promise<void>;
@@ -49,19 +49,28 @@ export const announce = async (
 ): Promise<StrongRef> => {
   const post = composePost(release);
 
-  // Nothing is said about a version that is not out: a failed or partial publish must be fixed first.
-  await Promise.all(
-    release.packages.map(async ({ name, version }) => {
-      const response = await request(
-        `https://registry.npmjs.org/${name}/${version}`
+  // Nothing is said about a version that is not out: a failed or partial publish must be fixed first. A version just published is not on the registry at once (on 28 December 2026 one was still a 404 ten seconds after its publish had succeeded, and the announcement that followed it failed), so each is looked for until it is there.
+  const published = async (
+    { name, version }: Release["packages"][number],
+    attempt = 1
+  ): Promise<void> => {
+    const response = await request(
+      `https://registry.npmjs.org/${name}/${version}`,
+      { cache: "no-store" }
+    );
+    if (response.ok) {
+      return;
+    }
+    if (attempt >= attempts) {
+      throw new Error(
+        `${name}@${version} is not on npm (HTTP ${response.status}, looked ${attempts} times), so the release of ${release.date} is not announced`
       );
-      if (!response.ok) {
-        throw new Error(
-          `${name}@${version} is not on npm (HTTP ${response.status}), so the release of ${release.date} is not announced`
-        );
-      }
-    })
-  );
+    }
+    log(`Waiting for ${name}@${version} on npm (${attempt}/${attempts})`);
+    await pause();
+    return published({ name, version }, attempt + 1);
+  };
+  await Promise.all(release.packages.map(async (one) => published(one)));
 
   // The account's server is named in its DID document, wherever the account is hosted.
   const identity = await answer(
