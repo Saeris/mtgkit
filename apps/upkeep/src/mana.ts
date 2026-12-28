@@ -167,6 +167,8 @@ export const isCheap = (row: Row): boolean => {
 /** What is said of a deck's lands. */
 export interface Lands {
   verdict: Verdict;
+  /** How near what is asked, from 0 to 1, for a report that scores it (src/report.ts): 1 where the verdict is fine, down to a half where it is close, and under that where it is off. */
+  score: number;
   /** The lands the deck has, a spell with a land on its back counted as part of one. */
   have: number;
   /** The lands the formula gives a deck of its size, its costs and its cheap spells. */
@@ -182,6 +184,8 @@ export interface Sources {
   /** The colour's letter, `C` for colourless mana that a cost asks for by name. */
   colour: string;
   verdict: Verdict;
+  /** As a deck's lands are scored. */
+  score: number;
   /** The sources of the colour the deck has for the spell named, a part of one for what is less sure than a land. */
   have: number;
   /** The sources the table asks for that spell. */
@@ -226,7 +230,8 @@ const exactly = (
   k: number
 ): number =>
   (choose(good, k) * choose(cards - good, drawn - k)) / choose(cards, drawn);
-const between = (
+/** The chance, in a hundred, of `from` to `to` of the `good` cards among `drawn` from `cards`. */
+export const between = (
   cards: number,
   good: number,
   drawn: number,
@@ -246,6 +251,10 @@ const verdictOf = (short: number, near: number): Verdict => {
   }
   return short <= near ? "close" : "off";
 };
+
+// The same in a number: whole while nothing is short, a half at the far end of close, and nothing at twice that.
+const scoreOf = (short: number, near: number): number =>
+  Math.max(0, Math.min(1, 1 - short / (2 * near)));
 
 // What one cost asks of each colour: how many of its symbols are that colour's alone, and what the whole of it comes to. A symbol that can be paid two ways (`{U/R}`, `{2/U}`, `{U/P}`) asks for no one colour, and is counted as mana of any; an X is counted as one, since a spell cast for nothing is not what its colours are wanted for.
 const asked = (
@@ -299,6 +308,7 @@ export const manaOf = (boards: readonly Board[]): Mana | undefined => {
   const near = (2 * cards) / 60;
   const lands: Lands = {
     verdict: verdictOf(Math.abs(have - want) - near, near),
+    score: scoreOf(Math.abs(have - want) - near, near),
     have: Math.round(have * 10) / 10,
     want: Math.round(want),
     average: Math.round(average * 100) / 100,
@@ -367,6 +377,7 @@ export const manaOf = (boards: readonly Board[]): Mana | undefined => {
             most = {
               colour,
               verdict: verdictOf(short, 2),
+              score: scoreOf(short, 2),
               have: Math.round(had * 10) / 10,
               want: wanted,
               spell: row.name,

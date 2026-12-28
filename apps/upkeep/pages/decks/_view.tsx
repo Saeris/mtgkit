@@ -20,7 +20,7 @@ import { aboutOf } from "../../src/format-about.ts";
 import type { Check, Fault, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
-import { ManaChecks } from "./_mana";
+import { Report } from "./_report";
 import styles from "./deck.module.css";
 
 const groupings = { type: byType, mv: byManaValue };
@@ -1090,7 +1090,7 @@ export const Deck = ({
           ) : null}
         </figure>
       ) : null}
-      <ManaChecks boards={boards} />
+      <Report boards={boards} formats={formats} built={check?.format} />
     </div>
   );
   return (

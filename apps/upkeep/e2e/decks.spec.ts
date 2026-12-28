@@ -836,11 +836,18 @@ describe("keeping decks in your own account", () => {
     await expect(sources.count()).resolves.toBe(2);
     // Read here, and not pressed: a deck's own page has no search for a column to lead to.
     await expect(sources.getByRole("button").count()).resolves.toBe(0);
-    // And whether that is enough, which the charts leave to the reader: the lands against what the deck's costs ask for, and each colour's sources against the spell that asks the most of it, by Frank Karsten's figures (src/mana.ts). Each line says how it came out in a word, for whoever cannot see its mark.
-    const castable = page
-      .getByRole("list", {
-        name: "Whether the deck's mana can cast its spells"
-      })
+    // And whether that is enough, which the charts leave to the reader, as a report (src/report.ts): a score for each part of it, which is the way to that part's checks. This deck is legal, of sixty cards with a whole sideboard, and its mana is as asked, so both parts are whole marks and every check is among the ones that passed.
+    const report = page.getByRole("region", { name: "Report" });
+    await report
+      .getByRole("link", { name: /Format\s*: 100 of 100, good/u })
+      .waitFor();
+    await report
+      .getByRole("link", { name: /Mana\s*: 100 of 100, good/u })
+      .click();
+    // The lands against what the deck's costs ask for, and each colour's sources against the spell that asks the most of it, by Frank Karsten's figures (src/mana.ts). Each line says how it came out in a word, for whoever cannot see its mark.
+    await page.locator("#report-mana").getByText("Passed (3)").click();
+    const castable = report
+      .getByRole("list", { name: "Mana: passed" })
       .getByRole("listitem");
     await expect(
       castable
@@ -849,15 +856,17 @@ describe("keeping decks in your own account", () => {
           lines.map((line) => line.replaceAll(/\s+/gu, " ").trim())
         )
     ).resolves.toEqual([
-      "Fine: 22 lands, where about 22 suit spells that average 2.66 mana with 10 cheap ways to draw or ramp.",
+      "Passed: Lands 22 lands, where about 22 suit spells that average 2.66 mana with 10 cheap ways to draw or ramp.",
       // Twenty lands make blue, for a spell of three mana with two blue in it; sixteen make red, for one of five with two red and blue besides, which asks one more for its two colours.
-      "Fine: 20 of 18 blue sources for Brazen Borrower",
-      "Fine: 16 of 16 red sources for Expansion // Explosion"
+      "Passed: Blue sources 20 of 18 for Brazen Borrower",
+      "Passed: Red sources 16 of 16 for Expansion // Explosion"
     ]);
     // Where the figures are from, and what they leave out, is a press away.
     await page.getByRole("button", { name: "How is this worked out?" }).click();
     await expect(
-      page.getByRole("link", { name: "his formula" }).getAttribute("href")
+      page
+        .getByRole("link", { name: "Frank Karsten's formula" })
+        .getAttribute("href")
     ).resolves.toContain("How-Many-Lands-Do-You-Need-in-Your-Deck");
     await expect(
       page.getByRole("link", { name: "his table" }).getAttribute("href")
@@ -4051,8 +4060,8 @@ describe("keeping decks in your own account", () => {
             ? { left: edges.left, right: edges.right, top: edges.top }
             : undefined;
         });
-        // What the column of what is said scrolls past its last chart, which is the last thing in it: the room under it that the column itself leaves, and no more.
-        const charts = [...(said?.querySelectorAll("figure") ?? [])];
+        // What the column of what is said scrolls past the last thing in it, a chart or the report under the charts: the room under it that the column itself leaves, and no more.
+        const charts = [...(said?.querySelectorAll("figure, section") ?? [])];
         const last = charts.at(-1)?.getBoundingClientRect().bottom ?? 0;
         const spare =
           said === undefined
@@ -4092,7 +4101,7 @@ describe("keeping decks in your own account", () => {
     // Level with what is said, and not under it.
     expect(fitted.under).toBe(false);
 
-    // In a window shorter than what is said of the deck, that column scrolls to its last chart and stops: what a column of a chart says while it is pointed at is placed under its chart, there but unseen until then, and the column scrolled on into it, past everything in sight.
+    // In a window shorter than what is said of the deck, that column scrolls to the last thing in it and stops: what a column of a chart says while it is pointed at is placed under its chart, there but unseen until then, and the column scrolled on into it, past everything in sight.
     await page.setViewportSize({ width: 1100, height: 580 });
     await page.mouse.move(0, 0);
     const short = await laidOut();
@@ -4773,7 +4782,7 @@ describe("keeping decks in your own account", () => {
     await page.keyboard.press("d");
     await white.waitFor({ state: "hidden" });
     // The statistics' key shows them or puts them away where the deck is in sight, and from behind the cards it shows them, however they were left: left shown, they were put away by the key that asked to see them.
-    const stats = page.locator('[data-region="deck"] details');
+    const stats = page.locator('[data-region="deck"] details').first();
     /** Whether the statistics are shown, and in sight. */
     const figures = async (): Promise<boolean[]> =>
       stats.evaluate((one: HTMLDetailsElement) => [
