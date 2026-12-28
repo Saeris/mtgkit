@@ -124,6 +124,43 @@
     font-size: 0.78rem;
   }
 
+  /* How the deck is rated, at the end of the line that says what it is: a star in the colour stars are, over any art, and the count quieter than the mean. */
+  .stars {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-inline-start: auto;
+    font-weight: 600;
+    white-space: nowrap;
+
+    & svg {
+      inline-size: 0.9em;
+      block-size: 0.9em;
+      color: oklch(0.86 0.15 88);
+      fill: currentColor;
+    }
+  }
+
+  .count {
+    font-weight: 400;
+    opacity: 0.85;
+  }
+
+  /* The stars in words, for whoever does not see them. */
+  .word {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .plain .stars svg {
+    color: light-dark(oklch(0.6 0.14 70), oklch(0.84 0.14 85));
+  }
+
   /* That the browser has unsaved changes to the deck: in the corner across from the brush, in the page's own colours, which read over any art. A press of it is a press of the tile, whose link is under it. */
   .unsaved {
     z-index: 2;

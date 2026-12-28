@@ -1,5 +1,5 @@
 // This app as an OAuth client of whichever server an account is on.
-// A confidential client: it proves it is this app with a key of its own (`private_key_jwt`), which is what lets a sign-in last longer than two weeks. What it asks for is the least that does the job: to write deck records to the account's repo, the records that are each deck's versions, and each deck's Web Tile (src/tiles.ts), which is a record and the files it lists, uploaded as blobs. It cannot post, follow, or read anything that is not public already.
+// A confidential client: it proves it is this app with a key of its own (`private_key_jwt`), which is what lets a sign-in last longer than two weeks. What it asks for is the least that does the job: to write deck records to the account's repo, the records that are each deck's versions, each deck's Web Tile (src/tiles.ts), which is a record and the files it lists, uploaded as blobs, and, where the instance rates decks, the account's ratings of them (src/rating.ts). It cannot post, follow, or read anything that is not public already.
 import {
   CompositeDidDocumentResolver,
   CompositeHandleResolver,
@@ -20,6 +20,8 @@ import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import { env } from "void/env";
 import { kv } from "void/kv";
+import { ratedBy } from "./rated-by.ts";
+import { collectionsOf } from "./rating.ts";
 
 /** Finds an account from its handle or DID with nothing a Worker lacks: DNS over HTTPS and `.well-known` for handles, the PLC directory and the web for DIDs. */
 export const actorResolver = (): LocalActorResolver =>
@@ -55,6 +57,7 @@ const states: StateStore = {
  */
 export const oauthClient = (sessions: SessionStore): OAuthClient => {
   const origin = env.PUBLIC_ORIGIN.replace(/\/$/u, "");
+  const prompt = ratedBy();
   return new OAuthClient({
     metadata: {
       client_id: `${origin}/oauth/client-metadata.json`,
@@ -63,7 +66,15 @@ export const oauthClient = (sessions: SessionStore): OAuthClient => {
       redirect_uris: [`${origin}/oauth/callback`],
       scope: [
         "atproto",
-        scope.repo({ collection: [DECK, DECK_VERSION, TILE] }),
+        scope.repo({
+          collection: [
+            DECK,
+            DECK_VERSION,
+            TILE,
+            // Its ratings of other people's decks, where the instance rates decks: records of the question's family, in the account of whoever gives them.
+            ...(prompt === undefined ? [] : [collectionsOf(prompt).rate])
+          ]
+        }),
         // A tile's files are a page, its stylesheets and script, a face, a picture and the record it was made from. They are uploaded typed as bytes and nothing more, as the Web Tiles specification has it, but a server may go by the type it recognises in a file and not the one it was told (Terrarium's refuses a WebP under a grant for bytes alone), so no one type will do.
         scope.blob({ accept: ["*/*"] })
       ],

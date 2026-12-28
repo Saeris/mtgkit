@@ -17,7 +17,8 @@ const Decks = ({
   decks,
   total,
   formats,
-  all
+  all,
+  rated
 }: Props): React.JSX.Element => (
   // The page fits itself to a window with the room for it (browse.module.css), which the app's frame is told by this (pages/layout.module.css): what the list is asked by stays where it is, and the decks scroll under it.
   <div className={styles.screen} data-fit="">
@@ -28,7 +29,7 @@ const Decks = ({
         one format.
       </p>
     </div>
-    <Browse asked={asked} formats={formats} />
+    <Browse asked={asked} formats={formats} rated={rated} />
     {/* How many there are is heard as it changes, by whoever cannot see the list change under the field they are typing in. */}
     <p className={styles.count}>
       <output aria-live="polite">

@@ -34,6 +34,8 @@ export interface Found {
   /** The account's own server, as anyone reads it. */
   read: Handler;
   deck: Deck;
+  /** The version of the deck's record that was read, which a rating of the deck names. None, for the deck as it was at one of its versions: what is rated is the deck. */
+  cid?: string;
   /** What a copy of what was found says it was copied from: the version asked for, or the version the deck is at, or the deck's own record where it has no versions. */
   origin: StrongRef;
   /** When the deck was as it was found, where what was asked for is one of its versions and not the deck as it is now. */
@@ -62,7 +64,12 @@ export const findDeck = async (
     if (at === undefined) {
       const uri = `at://${actor.did}/${DECK}/${rkey}`;
       const found = await readDeckVersion(read, uri);
-      return { ...who, deck: found.deck, origin: originOf(uri, found) };
+      return {
+        ...who,
+        deck: found.deck,
+        cid: found.cid,
+        origin: originOf(uri, found)
+      };
     }
     const { uri, cid, version } = await readVersion(
       read,

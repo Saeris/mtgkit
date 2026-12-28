@@ -1,0 +1,211 @@
+@layer components {
+  /* A deck's stars, under whose deck it is: a button that looks like what it says, and opens the rest. */
+  .standing {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-inline-start: -0.35rem;
+    padding: 0.25rem 0.35rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+
+    &:active {
+      transform: scale(0.98);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: color-mix(in oklch, var(--fg) 8%, transparent);
+      }
+    }
+  }
+
+  /* A row of stars in outline, and the same row filled over it from its start, as wide as the stars there are to show. */
+  .stars {
+    --star: light-dark(oklch(0.6 0.14 70), oklch(0.84 0.14 85));
+
+    position: relative;
+    display: inline-flex;
+    color: var(--star);
+    font-size: 1rem;
+
+    & svg {
+      flex: none;
+      inline-size: 1em;
+      block-size: 1em;
+    }
+  }
+
+  .filled {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    overflow: clip;
+
+    & svg {
+      fill: currentColor;
+    }
+  }
+
+  /* What the stars open: narrower than what explains a chart, since what it holds is a row of stars. */
+  .sheet {
+    inline-size: min(19rem, calc(100vw - 2rem));
+
+    /* Only while it is open: a popover that is given a layout of its own is one that is always shown. */
+    &:popover-open {
+      display: grid;
+      gap: 0.6rem;
+
+      /* It opens from the deck's head, whose words are haloed to be read over the art (deck.module.css): its own are on its own ground. Said of the open sheet, which outweighs that rule whichever of the two files comes first. */
+      & p {
+        text-shadow: none;
+      }
+    }
+  }
+
+  /* The bars stand on one line, each as tall as its share of the tallest: a value nobody gave is a mark on the line, so that the scale is seen whole. */
+  .spread {
+    --star: light-dark(oklch(0.6 0.14 70), oklch(0.84 0.14 85));
+
+    display: flex;
+    align-items: end;
+    gap: 2px;
+    block-size: 3rem;
+    margin: 0;
+    padding: 0;
+    border-block-end: 1px solid var(--border-strong);
+    list-style: none;
+
+    & li {
+      position: relative;
+      flex: 1;
+      min-block-size: 2px;
+      border-start-start-radius: 3px;
+      border-start-end-radius: 3px;
+      background: var(--star);
+    }
+  }
+
+  /* Said to whoever does not see the bars. */
+  .word {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    margin-block-start: -0.35rem;
+    color: var(--fg-muted);
+    font-size: 0.75rem;
+  }
+
+  .give {
+    display: grid;
+    gap: 0.35rem;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0.6rem 0 0;
+    border: 0;
+    border-block-start: 1px solid var(--border);
+
+    & legend {
+      float: inline-start;
+      inline-size: 100%;
+      padding: 0;
+      font-weight: 600;
+    }
+  }
+
+  /* The stars to choose from. Each choice is a star, or half of one where the scale counts in halves: the first half of each pair shows the star's start and the second its end. */
+  .pick {
+    --star: light-dark(oklch(0.6 0.14 70), oklch(0.84 0.14 85));
+    --size: 2.25rem;
+
+    display: flex;
+    clear: both;
+    color: var(--star);
+
+    /* A finger is given more to land on than a pointer. */
+    @media (pointer: coarse) {
+      --size: 3rem;
+    }
+  }
+
+  .step {
+    position: relative;
+    flex: none;
+    inline-size: var(--size);
+    block-size: var(--size);
+    overflow: clip;
+    border-radius: 2px;
+
+    & svg {
+      display: block;
+      inline-size: var(--size);
+      block-size: var(--size);
+      max-inline-size: none;
+      stroke-width: 1.5;
+    }
+
+    /* The choice itself, over the whole of its star and not seen: the star is what is pressed. */
+    & input {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .pick[data-halves] .step {
+    inline-size: calc(var(--size) / 2);
+
+    &:nth-child(even) svg {
+      margin-inline-start: calc(var(--size) / -2);
+    }
+  }
+
+  /* What was chosen, and every star before it. */
+  .step:has(input:checked) svg,
+  .step:has(~ .step input:checked) svg {
+    fill: currentColor;
+  }
+
+  /* Under a pointer, what would be chosen instead. */
+  @media (hover: hover) and (pointer: fine) {
+    .pick:hover .step svg {
+      fill: none;
+    }
+
+    .pick:hover .step:hover svg,
+    .pick:hover .step:has(~ .step:hover) svg {
+      fill: currentColor;
+    }
+  }
+
+  .given {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    color: var(--fg-muted);
+  }
+}

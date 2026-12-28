@@ -17,6 +17,17 @@ export const keepsVersions = (granted: string): boolean =>
           (each.includes(DECK_VERSION) || each.includes("*")))
     );
 
+/** Whether what an account granted lets this app write its ratings of decks, which are records of `collection` (src/rating.ts). A grant given before the instance rated decks does not: whoever holds one is asked to sign in again, and is asked for this too. */
+export const ratesDecks = (granted: string, collection: string): boolean =>
+  granted
+    .split(" ")
+    .some(
+      (each) =>
+        each === "transition:generic" ||
+        (each.startsWith("repo") &&
+          (each.includes(collection) || each.includes("*")))
+    );
+
 /**
  * Whether what an account granted lets this app keep each deck's Web Tile (src/tiles.ts): to write the tile's record, and to upload its files, which are blobs of several types, so nothing less than any type will do (src/oauth.ts). A grant given before the app published tiles has neither, and every save with it would leave the deck without its tile, so whoever holds one is asked to sign in again, as for `keepsVersions`.
  */

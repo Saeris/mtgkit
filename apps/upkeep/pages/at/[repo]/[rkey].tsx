@@ -12,6 +12,7 @@ import styles from "../../decks/deck.module.css";
 import { Day } from "../../decks/_day";
 import { Fork } from "../../decks/_fork";
 import { useKept } from "../../decks/_kept";
+import { Rating } from "../../decks/_rating";
 import { Share } from "../../decks/_share";
 import { Visibility } from "../../decks/_visibility";
 import { Banner, Deck } from "../../decks/_view";
@@ -139,7 +140,8 @@ const DeckPage = ({
   view,
   formats,
   arena,
-  tile
+  tile,
+  rating
 }: Props): React.JSX.Element => (
   // The page fits itself to a window with the room for it (deck.module.css), which the app's frame is told by this (pages/layout.module.css).
   <div className={styles.sheet} data-fit="">
@@ -165,6 +167,10 @@ const DeckPage = ({
               )}
             </p>
             {forked === null ? null : <Forked source={forked.source} />}
+            {/* What those who rated the deck think of it, and what whoever is looking does: of the deck, and not of the deck as it was. */}
+            {rating === null || at !== null ? null : (
+              <Rating rating={rating} me={me} mine={mine} />
+            )}
             {/* Who may see the deck is its owner's to know, and one day to change. */}
             {mine && at === null ? <Visibility id="visibility" /> : null}
           </div>

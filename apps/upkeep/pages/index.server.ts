@@ -2,6 +2,7 @@ import { listDecks, saveDeck } from "@mtgkit/decklist-tile/decks";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { everyone } from "../durable-objects/account.ts";
 import { lookOf } from "../src/look.ts";
+import { ratedBy } from "../src/rated-by.ts";
 import { cardLookups, sets } from "../src/scryfall.ts";
 import { signedIn } from "../src/session.ts";
 import { shown } from "./decks/_everyone";
@@ -32,7 +33,9 @@ export const loader = defineHandler(async (c) => {
       problem,
       did: undefined,
       decks: undefined,
-      everyone: (await everyone.find()).decks.map((deck) => shown(deck))
+      everyone: (await everyone.find()).decks.map((deck) =>
+        shown(deck, "", ratedBy())
+      )
     };
   }
   const { did, handle } = signedIn(c);
