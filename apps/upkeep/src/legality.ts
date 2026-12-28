@@ -5,22 +5,64 @@ import {
   checkAll,
   formats,
   type Decklist,
-  type Entry
+  type Entry,
+  type Problem
 } from "@mtgkit/formats";
 import type { Deck } from "@mtgkit/lexicons";
+
+/** One kind of fault a format finds with a deck's cards, and the cards it finds it with. */
+export interface Fault {
+  /** The kind, by @mtgkit/formats' code for it. */
+  code: Problem["code"];
+  /** The first few of the cards, each as the list calls it, with how many the deck has of it where how many is the fault. */
+  cards: string[];
+  /** How many more cards there are. */
+  more: number;
+}
 
 /** A format's answer, as a page shows it. */
 export interface Legality {
   format: string;
   name: string;
   legal: boolean;
-  /** Why not, in sentences: the first few reasons, which are enough to see what kind of deck it is not. */
-  problems: string[];
-  /** How many more reasons there are. */
-  more: number;
+  /** How many things keep the deck out of the format: none where it is legal. A page puts the formats a deck is nearest to first by it. */
+  count: number;
+  /** Why not, where it is the deck's shape (its size, its sideboard, whether it has a commander): each as a sentence. */
+  shape: string[];
+  /** Why not, where it is the deck's cards: by kind, in the order the format finds them, so that thirty cards a format does not have are one line and not thirty sentences. */
+  faults: Fault[];
 }
 
-const SHOWN = 3;
+// The cards named for one kind of fault: enough to see what kind of deck it is not, in a card that is read at a glance.
+const SHOWN = 6;
+
+// The faults that are how many of a card there are, which the card's name alone does not say.
+const COUNTED = new Set<Problem["code"]>(["too-many-copies", "restricted"]);
+
+/** The problems that are about a card, by kind, and those that are about the deck as sentences. */
+const sorted = (
+  problems: readonly Problem[],
+  quantities: ReadonlyMap<string, number>
+): Pick<Legality, "shape" | "faults"> => {
+  const kinds = Map.groupBy(
+    problems.filter(({ card }) => card !== undefined),
+    ({ code }) => code
+  );
+  return {
+    shape: problems
+      .filter(({ card }) => card === undefined)
+      .map(({ message }) => message),
+    faults: [...kinds].map(([code, found]) => ({
+      code,
+      cards: found
+        .slice(0, SHOWN)
+        .map(({ card = "" }) =>
+          COUNTED.has(code) ? `${quantities.get(card) ?? ""} ${card}` : card
+        ),
+      more: Math.max(0, found.length - SHOWN)
+    }))
+  };
+};
 
 /** The deck as its boards, each card with what Scryfall says of it. */
 const listOf = (deck: Deck, cards: Card[]): Required<Decklist> => {
@@ -49,15 +91,33 @@ export const legalityOf = (deck: Deck, cards: Card[]): Legality[] => {
   if (cards.length === 0) {
     return [];
   }
-  return checkAll(listOf(deck, cards)).map(
-    ({ format, name, legal, problems }) => ({
-      format,
-      name,
-      legal,
-      problems: problems.slice(0, SHOWN).map(({ message }) => message),
-      more: Math.max(0, problems.length - SHOWN)
-    })
-  );
+  const list = listOf(deck, cards);
+  // How many of a card the deck has, as a format counts it: over every board it plays, which the sideboard is not where the format has none.
+  const { sideboard, ...played } = list;
+  const quantities = [
+    Object.values(played).flat(),
+    Object.values(list).flat()
+  ].map((entries) => {
+    const counted = new Map<string, number>();
+    for (const { name, quantity } of entries) {
+      counted.set(name, (counted.get(name) ?? 0) + quantity);
+    }
+    return counted;
+  });
+  return checkAll(list).map(({ format, name, legal, problems }) => ({
+    format,
+    name,
+    legal,
+    count: problems.length,
+    ...sorted(
+      problems,
+      quantities[
+        formats.some(({ key, commander }) => key === format && commander)
+          ? 0
+          : 1
+      ] ?? new Map()
+    )
+  }));
 };
 
 /** The board a deck of the format has beside its main one, which cards are added to next most: its commander's where the format has one, and its sideboard otherwise. */

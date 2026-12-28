@@ -975,21 +975,35 @@ describe("keeping decks in your own account", () => {
 
   it("says which formats the deck is legal in, and why not the others", async () => {
     // Legality is each card's, as Scryfall has it, with the format's own deck-building rules: this deck's Treasure Cruise is what keeps it out of Modern, and nothing keeps it out of Pioneer.
-    await expect(
-      page
-        .getByRole("list", { name: "Legal in" })
-        .getByRole("listitem")
-        .allTextContents()
-    ).resolves.toEqual(["Pioneer", "Historic", "Timeless"]);
+    const legal = page.getByRole("list", { name: "Legal in" });
+    await expect(legal.getByRole("button").allTextContents()).resolves.toEqual([
+      "Pioneer",
+      "Historic",
+      "Timeless"
+    ]);
 
+    // A format's name opens to what the format is, for whoever does not know it by its name: its cards, and the rules the deck was checked against.
+    await legal.getByRole("button", { name: "Pioneer" }).click();
+    const pioneer = page.locator("#format-pioneer");
+    await pioneer.getByText("Every set from Return to Ravnica").waitFor();
+    await expect(
+      pioneer.getByRole("listitem").allTextContents()
+    ).resolves.toEqual([
+      "At least 60 cards",
+      "Up to 4 of a card, basic lands aside",
+      "A sideboard of up to 15 cards"
+    ]);
+    await page.keyboard.press("Escape");
+
+    // Why not the others is by format, and in each by the kind of fault, with the cards it is found with.
     await page.getByRole("button", { name: "Why not the others?" }).click();
-    await page.getByText("Treasure Cruise is banned in Modern.").waitFor();
-    // Four of a card a format restricts to one is a different fault from a ban, and is said as one.
-    await page
-      .getByText(
-        "Treasure Cruise is restricted in Vintage: a deck can have one, and this one has 4."
-      )
-      .waitFor();
+    const modern = page.getByRole("region", { name: "Modern" });
+    await modern.getByText("Banned", { exact: true }).waitFor();
+    await modern.getByText("Treasure Cruise", { exact: true }).waitFor();
+    // Four of a card a format restricts to one is a different fault from a ban, and is said as one, with how many there are.
+    const vintage = page.getByRole("region", { name: "Vintage" });
+    await vintage.getByText("Restricted to one", { exact: true }).waitFor();
+    await vintage.getByText("4 Treasure Cruise", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
   });
 
@@ -4066,13 +4080,15 @@ describe("keeping decks in your own account", () => {
         };
       });
 
-    // At a desk the page is the window, and does not scroll: scrolling a deck a screen at a time to see what is in it is what its page is there to spare. What is said of the deck is a column at the window's start and the cards are the rest of the window, to its far edge, where the bar they are scrolled by is.
+    // At a desk the page is the window, and does not scroll: scrolling a deck a screen at a time to see what is in it is what its page is there to spare. The cards are a column from the window's start, and what is said of the deck is the column after it, at the window's end, where the deck is while it is built, and to the window's edge, where the bar it is scrolled by is.
     const fitted = await laidOut();
     expect(fitted.scrolls).toBe(false);
     expect(fitted.apart).toBe(true);
-    expect(fitted.said?.left).toBeLessThanOrEqual(32);
-    expect(fitted.cards?.left).toBeGreaterThanOrEqual(fitted.said?.right ?? 0);
-    expect(fitted.cards?.right).toBeGreaterThanOrEqual(fitted.wide - 1);
+    expect(fitted.cards?.left).toBeLessThanOrEqual(1);
+    expect(fitted.said?.left).toBeGreaterThanOrEqual(
+      fitted.cards?.right ?? Infinity
+    );
+    expect(fitted.said?.right).toBeGreaterThanOrEqual(fitted.wide - 1);
     // Level with what is said, and not under it.
     expect(fitted.under).toBe(false);
 

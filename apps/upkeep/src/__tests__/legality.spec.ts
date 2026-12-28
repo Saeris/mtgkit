@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { besideOf, checkOf } from "../legality.ts";
+import { besideOf, checkOf, legalityOf } from "../legality.ts";
 import { catalogue, commanderDeck } from "./commander-deck.ts";
 
 // Scryfall's word on each card, which the fixture's cards are without: legal in Commander, and in nothing else.
@@ -16,6 +16,82 @@ describe("the board beside the deck", () => {
     expect(besideOf("modern")).toBe("sideboard");
     expect(besideOf("")).toBe("sideboard");
     expect(besideOf("oathbreaker")).toBe("sideboard");
+  });
+});
+
+// Why a deck is not legal in a format is read in a small card beside the formats it is legal in. A deck is most often kept out of a format by many cards for one reason, so the reasons are given by kind with their cards, and not as a sentence a card.
+describe("a deck against every format", () => {
+  const [commander] = commanderDeck.slots;
+  const all = legalityOf(commanderDeck, cards);
+  const of = (format: string): (typeof all)[number] | undefined =>
+    all.find((one) => one.format === format);
+
+  it("has nothing keeping it out of a format it is legal in", () => {
+    expect(of("commander")).toEqual({
+      format: "commander",
+      name: "Commander",
+      legal: true,
+      count: 0,
+      shape: [],
+      faults: []
+    });
+  });
+
+  it("says what is wrong with the deck itself in sentences, and what is wrong with its cards as one line a kind: the first six cards, and how many more", () => {
+    const modern = of("modern");
+    const kept = commanderDeck.slots.length;
+    // Every card is outside Modern, and the commander is one more fault: a Modern deck has none.
+    expect(modern).toMatchObject({ legal: false, count: kept + 1 });
+    expect(modern?.shape).toEqual([]);
+    expect(modern?.faults.map(({ code }) => code)).toEqual([
+      "unexpected-commander",
+      "not-legal"
+    ]);
+    const [named, outside] = modern?.faults ?? [];
+    expect(named).toEqual({
+      code: "unexpected-commander",
+      cards: [commander?.card["name"]],
+      more: 0
+    });
+    expect(outside?.cards).toHaveLength(6);
+    expect(outside?.more).toBe(kept - 6);
+    // A deck of a hundred cards is short of nothing in Modern, and one of fifty-nine is: that is the deck's, and not a card's.
+    const short = legalityOf(
+      { ...commanderDeck, slots: commanderDeck.slots.slice(0, 20) },
+      cards
+    ).find((one) => one.format === "modern");
+    expect(short?.shape).toEqual([
+      "A Modern deck has at least 60 cards. This one has 19."
+    ]);
+    expect(short?.faults.map(({ code }) => code)).not.toContain("deck-size");
+  });
+
+  it("says how many of a card the deck has where how many is what is wrong, counted as the format counts them", () => {
+    const doubled = {
+      ...commanderDeck,
+      slots: [
+        ...commanderDeck.slots.map((slot) =>
+          slot.card["name"] === "Counterspell" ? { ...slot, quantity: 2 } : slot
+        ),
+        // A Commander deck has no sideboard, so a third copy there is not one of the deck's.
+        ...commanderDeck.slots
+          .filter((slot) => slot.card["name"] === "Counterspell")
+          .map((slot) => ({ ...slot, section: "sideboard" }))
+      ]
+    };
+    expect(
+      legalityOf(doubled, cards)
+        .find((one) => one.format === "commander")
+        ?.faults.find(({ code }) => code === "too-many-copies")
+    ).toEqual({
+      code: "too-many-copies",
+      cards: ["2 Counterspell"],
+      more: 0
+    });
+  });
+
+  it("is nothing before Scryfall's cards are had, when every card would be called unknown", () => {
+    expect(legalityOf(commanderDeck, [])).toEqual([]);
   });
 });
 
