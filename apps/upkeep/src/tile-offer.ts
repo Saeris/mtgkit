@@ -1,12 +1,12 @@
-// What a deck's page says of the deck's Web Tile (src/tiles.ts), with no page in it: the tile where there is one, by its address and by where it can be seen, or, to the deck's owner alone, why there is none.
+// What a deck's page says of the deck's Web Tile (src/tiles.ts), with no page in it: the tile where there is one, by its address and by where it can be seen, or, to the deck's owner alone, why there is none; and whether the tile is out of step with the deck, which the page puts right when it is the owner who has it open.
 
 // Where a tile can be seen as an app that knows tiles shows it: appmosphe.re lists every tile on the network by itself, each at `/@<handle>/<record key>`. It names no address by an account's DID, so a deck whose account has no handle is offered no page there.
 const SHOWN_AT = "https://appmosphe.re";
 
-/** A deck's tile as a page offers it: its address (`at://…`), which an app that knows tiles is given, and its page where one shows it. Or why the deck has none: it is legal in no format, or it was last saved before tiles were kept. */
+/** A deck's tile as a page offers it: its address (`at://…`), which an app that knows tiles is given, its page where one shows it, and whether whoever is looking can have it made again, which is the deck's owner. Or why the deck has none: it is legal in no format, or its tile is being made now, behind the page that says so. */
 export type TileOffer =
-  | { uri: string; page?: string }
-  | { missing: "unplayable" | "unsaved" };
+  | { uri: string; page?: string; mine: boolean }
+  | { missing: "unplayable" | "making" };
 
 /** What a page offers of a deck's tile. `uri` is the tile's address where the deck's owner's repository has one. Nothing, where the deck has none and whoever is looking could do nothing about it. */
 export const tileOffer = ({
@@ -30,9 +30,32 @@ export const tileOffer = ({
       uri,
       ...(handle === undefined
         ? {}
-        : { page: `${SHOWN_AT}/@${handle}/${rkey}` })
+        : { page: `${SHOWN_AT}/@${handle}/${rkey}` }),
+      mine
     };
   }
-  // Either is put right by saving the deck, which only its owner can do: nobody else is told what a deck lacks.
-  return mine ? { missing: playable ? "unsaved" : "unplayable" } : undefined;
+  // A deck that can be played and has no tile is one whose owner's page has just asked for it (`tileDue`); one that cannot be played has to become playable. Nobody else is told what a deck lacks.
+  return mine ? { missing: playable ? "making" : "unplayable" } : undefined;
+};
+
+/**
+ * Whether a deck's tile is out of step with the deck: a deck that can be played has none, or has one made before the deck was last saved (a tile is made behind a save, and one that could not be made then is the deck as it was); or a deck that can no longer be played still has one, which says it is legal where it is not.
+ *
+ * `made` is the tile's `createdAt`, where the deck has a tile and it says; `saved` is when the deck was last saved.
+ */
+export const tileDue = ({
+  tile,
+  saved,
+  playable
+}: {
+  tile: { createdAt?: string } | undefined;
+  saved: string;
+  playable: boolean;
+}): boolean => {
+  if (!playable || tile === undefined) {
+    return playable !== (tile !== undefined);
+  }
+  const at = Date.parse(saved);
+  // A deck that does not say when it was saved, as one written by something else might not, has no tile older than it. A tile that does not say when it was made is taken to be older than any deck.
+  return !Number.isNaN(at) && !(Date.parse(tile.createdAt ?? "") >= at);
 };

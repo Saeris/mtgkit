@@ -1,7 +1,9 @@
 // The ways a deck leaves this app that ask nothing of anyone's account: its address, its list as text and its list as a picture, to paste or post wherever it is going.
 import { asMarkdown, asText, type DeckView } from "@mtgkit/decklist-tile/view";
+import { action, useParams, useRouter } from "@void/react";
 import { ExternalLink, Share2 } from "lucide-react";
 import { useActionState } from "react";
+import { answered } from "../../src/answered.ts";
 import type { TileOffer } from "../../src/tile-offer.ts";
 import styles from "./deck.module.css";
 
@@ -16,10 +18,36 @@ const copies: Record<string, string> = {
   download: "The picture is in your downloads."
 };
 
-// Why a deck has no tile, said to its owner: each is put right by saving the deck (src/tiles.ts).
+// Why a deck has no tile, said to its owner: it cannot be played, or its tile is being made behind this page, which asked for it (src/tile-offer.ts). One that could not be made a moment ago is not being made again yet, which the button under this says when it is pressed, and why.
 const missing = {
   unplayable: "This deck gets a Web Tile once it is legal in a format.",
-  unsaved: "This deck gets a Web Tile the next time it is saved."
+  making:
+    "This deck's Web Tile is being made. It is here the next time the page is opened."
+};
+
+// How a tile asked for again came out, said to its owner who asked.
+const remade = {
+  published: "The tile is made again, as the deck is now.",
+  removed: "The deck is legal in no format now, so its tile is taken away."
+};
+
+/** What the server's answer says of a tile asked for again (the page's `tile` action, which answers `{ made }` as the account's object says it). Read as it comes, since what the router says an action answers is worked out when the app is built. */
+const outcome = (reply: unknown): string => {
+  const made =
+    typeof reply === "object" && reply !== null && "made" in reply
+      ? reply.made
+      : undefined;
+  if (made === "published" || made === "removed") {
+    return remade[made];
+  }
+  const why =
+    typeof made === "object" &&
+    made !== null &&
+    "failed" in made &&
+    typeof made.failed === "string"
+      ? made.failed
+      : "the server did not say why";
+  return `The tile could not be made: ${why}.`;
 };
 
 /** The deck as a picture. What draws it is large (src/picture.tsx), so it is fetched when a picture is first asked for. */
@@ -57,11 +85,24 @@ export const Share = ({
   /** The deck's Web Tile, or why it has none, where either is to be said. */
   tile?: TileOffer | undefined;
 }): React.JSX.Element => {
+  const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
+  const router = useRouter();
   // Each button is the form's submitter, and says which copy it is.
   const [copied, copy, busy] = useActionState(
     async (_: string | undefined, pressed: FormData) => {
       const named = pressed.get("copy");
       const which = typeof named === "string" ? named : "link";
+      // Not a copy: the deck's tile made again by the server, which answers when it has been. The page is then read again, so that the menu offers the tile as it now is: one that was not there before, or no longer one.
+      if (which === "regenerate") {
+        const result = await answered(
+          action("/at/[repo]/[rkey]?tile", { params: { repo, rkey } })
+        );
+        if (!result.ok) {
+          return result.error.message;
+        }
+        await router.refresh({ resolveOn: "data" });
+        return outcome(result.result);
+      }
       if (which === "picture" || which === "download") {
         try {
           if (which === "download") {
@@ -95,6 +136,10 @@ export const Share = ({
     },
     undefined
   );
+  // The deck's owner, of a deck that can be played: one with a tile, or one whose tile is being made.
+  const regenerates =
+    tile !== undefined &&
+    ("uri" in tile ? tile.mine : tile.missing === "making");
   return (
     <>
       <button
@@ -138,6 +183,15 @@ export const Share = ({
                   <ExternalLink aria-hidden />
                 </a>
               )}
+            </>
+          ) : null}
+          {/* A tile is the deck as it was last saved, and what it says of the deck can change with no save: its owner can have it made again. */}
+          {regenerates ? (
+            <>
+              {"uri" in tile ? null : <hr />}
+              <button type="submit" name="copy" value="regenerate">
+                Regenerate Tile
+              </button>
             </>
           ) : null}
         </form>
