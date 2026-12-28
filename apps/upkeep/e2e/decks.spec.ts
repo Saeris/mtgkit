@@ -18,7 +18,7 @@ import {
   type Catalogue,
   type Handler
 } from "@mtgkit/decklist-tile/decks";
-import { TILE } from "@mtgkit/decklist-tile/tile";
+import { removeTile, TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
 import {
   createTerrarium,
@@ -1729,6 +1729,86 @@ describe("keeping decks in your own account", () => {
         .getByRole("link", { name: "See the Web Tile on appmosphe.re" })
         .getAttribute("href")
     ).resolves.toBe(`https://appmosphe.re/@${alice.handle}/${key}`);
+    await page.keyboard.press("Escape");
+  });
+
+  it("makes a deck's tile when its owner opens the deck's page and it has none or an old one, and again when its owner asks", async () => {
+    // A tile is made when its deck is saved. A deck last saved before the app kept tiles had none, and its owner could get it one only by changing the deck: the editor saves nothing that changed nothing. Hers is taken out of her repository here, which is that deck.
+    const rkey = await deckKey();
+    const address = `${origin}/at/${alice.did}/${rkey}`;
+    // Signed in to her server as another tool would be, to change her repository behind the app's back.
+    const hers = await signInWithPassword(
+      alice.endpoint,
+      alice.handle,
+      alice.password,
+      async (input) => terrarium.fetch(input)
+    );
+    await removeTile(hers, rkey);
+    await expect(tileOf(rkey)).resolves.toBeUndefined();
+    // Her opening the deck's page is what makes it: the page is answered at once, saying so, and the tile is made behind it.
+    await page.goto(address);
+    await page.getByRole("button", { name: "Share" }).click();
+    await page
+      .getByText(
+        "This deck's Web Tile is being made. It is here the next time the page is opened."
+      )
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(async () => (await tileOf(rkey))?.name, TILE_WAIT)
+      .toBe("Izzet Phoenix");
+
+    // A tile made before the deck was last saved is the deck as it was, which is what a save leaves when its tile could not be made. It is told by its date, and made again the same way.
+    const madeAt = async (): Promise<string | undefined> => {
+      const found = await terrarium.fetch(
+        new Request(
+          `${alice.endpoint}/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: alice.did, collection: TILE, rkey }).toString()}`
+        )
+      );
+      return found.ok
+        ? v.parse(
+            v.object({ value: v.object({ createdAt: v.string() }) }),
+            await found.json()
+          ).value.createdAt
+        : undefined;
+    };
+    const current = await terrarium.fetch(
+      new Request(
+        `${alice.endpoint}/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: alice.did, collection: TILE, rkey }).toString()}`
+      )
+    );
+    const { value } = v.parse(
+      v.object({ value: v.record(v.string(), v.unknown()) }),
+      await current.json()
+    );
+    const old = "2026-01-01T00:00:00.000Z";
+    const aged = await hers.handle("/xrpc/com.atproto.repo.putRecord", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        repo: alice.did,
+        collection: TILE,
+        rkey,
+        record: { ...value, createdAt: old }
+      })
+    });
+    expect(aged.ok).toBe(true);
+    await expect(madeAt()).resolves.toBe(old);
+    // Someone who is not signed in opening the page makes nothing: a tile is a record in its owner's repository, written as its owner.
+    await terrarium.fetch(new Request(address));
+    await page.reload();
+    // The old tile is still a tile, so the menu offers it while the new one is made.
+    await page.getByRole("button", { name: "Share" }).click();
+    await page.getByRole("button", { name: "Copy Web Tile address" }).waitFor();
+    await expect.poll(madeAt, TILE_WAIT).not.toBe(old);
+
+    // And she can ask, for what no date tells: what a tile says of a deck (the formats it is legal in, what its cards say) can change with no save. She is told when it is done.
+    const before = await madeAt();
+    await page.getByRole("button", { name: "Regenerate Tile" }).click();
+    await page
+      .getByText("The tile is made again, as the deck is now.")
+      .waitFor();
+    await expect(madeAt()).resolves.not.toBe(before);
     await page.keyboard.press("Escape");
   });
 

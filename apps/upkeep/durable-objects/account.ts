@@ -53,6 +53,7 @@ import {
   type Painter
 } from "../src/preview-picture.tsx";
 import { keepsVersions, publishesTiles, ratesDecks } from "../src/scope.ts";
+import type { Kept as TileKept } from "../src/tiles.ts";
 
 /** Who is signed in, as a page may know it. */
 export interface Who {
@@ -64,6 +65,11 @@ export interface Who {
 const BROWSERS = 8;
 // How long a tile that could not be made waits to be tried once more, in milliseconds.
 const AGAIN = 5000;
+// How long a deck's page leaves alone a tile that could not be made, before it asks for it again, in milliseconds.
+const RETRY = 5 * 60_000;
+
+/** How bringing a deck's tile in step with it went: as `keepTile` says, or that it could not be done, and why. */
+export type Made = TileKept | { failed: string };
 
 /** What the object named `listing` keeps of the ratings as a whole: when they were last read, how many parts the accounts that hold them are kept in, whether the relay has named accounts no reading has reached, and where the relay's list goes on. */
 interface RatingsRead extends Read {
@@ -111,6 +117,9 @@ export class AccountObject extends DurableObject {
   #readings: Promise<void> = Promise.resolve();
   // The tiles being made, one after another (`tile`).
   #tiles: Promise<void> = Promise.resolve();
+  // The decks whose tiles are being made or are waiting to be, and when each deck's tile last could not be made, by the deck's key, while this object is awake (`tile`).
+  #making = new Set<string>();
+  #failed = new Map<string, number>();
   // Whether a visit has already asked for the list to be read again, and is still waiting.
   #asked = false;
   // The list of everyone's decks as it was last read, while this object is awake: every search is of it.
@@ -193,14 +202,17 @@ export class AccountObject extends DurableObject {
   }
 
   /**
-   * One of the account's decks has been saved or deleted, by a browser signed in with `key`: its Web Tile is brought in step with it (src/tiles.ts), behind the answer, so that nobody waits on a save for the dozen calls a tile is.
+   * Begins bringing the Web Tile of the account's deck at `rkey` in step with the deck (src/tiles.ts), for a browser signed in with `key`, and hands back how it will have gone, in an object so that it is not waited for by whoever only begins it. Nothing, for a browser that is not signed in.
    *
-   * It is done here, and not in the Worker that was asked to save, for the reason a link's picture is drawn here: a tile is hashed file by file, which is more than the 10 ms of CPU a request to a Worker may spend on the free plan. One tile at a time, in the order they were asked for: each reads the deck as it then is, so the last to finish is of the deck as it was last saved. It never fails: a tile that could not be written is as it was, and is said in the log.
+   * It is done here, and not in the Worker that asked, for the reason a link's picture is drawn here: a tile is hashed file by file, which is more than the 10 ms of CPU a request to a Worker may spend on the free plan. One tile at a time, in the order they were asked for: each reads the deck as it then is, so the last to finish is of the deck as it was last saved. It never fails: a tile that could not be written is as it was, and is said in the log and to whoever waits.
    */
-  async tile(key: string, rkey: string): Promise<void> {
+  async #begin(
+    key: string,
+    rkey: string
+  ): Promise<{ made: Promise<Made> } | undefined> {
     const who = await this.who(key);
     if (!who) {
-      return;
+      return undefined;
     }
     const account: Session = {
       did: who.did,
@@ -212,8 +224,9 @@ export class AccountObject extends DurableObject {
         return response;
       }
     };
+    this.#making.add(rkey);
     const before = this.#tiles;
-    this.#tiles = (async (): Promise<void> => {
+    const made = (async (): Promise<Made> => {
       await before;
       try {
         // Loaded when a tile is first made, and not with this file, as what reads the list of everyone's decks is (`#read`): it looks cards up, which is charged to the budgets.
@@ -221,7 +234,7 @@ export class AccountObject extends DurableObject {
           import("../src/tiles.ts"),
           import("../src/tile-sources.ts")
         ]);
-        const keep = async (): Promise<unknown> =>
+        const keep = async (): Promise<Made> =>
           keepTile(
             account,
             rkey,
@@ -232,22 +245,59 @@ export class AccountObject extends DurableObject {
             },
             tileSources(artOf)
           );
+        let kept;
         try {
-          await keep();
+          kept = await keep();
         } catch {
           // Most often the deck has a card the index does not have yet, which the deck's page, shown next, asks Scryfall for and keeps: once more, when it has had the time to.
           await scheduler.wait(AGAIN);
-          await keep();
+          kept = await keep();
         }
+        this.#failed.delete(rkey);
+        return kept;
       } catch (error) {
+        const failed = error instanceof Error ? error.message : String(error);
         console.error(
           "a deck's tile was not brought in step with it:",
           rkey,
-          error instanceof Error ? error.message : String(error)
+          failed
         );
+        this.#failed.set(rkey, Date.now());
+        return { failed };
+      } finally {
+        this.#making.delete(rkey);
       }
     })();
+    this.#tiles = (async (): Promise<void> => {
+      await made;
+    })();
     this.ctx.waitUntil(this.#tiles);
+    return { made };
+  }
+
+  /**
+   * One of the account's decks has been saved or deleted, by a browser signed in with `key`: its Web Tile is brought in step with it, behind the answer, so that nobody waits on a save for the dozen calls a tile is.
+   *
+   * With `due`, it is the deck's page that asks, having found the tile out of step with the deck while showing it to its owner (src/tile-offer.ts): then a tile that is being made is left to what began it, and one that could not be made in the last {@link RETRY} is left alone, so that a page opened again and again does not ask for the dozen calls each time.
+   */
+  async tile(
+    key: string,
+    rkey: string,
+    { due = false }: { due?: boolean } = {}
+  ): Promise<void> {
+    if (
+      due &&
+      (this.#making.has(rkey) ||
+        Date.now() - (this.#failed.get(rkey) ?? 0) < RETRY)
+    ) {
+      return;
+    }
+    await this.#begin(key, rkey);
+  }
+
+  /** The same, for a deck's owner who asked for its tile to be made again and waits to be told how it went: made, taken away because the deck is legal nowhere, or not made, and why. Nothing, for a browser that is not signed in. */
+  async remake(key: string, rkey: string): Promise<Made | undefined> {
+    return (await this.#begin(key, rkey))?.made;
   }
 
   /** Signs a browser out. Once none is left, the grant is given back: revoked at the account's server, and forgotten here. */
@@ -588,22 +638,49 @@ export const budget = spender(async (charges) =>
   Account.get("budgets").charge(charges)
 );
 
-/** The word to an account's object that one of its decks was saved or deleted, by whoever is signed in to this request, so that the deck's tile is brought in step (`tile`). It fails nothing that asks: a word that does not arrive is a tile put right by the deck's next save. */
+// Tells an account's object to bring a deck's tile in step, and fails nothing that asks.
+const tell = async (
+  who: { did: string; key: string } | undefined,
+  rkey: string,
+  due: boolean
+): Promise<void> => {
+  if (!who) {
+    return;
+  }
+  try {
+    await Account.get(who.did).tile(who.key, rkey, { due });
+  } catch (error) {
+    console.error(
+      "an account was not told that a deck's tile is to be made again:",
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+};
+
+/** The word to an account's object, from whoever is signed in to this request, that a deck's tile is to be brought in step with it (`tile`): because the deck was saved or deleted (`changed`), because its page found the tile out of step while showing the deck to its owner (`due`), or because its owner asked and waits to be told how it went (`remake`). The first two fail nothing that asks: a word that does not arrive is a tile put right when the deck's owner next opens its page. */
 export const tiles = {
   changed: async (
     who: { did: string; key: string } | undefined,
     rkey: string
-  ): Promise<void> => {
-    if (!who) {
-      return;
-    }
+  ): Promise<void> => tell(who, rkey, false),
+  due: async (
+    who: { did: string; key: string } | undefined,
+    rkey: string
+  ): Promise<void> => tell(who, rkey, true),
+  remake: async (
+    who: { did: string; key: string } | undefined,
+    rkey: string
+  ): Promise<Made> => {
     try {
-      await Account.get(who.did).tile(who.key, rkey);
-    } catch (error) {
-      console.error(
-        "an account was not told that a deck's tile is to be made again:",
-        error instanceof Error ? error.message : String(error)
+      return (
+        (who && (await Account.get(who.did).remake(who.key, rkey))) ?? {
+          failed: "the account is no longer signed in"
+        }
       );
+    } catch (error) {
+      return {
+        failed: error instanceof Error ? error.message : String(error)
+      };
     }
   }
 };

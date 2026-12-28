@@ -4,7 +4,12 @@ import { tint } from "@mtgkit/decklist-tile/view";
 import { DECK } from "@mtgkit/lexicons";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
-import { defineHandler, defineHead, type InferProps } from "void";
+import {
+  defineHandler,
+  defineHead,
+  definePageAction,
+  type InferProps
+} from "void";
 import { everyone, ratings, tiles } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
@@ -12,6 +17,7 @@ import { findDeck, readPublicDeck } from "../../../src/public-deck.ts";
 import { ratedBy } from "../../../src/rated-by.ts";
 import { deckAt, rate } from "../../../src/rating.ts";
 import { ownDeck, signedIn } from "../../../src/session.ts";
+import { tileDue } from "../../../src/tile-offer.ts";
 
 export type Props = InferProps<typeof loader>;
 
@@ -44,6 +50,18 @@ export const loader = defineHandler(async (c) => {
     tile
   } = found;
   const account = c.get("account");
+  // A tile is made when its deck is saved, so a deck last saved before tiles were kept has none, and one whose tile could not be made then has the tile of the deck as it was. Its owner opening its page is when that is put right: the page is answered with the tile as it is, and the tile is made behind it (durable-objects/account.ts), for the next time it is looked for. Only the owner's visit can: a tile is a record in the owner's repository, written as the owner.
+  if (
+    account?.did === did &&
+    at === undefined &&
+    tileDue({
+      tile,
+      saved: deck.updatedAt ?? deck.createdAt,
+      playable: formats.some(({ legal }) => legal)
+    })
+  ) {
+    await tiles.due(account, rkey);
+  }
   // How the deck stands with those who rated it, where the instance rates decks (src/rating.ts), and what whoever is looking gave it. Not for the deck as it was: what is rated is the deck.
   const prompt = ratedBy();
   const standing =
@@ -71,7 +89,7 @@ export const loader = defineHandler(async (c) => {
     preview,
     version,
     // The deck's Web Tile, by its address, where its owner's repository has one: the share menu offers it.
-    tile: tile ?? null,
+    tile: tile?.uri ?? null,
     // The stars the deck is rated in, and how it stands in them.
     rating:
       prompt === undefined || standing === undefined
@@ -207,6 +225,16 @@ export const actions = {
     await ratings.changed(account.did, done.gone, done.given);
     return { rated: value ?? null };
   }),
+
+  // The deck's tile made again, for its owner, who asked and is told how it went: the tile is of the deck as it was last saved, and what a tile says of a deck (the formats it is legal in, what its cards say) can change with no save.
+  tile: definePageAction(
+    defineHandler(async (c) => {
+      const { rkey } = ownDeck(c);
+      return { made: await tiles.remake(c.get("account"), rkey) };
+    }),
+    // Answered with how it went, and not with the page: the page asks for itself again once it has been told (pages/decks/_share.tsx).
+    { reload: false }
+  ),
 
   delete: defineHandler(async (c) => {
     const { account, rkey } = ownDeck(c);

@@ -17,6 +17,7 @@ import {
 import type { SetCode } from "@mtgkit/arena/deck";
 import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION, type Deck } from "@mtgkit/lexicons";
+import * as v from "valibot";
 import { legalityOf, type Legality } from "./legality.ts";
 import { actorResolver } from "./oauth.ts";
 import { ourCopy } from "./pictures.ts";
@@ -156,21 +157,32 @@ export interface PublicDeck extends Omit<Found, "read"> {
   preview: Preview;
   /** The version of the preview, which the picture's address carries. */
   version: string;
-  /** The address of the deck's Web Tile (`at://…`), where it was asked for and the deck has one. */
-  tile?: string;
+  /** The deck's Web Tile, where it was asked for and the deck has one: its address (`at://…`), and when it was made, where its record says. */
+  tile?: { uri: string; createdAt?: string };
 }
 
-/** The address of a deck's Web Tile, when its owner's repository has one: the app keeps it at the deck's own key (src/tiles.ts), but only for a deck that can be played, and only since a save made after tiles were kept, so the repository is asked. Nothing, when there is none or the server does not say: a page offers a tile only where one is known to be. */
+/** A deck's Web Tile, by its address and when it was made, when its owner's repository has one: the app keeps it at the deck's own key (src/tiles.ts), but only for a deck that can be played, and only since a save made after tiles were kept, so the repository is asked. Nothing, when there is none or the server does not say: a page offers a tile only where one is known to be. */
 const tileOf = async ({
   read,
   did,
   rkey
-}: Found): Promise<string | undefined> => {
+}: Found): Promise<{ uri: string; createdAt?: string } | undefined> => {
   try {
     const found = await read(
       `/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: did, collection: TILE, rkey }).toString()}`
     );
-    return found.ok ? `at://${did}/${TILE}/${rkey}` : undefined;
+    if (!found.ok) {
+      return undefined;
+    }
+    // When it was made says whether it is of the deck as it now is (src/tile-offer.ts). A tile that does not say is still a tile.
+    const made = v.safeParse(
+      v.object({ value: v.object({ createdAt: v.string() }) }),
+      await found.json()
+    );
+    return {
+      uri: `at://${did}/${TILE}/${rkey}`,
+      ...(made.success ? { createdAt: made.output.value.createdAt } : {})
+    };
   } catch {
     return undefined;
   }
