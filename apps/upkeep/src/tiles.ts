@@ -17,6 +17,7 @@ import {
 } from "@mtgkit/decklist-tile/tile";
 import { DECK, type Deck } from "@mtgkit/lexicons";
 import { legalityOf } from "./legality.ts";
+import { HEIGHT, WIDTH } from "./preview.ts";
 
 /** Where a tile's parts come from. */
 export interface TileSources {
@@ -26,6 +27,12 @@ export interface TileSources {
   codes: () => Promise<SetCode[]>;
   /** The art of the card that stands for the deck, a WebP, or nothing when it cannot be had: the tile is made without it. */
   art: (deck: Deck, catalogue: Catalogue) => Promise<Uint8Array | undefined>;
+  /** The deck as the picture a link to it unfurls with (src/preview-picture.tsx), a JPEG of that picture's size, over `art` where there is any, or nothing when it cannot be drawn: the tile is made without it. `by` is whose deck it is, as the tile says it. */
+  picture: (
+    deck: Deck,
+    catalogue: Catalogue,
+    shown: { art?: Uint8Array; by?: string }
+  ) => Promise<Uint8Array | undefined>;
   /** The files every tile carries. */
   assets: () => Promise<TileAssets>;
 }
@@ -70,6 +77,11 @@ export const keepTile = async (
     return "removed";
   }
   const art = await sources.art(deck, catalogue);
+  // What a host shows of the tile where it shows a picture and runs nothing: the card of a link to the tile's page was the tile's icon, a mana mark, until the tile had this.
+  const picture = await sources.picture(deck, catalogue, {
+    ...(art === undefined ? {} : { art }),
+    ...(by === undefined ? {} : { by })
+  });
   const tile = drawTile(
     deck,
     catalogue,
@@ -80,7 +92,17 @@ export const keepTile = async (
       legal,
       ...(art === undefined
         ? {}
-        : { art: { bytes: new Uint8Array(art), contentType: "image/webp" } })
+        : { art: { bytes: new Uint8Array(art), contentType: "image/webp" } }),
+      ...(picture === undefined
+        ? {}
+        : {
+            picture: {
+              bytes: new Uint8Array(picture),
+              contentType: "image/jpeg",
+              width: WIDTH,
+              height: HEIGHT
+            }
+          })
     }
   );
   await publishTile(account, tile, now, rkey);

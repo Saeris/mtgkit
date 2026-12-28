@@ -118,6 +118,28 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
     );
   });
 
+  // A host that cannot run a tile where it shows it, in the card of a link, shows the first picture the tile names, and its icon when it names none: a deck then unfurls as one mana mark. The picture is a file of the tile like any other, since a manifest's pictures are paths into it.
+  it("names the picture it is given as the picture to show of it, at its size, and none when it is given none", () => {
+    const picture = {
+      bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+      contentType: "image/jpeg"
+    };
+    const drawn = buildTile(deck, catalogue, undefined, {
+      picture: { ...picture, width: 1200, height: 630 }
+    });
+
+    expect(drawn.screenshots).toEqual([
+      {
+        src: "/picture",
+        sizes: "1200x630",
+        label: `${drawn.name}: ${viewDeck(deck, catalogue).summary}`
+      }
+    ]);
+    expect(drawn.files.get("/picture")).toEqual(picture);
+    expect(tile).not.toHaveProperty("screenshots");
+    expect(tile.files.has("/picture")).toBe(false);
+  });
+
   it("has no art, and credits nobody, when it is given none", () => {
     const page = read("/");
 

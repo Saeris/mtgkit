@@ -21,6 +21,8 @@ export interface Tile {
   /** The size the tile asks its host for, in CSS pixels; `fit` has the host follow the content's height. */
   sizing: { width: number; height: number; minHeight: number; fit: "height" };
   icons: Array<{ src: string }>;
+  /** The deck as a picture, for a host that shows a tile where it cannot run one, such as the card of a link to it: the manifest's `screenshots`, which name files of the tile. Only a tile handed a picture has one; a host then has the tile's icon to go by, which is no picture of a deck. */
+  screenshots?: Array<{ src: string; sizes: string; label: string }>;
   /** What the tile asks of a host that speaks the proposed `atproto` tiles protocol (https://tangled.org/ngerakines.me/tp-atproto): to read the deck's record as it is now, and nothing else. Only a tile that knows the version of the record it shows has it. */
   protocols?: { atproto: { signIn: "optional"; scopes: string[] } };
   files: Map<string, TileFile>;
@@ -30,6 +32,8 @@ export interface Tile {
 export interface TileOptions {
   /** The art of the card that stands for the deck, the one `viewDeck(deck, catalogue).cover` names, as bytes: a tile loads nothing from outside itself, so its art travels in it. The tile credits it to the artist the catalogue names, as Scryfall asks of art shown without its card. Without it, or where the deck has no such card, the tile has no art and no credit. */
   art?: TileFile;
+  /** The deck as a picture, with its size in pixels: what a host shows of the tile where it shows a picture and runs nothing, as [appmosphe.re](https://appmosphe.re) does in the card of a link to a tile's page. The picture a link to the deck itself unfurls with is the one to give: 1200 × 630 is the size platforms show large, and a JPEG or a PNG is what they all read. Without it the tile names no picture, and such a host falls back on the tile's icon. */
+  picture?: TileFile & { width: number; height: number };
   /** Whose deck it is, as it is to be said: a handle, `@alice.example`. */
   by?: string;
   /** The formats the deck is legal in, by their names, as whoever builds the tile worked them out (`@mtgkit/formats` says which). */
@@ -112,7 +116,7 @@ export const drawTile = (
   catalogue: Catalogue,
   assets: TileAssets,
   saved?: string | StrongRef,
-  { art, by, legal = [] }: TileOptions = {}
+  { art, picture, by, legal = [] }: TileOptions = {}
 ): Tile => {
   const { uri, cid }: Partial<StrongRef> =
     typeof saved === "string" ? { uri: saved } : (saved ?? {});
@@ -280,6 +284,14 @@ ${boards.join("\n")}
       }
     ],
     ...(cover && art ? ([["/art", art]] as const) : []),
+    ...(picture
+      ? ([
+          [
+            "/picture",
+            { bytes: picture.bytes, contentType: picture.contentType }
+          ]
+        ] as const)
+      : []),
     [
       "/icon.svg",
       {
@@ -313,6 +325,17 @@ ${boards.join("\n")}
     description: `${summary}. A Magic: The Gathering decklist, with an export for MTG Arena.`,
     sizing: { width: 560, height: 640, minHeight: 240, fit: "height" },
     icons: [{ src: "/icon.svg" }],
+    ...(picture
+      ? {
+          screenshots: [
+            {
+              src: "/picture",
+              sizes: `${picture.width}x${picture.height}`,
+              label: `${name}: ${summary}`
+            }
+          ]
+        }
+      : {}),
     ...(uri && cid
       ? {
           protocols: {
