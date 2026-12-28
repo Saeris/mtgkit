@@ -540,6 +540,7 @@ export const publishTile = async (
     name: tile.name,
     description: tile.description,
     icons: tile.icons,
+    ...(tile.screenshots ? { screenshots: tile.screenshots } : {}),
     sizing: tile.sizing,
     ...(tile.protocols ? { protocols: tile.protocols } : {}),
     resources: Object.fromEntries(resources)

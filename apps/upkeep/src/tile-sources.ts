@@ -14,7 +14,9 @@ import g from "@mtgkit/mana/svg/g.svg?raw";
 import r from "@mtgkit/mana/svg/r.svg?raw";
 import u from "@mtgkit/mana/svg/u.svg?raw";
 import w from "@mtgkit/mana/svg/w.svg?raw";
+import { legalityOf } from "./legality.ts";
 import { ourCopy } from "./pictures.ts";
+import { previewOf, type Preview } from "./preview.ts";
 import { cardsOf, indexLookups, sets } from "./scryfall.ts";
 import type { TileSources } from "./tiles.ts";
 
@@ -48,17 +50,33 @@ const spriteOf = async (): Promise<string> => {
 };
 
 /**
- * The sources of one tile. `art` is what has the bytes of a cover's art (durable-objects/account.ts).
+ * The sources of one tile. `art` is what has the bytes of a cover's art, and `draw` what draws a deck's preview as a JPEG over that art, or says it could not (durable-objects/account.ts).
  *
  * The cards are the ones kept for the deck's page, or else the card index's, and never asked of Scryfall's API: a tile is made behind a save, and the deck's page, shown next, asks for the same cards at the same moment.
  */
 export const tileSources = (
-  art: (cover: DeckView["cover"]) => Promise<Uint8Array | undefined>
+  art: (cover: DeckView["cover"]) => Promise<Uint8Array | undefined>,
+  draw: (
+    preview: Preview,
+    art: Uint8Array | undefined
+  ) => Promise<Uint8Array | undefined>
 ): TileSources => ({
   cards: async (deck) => cardsOf(deck, indexLookups()),
   codes: sets,
   // The cover as a page names it, at the app's own copy of the picture, which is where its bytes are had from.
   art: async (deck, catalogue) => art(viewDeck(deck, catalogue, ourCopy).cover),
+  // The preview the deck's page makes of it (src/public-deck.ts), so that the tile's picture is the one a link to the deck unfurls with, signed as the tile is.
+  picture: async (deck, catalogue, { art: bytes, by }) =>
+    draw(
+      {
+        ...previewOf(
+          viewDeck(deck, catalogue, ourCopy),
+          legalityOf(deck, catalogue.cards)
+        ),
+        ...(by === undefined ? {} : { by })
+      },
+      bytes
+    ),
   assets: async (): Promise<TileAssets> => ({
     css,
     script,

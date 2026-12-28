@@ -100,6 +100,12 @@ const tile = buildTile(
   saved, // the { uri, cid } that saveDeck(), updateDeck() or listDecks() gave
   {
     art: { bytes, contentType: "image/webp" }, // the art of viewDeck(deck, catalogue).cover, fetched by you
+    picture: {
+      bytes: jpeg,
+      contentType: "image/jpeg",
+      width: 1200,
+      height: 630
+    }, // the deck as a picture, drawn by you
     by: "@alice.example",
     legal: ["Pioneer", "Modern"]
   }
@@ -123,6 +129,7 @@ The tile is the picture a link to the deck unfurls with, whole and to be used: t
 A tile loads nothing from outside itself, so everything it shows is one of its files, and the last argument is what the record and the catalogue cannot give it. All of it is optional:
 
 - **`art`** is the bytes of one picture: the art of the card `viewDeck(deck, catalogue).cover` names, whose `url` is Scryfall's address for it. The tile credits it to the artist the catalogue names, as Scryfall asks of art shown without its card. A tile given none, or built for a deck with no card the catalogue knows, has no art and credits nobody. The cards' own pictures are not in a tile: one for every card would make it several megabytes and slow to start.
+- **`picture`** is the deck as a picture, with its width and height in pixels, which the tile names as its one `screenshots` entry. A host that shows a tile where it cannot run one shows that: [appmosphe.re](https://appmosphe.re) makes it the picture of a link to the tile's page, and of the tile in its lists. Give it the picture a link to the deck unfurls with, 1200 × 630 as a JPEG or a PNG, which is what the platforms that show a link's picture read. A tile given none names no picture, and such a host has only the tile's icon, the mana mark of the deck's first colour.
 - **`by`** is whose deck it is, as it is to be said.
 - **`legal`** is the formats the deck is legal in, by name, as you worked them out ([`@mtgkit/formats`](https://mtgkit.dev/guides/formats/) says which). A tile told none says nothing of formats.
 

@@ -61,6 +61,7 @@ const written = v.object({
 const tileRecord = v.object({
   tile: v.object({
     name: v.string(),
+    screenshots: v.optional(v.array(v.unknown())),
     resources: v.record(
       v.string(),
       v.object({ src: v.object({ ref: v.object({ $link: v.string() }) }) })
@@ -161,6 +162,7 @@ const sources = (over: Partial<TileSources> = {}): TileSources => ({
   cards: async () => cards,
   codes: async () => [],
   art: async () => new Uint8Array([9, 9, 9]),
+  picture: async () => new Uint8Array([7, 7]),
   assets: async () => assets,
   ...over
 });
@@ -201,6 +203,57 @@ describe("a deck's tile, kept in its owner's repository", () => {
       new TextDecoder().decode(new Uint8Array([9, 9, 9]))
     );
     expect(pds.file("/tile.css")).toBe(assets.css);
+  });
+
+  it("names the deck's link picture as the picture to show of it, drawn over the tile's art and signed as the tile is", async () => {
+    // A host that shows a tile where it cannot run one, in the card of a link to the tile's page, shows the first picture the tile names and otherwise its icon: a deck's tile unfurled as a lone mana mark until it named this one. It is named at the size it is drawn at, which is what tells a platform it is the large kind of card.
+    const pds = repository(commanderDeck);
+    const asked: unknown[] = [];
+    await keepTile(
+      pds.account,
+      KEY,
+      by,
+      sources({
+        picture: async (deck, _, shown) => {
+          asked.push({ name: deck.name, ...shown });
+          return new Uint8Array([7, 7]);
+        }
+      })
+    );
+
+    expect(asked).toEqual([
+      {
+        name: "Atraxa Superfriends",
+        art: new Uint8Array([9, 9, 9]),
+        by: "@alice.test"
+      }
+    ]);
+    expect(pds.tiles()[0]?.tile.screenshots).toEqual([
+      {
+        src: "/picture",
+        sizes: "1200x630",
+        label: expect.stringContaining("Atraxa Superfriends: ")
+      }
+    ]);
+    expect(pds.file("/picture")).toBe(
+      new TextDecoder().decode(new Uint8Array([7, 7]))
+    );
+  });
+
+  it("is made with no picture named when the picture cannot be drawn", async () => {
+    // Drawing is the one part of a tile that can fail by itself. A picture named and not among the tile's files is refused by whoever loads the tile, and a deck with no tile for want of a picture of it is the worse outcome.
+    const pds = repository(commanderDeck);
+    await expect(
+      keepTile(
+        pds.account,
+        KEY,
+        by,
+        sources({ picture: async () => undefined })
+      )
+    ).resolves.toBe("published");
+
+    expect(pds.tiles()[0]?.tile).not.toHaveProperty("screenshots");
+    expect(pds.file("/picture")).toBeUndefined();
   });
 
   it("is written over when the deck is saved again, so that a deck has one tile", async () => {

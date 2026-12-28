@@ -409,6 +409,9 @@ const tileRecord = v.object({
   value: v.object({
     tile: v.object({
       name: v.string(),
+      screenshots: v.optional(
+        v.array(v.object({ src: v.string(), sizes: v.string() }))
+      ),
       resources: v.record(
         v.string(),
         v.object({ src: v.object({ ref: v.object({ $link: v.string() }) }) })
@@ -417,11 +420,17 @@ const tileRecord = v.object({
   })
 });
 
-/** The Web Tile alice's repository has for her deck at `rkey`, as anyone reads it: its name, its files by their paths, and what one of them holds. Nothing, where the deck has none. The app makes it behind a save, so it is asked for until it is as expected. */
+/** The Web Tile alice's repository has for her deck at `rkey`, as anyone reads it: its name, the pictures of the deck it names, its files by their paths, and what one of them holds and is served as. Nothing, where the deck has none. The app makes it behind a save, so it is asked for until it is as expected. */
 const tileOf = async (
   rkey: string
 ): Promise<
-  | { name: string; files: string[]; read: (path: string) => Promise<string> }
+  | {
+      name: string;
+      pictures: { src: string; sizes: string }[];
+      files: string[];
+      read: (path: string) => Promise<string>;
+      type: (path: string) => Promise<string | null>;
+    }
   | undefined
 > => {
   const found = await terrarium.fetch(
@@ -433,17 +442,18 @@ const tileOf = async (
     return undefined;
   }
   const { tile } = v.parse(tileRecord, await found.json()).value;
+  const blob = async (path: string): Promise<Response> =>
+    terrarium.fetch(
+      new Request(
+        `${alice.endpoint}/xrpc/com.atproto.sync.getBlob?${new URLSearchParams({ did: alice.did, cid: tile.resources[path]?.src.ref.$link ?? "" }).toString()}`
+      )
+    );
   return {
     name: tile.name,
+    pictures: tile.screenshots ?? [],
     files: Object.keys(tile.resources).toSorted(),
-    read: async (path) => {
-      const blob = await terrarium.fetch(
-        new Request(
-          `${alice.endpoint}/xrpc/com.atproto.sync.getBlob?${new URLSearchParams({ did: alice.did, cid: tile.resources[path]?.src.ref.$link ?? "" }).toString()}`
-        )
-      );
-      return blob.text();
-    }
+    read: async (path) => (await blob(path)).text(),
+    type: async (path) => (await blob(path)).headers.get("content-type")
   };
 };
 
@@ -1383,9 +1393,13 @@ describe("keeping decks in your own account", () => {
       "/icon.svg",
       "/mana.css",
       "/mana.svg",
+      "/picture",
       "/tile.css",
       "/tile.js"
     ]);
+    // And it names a picture of the deck, the one a link to the deck unfurls with, drawn where the tile is made: what shows a tile where it cannot run one, in the card of a link to the tile's page, shows that, and the tile's icon when there is none.
+    expect(tile?.pictures).toEqual([{ src: "/picture", sizes: "1200x630" }]);
+    await expect(tile?.type("/picture")).resolves.toBe("image/jpeg");
     // It is the deck as it was saved, and says which version of it that is, so that a host can tell its reader when the deck has changed since.
     expect(JSON.parse((await tile?.read("/deck.json")) ?? "")).toEqual({
       uri: deck?.uri,

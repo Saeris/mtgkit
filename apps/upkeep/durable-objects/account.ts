@@ -243,7 +243,19 @@ export class AccountObject extends DurableObject {
               ...(who.handle === who.did ? {} : { by: `@${who.handle}` }),
               now: new Date().toISOString()
             },
-            tileSources(artOf)
+            tileSources(artOf, async (preview, art) => {
+              try {
+                return await this.#draw(preview, art);
+              } catch (error) {
+                // A tile is the deck whether or not it names a picture of it: without one, a host that shows a picture has the tile's icon.
+                console.error(
+                  "a deck's tile is made without its picture:",
+                  rkey,
+                  error instanceof Error ? error.message : String(error)
+                );
+                return undefined;
+              }
+            })
           );
         let kept;
         try {
@@ -329,6 +341,17 @@ export class AccountObject extends DurableObject {
     preview: Preview
   ): Promise<{ jpeg: Uint8Array; whole: boolean }> {
     const art = await artOf(preview.cover);
+    return {
+      jpeg: await this.#draw(preview, art),
+      whole: art !== undefined || preview.cover === undefined
+    };
+  }
+
+  /** Draws `preview` over `art`, as a JPEG: for a link to the deck (`preview`), and for the deck's tile, which names the same picture as the one to show where a tile cannot run (`#begin`). */
+  async #draw(
+    preview: Preview,
+    art: Uint8Array | undefined
+  ): Promise<Uint8Array> {
     this.#painter ??= startPainter(wasm);
     let started;
     try {
@@ -338,10 +361,7 @@ export class AccountObject extends DurableObject {
       this.#painter = undefined;
       throw error;
     }
-    return {
-      jpeg: await drawPreview(started, preview, art),
-      whole: art !== undefined || preview.cover === undefined
-    };
+    return drawPreview(started, preview, art);
   }
 
   /** Charges the app's budgets (src/budgets.ts), all of the charges or none. Only the object named `budgets` keeps them: one count for the whole app, which every instance of the Worker asks. An account's object never is that one, as a DID is never that name. */
