@@ -73,6 +73,10 @@ const sourcesOf = (main: Row[], others?: Record<string, Row[]>) =>
 const with_ = (lands: number) =>
   manaOf(boards([land("Island", lands, "U"), filler(60 - lands, 3)]))?.lands
     .verdict;
+// The same deck's lands as a report scores them (src/report.ts).
+const scored = (lands: number): number =>
+  manaOf(boards([land("Island", lands, "U"), filler(60 - lands, 3)]))?.lands
+    .score ?? Number.NaN;
 // A card by what it says, for what the lands article counts as cheap.
 const card = (
   value: number,
@@ -154,11 +158,25 @@ describe("what is said of a deck's mana", () => {
 
 // The lands article's own examples, so that the formula here is the one there and not one like it.
 describe("the lands a deck wants", () => {
+  it("are scored by how far a deck is from them, for a report: whole marks within what the formula is right to, a half at the far end of close, and nothing at twice that", () => {
+    // Sixty cards of three mana want 25.29 lands, and the formula is right to within two of that.
+    expect(scored(25)).toBe(1);
+    expect(scored(27)).toBe(1);
+    // Three lands and a bit short is one and a bit past what it is right to: close, and a little over two thirds.
+    expect(scored(22)).toBeCloseTo(0.6775, 4);
+    // Too many are scored as too few are: 29 is 3.71 over.
+    expect(scored(29)).toBeCloseTo(0.5725, 4);
+    expect(scored(21)).toBeCloseTo(0.4275, 4);
+    expect(scored(19)).toBe(0);
+    expect(scored(34)).toBe(0);
+  });
+
   it("are the article's for sixty cards: 19.59, and 1.9 for each mana of its average spell", () => {
     // "If your average mana value is three ... you should start with 25 or 26 lands": 25.29.
     const three = manaOf(boards([land("Island", 25, "U"), filler(35, 3)]));
     expect(three?.lands).toEqual({
       verdict: "fine",
+      score: 1,
       have: 25,
       want: 25,
       average: 3,
@@ -398,6 +416,7 @@ describe("the sources of a colour a deck has, against its most demanding spell",
     expect(sourcesOf(main)["U"]).toEqual({
       colour: "U",
       verdict: "fine",
+      score: 1,
       have: 18,
       want: 18,
       spell: "Narset, Parter of Veils",
@@ -412,7 +431,7 @@ describe("the sources of a colour a deck has, against its most demanding spell",
     // Without the Birds the same lands are two short, which is close, and not a deck that cannot cast it.
     expect(
       sourcesOf(main.filter((one) => one !== birds).concat(filler(4, 1)))["U"]
-    ).toMatchObject({ verdict: "close", have: 16, want: 18 });
+    ).toMatchObject({ verdict: "close", score: 0.5, have: 16, want: 18 });
   });
 
   it("are three quarters of each artifact that makes the colour, for a spell that costs more than it", () => {
@@ -435,7 +454,7 @@ describe("the sources of a colour a deck has, against its most demanding spell",
     // A Signet is on the table before a three-mana spell, and not before a two-mana one.
     expect(
       sourcesOf([...lands, signet, tide, narset, filler(23, 3)])["U"]
-    ).toMatchObject({ have: 15, want: 18, verdict: "off" });
+    ).toMatchObject({ have: 15, want: 18, verdict: "off", score: 0.25 });
     expect(
       sourcesOf([
         ...lands,

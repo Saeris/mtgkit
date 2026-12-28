@@ -1,0 +1,328 @@
+@layer components {
+  /* A deck's report, under its charts and as wide as they are together. */
+  .report {
+    --good: light-dark(oklch(0.5 0.13 150), oklch(0.78 0.16 150));
+    --fair: light-dark(oklch(0.52 0.13 75), oklch(0.82 0.13 85));
+    --poor: var(--danger);
+
+    display: grid;
+    flex: 1 1 100%;
+    gap: 0.6rem;
+    min-inline-size: 0;
+    font-size: 0.85rem;
+
+    /* As a chart's caption is (deck.module.css), with the way to how it is worked out at the line's other end. */
+    > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0 1rem;
+    }
+
+    /* Named as the charts over it are, and no heading: a deck's headings are its boards and their groups. */
+    > header > p {
+      color: var(--fg-muted);
+      font: inherit;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    & p {
+      margin: 0;
+    }
+
+    & b {
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  /* A score as a ring filled to it from the top, the number in its middle, in the colour of how it reads. */
+  .gauge {
+    --ink: var(--good);
+
+    flex: none;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+
+    &[data-band="fair"] {
+      --ink: var(--fair);
+    }
+
+    &[data-band="poor"] {
+      --ink: var(--poor);
+    }
+
+    & circle {
+      fill: none;
+      stroke-width: 5;
+    }
+
+    & text {
+      fill: var(--fg);
+      font-size: 1.05rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+  }
+
+  .track {
+    fill: color-mix(in oklch, var(--ink) 10%, transparent);
+    stroke: color-mix(in oklch, var(--ink) 22%, transparent);
+  }
+
+  .arc {
+    stroke: var(--ink);
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+
+  /* The deck's score, large, and beside it each part's, which is the way to that part. */
+  .scores {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+
+    & ul {
+      display: flex;
+      gap: 0.25rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    & a {
+      /* What its unseen words are placed by, so that they are scrolled with it and are not left on the page under the window. */
+      position: relative;
+      display: grid;
+      justify-items: center;
+      gap: 0.2rem;
+      min-inline-size: 3.75rem;
+      padding: 0.35rem 0.4rem;
+      border-radius: var(--radius);
+      color: var(--fg-muted);
+      font-size: 0.75rem;
+      text-decoration: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      &:active {
+        background: color-mix(in oklch, var(--fg) 12%, transparent);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          background: color-mix(in oklch, var(--fg) 7%, transparent);
+          color: var(--fg);
+        }
+      }
+    }
+  }
+
+  .overall {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.75rem;
+
+    & .gauge {
+      inline-size: 4rem;
+      block-size: 4rem;
+    }
+
+    > span {
+      display: grid;
+    }
+
+    & b {
+      font-size: 1.15rem;
+      line-height: 1.2;
+
+      & span {
+        color: var(--fg-muted);
+        font-size: 0.8rem;
+        font-weight: 400;
+      }
+    }
+
+    & [data-band] {
+      color: var(--good);
+    }
+
+    & [data-band="fair"] {
+      color: var(--fair);
+    }
+
+    & [data-band="poor"] {
+      color: var(--poor);
+    }
+  }
+
+  /* A part: a line with its score, its name and how the score reads, which opens to its checks. */
+  .part {
+    border-block-start: 1px solid var(--border);
+
+    > summary {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding-block: 0.5rem;
+      border-radius: 4px;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      & .gauge {
+        inline-size: 1.4rem;
+        block-size: 1.4rem;
+      }
+
+      & circle {
+        stroke-width: 8;
+      }
+
+      /* Which way it goes when pressed: down to open, up to close. */
+      &::after {
+        content: "";
+        inline-size: 0.45rem;
+        block-size: 0.45rem;
+        margin-inline: 0.15rem 0.25rem;
+        border: solid var(--fg-muted);
+        border-width: 0 1.5px 1.5px 0;
+        rotate: 45deg;
+        translate: 0 -0.12rem;
+      }
+    }
+
+    &[open] > summary::after {
+      rotate: 225deg;
+      translate: 0 0.12rem;
+    }
+  }
+
+  .title {
+    font-weight: 600;
+  }
+
+  .band,
+  .question {
+    color: var(--fg-muted);
+  }
+
+  .band {
+    margin-inline-start: auto;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .checks {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+      display: grid;
+      grid-template-columns: 1.1rem minmax(0, 1fr);
+      align-items: start;
+      gap: 0.5rem;
+    }
+  }
+
+  /* What would put a check right, under what was found: set apart by a line at its start, in the colour of nothing in particular, since the mark beside the check has already said how it came out. */
+  .fix {
+    margin-block-start: 0.25rem;
+    padding-inline-start: 0.6rem;
+    border-inline-start: 2px solid var(--border-strong);
+    color: var(--fg-muted);
+
+    & b {
+      color: var(--fg);
+      font-size: 0.7rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+  }
+
+  .passed {
+    color: var(--fg-muted);
+
+    > summary {
+      inline-size: fit-content;
+      padding-block: 0.25rem;
+      border-radius: 4px;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+    }
+
+    & b {
+      color: var(--fg);
+    }
+  }
+
+  /* How a check came out. The mark's shape says it and its colour says it again; the word is for whoever has the page read to them, and is not drawn. */
+  .mark {
+    /* What the word is placed by: placed by the page, it would be a part of the page under the window, which a column that scrolls by itself is there to spare. */
+    position: relative;
+    display: grid;
+    place-items: center;
+    block-size: 1lh;
+    color: var(--fg-muted);
+
+    > svg {
+      inline-size: 1rem;
+      block-size: 1rem;
+    }
+
+    &[data-status="pass"] {
+      color: var(--good);
+    }
+
+    &[data-status="warning"] {
+      color: var(--fair);
+    }
+
+    &[data-status="error"] {
+      color: var(--poor);
+    }
+  }
+
+  .word {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* A cost's symbols stay together where the line breaks. */
+  .cost {
+    white-space: nowrap;
+  }
+
+  .how {
+    display: grid;
+    gap: 0.6rem;
+
+    > p {
+      margin: 0;
+    }
+  }
+}
