@@ -20,7 +20,8 @@ export const loader = defineHandler(async (c) => {
   const found = await readPublicDeck(
     c.req.param("repo") ?? "",
     c.req.param("rkey") ?? "",
-    at
+    at,
+    { tiled: true }
   );
   if (!found) {
     return c.notFound();
@@ -36,7 +37,8 @@ export const loader = defineHandler(async (c) => {
     preview,
     version,
     forked,
-    asOf
+    asOf,
+    tile
   } = found;
   const account = c.get("account");
   return {
@@ -58,7 +60,9 @@ export const loader = defineHandler(async (c) => {
     formats,
     arena: exportArena(deck, { sets: codes }),
     preview,
-    version
+    version,
+    // The deck's Web Tile, by its address, where its owner's repository has one: the share menu offers it.
+    tile: tile ?? null
   };
 });
 

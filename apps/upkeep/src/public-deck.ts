@@ -15,6 +15,7 @@ import {
   type StrongRef
 } from "@mtgkit/decklist-tile/decks";
 import type { SetCode } from "@mtgkit/arena/deck";
+import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION, type Deck } from "@mtgkit/lexicons";
 import { legalityOf, type Legality } from "./legality.ts";
 import { actorResolver } from "./oauth.ts";
@@ -148,13 +149,32 @@ export interface PublicDeck extends Omit<Found, "read"> {
   preview: Preview;
   /** The version of the preview, which the picture's address carries. */
   version: string;
+  /** The address of the deck's Web Tile (`at://…`), where it was asked for and the deck has one. */
+  tile?: string;
 }
 
-/** The deck at `repo` and `rkey`, with all a page shows of it, or the deck as it was at the version `at`. Nothing, when there is no deck there to whoever followed the link; an error, when the account's server is failing. */
+/** The address of a deck's Web Tile, when its owner's repository has one: the app keeps it at the deck's own key (src/tiles.ts), but only for a deck that can be played, and only since a save made after tiles were kept, so the repository is asked. Nothing, when there is none or the server does not say: a page offers a tile only where one is known to be. */
+const tileOf = async ({
+  read,
+  did,
+  rkey
+}: Found): Promise<string | undefined> => {
+  try {
+    const found = await read(
+      `/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: did, collection: TILE, rkey }).toString()}`
+    );
+    return found.ok ? `at://${did}/${TILE}/${rkey}` : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The deck at `repo` and `rkey`, with all a page shows of it, or the deck as it was at the version `at`. Nothing, when there is no deck there to whoever followed the link; an error, when the account's server is failing. With `tiled`, its tile is looked for too, which a page offers and a picture has no use for. */
 export const readPublicDeck = async (
   repo: string,
   rkey: string,
-  at?: string
+  at?: string,
+  { tiled = false }: { tiled?: boolean } = {}
 ): Promise<PublicDeck | undefined> => {
   const found = await findDeck(repo, rkey, at);
   if (!found) {
@@ -171,10 +191,12 @@ export const readPublicDeck = async (
     }
   };
   // What the deck was copied from is in someone else's repository, and is asked for while the cards are: the page waits for the slower of the two, and not for both.
-  const [codes, cards, source] = await Promise.all([
+  const [codes, cards, source, tile] = await Promise.all([
     sets(),
     lookedUp(),
-    deck.forkedFrom === undefined ? undefined : sourceOf(deck.forkedFrom)
+    deck.forkedFrom === undefined ? undefined : sourceOf(deck.forkedFrom),
+    // The tile is of the deck as it is now, and not of the deck as it was.
+    tiled && at === undefined ? tileOf(found) : undefined
   ]);
   const view = viewDeck(deck, { sets: codes, cards }, ourCopy);
   const formats = legalityOf(deck, cards);
@@ -189,6 +211,7 @@ export const readPublicDeck = async (
     view,
     formats,
     preview,
-    version: await versionOf(preview)
+    version: await versionOf(preview),
+    ...(tile === undefined ? {} : { tile })
   };
 };

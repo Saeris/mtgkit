@@ -7,6 +7,7 @@ import { busy } from "../../../src/busy.ts";
 import { deletedAt, keyOf, readKept } from "../../../src/draft.ts";
 import { filtersKey } from "../../../src/finding.ts";
 import { write } from "../../../src/keys/kept.ts";
+import { tileOffer } from "../../../src/tile-offer.ts";
 import styles from "../../decks/deck.module.css";
 import { Day } from "../../decks/_day";
 import { Fork } from "../../decks/_fork";
@@ -137,7 +138,8 @@ const DeckPage = ({
   updatedAt,
   view,
   formats,
-  arena
+  arena,
+  tile
 }: Props): React.JSX.Element => (
   // The page fits itself to a window with the room for it (deck.module.css), which the app's frame is told by this (pages/layout.module.css).
   <div className={styles.sheet} data-fit="">
@@ -174,6 +176,13 @@ const DeckPage = ({
                 arena={arena}
                 path={`/at/${did}/${rkey}`}
                 by={handle === undefined ? undefined : `@${handle}`}
+                tile={tileOffer({
+                  uri: tile,
+                  handle,
+                  rkey,
+                  mine,
+                  playable: formats.some(({ legal }) => legal)
+                })}
               />
             ) : null}
             <Fork name={view.name} me={me} at={at?.key} />

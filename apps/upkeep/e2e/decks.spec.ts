@@ -1333,6 +1333,20 @@ describe("keeping decks in your own account", () => {
     await page.getByText("Copied for MTG Arena.").waitFor();
     await expect(clipboard()).resolves.toBe(arena);
     await page.keyboard.press("Escape");
+
+    // The deck has a tile by now, which the page was drawn before: drawn again, its menu offers the tile by its address, which is what an app that knows tiles is given, and by where one can be seen. Unsaid, a tile is in her repository and nothing tells her so.
+    const key = saved?.uri.split("/").at(-1);
+    await page.reload();
+    await page.getByRole("button", { name: "Share" }).click();
+    await page.getByRole("button", { name: "Copy Web Tile address" }).click();
+    await page.getByText("The tile's address is copied.").waitFor();
+    await expect(clipboard()).resolves.toBe(`at://${alice.did}/${TILE}/${key}`);
+    await expect(
+      page
+        .getByRole("link", { name: "See the Web Tile on appmosphe.re" })
+        .getAttribute("href")
+    ).resolves.toBe(`https://appmosphe.re/@${alice.handle}/${key}`);
+    await page.keyboard.press("Escape");
   });
 
   it("hands the deck over as a picture of its whole list, drawn in the browser", async () => {
@@ -1668,6 +1682,20 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => tileOf(await deckKey()), TILE_WAIT)
       .toBeUndefined();
+    // Her page stops offering it, and says what would bring it back; to anyone else the page says nothing of tiles.
+    await page.reload();
+    await page.getByRole("button", { name: "Share" }).click();
+    await page
+      .getByText("This deck gets a Web Tile once it is legal in a format.")
+      .waitFor();
+    await expect(
+      page.getByRole("button", { name: "Copy Web Tile address" }).count()
+    ).resolves.toBe(0);
+    await page.keyboard.press("Escape");
+    const unsigned = await terrarium.fetch(
+      new Request(`${origin}/at/${alice.did}/${rkey}`)
+    );
+    await expect(unsigned.text()).resolves.not.toContain("Web Tile");
     // Still the deck that was made then, changed now.
     expect(saved?.deck).toMatchObject({ createdAt: before?.deck?.createdAt });
     expect(saved?.deck?.updatedAt).not.toBe(before?.deck?.updatedAt);

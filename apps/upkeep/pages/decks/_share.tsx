@@ -1,7 +1,8 @@
 // The ways a deck leaves this app that ask nothing of anyone's account: its address, its list as text and its list as a picture, to paste or post wherever it is going.
 import { asMarkdown, asText, type DeckView } from "@mtgkit/decklist-tile/view";
-import { Share2 } from "lucide-react";
+import { ExternalLink, Share2 } from "lucide-react";
 import { useActionState } from "react";
+import type { TileOffer } from "../../src/tile-offer.ts";
 import styles from "./deck.module.css";
 
 // What was copied, said once it has been.
@@ -11,7 +12,14 @@ const copies: Record<string, string> = {
   text: "Copied as plain text.",
   markdown: "Copied as Markdown.",
   picture: "The picture is copied.",
+  tile: "The tile's address is copied.",
   download: "The picture is in your downloads."
+};
+
+// Why a deck has no tile, said to its owner: each is put right by saving the deck (src/tiles.ts).
+const missing = {
+  unplayable: "This deck gets a Web Tile once it is legal in a format.",
+  unsaved: "This deck gets a Web Tile the next time it is saved."
 };
 
 /** The deck as a picture. What draws it is large (src/picture.tsx), so it is fetched when a picture is first asked for. */
@@ -36,7 +44,8 @@ export const Share = ({
   view,
   arena,
   path,
-  by
+  by,
+  tile
 }: {
   view: DeckView;
   /** The deck as Arena imports it. */
@@ -45,6 +54,8 @@ export const Share = ({
   path: string;
   /** Whose deck it is, as its picture says it. */
   by: string | undefined;
+  /** The deck's Web Tile, or why it has none, where either is to be said. */
+  tile?: TileOffer | undefined;
 }): React.JSX.Element => {
   // Each button is the form's submitter, and says which copy it is.
   const [copied, copy, busy] = useActionState(
@@ -76,7 +87,8 @@ export const Share = ({
         link,
         arena,
         text: asText(view),
-        markdown: asMarkdown(view, link)
+        markdown: asMarkdown(view, link),
+        ...(tile !== undefined && "uri" in tile ? { tile: tile.uri } : {})
       };
       await navigator.clipboard.writeText(texts[which] ?? link);
       return copies[which];
@@ -113,7 +125,25 @@ export const Share = ({
           <button type="submit" name="copy" value="download">
             Download as a picture
           </button>
+          {/* The deck as a Web Tile, which an app that knows tiles shows where a link would be a picture: its address is what such an app is given. */}
+          {tile !== undefined && "uri" in tile ? (
+            <>
+              <hr />
+              <button type="submit" name="copy" value="tile">
+                Copy Web Tile address
+              </button>
+              {tile.page === undefined ? null : (
+                <a href={tile.page} target="_blank" rel="noreferrer">
+                  See the Web Tile on appmosphe.re
+                  <ExternalLink aria-hidden />
+                </a>
+              )}
+            </>
+          ) : null}
         </form>
+        {tile !== undefined && "missing" in tile ? (
+          <p className="muted">{missing[tile.missing]}</p>
+        ) : null}
         <output className="muted">{busy ? "One moment…" : copied}</output>
       </div>
     </>
