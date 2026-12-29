@@ -2843,6 +2843,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@faker-js/faker@npm:^10.6.0":
+  version: 10.6.0
+  resolution: "@faker-js/faker@npm:10.6.0"
+  checksum: 10/f45220ceae76133d831dee8c8f5c8566767bfd857b7f872b5ec58866b68da889dabe96e805a598e095a6c58eae250363a7f335aa0afc513cb2ad5fe69e2a967f
+  languageName: node
+  linkType: hard
+
 "@figma/plugin-typings@npm:^1.142.0":
   version: 1.143.0
   resolution: "@figma/plugin-typings@npm:1.143.0"
@@ -3636,14 +3643,17 @@ __metadata:
     "@dasl/tile-lexicon": "npm:^4.1.0"
     "@dasl/tile-loader": "npm:^5.1.0"
     "@dasl/tile-server": "npm:^4.4.0"
+    "@faker-js/faker": "npm:^10.6.0"
     "@mtgkit/arena": "workspace:^"
     "@mtgkit/beleren": "workspace:^"
     "@mtgkit/lexicons": "workspace:^"
     "@mtgkit/mana": "workspace:^"
     "@mtgkit/scrykit": "workspace:^"
     "@saeris/terrarium": "npm:^0.16.1"
+    "@saeris/valicon": "npm:^0.8.0"
     playwright-core: "npm:^1.48.0"
     valibot: "npm:^1.5.0"
+    valimock: "npm:^1.9.0"
   languageName: unknown
   linkType: soft
 
@@ -3728,8 +3738,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@mtgkit/lexicons@workspace:packages/lexicons"
   dependencies:
-    "@saeris/valicon": "npm:^0.5.0"
+    "@faker-js/faker": "npm:^10.6.0"
+    "@saeris/valicon": "npm:^0.8.0"
     valibot: "npm:^1.5.0"
+    valimock: "npm:^1.9.0"
   languageName: unknown
   linkType: soft
 
@@ -3806,6 +3818,7 @@ __metadata:
     "@atcute/lexicons": "npm:^3.0.0"
     "@atcute/oauth-node-client": "npm:^3.0.0"
     "@atproto/pds": "npm:^0.6.1"
+    "@faker-js/faker": "npm:^10.6.0"
     "@fontsource/inter": "npm:^5.3.1"
     "@mtgkit/arena": "workspace:*"
     "@mtgkit/beleren": "workspace:*"
@@ -3817,6 +3830,7 @@ __metadata:
     "@mtgkit/react": "workspace:*"
     "@mtgkit/scrykit": "workspace:*"
     "@saeris/terrarium": "npm:^0.16.1"
+    "@saeris/valicon": "npm:^0.8.0"
     "@takumi-rs/helpers": "npm:^2.22.1"
     "@takumi-rs/wasm": "npm:^2.22.1"
     "@tanstack/react-hotkeys": "npm:1.0.0"
@@ -3832,6 +3846,7 @@ __metadata:
     react-dom: "catalog:"
     typescript: "catalog:"
     valibot: "npm:^1.5.0"
+    valimock: "npm:^1.9.0"
     vite: "catalog:"
     vite-plus: "catalog:"
     void: "npm:1.14.0"
@@ -5121,9 +5136,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@saeris/valicon@npm:^0.5.0":
-  version: 0.5.0
-  resolution: "@saeris/valicon@npm:0.5.0"
+"@saeris/valicon@npm:^0.8.0":
+  version: 0.8.0
+  resolution: "@saeris/valicon@npm:0.8.0"
   peerDependencies:
     "@faker-js/faker": ">=9.0.0"
     valibot: ^1.5.0
@@ -5133,7 +5148,7 @@ __metadata:
       optional: true
     valimock:
       optional: true
-  checksum: 10/de9e4c2ec20b766c7365a35b7218763dc85ab2ce1e8b5e54f4f72300842c1b7d75712e2cf755c45c7d21b4db941417e808ff9c48f0e94f954d4facc0ce7cc9d6
+  checksum: 10/e35f9ee05bd21aae1a8acf91ea1b275a642e5f1fc85e42ec98edc2847a6088c23272b0df10cc77931b74c716ab375a8a27bd0321253fe49f324c8670dbf3e270
   languageName: node
   linkType: hard
 
@@ -7882,6 +7897,13 @@ __metadata:
   version: 16.3.1
   resolution: "dotenv@npm:16.3.1"
   checksum: 10/dbb778237ef8750e9e3cd1473d3c8eaa9cc3600e33a75c0e36415d0fa0848197f56c3800f77924c70e7828f0b03896818cd52f785b07b9ad4d88dba73fbba83f
+  languageName: node
+  linkType: hard
+
+"drange@npm:^1.0.2":
+  version: 1.1.1
+  resolution: "drange@npm:1.1.1"
+  checksum: 10/7e6ed639f9ab4d826e79717e2b0685a7ab02ecd39dac6483305dcc43ea2a27dc78b538e10adaba35c086efab216ef1f53f22bc402abfd0d29454b1c5f48fecd1
   languageName: node
   linkType: hard
 
@@ -11168,6 +11190,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"randexp@npm:^0.5.3":
+  version: 0.5.3
+  resolution: "randexp@npm:0.5.3"
+  dependencies:
+    drange: "npm:^1.0.2"
+    ret: "npm:^0.2.0"
+  checksum: 10/e67238fe5b0a71b1bfe56b964f59fc10d37c0cb05bf686ec624696897b1c9b3cf7a371f8d3257b7c829a67a2a4a9c2c136c1decdad147bc3f62b2147f5cafb2b
+  languageName: node
+  linkType: hard
+
 "range-parser@npm:^1.2.1":
   version: 1.3.0
   resolution: "range-parser@npm:1.3.0"
@@ -11380,6 +11412,13 @@ __metadata:
   version: 3.0.2
   resolution: "restructure@npm:3.0.2"
   checksum: 10/0d34e9e8c3e2fce80feec414376db4db8da2196d768848161dff5ce70acb365f2618975e26dd61199482b5237d415916337edde899f101b98265f88659d95886
+  languageName: node
+  linkType: hard
+
+"ret@npm:^0.2.0":
+  version: 0.2.2
+  resolution: "ret@npm:0.2.2"
+  checksum: 10/9f16517f77a3b508c529bc22187c132cd7907cd9270601d6794e1c8a58f6990872b4697b4edfdebb4f87017f9f0a285007b740a9ffb8236805b923fd1bc84eb1
   languageName: node
   linkType: hard
 
@@ -12987,6 +13026,18 @@ __metadata:
     typescript:
       optional: true
   checksum: 10/deaaa5b6d7a216accca78d5a0674572fdd43662f3f1ebc7bb522ab181c19bef5bf6028b628b6f217ca2bda3789cca1ef6a94949fdd0bd98a174c04599045a06d
+  languageName: node
+  linkType: hard
+
+"valimock@npm:^1.9.0":
+  version: 1.9.0
+  resolution: "valimock@npm:1.9.0"
+  dependencies:
+    randexp: "npm:^0.5.3"
+  peerDependencies:
+    "@faker-js/faker": ">= 8.0.0"
+    valibot: ">= 0.30.0"
+  checksum: 10/b1ffe3f36eee9ce800e75fe2677a3daa98d6405d7904bd3b3c70fba7a185f38f57d4489ac3ad98e23d59f441fcc6efe4e8b79f9fa67dbedfa8dcb1a7646ca688
   languageName: node
   linkType: hard
 

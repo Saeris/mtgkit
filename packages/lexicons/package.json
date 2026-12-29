@@ -32,6 +32,11 @@
       "types": "./dist/index.d.mts",
       "default": "./dist/index.mjs"
     },
+    "./mocks": {
+      "@mtgkit/source": "./src/mocks.ts",
+      "types": "./dist/mocks.d.mts",
+      "default": "./dist/mocks.mjs"
+    },
     "./lexicons/*": "./src/generated/lexicons/*",
     "./package.json": "./package.json"
   },
@@ -48,7 +53,23 @@
     ]
   },
   "dependencies": {
-    "@saeris/valicon": "^0.5.0",
+    "@saeris/valicon": "^0.8.0",
     "valibot": "^1.5.0"
+  },
+  "peerDependencies": {
+    "@faker-js/faker": ">=9.0.0",
+    "valimock": ">=1.7.1"
+  },
+  "peerDependenciesMeta": {
+    "@faker-js/faker": {
+      "optional": true
+    },
+    "valimock": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "valimock": "^1.9.0"
   }
 }

@@ -77,7 +77,10 @@
   "devDependencies": {
     "@dasl/tile-loader": "^5.1.0",
     "@dasl/tile-server": "^4.4.0",
+    "@faker-js/faker": "^10.6.0",
     "@saeris/terrarium": "^0.16.1",
-    "playwright-core": "^1.48.0"
+    "@saeris/valicon": "^0.8.0",
+    "playwright-core": "^1.48.0",
+    "valimock": "^1.9.0"
   }
 }
