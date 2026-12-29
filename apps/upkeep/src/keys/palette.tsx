@@ -6,16 +6,17 @@ import {
   useHotkey,
   type AppHotkeyId
 } from "@tanstack/react-hotkeys";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
+import { useActor } from "@xstate/react";
 import {
   useCallback,
   useEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore
 } from "react";
-import { chose, chosenFor, forgot, readChosen, type Chosen } from "./chosen.ts";
-import { read, write } from "./kept.ts";
+import { chosenFor } from "./chosen.ts";
+import { choosing, type Shown } from "./choosing.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
 import { ranked } from "./match.ts";
 
@@ -115,13 +116,35 @@ export const togglePalette = (id: string): void => {
   openers.get(id)?.();
 };
 
-interface Answer {
-  query: string;
-  finds: readonly Find[];
-}
-const NO_ANSWERS: ReadonlyMap<Finds, Answer> = new Map();
+// Which source of answers is which, so that what is asked of one is told from what is asked of another: a source is an object, the same one from one render to the next, and what it is asked is kept by a key that has to be text.
+const serials = new WeakMap<Finds, number>();
+let lastSerial = 0;
+const serialOf = (source: Finds): number => {
+  const had = serials.get(source);
+  if (had !== undefined) {
+    return had;
+  }
+  lastSerial += 1;
+  serials.set(source, lastSerial);
+  return lastSerial;
+};
 
-const NO_CHOICES: readonly Chosen[] = [];
+const NO_FINDS: readonly Find[] = [];
+
+interface Answer {
+  finds: readonly Find[];
+  /** Whether they answer what is typed now: until they do they are what the typing before found, still shown so that the answers do not blink. */
+  ready: boolean;
+}
+
+/** What each source found, in the order the sources are in. */
+const answersOf = (
+  results: ReadonlyArray<UseQueryResult<readonly Find[]>>
+): Answer[] =>
+  results.map(({ data, isSuccess, isPlaceholderData, isFetching }) => ({
+    finds: data ?? NO_FINDS,
+    ready: isSuccess && !isPlaceholderData && !isFetching
+  }));
 
 // Whether the window has room beside the palette for what the answer chosen looks like: the width keys.css shows it from. Where it has not, the preview is not drawn at all and not merely hidden, since a picture that is drawn is fetched whether or not anyone sees it.
 const ROOM = "(width >= 72rem)";
@@ -177,44 +200,37 @@ export const Palette = ({
 }): React.JSX.Element => {
   const dialog = useRef<HTMLDialogElement>(null);
   const typing = useRef<HTMLInputElement>(null);
-  // Which thing done with the palette left open is the last, whose answer is the one to say.
-  const doing = useRef(0);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  // The answer the arrows or a pointer chose, by its id on the page; until one is, the first.
-  const [chosen, setChosen] = useState<string>();
-  const [answers, setAnswers] = useState(NO_ANSWERS);
-  // Enter pressed before every answer to what is typed had come: kept, and done when they have.
-  const [held, setHeld] = useState<{ other: boolean; stays: boolean }>();
-  // What the last thing done with the palette left open answered, said under the field.
-  const [done, setDone] = useState("");
-  // What was chosen before, as it was kept when the palette was opened.
-  const [choices, setChoices] = useState(NO_CHOICES);
+  // What the palette holds while something is found in it, and what it is doing (choosing.ts), with what that does to the page given here.
+  const machine = useMemo(
+    () =>
+      choosing.provide({
+        actions: {
+          show: () => {
+            if (dialog.current?.open === false) {
+              dialog.current.showModal();
+            }
+          },
+          hide: () => {
+            if (dialog.current?.open === true) {
+              dialog.current.close();
+            }
+          },
+          focus: () => {
+            typing.current?.focus();
+          }
+        }
+      }),
+    []
+  );
+  const [state, tell] = useActor(machine, { input: { remembers } });
+  const open = state.matches({ box: "open" });
+  const { opened, query, chosen, held, said, choices } = state.context;
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
   const roomy = useSyncExternalStore(roomChanged, hasRoom, noRoom);
 
   const toggle = useCallback(() => {
-    const box = dialog.current;
-    if (!box) {
-      return;
-    }
-    if (box.open) {
-      box.close();
-      return;
-    }
-    setQuery("");
-    setChosen(undefined);
-    setAnswers(NO_ANSWERS);
-    setHeld(undefined);
-    setDone("");
-    // Whatever is still being done was for a palette since shut, and is not said in this one.
-    doing.current += 1;
-    setChoices(
-      remembers === undefined ? NO_CHOICES : readChosen(read(remembers))
-    );
-    setOpen(true);
-    box.showModal();
-  }, [remembers]);
+    tell({ type: "toggle" });
+  }, [tell]);
   useEffect(() => {
     openers.set(id, toggle);
     return (): void => {
@@ -224,8 +240,8 @@ export const Palette = ({
   const declared = useAppHotkeys();
   useHotkey(declared[opens], toggle);
   const shut = useCallback(() => {
-    setOpen(false);
-  }, []);
+    tell({ type: "shut" });
+  }, [tell]);
 
   // A press beside the palette shuts it, as Escape does. The palette fills its box, so a press on the box itself is one on what is behind it.
   useEffect(() => {
@@ -241,30 +257,39 @@ export const Palette = ({
     };
   }, []);
 
-  // Each thing the app gave is asked what the typing finds. An answer to typing since replaced is dropped.
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const asking = { replaced: false };
-    const ask = async (source: Finds): Promise<void> => {
-      let finds: readonly Find[] = [];
-      try {
-        finds = await source.find(query);
-      } catch {
-        // A source that cannot answer finds nothing, and the others are still shown.
-      }
-      if (!asking.replaced) {
-        setAnswers((before) => new Map(before).set(source, { query, finds }));
-      }
-    };
-    for (const source of given_) {
-      void ask(source);
-    }
-    return (): void => {
-      asking.replaced = true;
-    };
-  }, [open, query, given_]);
+  // Each thing the app gave is asked what the typing finds, by TanStack Query, which drops an answer to typing since replaced. What a source found for the typing before is shown until it has answered this, unless that was in another opening or of another source. Nothing is kept once it is no longer shown: a source finds among what the page has now, and the same letters may find something else a moment later.
+  const answers = useQueries({
+    queries: given_.map((source) => {
+      const from = serialOf(source);
+      return {
+        queryKey: ["palette", id, opened, from, query],
+        queryFn: async (): Promise<readonly Find[]> => {
+          try {
+            return await source.find(query);
+          } catch {
+            // A source that cannot answer finds nothing, and the others are still shown.
+            return NO_FINDS;
+          }
+        },
+        enabled: open,
+        placeholderData: (
+          before: readonly Find[] | undefined,
+          was: { queryKey: readonly unknown[] } | undefined
+        ): readonly Find[] | undefined =>
+          was?.queryKey[2] === opened && was.queryKey[3] === from
+            ? before
+            : undefined,
+        gcTime: 0,
+        retry: false,
+        // What is found may be found on this machine, with no network; and an answer holds what it does and how it is drawn, which are not to be compared part by part with the answer before.
+        networkMode: "always" as const,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        structuralSharing: false
+      };
+    }),
+    combine: answersOf
+  });
 
   // The commands: every declared shortcut that something on the page is listening for at the document. One that listens inside a list is the list's own, for whatever has the focus there, which from here is nothing.
   const listed = useAppHotkeyList();
@@ -316,8 +341,8 @@ export const Palette = ({
     // The groups that have answered what is typed now, whatever the ones above them have done.
     const answered = new Set(["Commands"]);
     for (const [at, source] of given_.entries()) {
-      const answer = answers.get(source);
-      if (answer?.query === query) {
+      const answer = answers[at];
+      if (answer?.ready === true) {
         answered.add(source.title);
       } else {
         ready = false;
@@ -326,7 +351,7 @@ export const Palette = ({
         key: `found${at}`,
         title: source.title,
         source: source.title,
-        finds: answer?.finds ?? [],
+        finds: answer?.finds ?? NO_FINDS,
         ready
       });
     }
@@ -353,9 +378,9 @@ export const Palette = ({
       ];
     }
     return ordered.filter(({ finds }) => finds.length > 0);
-  }, [commands, given_, answers, query, before]);
+  }, [commands, given_, answers, before]);
   // Every answer in the order shown, for the arrows to go through.
-  const shown = useMemo(
+  const shown = useMemo<Shown[]>(
     () =>
       groups.flatMap(({ key, source, finds, ready }) =>
         finds.map((find) => ({
@@ -370,20 +395,12 @@ export const Palette = ({
   const current = shown.find(({ at }) => at === chosen) ?? shown[0];
   // What was chosen for this typing before, where it is an answer now: what there is to forget.
   const again = shown.find(({ at }) => at.startsWith(`${id}-before-`));
-  // A choice made by a slip would otherwise be first for those letters for good. Forgotten, the answers are in their own order again, and that is said, since the answer that moves is the one that was being looked at.
+  // A choice made by a slip would otherwise be first for those letters for good, so it can be forgotten.
   const forget = useCallback(() => {
-    if (again === undefined) {
-      return;
+    if (again !== undefined) {
+      tell({ type: "forget", answer: again });
     }
-    const kept = forgot(choices, query);
-    if (remembers !== undefined) {
-      write(remembers, JSON.stringify(kept));
-    }
-    setChoices(kept);
-    setChosen(undefined);
-    setDone(`“${query.trim()}” no longer finds ${again.find.name} first.`);
-    typing.current?.focus();
-  }, [again, choices, query, remembers]);
+  }, [again, tell]);
   // Whatever the typing or the answers left chosen is in sight.
   useEffect(() => {
     if (current !== undefined) {
@@ -391,99 +408,18 @@ export const Palette = ({
     }
   }, [current]);
 
-  const typed = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setQuery(event.target.value);
-    setChosen(undefined);
-    setHeld(undefined);
-  }, []);
-  const run = useCallback(
-    (
-      answer: (typeof shown)[number] | undefined,
-      other: boolean,
-      stays: boolean
-    ): void => {
-      // Not while the first answer may still change: Enter pressed the moment the typing stops would do what the typing before it found. It is kept instead, and done when the answers to what is typed now have come.
-      if (answer?.ready !== true) {
-        setHeld({ other, stays });
-        return;
-      }
-      // Kept as what this typing means, in place of whatever it meant before; and here too, for the next thing chosen while the palette stays open.
-      const kept = chose(choices, query, answer.source, answer.find.id);
-      if (remembers !== undefined) {
-        write(remembers, JSON.stringify(kept));
-        setChoices(kept);
-      }
-      const { next } = answer.find;
-      if (stays && next !== undefined) {
-        // The field is emptied for the next at once, and what was done is said when it has been: a card is looked up before it is added.
-        setQuery("");
-        setChosen(undefined);
-        setHeld(undefined);
-        // A press on the answer took the focus from the field, which the next line is typed in.
-        typing.current?.focus();
-        doing.current += 1;
-        const mine = doing.current;
-        void (async (): Promise<void> => {
-          let told = "That could not be done just now.";
-          try {
-            told = await next.run({ other });
-          } catch {
-            // Said as it is: nothing was done.
-          }
-          // Only of the last thing done: an answer that comes late is not said over a later one.
-          if (mine === doing.current) {
-            setDone(told);
-          }
-        })();
-        return;
-      }
-      const { find } = answer;
-      if (find.slow !== undefined) {
-        const { run: attempt } = find;
-        // An Enter that was kept is done by this, once: the palette stays open, and what shuts it is what otherwise says so.
-        setHeld(undefined);
-        setDone(find.slow);
-        doing.current += 1;
-        const mine = doing.current;
-        void (async (): Promise<void> => {
-          let told: string | undefined = "That could not be done just now.";
-          try {
-            told = await attempt({ other });
-          } catch {
-            // Said as it is: nothing was done.
-          }
-          // A palette shut and opened again since is another, which this was not chosen in.
-          if (mine !== doing.current) {
-            return;
-          }
-          if (told === undefined) {
-            dialog.current?.close();
-          } else {
-            // Shut meanwhile, it opens to say so: the press was for something that did not happen.
-            if (dialog.current?.open === false) {
-              toggle();
-            }
-            setDone(told);
-          }
-        })();
-        return;
-      }
-      // Shut first, so that the focus is back where it was for whatever is done there.
-      dialog.current?.close();
-      find.run({ other });
+  const typed = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      tell({ type: "typed", query: event.target.value });
     },
-    [remembers, choices, query, toggle]
+    [tell]
   );
-  // The Enter that was kept, done once the answer chosen is an answer to what is typed. A palette that has shut has done it.
+  // The Enter that was kept, done once the answer chosen is an answer to what is typed.
   useEffect(() => {
-    if (
-      held !== undefined &&
-      current?.ready === true &&
-      dialog.current?.open === true
-    ) {
-      run(current, held.other, held.stays);
+    if (held !== undefined && current?.ready === true) {
+      tell({ type: "enter", answer: current, ...held });
     }
-  }, [held, current, run]);
+  }, [held, current, tell]);
   const keyed = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       // Keys that are choosing a letter are the keyboard's own.
@@ -495,11 +431,19 @@ export const Palette = ({
         if (shown.length > 0) {
           const from = current === undefined ? 0 : shown.indexOf(current);
           const step = event.key === "ArrowDown" ? 1 : -1;
-          setChosen(shown[(from + step + shown.length) % shown.length]?.at);
+          const to = shown[(from + step + shown.length) % shown.length];
+          if (to !== undefined) {
+            tell({ type: "chose", at: to.at });
+          }
         }
       } else if (event.key === "Enter") {
         event.preventDefault();
-        run(current, event.shiftKey, event.ctrlKey || event.metaKey);
+        tell({
+          type: "enter",
+          answer: current,
+          other: event.shiftKey,
+          stays: event.ctrlKey || event.metaKey
+        });
       } else if (
         event.key === "Delete" &&
         event.shiftKey &&
@@ -511,24 +455,32 @@ export const Palette = ({
         forget();
       }
     },
-    [shown, current, run, again, forget]
+    [shown, current, tell, again, forget]
   );
-  const pointed = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    const at = optionAt(event.target);
-    if (at !== undefined) {
-      setChosen(at);
-    }
-  }, []);
+  const pointed = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      const at = optionAt(event.target);
+      if (at !== undefined) {
+        tell({ type: "chose", at });
+      }
+    },
+    [tell]
+  );
   const pressed = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const at = optionAt(event.target);
       // A press on an answer to what was typed before does nothing: it is not what is being pointed at for long.
       const answer = shown.find((one) => one.at === at);
       if (answer?.ready === true) {
-        run(answer, event.shiftKey, event.ctrlKey || event.metaKey);
+        tell({
+          type: "enter",
+          answer,
+          other: event.shiftKey,
+          stays: event.ctrlKey || event.metaKey
+        });
       }
     },
-    [shown, run]
+    [shown, tell]
   );
 
   return (
@@ -563,7 +515,7 @@ export const Palette = ({
             autoFocus
           />
           {/* Read out as it changes, which what the page says behind an open palette is not. */}
-          <output data-palette-said="">{done}</output>
+          <output data-palette-said="">{said}</output>
           {/* The keys are the field's, which keeps the focus: the arrows choose an answer and Enter does it. */}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
           <div
