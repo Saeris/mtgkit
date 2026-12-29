@@ -2,6 +2,7 @@
 // The question and its scale are records too, published once by an account of whoever runs the instance (scripts/rating-prompt.ts) and never changed: a rating names the question at the version it answered. Which collections are written is read from the question's own address, so the move to the final names is another question, told to the instance, and no change here.
 import { PdsError, type Session } from "@mtgkit/decklist-tile/decks";
 import { DECK } from "@mtgkit/lexicons";
+import * as lex from "@saeris/valicon";
 import * as v from "valibot";
 
 /** The question decks are rated by and the range of its scale, as the instance is told them (env.ts, `RATING_PROMPT`): the question's record at the version ratings name, and stars counted in steps of a whole star (`unitsPerWhole` 1) or of half of one (2), from `min` steps to `max`. */
@@ -43,18 +44,23 @@ export const promptOf = (raw: unknown): Prompt | undefined => {
     : undefined;
 };
 
-/** The collections of the question's family: the one ratings are records of, and the one its scale is. */
-export const collectionsOf = ({
-  uri
-}: Pick<Prompt, "uri">): {
-  rate: `${string}.${string}.rate`;
-  scale: `${string}.${string}.scale`;
-} => {
+/** The family of collections the question is of: the name of its own collection, without the `.prompt` it ends in. */
+const familyOf = ({ uri }: Pick<Prompt, "uri">): `${string}.${string}` => {
   // A name of at least two parts before its last, as `promptOf` took it.
   const [authority = "", ...rest] = (uri.split("/")[3] ?? "")
     .replace(/\.prompt$/u, "")
     .split(".");
-  const family = `${authority}.${rest.join(".")}` as const;
+  return `${authority}.${rest.join(".")}`;
+};
+
+/** The collections of the question's family: the one ratings are records of, and the one its scale is. */
+export const collectionsOf = (
+  prompt: Pick<Prompt, "uri">
+): {
+  rate: `${string}.${string}.rate`;
+  scale: `${string}.${string}.scale`;
+} => {
+  const family = familyOf(prompt);
   return { rate: `${family}.rate`, scale: `${family}.scale` };
 };
 
@@ -65,11 +71,98 @@ export const deckAt = (did: string, rkey: string): string =>
 /** The range of the scale this app publishes: half a star to five stars, counted in half stars. Half stars, because a deck someone likes is four stars or five and the difference between decks is in between; from a half and not from none, because the least there is to say of a deck is still a rating of it. */
 export const STARS = { min: 1, max: 10, unitsPerWhole: 2 } as const;
 
+const strongRef = lex.object("com.atproto.repo.strongRef", {
+  uri: v.pipe(v.string(), lex.atUri()),
+  cid: v.pipe(v.string(), lex.cid())
+});
+const steps = v.pipe(v.number(), v.integer());
+const langs = v.optional(
+  v.pipe(v.array(v.pipe(v.string(), lex.language())), v.maxLength(3))
+);
+const text = (bytes: number): v.GenericSchema<string> =>
+  v.pipe(v.string(), v.maxBytes(bytes));
+
+// oxlint-disable-next-line typescript/explicit-function-return-type -- a Valibot schema's type is what Valibot infers for it
+const shapes = (family: string) => ({
+  scale: lex.record(
+    `${family}.scale`,
+    {
+      name: text(256),
+      description: v.optional(text(1024)),
+      langs,
+      // A scale of stars is an interval: the proposal's other kinds (words to choose from, a ratio) are none this app publishes or draws.
+      code: lex.union(
+        [
+          lex.object(`${family}.scale#interval`, {
+            min: steps,
+            max: steps,
+            unitsPerWhole: v.pipe(steps, v.minValue(1)),
+            unit: v.optional(text(64)),
+            minLabel: v.optional(text(128)),
+            maxLabel: v.optional(text(128))
+          })
+        ],
+        { closed: true }
+      ),
+      createdAt: v.pipe(v.string(), lex.datetime())
+    },
+    { key: "tid" }
+  ),
+  prompt: lex.record(
+    `${family}.prompt`,
+    {
+      text: text(1024),
+      scale: strongRef,
+      langs,
+      createdAt: v.pipe(v.string(), lex.datetime())
+    },
+    { key: "tid" }
+  ),
+  rate: lex.record(
+    `${family}.rate`,
+    {
+      // A record's address with the version rated, or, as some tools write it, the address alone. The proposal's third kind of subject, an account, is nothing a deck is.
+      subject: lex.union(
+        [
+          strongRef,
+          lex.object(`${family}.rate#subjectUri`, {
+            uri: v.pipe(v.string(), lex.uri(), v.maxBytes(2048))
+          })
+        ],
+        { closed: true }
+      ),
+      prompt: strongRef,
+      // In steps of a scale of stars, as above.
+      value: lex.union(
+        [lex.object(`${family}.scale#intervalValue`, { value: steps })],
+        { closed: true }
+      ),
+      createdAt: v.pipe(v.string(), lex.datetime())
+    },
+    { key: "tid" }
+  )
+});
+
+type Shapes = ReturnType<typeof shapes>;
+const families = new Map<string, Shapes>();
+
+/**
+ * The three records of a family of collections as schemas, as far as this app writes and counts them: the scale, the question, and a rating. They are the proposal's, written here and not read from its documents because the names they are published under are not settled, and the family is whichever the instance's question is of.
+ *
+ * A rating is counted only where it is one this app could have written of a deck: of a record, in steps of an interval scale. The proposal allows more (an account or a website as the subject, and three other kinds of scale), all of which are ratings of something else or by another kind of question, and none is taken here.
+ */
+export const shapesOf = (family: string): Shapes => {
+  const known = families.get(family) ?? shapes(family);
+  families.set(family, known);
+  return known;
+};
+
+export type ScaleRecord = v.InferOutput<Shapes["scale"]>;
+export type PromptRecord = v.InferOutput<Shapes["prompt"]>;
+export type RateRecord = v.InferOutput<Shapes["rate"]>;
+
 /** The scale this app publishes for a family of collections. */
-export const scaleRecord = (
-  family: string,
-  now: string
-): Record<string, unknown> => ({
+export const scaleRecord = (family: string, now: string): ScaleRecord => ({
   $type: `${family}.scale`,
   name: "Stars",
   description:
@@ -90,7 +183,7 @@ export const promptRecord = (
   family: string,
   scale: { uri: string; cid: string },
   now: string
-): Record<string, unknown> => ({
+): PromptRecord => ({
   $type: `${family}.prompt`,
   text: "How would you rate this deck?",
   scale,
@@ -104,7 +197,7 @@ export const rateRecord = (
   subject: { uri: string; cid: string },
   value: number,
   now: string
-): Record<string, unknown> => {
+): RateRecord => {
   const { rate, scale } = collectionsOf(prompt);
   return {
     $type: rate,
@@ -125,17 +218,6 @@ export interface Rated {
   at: number;
 }
 
-const written = v.object({
-  // A record's address with the version rated, or, as some tools write it, the address alone.
-  subject: v.object({ uri: v.string(), cid: v.optional(v.string()) }),
-  prompt: v.object({ uri: v.string() }),
-  value: v.object({
-    $type: v.string(),
-    value: v.pipe(v.number(), v.integer())
-  }),
-  createdAt: v.string()
-});
-
 const deck = new RegExp(
   `^at://(?<owner>did:[a-z]+:[\\w.:%-]+)/${DECK.replaceAll(".", "\\.")}/[\\w.~:-]+$`,
   "u"
@@ -155,7 +237,7 @@ export const ratedOf = (
   record: unknown,
   now: number
 ): Rated | undefined => {
-  const parsed = v.safeParse(written, record);
+  const parsed = v.safeParse(shapesOf(familyOf(prompt)).rate, record);
   if (!parsed.success) {
     return undefined;
   }
@@ -164,7 +246,6 @@ export const ratedOf = (
   const owner = deck.exec(subject.uri)?.groups?.["owner"];
   if (
     parsed.output.prompt.uri !== prompt.uri ||
-    value.$type !== `${collectionsOf(prompt).scale}#intervalValue` ||
     value.value < prompt.min ||
     value.value > prompt.max ||
     owner === undefined ||
@@ -176,7 +257,7 @@ export const ratedOf = (
   return {
     rkey,
     subject: subject.uri,
-    ...(subject.cid === undefined ? {} : { cid: subject.cid }),
+    ...(v.is(strongRef, subject) ? { cid: subject.cid } : {}),
     value: value.value,
     at: Math.min(at, now)
   };

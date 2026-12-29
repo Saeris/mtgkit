@@ -1,4 +1,5 @@
 import type { Slot } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import type { Card } from "@mtgkit/scrykit/dataset";
 import { describe, expect, it } from "vitest";
 import {
@@ -28,25 +29,22 @@ import {
   type Draft
 } from "../draft.ts";
 
+const made = mocks();
+
+// One printing of a card, the same wherever a test names it: a draft tells its rows apart by the printing each holds.
+const printings = new Map<string, Slot["card"]>();
 const printing = (
   name: string,
   scryfallId: string,
   quantity: number,
   section: string,
   more: Partial<Slot> = {}
-): Slot => ({
-  card: {
-    $type: "dev.mtgkit.test.defs#printingRef",
-    scryfallId,
-    set: "xln",
-    collectorNumber: "65",
-    lang: "en",
-    name
-  },
-  quantity,
-  section,
-  ...more
-});
+): Slot => {
+  const card =
+    printings.get(scryfallId) ?? made.printingRef({ name, scryfallId });
+  printings.set(scryfallId, card);
+  return { card, quantity, section, ...more };
+};
 
 const OPT = "2a7e3e5c-0000-4000-8000-000000000001";
 const BOLT = "2a7e3e5c-0000-4000-8000-000000000002";
