@@ -2,6 +2,7 @@ import {
   listVersions,
   PdsError,
   readVersion,
+  recordAt,
   updateDeck
 } from "@mtgkit/decklist-tile/decks";
 import { DECK_VERSION } from "@mtgkit/lexicons";
@@ -11,21 +12,27 @@ import { defineHandler, defineHead, type InferProps } from "void";
 import { everyone, tiles } from "../../../../durable-objects/account.ts";
 import { historyOf, restored } from "../../../../src/history.ts";
 import { findDeck } from "../../../../src/public-deck.ts";
-import { ownDeck } from "../../../../src/session.ts";
+import { placedDeck, privateReader } from "../../../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
 
-// A deck's history, for anyone who has its address: every save that changed it, the last first, each with what it changed. The versions are records in the deck's owner's repository, as public as the deck is, so nobody signs in to read them; they are read from that account's own server, as the deck is.
+// A deck's history, for anyone who has its address: every save that changed it, the last first, each with what it changed. The versions are records in the deck's owner's repository, as public as the deck is, so nobody signs in to read them; they are read from that account's own server, as the deck is. A private deck's versions are in the space the deck is in, and its history is its owner's alone to read, as the deck is.
 export const loader = defineHandler(async (c) => {
   const found = await findDeck(
     c.req.param("repo") ?? "",
-    c.req.param("rkey") ?? ""
+    c.req.param("rkey") ?? "",
+    undefined,
+    privateReader(c)
   );
   if (!found) {
     return c.notFound();
   }
-  const { did, handle, rkey, read, deck } = found;
-  const { versions, whole } = await listVersions(read, did, rkey);
+  const { did, handle, rkey, read, deck, space } = found;
+  if (space !== undefined) {
+    c.header("Cache-Control", "private, no-store");
+    c.header("X-Robots-Tag", "noindex");
+  }
+  const { versions, whole } = await listVersions(read, did, rkey, { space });
   return {
     did,
     handle,
@@ -48,12 +55,12 @@ export const actions = {
   restore: defineHandler.withValidator({
     body: v.object({ at: v.pipe(v.string(), v.nonEmpty()) })
   })(async (c, { body: { at } }) => {
-    const { account, rkey } = ownDeck(c);
+    const { account, rkey, visibility } = await placedDeck(c);
     let found;
     try {
       found = await readVersion(
         account.handle,
-        `at://${account.did}/${DECK_VERSION}/${at}`
+        recordAt(account.did, DECK_VERSION, at, account.space)
       );
     } catch (error) {
       if (!(error instanceof PdsError) || error.status >= 500) {
@@ -75,7 +82,7 @@ export const actions = {
       // The day it was saved, as the record has it: a note is read by anyone, in any time zone.
       { message: `Restored the version of ${version.createdAt.slice(0, 10)}` }
     );
-    if (changed) {
+    if (changed && visibility === "public") {
       await everyone.changed(account.did);
       await tiles.changed(c.get("account"), rkey);
     }

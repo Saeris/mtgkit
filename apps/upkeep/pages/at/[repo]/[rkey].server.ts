@@ -1,5 +1,10 @@
 import { exportArena } from "@mtgkit/arena/deck";
-import { contentOf, deleteDeck, saveDeck } from "@mtgkit/decklist-tile/decks";
+import {
+  contentOf,
+  deleteDeck,
+  inSpace,
+  saveDeck
+} from "@mtgkit/decklist-tile/decks";
 import { tint } from "@mtgkit/decklist-tile/view";
 import { DECK } from "@mtgkit/lexicons";
 import { HTTPException } from "hono/http-exception";
@@ -17,24 +22,38 @@ import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { findDeck, readPublicDeck } from "../../../src/public-deck.ts";
 import { ratedBy } from "../../../src/rated-by.ts";
 import { deckAt, rate } from "../../../src/rating.ts";
-import { ownDeck, signedIn } from "../../../src/session.ts";
+import {
+  ownDeck,
+  placedDeck,
+  privateReader,
+  signedIn
+} from "../../../src/session.ts";
 import { tileDue } from "../../../src/tile-offer.ts";
+import type { Visibility } from "../../../src/visibility.ts";
 import { GENERATOR } from "../../../src/tiles.ts";
 
 export type Props = InferProps<typeof loader>;
 
 // A deck at its own address, for anyone who has it: `/at/<handle or DID>/<record key>`, as the record's `at://` address has them. It is the deck's only page, so the address in its owner's address bar is the one that unfurls when they share it. Deck records are public, so nobody signs in to see one: it is read from its account's own server, as any app would read it.
 // With `?at=<a version's record key>` the page is the deck as it was at that version, which its history links to (history.server.ts): the same page, of an older deck, with nothing on it that changes the deck.
+// A private deck is at an address of the same shape and is shown to its owner alone, read from their space as them (src/private.ts). Anyone else is answered as for an address with no deck: whether a deck is not there or not theirs to see is not something the answer tells apart.
 export const loader = defineHandler(async (c) => {
   const at = c.req.query("at");
   const found = await readPublicDeck(
     c.req.param("repo") ?? "",
     c.req.param("rkey") ?? "",
     at,
-    { tiled: true }
+    { tiled: true, viewer: privateReader(c) }
   );
   if (!found) {
     return c.notFound();
+  }
+  const visibility: Visibility =
+    found.space === undefined ? "public" : "private";
+  if (visibility === "private") {
+    // Nothing between the server and its owner's browser keeps a private deck's page, and nothing that reads pages for a search engine is asked to list it.
+    c.header("Cache-Control", "private, no-store");
+    c.header("X-Robots-Tag", "noindex");
   }
   const {
     did,
@@ -56,6 +75,7 @@ export const loader = defineHandler(async (c) => {
   if (
     account?.did === did &&
     at === undefined &&
+    visibility === "public" &&
     tileDue({
       tile,
       saved: deck.updatedAt ?? deck.createdAt,
@@ -67,8 +87,9 @@ export const loader = defineHandler(async (c) => {
   }
   // How the deck stands with those who rated it, where the instance rates decks (src/rating.ts), and what whoever is looking gave it. Not for the deck as it was: what is rated is the deck.
   const prompt = ratedBy();
+  // Nor for a private deck: a rating is a public record that names what it rates.
   const standing =
-    prompt === undefined || cid === undefined
+    prompt === undefined || cid === undefined || visibility === "private"
       ? undefined
       : await ratings.of(did, rkey, cid, account?.did);
   return {
@@ -78,6 +99,8 @@ export const loader = defineHandler(async (c) => {
     // Whether anyone is signed in, who could then copy the deck to their own account, and whether the deck is theirs already: its owner can edit and delete it.
     me: account !== undefined,
     mine: account?.did === did,
+    // Who may see the deck: anyone, or its owner alone.
+    visibility,
     // The version shown and when it was saved, where the page is of the deck as it was.
     at: asOf === undefined ? null : { key: at ?? "", saved: asOf },
     // What the deck was copied from, where it is a copy, with the deck that was, where it could still be read.
@@ -112,7 +135,14 @@ export const loader = defineHandler(async (c) => {
 
 // What a link to the deck unfurls as. Whatever unfurls it (Discord, Bluesky, Slack, Mastodon, Messages) reads these tags from the page as the server sends it, and runs none of its script.
 export const head = defineHead<Props>(
-  (c, { did, handle, rkey, format, view, preview, version }) => {
+  (c, { did, handle, rkey, format, view, preview, version, visibility }) => {
+    // A private deck's page says its name to its owner's browser and nothing to anything that unfurls a link: an unfurl is a copy of the deck kept by whoever made it.
+    if (visibility === "private") {
+      return {
+        title: view.name,
+        meta: [{ name: "robots", content: "noindex" }]
+      };
+    }
     const description = describe(preview);
     // The deck's address by its account's DID, which stays the same when the handle changes, and without anything a link may have added after it: whichever address a link was shared by, it is the same deck.
     const canonical = `${new URL(c.req.url).origin}/at/${did}/${rkey}`;
@@ -170,15 +200,17 @@ export const actions = {
     const found = await findDeck(
       c.req.param("repo") ?? "",
       c.req.param("rkey") ?? "",
-      at
+      at,
+      privateReader(c)
     );
     if (!found) {
       throw new HTTPException(404, {
         message: "That deck is no longer there to fork."
       });
     }
+    // A copy of a private deck is private, in the space the deck is in: only its owner can have asked for it, and a public copy would say where the private deck is, in what it names as its origin, to everyone.
     const { uri } = await saveDeck(
-      account,
+      found.space === undefined ? account : inSpace(account, found.space),
       // What the deck is, and none of where its owner got it or when: the copy begins now, from the deck.
       {
         $type: DECK,
@@ -188,8 +220,10 @@ export const actions = {
       { forkedFrom: found.origin }
     );
     const forked = uri.slice(uri.lastIndexOf("/") + 1);
-    await everyone.changed(account.did);
-    await tiles.changed(c.get("account"), forked);
+    if (found.space === undefined) {
+      await everyone.changed(account.did);
+      await tiles.changed(c.get("account"), forked);
+    }
     return c.redirect(`/at/${account.did}/${forked}`);
   }),
 
@@ -244,11 +278,14 @@ export const actions = {
   ),
 
   delete: defineHandler(async (c) => {
-    const { account, rkey } = ownDeck(c);
+    const { account, rkey, visibility } = await placedDeck(c);
     await deleteDeck(account, rkey);
-    await everyone.changed(account.did);
-    // Its tile goes with it.
-    await tiles.changed(c.get("account"), rkey);
+    // A private deck was in nobody's list and had no tile.
+    if (visibility === "public") {
+      await everyone.changed(account.did);
+      // Its tile goes with it.
+      await tiles.changed(c.get("account"), rkey);
+    }
     return c.redirect("/");
   })
 };

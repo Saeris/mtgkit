@@ -2,9 +2,11 @@ import { listDecks, saveDeck } from "@mtgkit/decklist-tile/decks";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { everyone } from "../durable-objects/account.ts";
 import { lookOf } from "../src/look.ts";
+import { listPrivate } from "../src/private.ts";
 import { ratedBy } from "../src/rated-by.ts";
 import { cardLookups, sets } from "../src/scryfall.ts";
-import { signedIn } from "../src/session.ts";
+import { privateReader, signedIn } from "../src/session.ts";
+import { keyOf, together } from "../src/visibility.ts";
 import { shown } from "./decks/_everyone";
 
 export type Props = InferProps<typeof loader>;
@@ -19,7 +21,9 @@ const problems: Record<string, string> = {
   ended:
     "You have been signed out: access for this app was removed from your account. Sign in again to carry on.",
   undone:
-    "You are no longer signed in, so that was not done. Sign in again to carry on."
+    "You are no longer signed in, so that was not done. Sign in again to carry on.",
+  private:
+    "Your account's server would not let this app keep private decks, so nothing was changed. Private decks need a server that keeps data only its account reads, which not every one does yet."
 };
 
 // The front page is titled with the app's name alone, outside the template every other page's title is wrapped in (void.config.ts).
@@ -39,7 +43,13 @@ export const loader = defineHandler(async (c) => {
     };
   }
   const { did, handle } = signedIn(c);
-  const listed = await listDecks(handle, did);
+  const reader = privateReader(c);
+  // The account's public decks, and its private ones where it keeps any, as one list (src/visibility.ts).
+  const [open, hidden] = await Promise.all([
+    listDecks(handle, did),
+    reader ? listPrivate(reader) : []
+  ]);
+  const listed = together(open, hidden);
   // Once for every deck: asked for by each, the set codes were asked of Scryfall as many times at once whenever none were kept.
   const codes = listed.some(({ deck }) => deck) ? await sets() : [];
   // One request's lookups for every deck, so that a card index that cannot answer is tried, and said so in the log, once.
@@ -50,10 +60,11 @@ export const loader = defineHandler(async (c) => {
     did,
     everyone: [],
     decks: await Promise.all(
-      listed.map(async ({ uri, deck }) => {
-        const rkey = uri.slice(uri.lastIndexOf("/") + 1);
+      listed.map(async ({ uri, deck, visibility }) => {
+        const rkey = keyOf(uri);
         return {
           rkey,
+          visibility,
           // The deck's one page, at its public address: the address its owner shares is the one in their address bar. Written by hand, because `routeUrl` escapes the colons of a DID, which a path has no need to.
           path: `/at/${did}/${rkey}` as const,
           // A record another tool wrote under the same collection, which this app cannot read as a deck, has none of these.

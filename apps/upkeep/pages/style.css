@@ -316,6 +316,14 @@
     }
   }
 
+  /* Over a control whose own words are over it (`above`), and from its start: what is under such a control is what the person goes on to press, and the note may hold a link of its own. */
+  .tip.above + .note {
+    @supports (position-area: block-start) {
+      margin: 0 0 0.4rem;
+      position-area: block-start span-inline-end;
+    }
+  }
+
   .muted {
     color: var(--fg-muted);
   }

@@ -1,33 +1,44 @@
 import { readArena } from "@mtgkit/arena";
-import { isVoidActionError, Link, useForm } from "@void/react";
+import { isVoidActionError, Link, useForm, useShared } from "@void/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as v from "valibot";
 import { busy } from "../../src/busy.ts";
 import { resolutions, unknownIn, type Resolution } from "../../src/unknown.ts";
+import type { Visibility as Seen } from "../../src/visibility.ts";
 import { ArenaField, useNameAnswers, useSettled, type Judged } from "./_arena";
 import { Visibility } from "./_visibility";
 import styles from "./new.module.css";
 import type { Props } from "./new.server";
 
+// What the tab keeps of a list being imported while its owner is away giving leave for private decks.
+const KEPT = "upkeep:import";
+const keptForm = v.object({ name: v.string(), arena: v.string() });
+
+// The form as it opens: a deck anyone can see, until its owner says otherwise.
+const BLANK: {
+  name: string;
+  arena: string;
+  resolved: Resolution[];
+  visibility: Seen;
+} = { name: "", arena: "", resolved: [], visibility: "public" };
+
 const NewDeck = ({ names }: Props): React.JSX.Element => {
+  const { account } = useShared();
   // The text as it was sent, and the lines of it that the server refused the import for. The form forgets those as soon as the text changes at all; here each is kept until its own line does.
   const sent = useRef("");
   const [judged, setJudged] = useState<Judged>();
   // A failure stays beside the text it is about, which the person has not lost.
-  const form = useForm(
-    "/decks/new",
-    { name: "", arena: "", resolved: [] as Resolution[] },
-    {
-      throwOnError: false,
-      onError: (errors) => {
-        if (!isVoidActionError(errors)) {
-          setJudged({
-            lines: sent.current.split("\n"),
-            problems: unknownIn(errors)
-          });
-        }
+  const form = useForm("/decks/new", BLANK, {
+    throwOnError: false,
+    onError: (errors) => {
+      if (!isVoidActionError(errors)) {
+        setJudged({
+          lines: sent.current.split("\n"),
+          problems: unknownIn(errors)
+        });
       }
     }
-  );
+  });
   const problem = form.errors.arena ?? form.error?.message;
   const field = useRef<HTMLTextAreaElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
@@ -66,6 +77,42 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
       field.current?.focus({ preventScroll: true });
     }
   }, []);
+  // Whoever is asked for leave to keep private decks leaves this page for their account's server and comes back to it new. What they had written is kept in the tab until they are back, so that being asked costs them nothing they had done: and they come back to a deck that is to be private, which is what they asked for.
+  const leave = useCallback(() => {
+    sessionStorage.setItem(
+      KEPT,
+      JSON.stringify({ name: form.data.name, arena: form.data.arena })
+    );
+  }, [form]);
+  useEffect(() => {
+    const kept = sessionStorage.getItem(KEPT);
+    if (kept === null) {
+      return;
+    }
+    sessionStorage.removeItem(KEPT);
+    try {
+      const read = v.safeParse(keptForm, JSON.parse(kept));
+      if (read.success) {
+        const { name, arena } = read.output;
+        offered.current = name;
+        form.setData("name", name);
+        form.setData("arena", arena);
+        if (account?.privately === true) {
+          form.setData("visibility", "private");
+        }
+      }
+    } catch {
+      // Nothing that can be read was kept.
+    }
+    // Once, when the page opens.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const see = useCallback(
+    (to: Seen) => {
+      form.setData("visibility", to);
+    },
+    [form]
+  );
   const text = useSettled(form.data.arena, 300);
   const answerOf = useNameAnswers(names, text);
   const rename = useCallback(
@@ -144,7 +191,14 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
         <div className={styles.actions}>
           {/* Said where the deck is saved, before it is: who will be able to see it. */}
           <div className={styles.who}>
-            <Visibility id="visibility" above />
+            <Visibility
+              id="visibility"
+              above
+              value={form.data.visibility}
+              onChange={see}
+              next="/decks/new"
+              onAsk={leave}
+            />
           </div>
           <button type="submit" className="button" {...busy(form.pending)}>
             {form.pending ? "Saving…" : "Save to my account"}

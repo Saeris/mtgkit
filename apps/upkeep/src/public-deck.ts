@@ -1,17 +1,21 @@
+// A deck's owner is shown one more deck at such an address than anyone else is: a private deck of theirs, which is in a space only they read (src/private.ts) and is looked for there when the repository has no deck of that key. Nothing here reads it for anyone else, to whom it is a deck that is not there.
 // A deck at its public address, `/at/<handle or DID>/<record key>`, as anyone may read it: for its page, and for the picture its link unfurls with (routes/at/[repo]/[rkey]/preview.jpg.ts), which read it the same way so that the picture is of the deck the page shows. And the deck as it was at one of its versions, which is as public as the deck is, and what a deck says it was copied from.
 import { isActorIdentifier, isDid } from "@atcute/lexicons/syntax";
 import {
   contentOf,
   originOf,
   PdsError,
+  placeOf,
   readDeck,
   readDeckVersion,
   reader,
   readVersion,
+  recordAt,
   viewDeck,
   type Card,
   type DeckView,
   type Handler,
+  type Session,
   type StrongRef
 } from "@mtgkit/decklist-tile/decks";
 import type { SetCode } from "@mtgkit/arena/deck";
@@ -21,6 +25,7 @@ import * as v from "valibot";
 import { declaredFirst, legalityOf, type Legality } from "./legality.ts";
 import { actorResolver } from "./oauth.ts";
 import { ourCopy } from "./pictures.ts";
+import { absent, personal } from "./private.ts";
 import { previewOf, versionOf, type Preview } from "./preview.ts";
 import { cardsOf, sets, unanswered } from "./scryfall.ts";
 
@@ -32,8 +37,10 @@ export interface Found {
   /** The account's handle, unless it has none that leads back to it. */
   handle?: string;
   rkey: string;
-  /** The account's own server, as anyone reads it. */
+  /** The account's own server, as whoever reads the deck reads it: as anyone, for a deck in its repository, and as its owner, for a private one. */
   read: Handler;
+  /** The space the deck is in, where it is a private one, which only its owner is ever handed. */
+  space?: string;
   deck: Deck;
   /** The version of the deck's record that was read, which a rating of the deck names. None, for the deck as it was at one of its versions: what is rated is the deck. */
   cid?: string;
@@ -43,53 +50,87 @@ export interface Found {
   asOf?: string;
 }
 
-/** The deck at `repo` and `rkey`, as its record has it, or as it was at the version whose record key is `at`. Nothing, when there is no such deck or version to whoever followed the link; an error, when the account's server is failing. */
+// The deck of `did` at `rkey`, or the version of it at `at`, read with `read` from the account's repository, or from `space`.
+const foundIn = async (
+  { did, handle }: { did: string; handle?: string },
+  rkey: string,
+  at: string | undefined,
+  read: Handler,
+  space?: string
+): Promise<Found | undefined> => {
+  const who = {
+    did,
+    ...(handle === undefined ? {} : { handle }),
+    rkey,
+    read,
+    ...(space === undefined ? {} : { space })
+  };
+  if (at === undefined) {
+    const uri = recordAt(did, DECK, rkey, space);
+    const found = await readDeckVersion(read, uri);
+    return {
+      ...who,
+      deck: found.deck,
+      cid: found.cid,
+      origin: originOf(uri, found)
+    };
+  }
+  const { uri, cid, version } = await readVersion(
+    read,
+    recordAt(did, DECK_VERSION, at, space)
+  );
+  // A version of another of the account's decks is no version of this one.
+  if (version.deck !== rkey) {
+    return undefined;
+  }
+  return {
+    ...who,
+    deck: {
+      $type: DECK,
+      ...contentOf(version),
+      createdAt: version.createdAt
+    },
+    origin: { uri, cid },
+    asOf: version.createdAt
+  };
+};
+
+/**
+ * The deck at `repo` and `rkey`, as its record has it, or as it was at the version whose record key is `at`. Nothing, when there is no such deck or version to whoever followed the link; an error, when the account's server is failing.
+ *
+ * `viewer` is whoever is looking, where they keep private decks (src/session.ts, `privateReader`). When the deck would be theirs and their repository has none at that key, their space is read, as them. The repository comes first: the address is a public deck's to everyone else, and is the same deck to its owner.
+ */
 export const findDeck = async (
   repo: string,
   rkey: string,
-  at?: string
+  at?: string,
+  viewer?: Session
 ): Promise<Found | undefined> => {
   if (!isActorIdentifier(repo) || rkey === "" || at === "") {
     return undefined;
   }
   try {
     const actor = await actorResolver().resolve(repo);
-    const read = reader(actor.pds.replace(/\/$/u, ""));
     const who = {
       did: actor.did,
       // An account whose handle does not lead back to it has none to show.
-      ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle }),
-      rkey,
-      read
+      ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle })
     };
-    if (at === undefined) {
-      const uri = `at://${actor.did}/${DECK}/${rkey}`;
-      const found = await readDeckVersion(read, uri);
-      return {
-        ...who,
-        deck: found.deck,
-        cid: found.cid,
-        origin: originOf(uri, found)
-      };
+    const read = reader(actor.pds.replace(/\/$/u, ""));
+    if (viewer?.did !== actor.did) {
+      return await foundIn(who, rkey, at, read);
     }
-    const { uri, cid, version } = await readVersion(
-      read,
-      `at://${actor.did}/${DECK_VERSION}/${at}`
-    );
-    // A version of another of the account's decks is no version of this one.
-    if (version.deck !== rkey) {
-      return undefined;
+    try {
+      const found = await foundIn(who, rkey, at, read);
+      if (found) {
+        return found;
+      }
+    } catch (error) {
+      if (!absent(error)) {
+        throw error;
+      }
     }
-    return {
-      ...who,
-      deck: {
-        $type: DECK,
-        ...contentOf(version),
-        createdAt: version.createdAt
-      },
-      origin: { uri, cid },
-      asOf: version.createdAt
-    };
+    return await foundIn(who, rkey, at, viewer.handle, personal(actor.did));
   } catch (error) {
     // An account's server that is failing is not a deck that is not there.
     if (error instanceof PdsError && error.status >= 500) {
@@ -109,22 +150,34 @@ export interface Source {
   name: string;
 }
 
-/** What a deck says it was copied from (`forkedFrom`), read from the repository it is in: a version of a deck, which says which deck, or a deck's own record. Nothing, when it cannot be read in a few seconds: the account or the record is gone, or its server is not answering, and the copy's page is shown all the same. */
-export const sourceOf = async (ref: StrongRef): Promise<Source | undefined> => {
-  const [did = "", collection = "", key = ""] = ref.uri
-    .replace("at://", "")
-    .split("/");
+/**
+ * What a deck says it was copied from (`forkedFrom`), read from the repository it is in: a version of a deck, which says which deck, or a deck's own record. Nothing, when it cannot be read in a few seconds: the account or the record is gone, or its server is not answering, and the copy's page is shown all the same.
+ *
+ * A copy of a private deck names a record in a space, which is read only for `viewer`, and only where the space is their own personal one: a private deck's copy is its owner's, and to anyone else what it was copied from is not there.
+ */
+export const sourceOf = async (
+  ref: StrongRef,
+  viewer?: Session
+): Promise<Source | undefined> => {
+  const { did, collection, rkey: key, space } = placeOf(ref.uri);
   // What a record names is taken for nothing more than a name to look up.
-  if (!isDid(did) || (collection !== DECK && collection !== DECK_VERSION)) {
+  if (
+    !isDid(did) ||
+    (collection !== DECK && collection !== DECK_VERSION) ||
+    (space !== undefined && (viewer?.did !== did || space !== personal(did)))
+  ) {
     return undefined;
   }
   try {
     const actor = await actorResolver().resolve(did, {
       signal: AbortSignal.timeout(WAIT)
     });
-    const read = reader(actor.pds.replace(/\/$/u, ""), async (input) =>
-      fetch(input, { signal: AbortSignal.timeout(WAIT) })
-    );
+    const read =
+      space !== undefined && viewer
+        ? viewer.handle
+        : reader(actor.pds.replace(/\/$/u, ""), async (input) =>
+            fetch(input, { signal: AbortSignal.timeout(WAIT) })
+          );
     const who = {
       did,
       ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle })
@@ -197,14 +250,17 @@ const tileOf = async ({
   }
 };
 
-/** The deck at `repo` and `rkey`, with all a page shows of it, or the deck as it was at the version `at`. Nothing, when there is no deck there to whoever followed the link; an error, when the account's server is failing. With `tiled`, its tile is looked for too, which a page offers and a picture has no use for. */
+/** The deck at `repo` and `rkey`, with all a page shows of it, or the deck as it was at the version `at`. Nothing, when there is no deck there to whoever followed the link; an error, when the account's server is failing. With `tiled`, its tile is looked for too, which a page offers and a picture has no use for. With `viewer`, a private deck of theirs is found too (`findDeck`), and `space` says it is one. */
 export const readPublicDeck = async (
   repo: string,
   rkey: string,
   at?: string,
-  { tiled = false }: { tiled?: boolean } = {}
+  {
+    tiled = false,
+    viewer
+  }: { tiled?: boolean; viewer?: Session | undefined } = {}
 ): Promise<PublicDeck | undefined> => {
-  const found = await findDeck(repo, rkey, at);
+  const found = await findDeck(repo, rkey, at, viewer);
   if (!found) {
     return undefined;
   }
@@ -222,9 +278,13 @@ export const readPublicDeck = async (
   const [codes, cards, source, tile] = await Promise.all([
     sets(),
     lookedUp(),
-    deck.forkedFrom === undefined ? undefined : sourceOf(deck.forkedFrom),
-    // The tile is of the deck as it is now, and not of the deck as it was.
-    tiled && at === undefined ? tileOf(found) : undefined
+    deck.forkedFrom === undefined
+      ? undefined
+      : sourceOf(deck.forkedFrom, viewer),
+    // The tile is of the deck as it is now, and not of the deck as it was. A private deck has none: a tile is a public record.
+    tiled && at === undefined && found.space === undefined
+      ? tileOf(found)
+      : undefined
   ]);
   const view = viewDeck(deck, { sets: codes, cards }, ourCopy);
   // The format the deck says it is for first, for whatever names its formats: its page, its preview and the picture of a link to it.

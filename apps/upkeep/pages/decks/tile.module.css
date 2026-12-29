@@ -157,6 +157,21 @@
   }
 
   /* The stars in words, for whoever does not see them. */
+  /* That a deck is its owner's alone to see, where a public deck's rating would be. */
+  .kept {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline-start: auto;
+    font-weight: 600;
+    white-space: nowrap;
+
+    & svg {
+      inline-size: 0.9em;
+      block-size: 0.9em;
+    }
+  }
+
   .word {
     position: absolute;
     inline-size: 1px;
