@@ -13,6 +13,7 @@ import { did as didOf } from "@saeris/valicon";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  clientOf,
   deleteDeck,
   inSpace,
   listDecks,
@@ -22,12 +23,16 @@ import {
   openSpace,
   originOf,
   PdsError,
+  procedure,
+  query,
   readDeckVersion,
   sameDeck,
   saveDeck,
   spaceAt,
   tid,
   updateDeck,
+  type Call,
+  type Handler,
   type Session
 } from "../pds.ts";
 
@@ -1332,5 +1337,113 @@ describe("a record key made here", () => {
     // Two made in the same moment are told apart.
     expect(tid(1, 1)).not.toBe(tid(1, 2));
     expect([tid(1, 1), tid(1, 2)].toSorted()).toEqual([tid(1, 1), tid(1, 2)]);
+  });
+});
+
+/** A handler that keeps what it was asked and answers each call with `answered`. */
+const heard = (
+  answered: () => Response
+): { handle: Handler; asked: { pathname: string; init?: Call }[] } => {
+  const asked: { pathname: string; init?: Call }[] = [];
+  return {
+    asked,
+    handle: async (pathname, init) => {
+      asked.push(init === undefined ? { pathname } : { pathname, init });
+      return answered();
+    }
+  };
+};
+
+describe("a call to a PDS", () => {
+  // A handler signs what it sends as an account, and may be on the far side of a Worker's RPC boundary: it is given a method in capitals, which is what a signature is made over, and nothing that does not cross as it is.
+  it("asks a query by its name, with what is asked in the address, and answers what the PDS answered", async () => {
+    const pds = heard(() => answer({ records: [] }));
+
+    await expect(
+      query(pds.handle, "com.atproto.repo.listRecords", {
+        repo: "did:plc:alice",
+        collection: DECK
+      })
+    ).resolves.toEqual({ records: [] });
+    expect(pds.asked).toEqual([
+      {
+        pathname: `/xrpc/com.atproto.repo.listRecords?repo=did%3Aplc%3Aalice&collection=${DECK}`,
+        init: { method: "GET", headers: {} }
+      }
+    ]);
+  });
+
+  it("sends a procedure what it is given as JSON, and the bytes of a blob as they are with their type", async () => {
+    const pds = heard(() => answer({}));
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    await procedure(pds.handle, "com.atproto.repo.createRecord", { rkey: "a" });
+    await procedure(
+      pds.handle,
+      "com.atproto.repo.uploadBlob",
+      bytes,
+      "image/png"
+    );
+
+    expect(pds.asked).toEqual([
+      {
+        pathname: "/xrpc/com.atproto.repo.createRecord",
+        init: {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ rkey: "a" })
+        }
+      },
+      {
+        pathname: "/xrpc/com.atproto.repo.uploadBlob",
+        init: {
+          method: "POST",
+          headers: { "content-type": "image/png" },
+          body: bytes
+        }
+      }
+    ]);
+  });
+
+  // What a caller does about a refusal it does by the error's name and the status, so both are kept, whoever refused: the PDS, in its own words, or something in front of it that answers with a page.
+  it("throws a refusal with the name the PDS gave it, and one that names nothing with its status", async () => {
+    const named = heard(() =>
+      answer(
+        { error: "RecordNotFound", message: "Could not locate record" },
+        400
+      )
+    );
+    const unnamed = heard(
+      () => new Response("<h1>Bad gateway</h1>", { status: 502 })
+    );
+
+    await expect(
+      query(named.handle, "com.atproto.repo.getRecord", {})
+    ).rejects.toMatchObject({
+      name: "PdsError",
+      status: 400,
+      code: "RecordNotFound",
+      message: expect.stringContaining("Could not locate record")
+    });
+    await expect(
+      query(unnamed.handle, "com.atproto.repo.getRecord", {})
+    ).rejects.toMatchObject({
+      name: "PdsError",
+      status: 502,
+      code: "UnknownXRPCError"
+    });
+  });
+
+  // Whether a record is there is asked without reading it: the client says that the PDS refused, and throws nothing.
+  it("says of a call made through the client itself that it was refused, without throwing", async () => {
+    const pds = heard(() => answer({ error: "RecordNotFound" }, 400));
+
+    const found = await clientOf(pds.handle).get("com.atproto.repo.getRecord", {
+      as: null,
+      params: { repo: "did:plc:alice", collection: DECK, rkey: "a" }
+    });
+
+    expect(found.ok).toBe(false);
+    expect(found.status).toBe(400);
   });
 });

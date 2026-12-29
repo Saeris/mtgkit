@@ -1,6 +1,7 @@
 // Decks that are not for everyone. A deck is public because of where it is: a record in its owner's repository, which anyone reads. A private deck is the same record, with the same key, written instead to a space of the account's own that only the account reads: atproto's permissioned data, on the account's own server, which this app reaches as the account and never as itself. The space is the personal one of the kind decks are kept in (`dev.mtgkit.test.deckbox`, keyed `self`).
 // So a deck's address here, `/at/<did>/<key>`, says nothing of which it is, and stays the deck's own wherever the deck is: its page looks in the repository, and then, for the deck's owner alone, in the space (src/public-deck.ts). To anyone else a private deck is a deck that is not there.
 import {
+  clientOf,
   deleteDeck,
   inSpace,
   listDecks,
@@ -75,8 +76,10 @@ export const placed = async (
   account: Session,
   rkey: string
 ): Promise<Session> => {
-  const found = await account.handle(
-    `/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: account.did, collection: DECK, rkey }).toString()}`
+  // Whether it is there is all that is asked: the record itself is not read.
+  const found = await clientOf(account.handle).get(
+    "com.atproto.repo.getRecord",
+    { as: null, params: { repo: account.did, collection: DECK, rkey } }
   );
   return found.ok ? account : privateOf(account);
 };

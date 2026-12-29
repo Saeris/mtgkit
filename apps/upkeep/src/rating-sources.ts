@@ -4,7 +4,7 @@ import {
   DocumentNotFoundError
 } from "@atcute/identity-resolver";
 import { isDid } from "@atcute/lexicons/syntax";
-import { PdsError, reader } from "@mtgkit/decklist-tile/decks";
+import { query, reader } from "@mtgkit/decklist-tile/decks";
 import * as v from "valibot";
 import { actorResolver } from "./oauth.ts";
 import { collectionsOf, type Prompt } from "./rating.ts";
@@ -44,25 +44,17 @@ export const raters = (prompt: Prompt): RatingSources => {
         }
         throw error;
       }
-      const response = await reader(
-        actor.pds.replace(/\/$/u, ""),
-        async (input) => fetch(input, { signal: AbortSignal.timeout(WAIT) })
-      )(
-        `/xrpc/com.atproto.repo.listRecords?${new URLSearchParams({
-          repo: did,
-          collection: rate,
-          limit: String(PER_RATER)
-        }).toString()}`
-      );
-      if (!response.ok) {
-        throw new PdsError(
-          "com.atproto.repo.listRecords",
-          response.status,
-          await response.text()
-        );
-      }
       return v
-        .parse(listed, await response.json())
+        .parse(
+          listed,
+          await query(
+            reader(actor.pds.replace(/\/$/u, ""), async (input) =>
+              fetch(input, { signal: AbortSignal.timeout(WAIT) })
+            ),
+            "com.atproto.repo.listRecords",
+            { repo: did, collection: rate, limit: String(PER_RATER) }
+          )
+        )
         .records.map(({ uri, value }) => ({
           rkey: uri.slice(uri.lastIndexOf("/") + 1),
           value

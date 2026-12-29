@@ -6,6 +6,7 @@ import {
   originOf,
   PdsError,
   placeOf,
+  query,
   readDeck,
   readDeckVersion,
   reader,
@@ -245,12 +246,12 @@ const tileOf = async ({
   { uri: string; createdAt?: string; generator?: string } | undefined
 > => {
   try {
-    const found = await read(
-      `/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: did, collection: TILE, rkey }).toString()}`
-    );
-    if (!found.ok) {
-      return undefined;
-    }
+    // A repository with no tile at the key refuses, which is caught below as any other failure is: no tile.
+    const found = await query(read, "com.atproto.repo.getRecord", {
+      repo: did,
+      collection: TILE,
+      rkey
+    });
     // When it was made says whether it is of the deck as it now is, and what made it whether it is a tile as tiles are now made (src/tile-offer.ts). A tile that says neither is still a tile.
     const made = v.safeParse(
       v.object({
@@ -259,7 +260,7 @@ const tileOf = async ({
           generator: v.optional(v.string())
         })
       }),
-      await found.json()
+      found
     );
     const { createdAt, generator } = made.success ? made.output.value : {};
     return {
