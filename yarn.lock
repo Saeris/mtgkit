@@ -3955,6 +3955,7 @@ __metadata:
     "@types/react": "catalog:"
     "@types/react-dom": "catalog:"
     "@void/react": "npm:1.14.0"
+    "@xstate/react": "npm:^6.1.0"
     hono: "npm:^4.13.19"
     lucide-react: "npm:^1.89.0"
     miniflare: "npm:^5.20261207.0"
@@ -3971,6 +3972,7 @@ __metadata:
     vite-plus: "catalog:"
     void: "npm:1.14.0"
     wrangler: "npm:^4.171.0"
+    xstate: "npm:^5.33.5"
   languageName: unknown
   linkType: soft
 
@@ -6654,6 +6656,22 @@ __metadata:
   version: 3.5.47
   resolution: "@vue/shared@npm:3.5.47"
   checksum: 10/120a296b37d7eef209cbfa28d86d2afd45cea66cba6021c3adb562f8eb7425157b288054bd00872c07ccaddae1a3b20618352e9035ed02c8ca557b51659d50ee
+  languageName: node
+  linkType: hard
+
+"@xstate/react@npm:^6.1.0":
+  version: 6.1.0
+  resolution: "@xstate/react@npm:6.1.0"
+  dependencies:
+    use-isomorphic-layout-effect: "npm:^1.1.2"
+    use-sync-external-store: "npm:^1.2.0"
+  peerDependencies:
+    react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    xstate: ^5.28.0
+  peerDependenciesMeta:
+    xstate:
+      optional: true
+  checksum: 10/9991312ca6b938a9390aa7d051e42fcd784286b1edeaccb1aaa1c27333fd368ef2c78377d76e4fae6f07597f33e2b6888dd3160a81b6e0711886752855171701
   languageName: node
   linkType: hard
 
@@ -13261,7 +13279,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"use-sync-external-store@npm:^1.6.0":
+"use-isomorphic-layout-effect@npm:^1.1.2":
+  version: 1.2.1
+  resolution: "use-isomorphic-layout-effect@npm:1.2.1"
+  peerDependencies:
+    react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10/a52155ffa7d67a5107ef2033ae2c63f5290c3e3b198de30d4d4f78cd7921e1ab1ea31eeec387defb67ef61adb672d3b8d25b54b7dcc089bacc4f885abde96e9d
+  languageName: node
+  linkType: hard
+
+"use-sync-external-store@npm:^1.2.0, use-sync-external-store@npm:^1.6.0":
   version: 1.7.0
   resolution: "use-sync-external-store@npm:1.7.0"
   peerDependencies:
@@ -14185,6 +14215,13 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10/8c491cbd069c15942d404a97bc1682f00df530ae5641f5f39f54f96d59647018d9fd9d6392aa66bba8bca94a5e21fcfdd24374ebb0c0ee46fd9ded5bbdf1e0b9
+  languageName: node
+  linkType: hard
+
+"xstate@npm:^5.33.5":
+  version: 5.33.5
+  resolution: "xstate@npm:5.33.5"
+  checksum: 10/2c3101d32cef8da91ca473525744a488cafcdce18aca7819f5149ecd0be133aa407f633ca23802eae82b882e53ecd9696e9d9694da05370efcab3a332b12a5a4
   languageName: node
   linkType: hard
 

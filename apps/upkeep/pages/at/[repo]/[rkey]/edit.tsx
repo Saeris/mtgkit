@@ -6,6 +6,7 @@ import type { Found } from "@mtgkit/scrykit/dataset";
 import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useActor } from "@xstate/react";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
 import {
   Keyboard,
@@ -16,41 +17,28 @@ import {
   Redo2,
   Undo2
 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { useController, useForm, useWatch } from "react-hook-form";
 import {
   added,
-  begin,
-  changed,
   copies,
   keyOf,
   moved,
   nameAt,
   printingOf,
   keeping,
-  madeFrom,
   readKept,
-  redone,
-  draftOf,
   same,
   savedAt,
   withFormat,
   numbered,
   taken,
-  undone,
   withQuantity,
   type Draft,
-  type History,
   type Kept
 } from "../../../../src/draft.ts";
+import { drafting } from "../../../../src/drafting.ts";
 import { ago } from "../../../../src/ago.ts";
 import { answered, bodyOf } from "../../../../src/asking.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
@@ -183,12 +171,6 @@ const hintsFor = (
   ];
 };
 
-/** `cards` with those of `more` it does not have. */
-const joined = (cards: readonly Card[], more: readonly Card[]): Card[] => [
-  ...cards,
-  ...more.filter((card) => !cards.some(({ id }) => id === card.id))
-];
-
 /** The searches a card was added from (src/finding.ts), from a browser that may refuse to say. */
 const recentSearches = (): string[] => {
   try {
@@ -218,77 +200,6 @@ const keep = (key: string, kept: Kept | undefined): void => {
   } catch {
     // The draft is still on the page, to save; it is only not kept for later.
   }
-};
-
-/** What the editing page holds: the draft and its history, the cards it can show, a draft this browser kept from before and brought back (until the person does something about it), and whether the browser has been asked for one yet, until when there is nothing to keep, or the kept draft would be lost under the deck as saved. */
-interface State {
-  /** The version of the deck the draft is made from, which a save names: the one this page was opened at. A refused save reads the page again, with the deck as it is now, and its version; the draft is still made from the one before, and saved with that it would be refused again rather than replace a change the person has not seen. Opened again, the page has the deck as it is now, and says that the draft it brings back replaces it. */
-  from: string;
-  history: History;
-  cards: Card[];
-  brought?: Kept;
-  asked: boolean;
-}
-
-type Change =
-  | { type: "change"; next: (draft: Draft) => Draft; typing?: string }
-  | { type: "undo" }
-  | { type: "redo" }
-  | { type: "cards"; more: readonly Card[] }
-  | { type: "dismiss" }
-  /** The deck was moved to where only its owner sees it, or back (pages/decks/_move.tsx): the version of its record that was moved, and the one that is there now. */
-  | { type: "moved"; was: string; cid: string }
-  /** What the browser kept, once asked, and what was typed in the name's field before the page's script took over, which the draft does not have. */
-  | { type: "asked"; base: Draft; kept?: Kept; typed?: string };
-
-const reduce = (state: State, change: Change): State => {
-  if (change.type === "change") {
-    return {
-      ...state,
-      history: changed(
-        state.history,
-        change.next(state.history.present),
-        change.typing
-      )
-    };
-  }
-  if (change.type === "undo") {
-    return { ...state, history: undone(state.history) };
-  }
-  if (change.type === "redo") {
-    return { ...state, history: redone(state.history) };
-  }
-  if (change.type === "cards") {
-    return { ...state, cards: joined(state.cards, change.more) };
-  }
-  if (change.type === "dismiss") {
-    const { brought: _, ...rest } = state;
-    return rest;
-  }
-  if (change.type === "moved") {
-    // A move changes nothing of what the deck is, so a draft made from the version that was moved is made from the one that is there now. One made from any other is left as it is: the deck was changed elsewhere, and a save is still to be refused.
-    return state.from === change.was ? { ...state, from: change.cid } : state;
-  }
-  // What the browser kept, once asked: a draft that differs from the deck is the draft, and the person is told so.
-  const { base, kept, typed } = change;
-  const drafted = kept && draftOf(kept, base);
-  if (kept !== undefined && drafted !== undefined && !same(drafted, base)) {
-    return {
-      ...state,
-      history: changed(state.history, drafted),
-      cards: joined(state.cards, kept.cards),
-      brought: { ...kept, cid: madeFrom(kept, base, state.from) },
-      asked: true
-    };
-  }
-  return {
-    ...state,
-    history:
-      typed === undefined || typed === base.name
-        ? state.history
-        : changed(state.history, { ...base, name: typed }, "name"),
-    asked: true
-  };
 };
 
 /** The list as text, over the page: the draft as Arena would export it, in the import's field, with the import's help as it is typed. What is applied is read by the server, as an import is, and becomes the draft, as any change does, so that it can be undone. */
@@ -560,16 +471,12 @@ const Editor = ({
     () => withFormat({ name, slots }, format),
     [name, slots, format]
   );
-  const [{ from, history, cards, brought, asked }, dispatch] = useReducer(
-    reduce,
-    loaded,
-    (shown): State => ({
-      from: cid,
-      history: begin(base),
-      cards: shown,
-      asked: false
-    })
-  );
+  // The draft and its history, the cards it can show, and the draft this browser kept from before: one machine (src/drafting.ts), told of each change.
+  const [drafted, dispatch] = useActor(drafting, {
+    input: { cid, base, cards: loaded }
+  });
+  const { from, history, cards, brought } = drafted.context;
+  const asked = !drafted.matches("unasked");
   // What the person says changed, kept with the version this save makes, which the deck's history shows. Nothing, unless they open the note and write one.
   const {
     control: noting,
@@ -593,12 +500,15 @@ const Editor = ({
         ...(typing === undefined ? {} : { typing })
       });
     },
-    []
+    [dispatch]
   );
 
-  const rebase = useCallback((versions: { was: string; cid: string }) => {
-    dispatch({ type: "moved", ...versions });
-  }, []);
+  const rebase = useCallback(
+    (versions: { was: string; cid: string }) => {
+      dispatch({ type: "moved", ...versions });
+    },
+    [dispatch]
+  );
 
   // The browser is asked once for a draft it kept of this deck.
   useEffect(() => {
@@ -613,7 +523,7 @@ const Editor = ({
       ...(kept === undefined ? {} : { kept }),
       ...(typed === undefined ? {} : { typed })
     });
-  }, [asked, key, base]);
+  }, [asked, key, base, dispatch]);
 
   // The draft this page last had saved, while the page is still here: the router leaves for the deck's page a moment after a save, and until it has, the deck is that draft and no longer the one the page was given.
   const saved = useRef<Draft | undefined>(undefined);
@@ -747,7 +657,7 @@ const Editor = ({
         return undefined;
       }
     },
-    [repo, rkey, inTurn, requests]
+    [repo, rkey, inTurn, requests, dispatch]
   );
   // The card as the page already has it, where it does: one of the deck's, or one looked up before.
   const had = useCallback(
@@ -1246,11 +1156,11 @@ const Editor = ({
   const undo = useCallback(() => {
     dispatch({ type: "undo" });
     setSaid("Undone.");
-  }, []);
+  }, [dispatch]);
   const redo = useCallback(() => {
     dispatch({ type: "redo" });
     setSaid("Redone.");
-  }, []);
+  }, [dispatch]);
   // The draft, saved over the deck. That it is being saved, and what went wrong where it could not be, are the request's own to say.
   const {
     mutate: save,
@@ -1298,10 +1208,10 @@ const Editor = ({
     change(() => base);
     dispatch({ type: "dismiss" });
     forgiven();
-  }, [change, base, forgiven]);
+  }, [change, base, forgiven, dispatch]);
   const dismiss = useCallback(() => {
     dispatch({ type: "dismiss" });
-  }, []);
+  }, [dispatch]);
 
   // The keys every editor undoes and redoes with, wherever on the page the person is, except in a field, which undoes its own typing, and under the list as text, which is over the page.
   useHotkeys([
@@ -1400,7 +1310,7 @@ const Editor = ({
         };
       });
     },
-    [change, createdAt]
+    [change, createdAt, dispatch]
   );
 
   const send = useCallback(() => {
