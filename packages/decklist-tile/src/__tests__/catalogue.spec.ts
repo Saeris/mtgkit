@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { Deck } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import { createScryfall } from "@mtgkit/scrykit";
 import type { Identifier } from "@mtgkit/scrykit/dataset";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,50 +22,37 @@ const scryfallCards: Record<string, unknown>[] = readFileSync(
   .filter((line) => line !== "")
   .map((line) => JSON.parse(line));
 
-const slot = (card: Deck["slots"][number]["card"]): Deck["slots"][number] => ({
-  card,
-  quantity: 1,
-  section: "mainboard"
-});
+const made = mocks();
+
+// A slot of the main deck holding `card`, with whatever else a slot may say: a card is looked up by what names it, wherever and however often it is held.
+const slot = (card: Deck["slots"][number]["card"]): Deck["slots"][number] =>
+  made.slot({ card, section: "mainboard" });
 
 describe("looking up the cards of a saved deck", () => {
   // A line with no set is saved as a card and not a printing, under Scryfall's whole name for it. Scryfall's lookup does not find "Lovestruck Beast // Heart's Desire" by that name, so a deck typed by hand would show such a card with no cost, text or picture, and be legal nowhere.
   it("asks for a card that is not a printing by its Oracle id, or by the first of its names", async () => {
     const asked: Identifier[][] = [];
+    const phoenix = made.printingRef({
+      set: "grn",
+      collectorNumber: "91",
+      name: "Arclight Phoenix"
+    });
 
     await fetchCards(
-      {
-        $type: "dev.mtgkit.test.deck",
+      made.deck({
         slots: [
-          slot({
-            $type: "dev.mtgkit.test.defs#printingRef",
-            scryfallId: "787de9ce-02c5-4a17-a88b-d38e83dbeb0b",
-            set: "grn",
-            collectorNumber: "91",
-            lang: "en",
-            name: "Arclight Phoenix"
-          }),
-          slot({
-            $type: "dev.mtgkit.test.defs#cardRef",
-            name: "Lovestruck Beast // Heart's Desire",
-            oracleId: "a1e7c1a8-7f4f-4f0c-9b9f-6d5d2a0b6c11"
-          }),
-          slot({ $type: "dev.mtgkit.test.defs#cardRef", name: "Fire // Ice" }),
+          slot(phoenix),
+          slot(
+            made.cardRef({
+              name: "Lovestruck Beast // Heart's Desire",
+              oracleId: "a1e7c1a8-7f4f-4f0c-9b9f-6d5d2a0b6c11"
+            })
+          ),
+          slot(made.cardRef({ name: "Fire // Ice", oracleId: undefined })),
           // The same printing in another section of the deck: one card, asked for once, as Scryfall would otherwise find and count it twice.
-          {
-            ...slot({
-              $type: "dev.mtgkit.test.defs#printingRef",
-              scryfallId: "787de9ce-02c5-4a17-a88b-d38e83dbeb0b",
-              set: "grn",
-              collectorNumber: "91",
-              lang: "en",
-              name: "Arclight Phoenix"
-            }),
-            section: "sideboard"
-          }
-        ],
-        createdAt: "2026-12-11T00:00:00.000Z"
-      },
+          { ...slot(phoenix), section: "sideboard" }
+        ]
+      }),
       async (identifiers) => {
         asked.push(identifiers);
         return [];

@@ -8,6 +8,8 @@ import {
   type Deck,
   type DeckVersion
 } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
+import { did as didOf } from "@saeris/valicon";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
@@ -324,21 +326,40 @@ const repository = (
   };
 };
 
+const made = mocks();
+
+// A slot as any tool may have written it, with whatever else a slot may say.
+const written = made.slot({ card: made.cardRef() });
+
+// Slots alike in all but the card and its count, so that what a test finds changed is what it changed.
 const card = (name: string, quantity: number): Deck["slots"][number] => ({
+  ...written,
   section: "mainboard",
   quantity,
-  card: { $type: "dev.mtgkit.test.defs#cardRef", name }
+  card: { ...written.card, name }
 });
 
-const phoenix: Deck = {
-  $type: DECK,
+// A deck with all a deck may say, as a tool that keeps no history wrote it: at no version, a copy of nothing and never changed, each of which a save or a test gives it. Its format is one no test changes it to.
+const phoenix: Deck = made.deck({
   name: "Izzet Phoenix",
+  format: "pioneer",
   slots: [card("Arclight Phoenix", 4), card("Opt", 4)],
-  createdAt: "2026-12-20T10:00:00.000Z"
-};
+  head: undefined,
+  forkedFrom: undefined,
+  updatedAt: undefined
+});
 
-const alice = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-const bob = "did:plc:z72i7hdynmk6r22z27h6tvur";
+const identity = v.pipe(v.string(), didOf());
+const alice = made.mock(identity);
+const bob = made.mock(identity);
+
+// The hash of a record that is nowhere here.
+const { cid: elsewhere } = made.strongRef();
+
+// A value with its fields in the other order, which is the same value to whoever reads it.
+const reordered = <T extends object>(value: T): T =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the same fields with the same values
+  Object.fromEntries(Object.entries(value).toReversed()) as T;
 
 const keyOf = (uri: string): string => uri.slice(uri.lastIndexOf("/") + 1);
 const versions = (of: {
@@ -392,11 +413,14 @@ describe("a deck's history, kept in its owner's repository", () => {
       (deck) => ({
         ...deck,
         name: "Izzet Phoenix",
-        slots: deck.slots.map(({ quantity, section, card: named }) => ({
-          card: named,
-          quantity,
-          section
-        }))
+        slots: deck.slots.map(
+          ({ quantity, section, card: named, ...rest }) => ({
+            ...rest,
+            card: named,
+            quantity,
+            section
+          })
+        )
       }),
       "2026-12-24T09:00:00.000Z"
     );
@@ -441,10 +465,7 @@ describe("a deck's history, kept in its owner's repository", () => {
   // What a deck was copied from is somewhere else, and may be somewhere not everyone reads. A version says nothing of it, so that a version is the same record wherever its deck is kept; the deck's own record says it, where it can be taken away if the deck is ever made public and its source is not, and goes on saying it through every change.
   it("leaves what a copy was copied from to the copy's own record, and out of its versions", async () => {
     const pds = repository(alice);
-    const forkedFrom = {
-      uri: `at://did:plc:z72i7hdynmk6r22z27h6tvur/${DECK}/3mcrzzzzzzz2b`,
-      cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
-    };
+    const forkedFrom = made.strongRef();
     await pds.put(DECK, "3mcrzzzzzzz2a", { ...phoenix, forkedFrom });
 
     await updateDeck(
@@ -860,14 +881,18 @@ describe("a deck that is not for everyone, kept in a space", () => {
   });
 });
 
-// A version as it was written when versions named one another by address.
-const legacy = (parents: unknown[], name: string): Record<string, unknown> => ({
-  $type: DECK_VERSION,
+// A version of the deck at a key, with all a version may say.
+const aVersion = made.deckVersion({
   deck: "3mcrzzzzzzz2a",
-  parents,
-  name,
   slots: phoenix.slots,
   createdAt: phoenix.createdAt
+});
+
+// A version as it was written when versions named one another by address.
+const legacy = (parents: unknown[], name: string): Record<string, unknown> => ({
+  ...aVersion,
+  parents,
+  name
 });
 
 // A deck with a history: saved, and changed twice.
@@ -895,9 +920,9 @@ const everything = (
 ): unknown[] => [pds.all(DECK, space), pds.all(DECK_VERSION, space)];
 
 describe("a deck written when its records named one another by address", () => {
-  const cid = "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a";
-  const at = (did: string, rkey: string): { uri: string; cid: string } => ({
-    uri: `at://${did}/${DECK_VERSION}/${rkey}`,
+  const cid = elsewhere;
+  const at = (owner: string, rkey: string): { uri: string; cid: string } => ({
+    uri: `at://${owner}/${DECK_VERSION}/${rkey}`,
     cid
   });
   // Decks saved before versions were named by key are in people's repositories as they were written, and a version is never written again. Read by the schema alone they would be refused, and their owners would be shown a list of records that are not decks.
@@ -1156,9 +1181,7 @@ describe("a deck moved between its owner's repository and a space", () => {
         const answered = await pds.account.handle(pathname, init);
         return pathname.includes("com.atproto.space.applyWrites")
           ? answer({
-              results: Array.from({ length: 4 }, () => ({
-                cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
-              }))
+              results: Array.from({ length: 4 }, () => ({ cid: elsewhere }))
             })
           : answered;
       }
@@ -1177,7 +1200,7 @@ describe("a deck moved between its owner's repository and a space", () => {
     const inside = inSpace(pds.account, personal);
     const secret = {
       uri: `${personal}/${alice}/${DECK_VERSION}/3mcrzzzzzzx2a`,
-      cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
+      cid: elsewhere
     };
     const open = {
       ...secret,
@@ -1232,11 +1255,10 @@ describe("a deck moved between its owner's repository and a space", () => {
     await Promise.all(
       Array.from({ length: 2001 }, async (_, index) =>
         pds.put(DECK_VERSION, tid(Date.UTC(2027, 0, 1) + index, 0), {
-          $type: DECK_VERSION,
+          ...aVersion,
           deck: "3mcrzzzzzzy22",
           parents: [],
-          slots: [],
-          createdAt: phoenix.createdAt
+          slots: []
         })
       )
     );
@@ -1264,23 +1286,13 @@ describe("a deck moved between its owner's repository and a space", () => {
 });
 
 describe("whether a deck has changed", () => {
-  const again: Deck = {
+  const [first = written, ...others] = phoenix.slots;
+  const again: Deck = reordered({
+    ...phoenix,
     createdAt: "2026-12-24T09:00:00.000Z",
     updatedAt: "2026-12-24T10:00:00.000Z",
-    slots: [
-      {
-        quantity: 4,
-        card: {
-          name: "Arclight Phoenix",
-          $type: "dev.mtgkit.test.defs#cardRef"
-        },
-        section: "mainboard"
-      },
-      card("Opt", 4)
-    ],
-    name: "Izzet Phoenix",
-    $type: DECK
-  };
+    slots: [reordered({ ...first, card: reordered(first.card) }), ...others]
+  });
 
   // When it was written, and in what order its fields were, are not the deck.
   it("is not changed by when it was written or the order its fields are in", () => {

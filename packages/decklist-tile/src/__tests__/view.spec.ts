@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { lint, parseArena } from "@mtgkit/arena";
 import { importArena } from "@mtgkit/arena/deck";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../catalogue.ts";
 import {
@@ -32,6 +33,9 @@ const deck = importArena(
   catalogue,
   "2026-12-10T22:00:00.000Z"
 );
+
+// Deck records made up from the lexicon, where a test needs one the fixtures do not have.
+const records = mocks();
 
 // A card as the catalogue has one, with only what the mana it makes is counted from.
 const made = (
@@ -291,14 +295,12 @@ describe("the pictures of a deck", () => {
         ...deck,
         slots: [
           ...deck.slots,
-          {
-            card: {
-              $type: "dev.mtgkit.test.defs#cardRef",
-              name: "Narset, Parter of Veils"
-            },
+          // A commander known by its name alone, with whatever else a slot may say.
+          records.slot({
+            card: records.cardRef({ name: "Narset, Parter of Veils" }),
             quantity: 1,
             section: "commander"
-          }
+          })
         ]
       },
       catalogue
