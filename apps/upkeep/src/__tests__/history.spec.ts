@@ -169,8 +169,7 @@ describe("a deck gone back to a version", () => {
 
 const alice = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const cid = "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a";
-const address = (key: string, repo = alice): string =>
-  `at://${repo}/${DECK_VERSION}/${key}`;
+const address = (key: string): string => `at://${alice}/${DECK_VERSION}/${key}`;
 
 const version = (
   key: string,
@@ -182,7 +181,7 @@ const version = (
   version: {
     $type: DECK_VERSION,
     deck: "3mcdeck",
-    parents: parents.map((uri) => ({ uri, cid })),
+    parents: parents.map((rkey) => ({ rkey, cid })),
     ...phoenix,
     createdAt: `2026-12-2${key}T09:00:00.000Z`,
     ...more
@@ -193,18 +192,17 @@ describe("a deck's history, as its page lists it", () => {
   it("says of each version when it was saved, what its owner said of it and what it changed, and which the deck is at", () => {
     const history = historyOf(
       [
-        version("3", [address("2")], {
+        version("3", ["2"], {
           message: "Back to four Opt",
           name: "Phoenix"
         }),
-        version("2", [address("1")], {
+        version("2", ["1"], {
           name: "Phoenix",
           slots: [card("Arclight Phoenix", 4)]
         }),
         version("1", [])
       ],
-      address("3"),
-      true
+      { head: "3", copied: false, whole: true }
     );
 
     expect(history).toEqual([
@@ -258,14 +256,13 @@ describe("a deck's history, as its page lists it", () => {
   it("compares a version with the one it was made from, and not the one listed after it", () => {
     const [second, first] = historyOf(
       [
-        version("3", [address("1")], {
+        version("3", ["1"], {
           slots: [...phoenix.slots, card("Consider", 4)]
         }),
-        version("2", [address("1")], { slots: [card("Arclight Phoenix", 4)] }),
+        version("2", ["1"], { slots: [card("Arclight Phoenix", 4)] }),
         version("1", [])
       ],
-      address("3"),
-      true
+      { head: "3", copied: false, whole: true }
     );
 
     expect(second?.changes).toEqual({
@@ -276,39 +273,46 @@ describe("a deck's history, as its page lists it", () => {
     expect(first?.changes?.removed).toHaveLength(2);
   });
 
-  // A copy's first version was made from a record in someone else's repository, or from another deck of its owner's: it is where this deck began, as a copy, and not a change to anything here.
-  it("says a copy's first version was made from something elsewhere", () => {
-    const theirs = historyOf(
-      [version("1", [address("9", "did:plc:z72i7hdynmk6r22z27h6tvur")])],
-      address("1"),
-      true
-    );
-    const ownOtherDeck = historyOf(
-      [version("1", [address("0")])],
-      address("1"),
-      true
-    );
-    // Whatever was read of this repository, a record in another one is not a version of this deck that was not read.
-    const theirsCutShort = historyOf(
-      [version("1", [address("9", "did:plc:z72i7hdynmk6r22z27h6tvur")])],
-      address("1"),
-      false
-    );
+  // A version names only versions of its own deck, so that it is the same record wherever the deck is kept. That a deck is a copy is the deck's own to say, and its first version is then where it began as a copy, and not a deck first saved from nothing.
+  it("says a copy's first version was made from something elsewhere, on the deck's word that it is a copy", () => {
+    const copy = historyOf([version("1", [])], {
+      head: "1",
+      copied: true,
+      whole: true
+    });
+    // A copy of another of its owner's decks, saved when a copy's first version named what it was copied from: read to the end, that is no version of this deck, and is what the copy was made from.
+    const ownOtherDeck = historyOf([version("1", ["0"])], {
+      head: "1",
+      copied: true,
+      whole: true
+    });
 
-    expect([
-      theirs[0]?.from,
-      ownOtherDeck[0]?.from,
-      theirsCutShort[0]?.from
-    ]).toEqual(["elsewhere", "elsewhere", "elsewhere"]);
+    expect([copy[0]?.from, ownOtherDeck[0]?.from]).toEqual([
+      "elsewhere",
+      "elsewhere"
+    ]);
+  });
+
+  // Every version was read, the deck is no copy, and the version one was made from is not among them: another tool deleted it. Said to be further back than was read, it would be looked for; said to be the deck's beginning, the history would begin where it does not.
+  it("says the version before is gone, where all were read and it is not there", () => {
+    const [oldest] = historyOf([version("2", ["1"])], {
+      head: "2",
+      copied: false,
+      whole: true
+    });
+
+    expect(oldest).toMatchObject({ from: "gone" });
+    expect(oldest).not.toHaveProperty("changes");
   });
 
   // The repository has more versions than were read, and the oldest one read was made from one that was not. It is not the deck's beginning, nor a copy of anything: saying either would be saying what is not known.
   it("says the version before was not read, where the history was cut short", () => {
-    const [oldest] = historyOf(
-      [version("2", [address("1")])],
-      address("2"),
-      false
-    );
+    // A copy's too: what it was copied from is not what was not read.
+    const [oldest] = historyOf([version("2", ["1"])], {
+      head: "2",
+      copied: true,
+      whole: false
+    });
 
     expect(oldest).toMatchObject({ from: "unread" });
     expect(oldest).not.toHaveProperty("changes");

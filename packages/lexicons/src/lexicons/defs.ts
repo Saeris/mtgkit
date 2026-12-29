@@ -7,6 +7,7 @@ import {
   id,
   knownValues,
   object,
+  recordKey,
   toLexicon,
   uri
 } from "@saeris/valicon";
@@ -19,6 +20,27 @@ export const strongRef = v.pipe(
     cid: v.pipe(v.string(), cid())
   }),
   v.description("A record as it was at one moment.")
+);
+
+/**
+ * One version of a deck (a dev.mtgkit.test.deckVersion record), named from that deck's own records: by its record key and the CID of what is there. Where it is is not said, because it is wherever the record naming it is: the same repository, or the same space.
+ *
+ * An address would say where, and a deck is not always in one place. Kept from everyone, it is in a space, and its address there is another; made public, it is in the repository again. A deck whose records named one another by address would have to be written again on every move, each version with a new CID, since what a version was made from is part of it. Named by key, the records are the same in either place, to the byte, and so are their CIDs.
+ */
+export const versionRef = v.pipe(
+  object("dev.mtgkit.test.defs#versionRef", {
+    rkey: v.pipe(
+      v.string(),
+      recordKey(),
+      v.description(
+        "The record key of the dev.mtgkit.test.deckVersion, which is in the same repository or space as the record that names it."
+      )
+    ),
+    cid: v.pipe(v.string(), cid())
+  }),
+  v.description(
+    "One version of a deck as it was, named from the deck's own records: its record key, and the CID of what was there."
+  )
 );
 
 // Scryfall ids are UUIDs written out: exactly 36 bytes. The shape is checked by codecs, not here, so that this schema accepts exactly what the published Lexicon accepts (SPEC.md §4.10, limitation 1).
@@ -257,7 +279,8 @@ export const document = toLexicon(
     section,
     format,
     tool,
-    provenance
+    provenance,
+    versionRef
   },
   { description: "Shared definitions for Magic: The Gathering records." }
 );

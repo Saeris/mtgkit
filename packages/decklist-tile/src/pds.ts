@@ -17,7 +17,8 @@ import {
   deck as deckSchema,
   deckVersion as versionSchema,
   type Deck,
-  type DeckVersion
+  type DeckVersion,
+  type VersionRef
 } from "@mtgkit/lexicons";
 import * as v from "valibot";
 import type { Tile } from "./tile.ts";
@@ -120,6 +121,45 @@ const located = (
   return { home: homeOf(did, space), collection, rkey };
 };
 
+// A record's key, which is the last part of its address wherever it is.
+const keyOf = (uri: string): string => uri.slice(uri.lastIndexOf("/") + 1);
+
+// One of a deck's own versions as a record's address and CID say it, which is what writing one answers with.
+const versionAt = ({ uri, cid }: StrongRef): VersionRef => ({
+  rkey: keyOf(uri),
+  cid
+});
+
+// A deck's own version as records named it before they named it by key: by its address. Such records are still in people's repositories, and are never written again as they are.
+const byAddress = v.object({ uri: v.string(), cid: v.string() });
+const headByAddress = v.looseObject({ head: byAddress });
+const parentsByAddress = v.looseObject({ parents: v.array(v.unknown()) });
+
+/** A deck's record as it is read, with the version it is at named by key where the record names it by address, as records written before December 2026's end do. The key is the end of the address, and the version is where the deck is. */
+const asDeck = (value: unknown): unknown =>
+  v.is(headByAddress, value)
+    ? { ...value, head: versionAt(value.head) }
+    : value;
+
+/**
+ * A version's record as it is read, with what it was made from named by key where the record names it by address. Then a deck's own versions were named so, and so was what a copy's first version was copied from, which is not a version of the deck: of those, the ones that are versions in `did`'s own records are kept, by key, and the rest, in someone else's, are left to the deck's record to say (`forkedFrom`).
+ */
+const asVersion = (value: unknown, did: string): unknown =>
+  v.is(parentsByAddress, value)
+    ? {
+        ...value,
+        parents: value.parents.flatMap((parent): unknown[] => {
+          if (!v.is(byAddress, parent)) {
+            return [parent];
+          }
+          const from = placeOf(parent.uri);
+          return from.did === did && from.collection === DECK_VERSION
+            ? [versionAt(parent)]
+            : [];
+        })
+      }
+    : value;
+
 /** A PDS as anyone reads it: records are public, so reading them needs no session. `origin` is the PDS's, such as `https://bsky.social`. */
 export const reader =
   (origin: string, request: Request = async (input) => fetch(input)): Handler =>
@@ -185,6 +225,22 @@ const query = async (
   answer(
     await handle(`/xrpc/${method}?${String(new URLSearchParams(params))}`),
     method
+  );
+
+// A record as its PDS has it, unread, with its CID.
+const recordOf = async (
+  handle: Handler,
+  home: Home,
+  collection: string,
+  rkey: string
+): Promise<{ value: unknown; cid: string }> =>
+  v.parse(
+    v.object({ value: v.unknown(), cid: v.string() }),
+    await query(handle, `${home.methods}.getRecord`, {
+      ...home.where,
+      collection,
+      rkey
+    })
   );
 
 /** Signs in with a password, an app password included. */
@@ -312,21 +368,23 @@ const keepVersion = async (
   account: Session,
   rkey: string,
   deck: Content,
-  parents: StrongRef[],
+  parents: VersionRef[],
   at: string,
   message?: string
-): Promise<StrongRef> =>
-  createRecord(
-    account,
-    DECK_VERSION,
-    v.parse(versionSchema, {
-      $type: DECK_VERSION,
-      deck: rkey,
-      parents,
-      ...contentOf(deck),
-      ...(message === undefined || message === "" ? {} : { message }),
-      createdAt: at
-    })
+): Promise<VersionRef> =>
+  versionAt(
+    await createRecord(
+      account,
+      DECK_VERSION,
+      v.parse(versionSchema, {
+        $type: DECK_VERSION,
+        deck: rkey,
+        parents,
+        ...contentOf(deck),
+        ...(message === undefined || message === "" ? {} : { message }),
+        createdAt: at
+      })
+    )
   );
 
 /**
@@ -347,7 +405,7 @@ export const saveDeck = async (
     account,
     rkey,
     checked,
-    forkedFrom === undefined ? [] : [forkedFrom],
+    [],
     checked.createdAt,
     message
   );
@@ -363,10 +421,17 @@ export const saveDeck = async (
 export const originOf = (
   uri: string,
   { deck, cid }: { deck: Deck; cid: string }
-): StrongRef =>
-  deck.head === undefined
-    ? { uri, cid }
-    : { uri: deck.head.uri, cid: deck.head.cid };
+): StrongRef => {
+  if (deck.head === undefined) {
+    return { uri, cid };
+  }
+  // The version is where the deck is, and a copy is somewhere else: what the copy names is the version's address.
+  const { did, space } = placeOf(uri);
+  return {
+    uri: recordAt(did, DECK_VERSION, deck.head.rkey, space),
+    cid: deck.head.cid
+  };
+};
 
 /** Reads a deck record back, from the PDS that holds it, with the version read: its CID, which a change made from what was read names (`updateDeck`'s `from`). Reading a deck in a repository needs no session: records there are public, so reader() will do. One in a space (an `at:space/…` address) is read by whoever its policy lets in, so `handle` is theirs. */
 export const readDeckVersion = async (
@@ -374,15 +439,8 @@ export const readDeckVersion = async (
   uri: string
 ): Promise<{ deck: Deck; cid: string }> => {
   const { home, collection, rkey } = located(uri);
-  const { value, cid } = v.parse(
-    v.object({ value: deckSchema, cid: v.string() }),
-    await query(handle, `${home.methods}.getRecord`, {
-      ...home.where,
-      collection,
-      rkey
-    })
-  );
-  return { deck: value, cid };
+  const { value, cid } = await recordOf(handle, home, collection, rkey);
+  return { deck: v.parse(deckSchema, asDeck(value)), cid };
 };
 
 /** Reads a deck record back, from the PDS that holds it, as `readDeckVersion` does. */
@@ -406,14 +464,9 @@ export const updateDeck = async (
   { from, message }: { from?: string; message?: string } = {}
 ): Promise<StrongRef & { changed: boolean }> => {
   const home = homeOf(account.did, account.space);
-  const { value, cid } = v.parse(
-    v.object({ value: deckSchema, cid: v.string() }),
-    await query(account.handle, `${home.methods}.getRecord`, {
-      ...home.where,
-      collection: DECK,
-      rkey
-    })
-  );
+  const read = await recordOf(account.handle, home, DECK, rkey);
+  const { cid } = read;
+  const value = v.parse(deckSchema, asDeck(read.value));
   // Refused here as a PDS would refuse it, when the deck is no longer the version the change was made from: not every PDS checks `swapRecord` (Cirrus, which Terrarium runs, writes whatever it is sent), and none does for a deck in a space.
   if (from !== undefined && from !== cid) {
     throw new PdsError(
@@ -435,17 +488,10 @@ export const updateDeck = async (
       account,
       rkey,
       value,
-      value.forkedFrom === undefined ? [] : [value.forkedFrom],
+      [],
       value.updatedAt ?? value.createdAt
     ));
-  const head = await keepVersion(
-    account,
-    rkey,
-    next,
-    [{ uri: was.uri, cid: was.cid }],
-    now,
-    message
-  );
+  const head = await keepVersion(account, rkey, next, [was], now, message);
   const reference = v.parse(
     strongRef,
     await procedure(account.handle, `${home.methods}.putRecord`, {
@@ -522,7 +568,7 @@ export const listDecks = async (
   const page = async (cursor?: string): Promise<ListedDeck[]> => {
     const { records, cursor: next } = await pageOf(handle, home, DECK, cursor);
     const decks = records.map(({ uri, cid, value }): ListedDeck => {
-      const parsed = v.safeParse(deckSchema, value);
+      const parsed = v.safeParse(deckSchema, asDeck(value));
       return parsed.success ? { uri, cid, deck: parsed.output } : { uri, cid };
     });
     return next === undefined || records.length === 0
@@ -536,40 +582,40 @@ export interface ListedVersion extends StrongRef {
   version: DeckVersion;
 }
 
-/**
- * The versions of a deck, the last saved first, with whether that is all of them. A repository keeps every deck's versions in one collection, so the collection is read, a hundred records to a request, until the deck's first version is met (it was made from nothing, or from a record somewhere else, and nothing of the deck is older) or there are no more. `pages` is as many requests as the reading may make: a repository with more versions than that answers with the newest of the deck's, and `whole` says the oldest may be missing. Reading a repository needs no session. With `space`, the deck is the one in that space, whose versions are there with it.
- */
-export const listVersions = async (
+// A version as it is listed, and as its PDS has it, to the byte: what a move writes again somewhere else.
+interface KeptVersion extends ListedVersion {
+  value: unknown;
+}
+
+// The versions of a deck in one place, the last saved first, with whether that is all of them (`listVersions`).
+const versionsOf = async (
   handle: Handler,
-  repo: string,
+  home: Home,
+  did: string,
   rkey: string,
-  { pages = 10, space }: { pages?: number; space?: string | undefined } = {}
-): Promise<{ versions: ListedVersion[]; whole: boolean }> => {
-  const home = homeOf(repo, space);
-  // Where the deck's own versions are: a parent anywhere else is what the deck was copied from.
-  const here = home.uri(DECK_VERSION, "");
-  const first = ({ parents }: DeckVersion): boolean =>
-    parents.every(({ uri }) => !uri.startsWith(here));
+  pages: number
+): Promise<{ versions: KeptVersion[]; whole: boolean }> => {
   const page = async (
     left: number,
     cursor?: string
-  ): Promise<{ versions: ListedVersion[]; whole: boolean }> => {
+  ): Promise<{ versions: KeptVersion[]; whole: boolean }> => {
     const { records, cursor: next } = await pageOf(
       handle,
       home,
       DECK_VERSION,
       cursor
     );
-    const versions = records.flatMap(({ uri, cid, value }): ListedVersion[] => {
-      const parsed = v.safeParse(versionSchema, value);
+    const versions = records.flatMap(({ uri, cid, value }): KeptVersion[] => {
+      const parsed = v.safeParse(versionSchema, asVersion(value, did));
       return parsed.success && parsed.output.deck === rkey
-        ? [{ uri, cid, version: parsed.output }]
+        ? [{ uri, cid, value, version: parsed.output }]
         : [];
     });
     if (
       next === undefined ||
       records.length === 0 ||
-      versions.some(({ version }) => first(version))
+      // A deck's first version was made from none of its others.
+      versions.some(({ version }) => version.parents.length === 0)
     ) {
       return { versions, whole: true };
     }
@@ -582,25 +628,96 @@ export const listVersions = async (
   return page(pages);
 };
 
+/**
+ * The versions of a deck, the last saved first, with whether that is all of them. A repository keeps every deck's versions in one collection, so the collection is read, a hundred records to a request, until the deck's first version is met (it was made from nothing, or from a record somewhere else, and nothing of the deck is older) or there are no more. `pages` is as many requests as the reading may make: a repository with more versions than that answers with the newest of the deck's, and `whole` says the oldest may be missing. Reading a repository needs no session. With `space`, the deck is the one in that space, whose versions are there with it.
+ */
+export const listVersions = async (
+  handle: Handler,
+  repo: string,
+  rkey: string,
+  { pages = 10, space }: { pages?: number; space?: string | undefined } = {}
+): Promise<{ versions: ListedVersion[]; whole: boolean }> => {
+  const { versions, whole } = await versionsOf(
+    handle,
+    homeOf(repo, space),
+    repo,
+    rkey,
+    pages
+  );
+  return {
+    versions: versions.map(({ uri, cid, version }) => ({ uri, cid, version })),
+    whole
+  };
+};
+
 /** Reads one version of a deck, from the PDS that holds it, with its CID. Reading one in a repository needs no session; one in a space is read as `readDeckVersion` reads a deck there. */
 export const readVersion = async (
   handle: Handler,
   uri: string
 ): Promise<ListedVersion> => {
+  const { did } = placeOf(uri);
   const { home, collection, rkey } = located(uri);
-  const { value, cid } = v.parse(
-    v.object({ value: versionSchema, cid: v.string() }),
-    await query(handle, `${home.methods}.getRecord`, {
-      ...home.where,
-      collection,
-      rkey
-    })
-  );
-  return { uri, cid, version: value };
+  const { value, cid } = await recordOf(handle, home, collection, rkey);
+  return { uri, cid, version: v.parse(versionSchema, asVersion(value, did)) };
 };
 
 // As many writes as a PDS takes in one call.
 const WRITES = 200;
+
+// One write of several made at once, as the place it is made in names it.
+const writeOf = (
+  home: Home,
+  kind: "create" | "delete",
+  collection: string,
+  rkey: string,
+  value?: unknown
+): Record<string, unknown> => ({
+  $type: `${home.methods}.applyWrites#${kind}`,
+  collection,
+  rkey,
+  ...(value === undefined ? {} : { value })
+});
+
+const applied = v.object({
+  results: v.optional(v.array(v.object({ cid: v.optional(v.string()) })))
+});
+
+// Several writes to one place, as many to a call as a PDS takes, each call whole or not at all. Answers with the CID of what each write left, in their order, where the PDS says.
+const apply = async (
+  handle: Handler,
+  home: Home,
+  writes: ReadonlyArray<Record<string, unknown>>
+): Promise<Array<string | undefined>> => {
+  const cids: Array<string | undefined> = [];
+  for (let from = 0; from < writes.length; from += WRITES) {
+    const calls = writes.slice(from, from + WRITES);
+    // One after another: what comes first is what the rest are of.
+    // oxlint-disable-next-line no-await-in-loop
+    const { results = [] } = v.parse(
+      applied,
+      // oxlint-disable-next-line no-await-in-loop
+      await procedure(handle, `${home.methods}.applyWrites`, {
+        ...home.where,
+        writes: calls
+      })
+    );
+    cids.push(...calls.map((_, index) => results[index]?.cid));
+  }
+  return cids;
+};
+
+// A deck and the versions of it at these keys, deleted from one place: the deck in the first call, and what follows it is only more of its versions.
+const remove = async (
+  handle: Handler,
+  home: Home,
+  rkey: string,
+  versions: readonly string[]
+): Promise<void> => {
+  await apply(handle, home, [
+    writeOf(home, "delete", DECK, rkey),
+    ...versions.map((key) => writeOf(home, "delete", DECK_VERSION, key))
+  ]);
+};
 
 /** Deletes a deck, by its record key (the last part of its URI), and every version of it: a deck's history is the deck's, and left behind it would be records that nothing shows and their owner could not find to delete. The deck and its versions go in one write, all of it or none, where there are no more of them than a PDS takes in one. A copy someone made of the deck is theirs, and stays: what it says it was copied from is then no longer there. */
 export const deleteDeck = async (
@@ -608,27 +725,149 @@ export const deleteDeck = async (
   rkey: string
 ): Promise<void> => {
   const home = homeOf(account.did, account.space);
-  const { versions } = await listVersions(account.handle, account.did, rkey, {
-    space: account.space
-  });
-  const writes = [
-    { collection: DECK, rkey },
-    ...versions.map(({ uri }) => ({
-      collection: DECK_VERSION,
-      rkey: uri.slice(uri.lastIndexOf("/") + 1)
-    }))
-  ].map((write) => ({
-    $type: `${home.methods}.applyWrites#delete`,
-    ...write
-  }));
-  for (let from = 0; from < writes.length; from += WRITES) {
-    // One after another: the deck is in the first, and what follows it is only more of its versions.
-    // oxlint-disable-next-line no-await-in-loop
-    await procedure(account.handle, `${home.methods}.applyWrites`, {
-      ...home.where,
-      writes: writes.slice(from, from + WRITES)
+  const { versions } = await versionsOf(
+    account.handle,
+    home,
+    account.did,
+    rkey,
+    10
+  );
+  await remove(
+    account.handle,
+    home,
+    rkey,
+    versions.map(({ uri }) => keyOf(uri))
+  );
+};
+
+/** A deck that could not be moved, with nothing lost: it is still where it was. `code` says why: `history` when it has more versions than a move reads, `differs` when the other place already has a version of it that is not the same. */
+export class MoveError extends Error {
+  override readonly name = "MoveError";
+  readonly code: "history" | "differs";
+
+  constructor(code: "history" | "differs", message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+// How far back a move reads for a deck's versions: a hundred to a request.
+const MOVED = 20;
+
+/**
+ * Moves a deck, with every version of it, between the account's repository and a space, or from one space to another: to `to`, the address of a space (which is to be there already, `openSpace`), or to the repository where `to` is undefined. The session says where the deck is (`inSpace`). The deck keeps its record key and so does each version, and since they name one another by key every record is written as it was read, to the byte, with the CID it had: nothing of the history changes, and a move back is the same records again.
+ *
+ * It is written where it is going first, and only then deleted where it was, so that a move that fails leaves the deck in one place or in both and never in neither. In both, the deck is its owner's to move again, which finishes the move: what is already there and the same is left, and the deck's record is written over.
+ *
+ * What a deck was copied from (`forkedFrom`) is an address, and an address in a space says that a record is there. Written to the repository, where anyone reads it, it would say so to everyone: so a deck made public forgets what it was copied from where that is in a space, and `forgot` says that it did. Its CID is then another: `was` is the CID of the deck's record as it was read where it was, for whoever holds that one to know theirs is the deck that moved.
+ *
+ * Throws a `MoveError` and moves nothing when the deck has more versions than are read (two thousand records of the account's versions, of all its decks), or when a version already at the destination is not the version of that key being moved.
+ */
+export const moveDeck = async (
+  account: Session,
+  rkey: string,
+  to: string | undefined
+): Promise<StrongRef & { forgot: boolean; was: string }> => {
+  const from = homeOf(account.did, account.space);
+  const dest = homeOf(account.did, to);
+  const { value, cid } = await recordOf(account.handle, from, DECK, rkey);
+  const uri = dest.uri(DECK, rkey);
+  if (uri === from.uri(DECK, rkey)) {
+    return { uri, cid, forgot: false, was: cid };
+  }
+  const { forkedFrom, ...rest } = v.parse(
+    v.looseObject({ forkedFrom: v.optional(byAddress) }),
+    value
+  );
+  const forgot =
+    to === undefined &&
+    forkedFrom !== undefined &&
+    placeOf(forkedFrom.uri).space !== undefined;
+  const record = forgot ? rest : value;
+  const kept = await versionsOf(account.handle, from, account.did, rkey, MOVED);
+  if (!kept.whole) {
+    throw new MoveError(
+      "history",
+      "The deck has more versions than can be moved at once."
+    );
+  }
+  // The oldest first, so that whatever part of them is landed is a history from its start.
+  const versions = kept.versions.toReversed();
+  const creates = versions.map(({ uri: at, value: as }) =>
+    writeOf(dest, "create", DECK_VERSION, keyOf(at), as)
+  );
+  // What the destination has of the deck's versions, by key.
+  const there = async (): Promise<Map<string, string>> =>
+    new Map(
+      (
+        await versionsOf(account.handle, dest, account.did, rkey, MOVED)
+      ).versions.map((each) => [keyOf(each.uri), each.cid])
+    );
+  // Every version is at the destination as it was, or the move goes no further: a deck whose history is not what it names is no deck to delete the first copy of.
+  const same = (cids: ReadonlyArray<string | undefined>): void => {
+    if (versions.some(({ cid: was }, index) => cids[index] !== was)) {
+      throw new MoveError(
+        "differs",
+        "A version of the deck is already there, and is not the same."
+      );
+    }
+  };
+  let landed: Array<string | undefined>;
+  let reference: StrongRef | undefined;
+  try {
+    // The versions and the deck together: a deck that has never been at the destination is there whole, or not at all.
+    landed = await apply(account.handle, dest, [
+      ...creates,
+      writeOf(dest, "create", DECK, rkey, record)
+    ]);
+    const made = landed.at(-1);
+    reference = made === undefined ? undefined : { uri, cid: made };
+  } catch (error) {
+    if (!(error instanceof PdsError) || error.status >= 500) {
+      throw error;
+    }
+    // Refused, as a create of what is there already is: some of the deck is at the destination, from a move that did not finish. What is there and the same is left, and the rest is landed.
+    const had = await there();
+    // Before anything more is written: what is there and is not the same is not written past.
+    same(versions.map(({ uri: at, cid: was }) => had.get(keyOf(at)) ?? was));
+    const missing = creates.filter((_, index) => {
+      const version = versions[index];
+      return version !== undefined && !had.has(keyOf(version.uri));
+    });
+    const made = await apply(account.handle, dest, missing);
+    let next = 0;
+    landed = versions.map(({ uri: at }) => {
+      const has = had.get(keyOf(at));
+      if (has !== undefined) {
+        return has;
+      }
+      next += 1;
+      return made[next - 1];
     });
   }
+  // A PDS that does not say what a write left is asked what is there.
+  if (versions.some((_, index) => landed[index] === undefined)) {
+    const has = await there();
+    landed = versions.map(({ uri: at }) => has.get(keyOf(at)));
+  }
+  same(landed);
+  // Written over what is there, where the deck could not be made: the deck being moved is the deck.
+  reference ??= v.parse(
+    strongRef,
+    await procedure(account.handle, `${dest.methods}.putRecord`, {
+      ...dest.where,
+      collection: DECK,
+      rkey,
+      record
+    })
+  );
+  await remove(
+    account.handle,
+    from,
+    rkey,
+    versions.map(({ uri: at }) => keyOf(at))
+  );
+  return { ...reference, forgot, was: cid };
 };
 
 export interface PublishedTile extends StrongRef {

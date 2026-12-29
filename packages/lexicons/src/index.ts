@@ -14,7 +14,8 @@ import {
   document as defsDocument,
   type cardRef,
   type printingRef,
-  type strongRef
+  type strongRef,
+  type versionRef
 } from "./lexicons/defs.ts";
 
 export { deck, slot } from "./lexicons/deck.ts";
@@ -34,12 +35,14 @@ export {
   sections,
   strongRef,
   tool,
-  tools
+  tools,
+  versionRef
 } from "./lexicons/defs.ts";
 
 export type Deck = v.InferOutput<typeof deck>;
 export type DeckVersion = v.InferOutput<typeof deckVersion>;
 export type StrongRef = v.InferOutput<typeof strongRef>;
+export type VersionRef = v.InferOutput<typeof versionRef>;
 export type Slot = v.InferOutput<typeof slot>;
 export type PrintingRef = v.InferOutput<typeof printingRef>;
 export type CardRef = v.InferOutput<typeof cardRef>;

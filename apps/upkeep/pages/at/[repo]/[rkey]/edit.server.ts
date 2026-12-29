@@ -1,6 +1,7 @@
 import { importArena } from "@mtgkit/arena/deck";
 import {
   PdsError,
+  placeOf,
   readDeckVersion,
   recordAt,
   updateDeck,
@@ -73,6 +74,10 @@ export const loader = defineHandler(async (c) => {
     rkey,
     cid,
     visibility,
+    // Whether the deck was copied from one only its owner can see, which it would no longer name once made public (pages/decks/_move.tsx).
+    hidden:
+      deck.forkedFrom !== undefined &&
+      placeOf(deck.forkedFrom.uri).space !== undefined,
     name: deck.name ?? "",
     slots: deck.slots,
     // The format the deck says it is for, or none.

@@ -54,13 +54,13 @@
           },
           "head": {
             "type": "ref",
-            "ref": "com.atproto.repo.strongRef",
-            "description": "The dev.mtgkit.test.deckVersion record that is the deck as it is now. A deck written without its history has none."
+            "ref": "dev.mtgkit.test.defs#versionRef",
+            "description": "The dev.mtgkit.test.deckVersion record that is the deck as it is now, in the same repository or space as the deck. A deck written without its history has none."
           },
           "forkedFrom": {
             "type": "ref",
             "ref": "com.atproto.repo.strongRef",
-            "description": "What the deck was copied from, in whichever repository that is: a version of another deck, or that deck's own record where it had no versions. Written once, when the deck is made."
+            "description": "What the deck was copied from, wherever that is: a version of another deck, or that deck's own record where it had no versions. Written when the deck is made. It is taken away where it would say where a record that is not public is, as when a copy of a private deck is made public."
           },
           "createdAt": {
             "type": "string",

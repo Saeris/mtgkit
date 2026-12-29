@@ -219,6 +219,25 @@
           "description": "When it was imported."
         }
       }
+    },
+    "versionRef": {
+      "type": "object",
+      "description": "One version of a deck as it was, named from the deck's own records: its record key, and the CID of what was there.",
+      "required": [
+        "rkey",
+        "cid"
+      ],
+      "properties": {
+        "rkey": {
+          "type": "string",
+          "format": "record-key",
+          "description": "The record key of the dev.mtgkit.test.deckVersion, which is in the same repository or space as the record that names it."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid"
+        }
+      }
     }
   }
 }

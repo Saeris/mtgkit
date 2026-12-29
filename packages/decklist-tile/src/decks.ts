@@ -26,6 +26,8 @@ export {
   deleteDeck,
   listDecks,
   listVersions,
+  MoveError,
+  moveDeck,
   originOf,
   inSpace,
   openSpace,

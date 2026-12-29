@@ -3,10 +3,14 @@ import {
   contentOf,
   deleteDeck,
   inSpace,
+  MoveError,
+  moveDeck,
+  openSpace,
+  placeOf,
   saveDeck
 } from "@mtgkit/decklist-tile/decks";
 import { tint } from "@mtgkit/decklist-tile/view";
-import { DECK } from "@mtgkit/lexicons";
+import { DECK, DECKBOX, PERSONAL } from "@mtgkit/lexicons";
 import { HTTPException } from "hono/http-exception";
 import * as v from "valibot";
 import {
@@ -19,6 +23,7 @@ import { everyone, ratings, tiles } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
 import { declaredOf, playedIn } from "../../../src/legality.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
+import { absent, deleteHidden, personal } from "../../../src/private.ts";
 import { findDeck, readPublicDeck } from "../../../src/public-deck.ts";
 import { ratedBy } from "../../../src/rated-by.ts";
 import { deckAt, rate } from "../../../src/rating.ts";
@@ -103,8 +108,16 @@ export const loader = defineHandler(async (c) => {
     visibility,
     // The version shown and when it was saved, where the page is of the deck as it was.
     at: asOf === undefined ? null : { key: at ?? "", saved: asOf },
-    // What the deck was copied from, where it is a copy, with the deck that was, where it could still be read.
-    forked: forked === undefined ? null : { source: forked.source ?? null },
+    // What the deck was copied from, where it is a copy, with the deck that was, where it could still be read; and whether that is a deck only its owner can see, which a deck made public would no longer name.
+    forked:
+      forked === undefined
+        ? null
+        : {
+            source: forked.source ?? null,
+            hidden:
+              deck.forkedFrom !== undefined &&
+              placeOf(deck.forkedFrom.uri).space !== undefined
+          },
     createdAt: deck.createdAt,
     updatedAt: deck.updatedAt,
     // The format the record says the deck is for, which its Discord embed names.
@@ -277,9 +290,68 @@ export const actions = {
     { reload: false }
   ),
 
+  // The deck made one only its owner can see, or one anyone can: moved, with its whole history, between its owner's repository and their space (src/private.ts), as the records they were. Its address here is the same, and to everyone else is from then on a deck that is not there, or one that is. Nothing is lost by a move that fails: the deck is written where it is going before it is deleted where it was (`moveDeck`).
+  // What a deck was copied from is not told to everyone where that is a private deck: the deck made public no longer says, and the answer says that it does not (`forgot`).
+  move: definePageAction(
+    defineHandler.withValidator({
+      body: v.object({ to: v.picklist(["public", "private"]) })
+    })(async (c, { body: { to } }) => {
+      if (c.get("account")?.privately !== true) {
+        throw new HTTPException(403, {
+          message:
+            "This app has not been given leave to keep private decks for your account."
+        });
+      }
+      const { account, rkey, visibility } = await placedDeck(c);
+      let moved;
+      try {
+        if (to === "private" && visibility === "public") {
+          // The space is made by whoever first has something to keep in it.
+          await openSpace(account, DECKBOX, PERSONAL);
+        }
+        moved = await moveDeck(
+          account,
+          rkey,
+          to === "private" ? personal(account.did) : undefined
+        );
+      } catch (error) {
+        if (absent(error)) {
+          throw new HTTPException(404, {
+            message: "That deck is no longer there."
+          });
+        }
+        if (error instanceof MoveError) {
+          throw new HTTPException(409, {
+            message:
+              error.code === "history"
+                ? "This deck has a longer history than can be moved at once, so it was left as it is."
+                : "Another deck is already kept under this one's key where it was going, so it was left as it is."
+          });
+        }
+        throw error;
+      }
+      // The list of everyone's decks reads the account again, and the deck's tile is made or taken away: a private deck is in no list and has no tile.
+      await everyone.changed(account.did);
+      await tiles.changed(c.get("account"), rkey);
+      return {
+        visibility: to,
+        // The version of the deck's record that was moved, and the one that is there now: the same, unless the deck no longer says what it was copied from.
+        was: moved.was,
+        cid: moved.cid,
+        forgot: moved.forgot
+      };
+    }),
+    // Answered with how it went: the page asks for itself again once it has been told (pages/decks/_move.tsx).
+    { reload: false }
+  ),
+
   delete: defineHandler(async (c) => {
     const { account, rkey, visibility } = await placedDeck(c);
     await deleteDeck(account, rkey);
+    // A deck that a move left in both places is deleted from both (src/private.ts).
+    if (visibility === "public" && c.get("account")?.privately === true) {
+      await deleteHidden(account, rkey);
+    }
     // A private deck was in nobody's list and had no tile.
     if (visibility === "public") {
       await everyone.changed(account.did);

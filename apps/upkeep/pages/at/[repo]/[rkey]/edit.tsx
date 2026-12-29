@@ -89,6 +89,7 @@ import {
 import { Finder, useFinderKeys } from "../../../decks/_gallery";
 import { useKept } from "../../../decks/_kept";
 import { Hands } from "../../../decks/_hands";
+import { Move } from "../../../decks/_move";
 import { Deck, Drawn, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
 import form from "../../../decks/new.module.css";
@@ -225,6 +226,8 @@ type Change =
   | { type: "redo" }
   | { type: "cards"; more: readonly Card[] }
   | { type: "dismiss" }
+  /** The deck was moved to where only its owner sees it, or back (pages/decks/_move.tsx): the version of its record that was moved, and the one that is there now. */
+  | { type: "moved"; was: string; cid: string }
   /** What the browser kept, once asked, and what was typed in the name's field before the page's script took over, which the draft does not have. */
   | { type: "asked"; base: Draft; kept?: Kept; typed?: string };
 
@@ -251,6 +254,10 @@ const reduce = (state: State, change: Change): State => {
   if (change.type === "dismiss") {
     const { brought: _, ...rest } = state;
     return rest;
+  }
+  if (change.type === "moved") {
+    // A move changes nothing of what the deck is, so a draft made from the version that was moved is made from the one that is there now. One made from any other is left as it is: the deck was changed elsewhere, and a save is still to be refused.
+    return state.from === change.was ? { ...state, from: change.cid } : state;
   }
   // What the browser kept, once asked: a draft that differs from the deck is the draft, and the person is told so.
   const { base, kept, typed } = change;
@@ -511,6 +518,7 @@ const Editor = ({
   rkey,
   cid,
   visibility,
+  hidden,
   name,
   slots,
   format,
@@ -554,6 +562,10 @@ const Editor = ({
     },
     []
   );
+
+  const rebase = useCallback((versions: { was: string; cid: string }) => {
+    dispatch({ type: "moved", ...versions });
+  }, []);
 
   // The browser is asked once for a draft it kept of this deck.
   useEffect(() => {
@@ -1450,9 +1462,18 @@ const Editor = ({
           <AsText record={record} codes={codes} names={names} onRead={read_} />
         </div>
         <div className={space.buttons}>
+          {/* Who may see the deck, where its state is said, and to change here as on its page: a deck begun from nothing is on this page before it is anything, and is made private here before it is. What is saved from here is saved where the deck is. */}
+          <Move
+            did={did}
+            rkey={rkey}
+            name={draft.name === "" ? "this deck" : draft.name}
+            value={visibility}
+            hidden={hidden}
+            end
+            next={`/at/${did}/${rkey}/edit`}
+            onMoved={rebase}
+          />
           <output className={space.state}>
-            {/* A deck only its owner can see says so where its state is said: what is saved from here is saved where only they read it. */}
-            {visibility === "private" ? "Private · " : null}
             {dirty ? "Unsaved changes" : "No changes"}
           </output>
           {dirty ? (

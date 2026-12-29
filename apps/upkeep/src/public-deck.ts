@@ -154,6 +154,8 @@ export interface Source {
  * What a deck says it was copied from (`forkedFrom`), read from the repository it is in: a version of a deck, which says which deck, or a deck's own record. Nothing, when it cannot be read in a few seconds: the account or the record is gone, or its server is not answering, and the copy's page is shown all the same.
  *
  * A copy of a private deck names a record in a space, which is read only for `viewer`, and only where the space is their own personal one: a private deck's copy is its owner's, and to anyone else what it was copied from is not there.
+ *
+ * A deck of the viewer's own that is no longer where the copy says is looked for where it may have been moved to, their repository or their space: the copy names the address it was copied from, for good, and its owner has since made the deck public, or private. To anyone else it is where it is said to be or it is not there.
  */
 export const sourceOf = async (
   ref: StrongRef,
@@ -182,15 +184,35 @@ export const sourceOf = async (
       did,
       ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle })
     };
-    if (collection === DECK) {
+    const named = async (
+      from: Handler,
+      uri: string
+    ): Promise<{ rkey: string; name: string }> => {
+      if (collection === DECK) {
+        return { rkey: key, name: (await readDeck(from, uri)).name ?? "" };
+      }
+      const { version } = await readVersion(from, uri);
+      return { rkey: version.deck, name: version.name ?? "" };
+    };
+    try {
+      return { ...who, ...(await named(read, ref.uri)) };
+    } catch (error) {
+      if (viewer?.did !== did || !absent(error)) {
+        throw error;
+      }
       return {
         ...who,
-        rkey: key,
-        name: (await readDeck(read, ref.uri)).name ?? ""
+        ...(await named(
+          viewer.handle,
+          recordAt(
+            did,
+            collection,
+            key,
+            space === undefined ? personal(did) : undefined
+          )
+        ))
       };
     }
-    const { version } = await readVersion(read, ref.uri);
-    return { ...who, rkey: version.deck, name: version.name ?? "" };
   } catch (error) {
     console.error(
       "what a deck was copied from could not be read",

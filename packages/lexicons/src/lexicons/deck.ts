@@ -1,6 +1,6 @@
 // dev.mtgkit.test.deck: one record per decklist, with its slots embedded (SPEC.md §4.2). A decklist is small and atomic, and a decklist file is naturally one document.
 // Nothing here says whether the record is public: that is decided by where it is written, the account's repository or a space.
-// What a deck was before it was last changed is not in it: a repository keeps a record as it is now, and nothing of what it was. Each change is kept as a record of its own (dev.mtgkit.test.deckVersion, deckVersion.ts), and the deck says which of them it is now (`head`), and which deck it was copied from, if it was (`forkedFrom`).
+// What a deck was before it was last changed is not in it: a repository keeps a record as it is now, and nothing of what it was. Each change is kept as a record of its own (dev.mtgkit.test.deckVersion, deckVersion.ts), and the deck says which of them it is now (`head`), by its key, since the version is wherever the deck is; and which deck it was copied from, if it was (`forkedFrom`), by its address, since that is somewhere else.
 import { datetime, object, record, toLexicon, union } from "@saeris/valicon";
 import * as v from "valibot";
 import {
@@ -10,7 +10,8 @@ import {
   printingRef,
   provenance,
   section,
-  strongRef
+  strongRef,
+  versionRef
 } from "./defs.ts";
 
 // oxlint-disable-next-line typescript/explicit-function-return-type -- a Valibot schema's type is what Valibot infers for it
@@ -94,9 +95,9 @@ export const deck = v.pipe(
       source: v.optional(provenance),
       head: v.optional(
         v.pipe(
-          strongRef,
+          versionRef,
           v.description(
-            "The dev.mtgkit.test.deckVersion record that is the deck as it is now. A deck written without its history has none."
+            "The dev.mtgkit.test.deckVersion record that is the deck as it is now, in the same repository or space as the deck. A deck written without its history has none."
           )
         )
       ),
@@ -104,7 +105,7 @@ export const deck = v.pipe(
         v.pipe(
           strongRef,
           v.description(
-            "What the deck was copied from, in whichever repository that is: a version of another deck, or that deck's own record where it had no versions. Written once, when the deck is made."
+            "What the deck was copied from, wherever that is: a version of another deck, or that deck's own record where it had no versions. Written when the deck is made. It is taken away where it would say where a record that is not public is, as when a copy of a private deck is made public."
           )
         )
       ),

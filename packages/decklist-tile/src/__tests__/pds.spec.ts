@@ -15,6 +15,8 @@ import {
   inSpace,
   listDecks,
   listVersions,
+  MoveError,
+  moveDeck,
   openSpace,
   originOf,
   PdsError,
@@ -42,7 +44,8 @@ const body = v.object({
       v.object({
         $type: v.optional(v.string()),
         collection: v.string(),
-        rkey: v.string()
+        rkey: v.string(),
+        value: v.optional(v.unknown())
       })
     )
   )
@@ -56,10 +59,14 @@ const noSpace = (space = ""): Response =>
 
 /** A repository as a PDS keeps one, and no more of a PDS than the deck functions ask of it: each record as it is now, under its collection and key, with the CID of its content. And the account's spaces, which a PDS keeps beside it and answers for as the protocol's lexicons say and Terrarium's PDS does: a space has to be made before anything is written to it, its list gives each record's key and not its address, and a write to it has no version to write over. `calls` is every method asked, in order; `put` and `all` are of the repository, or of `space`. */
 const repository = (
-  did: string
+  did: string,
+  // A PDS need not say what each of several writes left, and this one does not.
+  { quiet = false }: { quiet?: boolean } = {}
 ): {
   account: Session;
   calls: string[];
+  /** Has the next call of a method fail, as a server that is down for a moment does. */
+  fail: (method: string) => void;
   put: (
     collection: string,
     rkey: string,
@@ -75,6 +82,7 @@ const repository = (
   // Each space the account has made, by its address, with the account's records in it.
   const spaces = new Map<string, typeof records>();
   const calls: string[] = [];
+  const failing = new Set<string>();
   let made = 0;
   const put = async (
     collection: string,
@@ -101,6 +109,39 @@ const repository = (
         value
       }))
       .toSorted((a, b) => (a.rkey < b.rkey ? 1 : -1));
+  // Several writes at once, all of them or none: a create of what is there already is refused, and so is a write named as another place's.
+  const several = async (
+    namespace: string,
+    held: typeof records,
+    writes: NonNullable<v.InferOutput<typeof body>["writes"]>,
+    space?: string
+  ): Promise<Response> => {
+    const kinds = writes.map(({ $type = "" }) =>
+      $type.startsWith(`${namespace}.applyWrites#`)
+        ? $type.slice($type.indexOf("#") + 1)
+        : ""
+    );
+    if (
+      kinds.some((kind) => kind !== "create" && kind !== "delete") ||
+      writes.some(
+        ({ collection, rkey }, index) =>
+          kinds[index] === "create" && held.has(`${collection}/${rkey}`)
+      )
+    ) {
+      return answer({ error: "InvalidRequest" }, 400);
+    }
+    const results: unknown[] = [];
+    for (const [index, { collection, rkey, value }] of writes.entries()) {
+      if (kinds[index] === "delete") {
+        held.delete(`${collection}/${rkey}`);
+        results.push({});
+      } else {
+        // oxlint-disable-next-line no-await-in-loop -- in the order they were sent
+        results.push({ cid: await put(collection, rkey, value, space) });
+      }
+    }
+    return answer(quiet ? {} : { results });
+  };
   const methods: Record<
     string,
     (
@@ -131,13 +172,8 @@ const repository = (
       const cid = await put(collection, rkey, record);
       return answer({ uri: `at://${did}/${collection}/${rkey}`, cid });
     },
-    // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
-    "com.atproto.repo.applyWrites": async ({ writes = [] }) => {
-      for (const { collection, rkey } of writes) {
-        records.delete(`${collection}/${rkey}`);
-      }
-      return answer({});
-    },
+    "com.atproto.repo.applyWrites": async ({ writes = [] }) =>
+      several("com.atproto.repo", records, writes),
     // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
     "com.atproto.repo.getRecord": async (_asked, params) => {
       const found = records.get(
@@ -208,23 +244,11 @@ const repository = (
       const cid = await put(collection, rkey, record, space);
       return answer({ uri: `${space}/${did}/${collection}/${rkey}`, cid });
     },
-    // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
     "com.atproto.space.applyWrites": async ({ space = "", writes = [] }) => {
       const held = spaces.get(space);
-      if (!held) {
-        return noSpace(space);
-      }
-      if (
-        writes.some(
-          ({ $type }) => $type !== "com.atproto.space.applyWrites#delete"
-        )
-      ) {
-        return answer({ error: "InvalidRequest" }, 400);
-      }
-      for (const { collection, rkey } of writes) {
-        held.delete(`${collection}/${rkey}`);
-      }
-      return answer({});
+      return held
+        ? several("com.atproto.space", held, writes, space)
+        : noSpace(space);
     },
     // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
     "com.atproto.space.getRecord": async (_asked, params) => {
@@ -270,6 +294,9 @@ const repository = (
   };
   return {
     calls,
+    fail: (method) => {
+      failing.add(method);
+    },
     put,
     all,
     account: {
@@ -281,6 +308,9 @@ const repository = (
         );
         const method = path.replace("/xrpc/", "");
         calls.push(method);
+        if (failing.delete(method)) {
+          return answer({ error: "InternalServerError" }, 500);
+        }
         const asked =
           typeof init?.body === "string"
             ? v.parse(body, JSON.parse(init.body))
@@ -344,7 +374,7 @@ describe("a deck's history, kept in its owner's repository", () => {
     // The deck's record says which version it is, by the hash of that version's content: a reference that names that content and no later one.
     const rkey = pds.all(DECK_VERSION)[0]?.rkey ?? "";
     expect(deck?.head).toEqual({
-      uri: `at://${alice}/${DECK_VERSION}/${rkey}`,
+      rkey,
       cid: await pds.put(DECK_VERSION, rkey, pds.all(DECK_VERSION)[0]?.value)
     });
   });
@@ -404,14 +434,12 @@ describe("a deck's history, kept in its owner's repository", () => {
     expect(first?.slots).toEqual(phoenix.slots);
     const [deck] = decks(pds);
     expect(deck?.updatedAt).toBe("2026-12-24T09:00:00.000Z");
-    expect(deck?.head?.uri).toBe(
-      `at://${alice}/${DECK_VERSION}/${pds.all(DECK_VERSION)[0]?.rkey}`
-    );
+    expect(deck?.head?.rkey).toBe(pds.all(DECK_VERSION)[0]?.rkey);
     expect(deck?.head).not.toEqual(was?.head);
   });
 
-  // A copy made by a tool that keeps no versions still says what it was copied from. Its first version, made here, is made from that: made from nothing, the lineage the deck's own record states would stop at the deck.
-  it("makes the first version of a copy with no history from what the copy says it was copied from", async () => {
+  // What a deck was copied from is somewhere else, and may be somewhere not everyone reads. A version says nothing of it, so that a version is the same record wherever its deck is kept; the deck's own record says it, where it can be taken away if the deck is ever made public and its source is not, and goes on saying it through every change.
+  it("leaves what a copy was copied from to the copy's own record, and out of its versions", async () => {
     const pds = repository(alice);
     const forkedFrom = {
       uri: `at://did:plc:z72i7hdynmk6r22z27h6tvur/${DECK}/3mcrzzzzzzz2b`,
@@ -427,7 +455,8 @@ describe("a deck's history, kept in its owner's repository", () => {
     );
 
     const [, first] = versions(pds);
-    expect(first?.parents).toEqual([forkedFrom]);
+    expect(first?.parents).toEqual([]);
+    expect(decks(pds)[0]?.forkedFrom).toEqual(forkedFrom);
   });
 
   // A form sends the note's field whether or not anything was typed in it. A version with a note that says nothing would be shown as one that has a note.
@@ -468,7 +497,7 @@ describe("a deck's history, kept in its owner's repository", () => {
       createdAt: phoenix.createdAt
     });
     expect(latest).toMatchObject({ name: "Phoenix, renamed" });
-    expect(latest?.parents.map(({ uri }) => keyOf(uri))).toEqual([
+    expect(latest?.parents.map(({ rkey }) => rkey)).toEqual([
       pds.all(DECK_VERSION)[1]?.rkey
     ]);
   });
@@ -509,7 +538,7 @@ describe("a deck's history, kept in its owner's repository", () => {
   });
 
   // A copy says where it came from in both places a reader looks: its record, for good, and its first version, as that version's parent. So a history followed back from any copy reaches the deck it was copied from, in whoever's repository that is.
-  it("makes a copy's first version from the version copied, in another repository, and has the copy say so", async () => {
+  it("has a copy say which version it was copied from, by that version's address in the other repository", async () => {
     const theirs = repository(bob);
     const mine = repository(alice);
     const source = await saveDeck(theirs.account, phoenix);
@@ -524,10 +553,13 @@ describe("a deck's history, kept in its owner's repository", () => {
       { forkedFrom: origin }
     );
 
-    expect(origin).toEqual(decks(theirs)[0]?.head);
-    expect(keyOf(origin.uri)).toBe(theirs.all(DECK_VERSION)[0]?.rkey);
+    // The deck names its version by key, since the version is wherever the deck is. A copy is somewhere else, and names it by where it is.
+    expect(origin).toEqual({
+      uri: `at://${bob}/${DECK_VERSION}/${theirs.all(DECK_VERSION)[0]?.rkey}`,
+      cid: decks(theirs)[0]?.head?.cid
+    });
     expect(decks(mine)[0]?.forkedFrom).toEqual(origin);
-    expect(versions(mine)[0]?.parents).toEqual([origin]);
+    expect(versions(mine)[0]?.parents).toEqual([]);
     // Nothing is written to the repository copied from: a copy is its maker's.
     expect(writes(theirs.calls)).toHaveLength(2);
   });
@@ -656,7 +688,7 @@ describe("a deck that is not for everyone, kept in a space", () => {
   });
 
   // What makes a deck private is where it is written, and nothing else: were any part of a save to go to the repository, that part would be public, and a deck's first version is the whole deck.
-  it("writes a private deck and its history to the space alone, each naming the other where it is", async () => {
+  it("writes a private deck and its history to the space alone, as the records they would be in a repository", async () => {
     const pds = repository(alice);
     const account = inSpace(
       pds.account,
@@ -681,13 +713,15 @@ describe("a deck that is not for everyone, kept in a space", () => {
     const [deck] = decks(inside);
     const [second, first] = versions(inside);
     expect(deck?.name).toBe("Private Phoenix");
-    expect(deck?.head?.uri).toMatch(
-      new RegExp(`^${personal}/${alice}/${DECK_VERSION}/`, "u")
-    );
-    expect(second?.parents.map(({ uri }) => uri)).toEqual([
-      `${personal}/${alice}/${DECK_VERSION}/${pds.all(DECK_VERSION, personal)[1]?.rkey}`
+    expect(deck?.head?.rkey).toBe(pds.all(DECK_VERSION, personal)[0]?.rkey);
+    expect(second?.parents.map(({ rkey }) => rkey)).toEqual([
+      pds.all(DECK_VERSION, personal)[1]?.rkey
     ]);
     expect(first?.parents).toEqual([]);
+    // None of them says where it is: a record that named the space would be another record, with another CID, the day the deck was made public.
+    expect(
+      JSON.stringify([pds.all(DECK, personal), pds.all(DECK_VERSION, personal)])
+    ).not.toContain("at:");
     // And it is read back by that address, by whoever may read the space.
     await expect(
       readDeckVersion(pds.account.handle, saved.uri)
@@ -823,6 +857,409 @@ describe("a deck that is not for everyone, kept in a space", () => {
     ]);
     expect(pds.all(DECK_VERSION, personal)).toHaveLength(1);
     expect(pds.all(DECK).map(({ rkey: key }) => key)).toEqual([rkey]);
+  });
+});
+
+// A version as it was written when versions named one another by address.
+const legacy = (parents: unknown[], name: string): Record<string, unknown> => ({
+  $type: DECK_VERSION,
+  deck: "3mcrzzzzzzz2a",
+  parents,
+  name,
+  slots: phoenix.slots,
+  createdAt: phoenix.createdAt
+});
+
+// A deck with a history: saved, and changed twice.
+const withHistory = async (
+  account: Session,
+  deck: Deck = phoenix,
+  options?: Parameters<typeof saveDeck>[2]
+): Promise<string> => {
+  const saved = await saveDeck(account, deck, options);
+  for (const name of ["Second", "Third"]) {
+    // oxlint-disable-next-line no-await-in-loop -- each change is made from the one before
+    await updateDeck(
+      account,
+      keyOf(saved.uri),
+      (each) => ({ ...each, name }),
+      "2026-12-29T09:00:00.000Z"
+    );
+  }
+  return keyOf(saved.uri);
+};
+// Everything of decks in one place, as it is there.
+const everything = (
+  pds: ReturnType<typeof repository>,
+  space?: string
+): unknown[] => [pds.all(DECK, space), pds.all(DECK_VERSION, space)];
+
+describe("a deck written when its records named one another by address", () => {
+  const cid = "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a";
+  const at = (did: string, rkey: string): { uri: string; cid: string } => ({
+    uri: `at://${did}/${DECK_VERSION}/${rkey}`,
+    cid
+  });
+  // Decks saved before versions were named by key are in people's repositories as they were written, and a version is never written again. Read by the schema alone they would be refused, and their owners would be shown a list of records that are not decks.
+  it("reads the deck and its history, each version made from the one before", async () => {
+    const pds = repository(alice);
+    await pds.put(DECK_VERSION, "3mcrzzzzzzz2b", legacy([], "First"));
+    await pds.put(
+      DECK_VERSION,
+      "3mcrzzzzzzz2c",
+      legacy([at(alice, "3mcrzzzzzzz2b")], "Second")
+    );
+    await pds.put(DECK, "3mcrzzzzzzz2a", {
+      ...phoenix,
+      head: at(alice, "3mcrzzzzzzz2c")
+    });
+    const uri = `at://${alice}/${DECK}/3mcrzzzzzzz2a`;
+
+    const [listed] = await listDecks(pds.account.handle, alice);
+    const read = await readDeckVersion(pds.account.handle, uri);
+    const history = await listVersions(
+      pds.account.handle,
+      alice,
+      "3mcrzzzzzzz2a"
+    );
+
+    expect(listed?.deck?.head).toEqual({ rkey: "3mcrzzzzzzz2c", cid });
+    expect(read.deck.head).toEqual({ rkey: "3mcrzzzzzzz2c", cid });
+    expect(
+      history.versions.map(({ version: each }) => [each.name, each.parents])
+    ).toEqual([
+      ["Second", [{ rkey: "3mcrzzzzzzz2b", cid }]],
+      ["First", []]
+    ]);
+    // A copy of it names the version it is at by where that is, as a copy of any deck does.
+    expect(originOf(uri, read)).toEqual(at(alice, "3mcrzzzzzzz2c"));
+  });
+
+  // A copy's first version named what it was copied from as what it was made from, in someone else's repository. That is no version of this deck: kept as one, the copy's history would begin with a version made from one that cannot be found, and would be read to the end of the account's records looking for it.
+  it("reads a copy's first version as its first, and leaves what it was copied from to the deck", async () => {
+    const pds = repository(alice);
+    // Another deck's versions, older, which the copy's history has no use for.
+    await pds.put(DECK_VERSION, "3mcrzzzzzzy2a", {
+      ...legacy([], "Another deck"),
+      deck: "3mcrzzzzzzy22"
+    });
+    await pds.put(
+      DECK_VERSION,
+      "3mcrzzzzzzz2b",
+      legacy([at(bob, "3mcrzzzzzzx2a")], "Copied")
+    );
+    await pds.put(DECK, "3mcrzzzzzzz2a", {
+      ...phoenix,
+      head: at(alice, "3mcrzzzzzzz2b"),
+      forkedFrom: at(bob, "3mcrzzzzzzx2a")
+    });
+
+    const history = await listVersions(
+      pds.account.handle,
+      alice,
+      "3mcrzzzzzzz2a",
+      { pages: 1 }
+    );
+
+    expect(history.versions.map(({ version: each }) => each.parents)).toEqual([
+      []
+    ]);
+    expect(history.whole).toBe(true);
+    await expect(
+      readDeckVersion(pds.account.handle, `at://${alice}/${DECK}/3mcrzzzzzzz2a`)
+    ).resolves.toMatchObject({
+      deck: { forkedFrom: at(bob, "3mcrzzzzzzx2a") }
+    });
+  });
+
+  // Its next save is written as decks now are, made from the version it was at: the history goes on from where it was, and the deck is from then on one that can be moved.
+  it("saves its next change by key, made from the version it was at", async () => {
+    const pds = repository(alice);
+    const was = await pds.put(
+      DECK_VERSION,
+      "3mcrzzzzzzz2b",
+      legacy([], "First")
+    );
+    await pds.put(DECK, "3mcrzzzzzzz2a", {
+      ...phoenix,
+      head: { uri: `at://${alice}/${DECK_VERSION}/3mcrzzzzzzz2b`, cid: was }
+    });
+
+    await updateDeck(
+      pds.account,
+      "3mcrzzzzzzz2a",
+      (deck) => ({ ...deck, name: "Phoenix, renamed" }),
+      "2026-12-29T09:00:00.000Z"
+    );
+
+    const [latest] = versions(pds);
+    expect(latest?.parents).toEqual([{ rkey: "3mcrzzzzzzz2b", cid: was }]);
+    expect(decks(pds)[0]?.head?.rkey).toBe(pds.all(DECK_VERSION)[0]?.rkey);
+    expect(JSON.stringify(pds.all(DECK))).not.toContain("at://");
+  });
+});
+
+describe("a deck moved between its owner's repository and a space", () => {
+  const TYPE = "dev.mtgkit.test.deckbox";
+  const personal = spaceAt(alice, TYPE, "self");
+  // Making a deck private, or public again, is not to cost it its history. A deck's records name one another by key and by the hash of what they are, so that every one of them can be the same record somewhere else: were any written differently, the hashes the others name would be of records that are nowhere.
+  it("moves the deck and every version as the records they were, there and back", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    const was = everything(pds);
+    const { cid } = await readDeckVersion(
+      pds.account.handle,
+      `at://${alice}/${DECK}/${rkey}`
+    );
+
+    const moved = await moveDeck(pds.account, rkey, personal);
+
+    expect(moved).toEqual({
+      uri: `${personal}/${alice}/${DECK}/${rkey}`,
+      cid,
+      forgot: false,
+      was: cid
+    });
+    expect(everything(pds, personal)).toEqual(was);
+    // Nothing of it is left where anyone can read it.
+    expect(everything(pds)).toEqual([[], []]);
+    // And it is the deck it was, with its history, to whoever may read the space.
+    const there = await listVersions(pds.account.handle, alice, rkey, {
+      space: personal
+    });
+    expect(there.versions.map(({ version }) => version.name)).toEqual([
+      "Third",
+      "Second",
+      "Izzet Phoenix"
+    ]);
+    expect(there.versions.map(({ cid: each }) => each)).toContain(
+      (await readDeckVersion(pds.account.handle, moved.uri)).deck.head?.cid
+    );
+
+    const back = await moveDeck(
+      inSpace(pds.account, personal),
+      rkey,
+      undefined
+    );
+
+    expect(back).toEqual({
+      uri: `at://${alice}/${DECK}/${rkey}`,
+      cid,
+      forgot: false,
+      was: cid
+    });
+    expect(everything(pds)).toEqual(was);
+    expect(everything(pds, personal)).toEqual([[], []]);
+  });
+
+  // A move is two writes to two places, and either can fail. Deleted first, a deck whose second write failed would be nowhere. Written first, it is in both, which its owner can see and move again.
+  it("writes where the deck is going before it deletes where it was, and is finished by moving it again", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    const was = everything(pds);
+    const before = pds.calls.length;
+    pds.fail("com.atproto.repo.applyWrites");
+
+    await expect(moveDeck(pds.account, rkey, personal)).rejects.toMatchObject({
+      status: 500
+    });
+
+    expect(writes(pds.calls.slice(before))).toEqual([
+      "com.atproto.space.applyWrites",
+      "com.atproto.repo.applyWrites"
+    ]);
+    expect([everything(pds), everything(pds, personal)]).toEqual([was, was]);
+
+    await moveDeck(pds.account, rkey, personal);
+
+    expect([everything(pds), everything(pds, personal)]).toEqual([
+      [[], []],
+      was
+    ]);
+  });
+
+  // A history of more versions than one call takes is written in several, and the first of them can be all that got there. What is there and the same is left alone, and the rest follows it.
+  it("writes only what is missing where part of the deck is there already", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    const was = everything(pds);
+    const [, , first] = pds.all(DECK_VERSION);
+    await pds.put(DECK_VERSION, first?.rkey ?? "", first?.value, personal);
+
+    await moveDeck(pds.account, rkey, personal);
+
+    expect([everything(pds), everything(pds, personal)]).toEqual([
+      [[], []],
+      was
+    ]);
+  });
+
+  // A version at the same key that is not the same version is not this deck's history: written past, the deck's records would name a hash that is not there, and deleting the first copy would lose the version that was.
+  it("moves nothing over a version that is there already and is not the same", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    const was = everything(pds);
+    const [, , first] = pds.all(DECK_VERSION);
+    await pds.put(
+      DECK_VERSION,
+      first?.rkey ?? "",
+      { ...v.parse(versionSchema, first?.value), name: "Something else" },
+      personal
+    );
+
+    const refused = moveDeck(pds.account, rkey, personal);
+
+    await expect(refused).rejects.toBeInstanceOf(MoveError);
+    await expect(refused).rejects.toMatchObject({ code: "differs" });
+    expect(everything(pds)).toEqual(was);
+    // Nothing more of the deck is there than was: its other versions, written around one that is not theirs, would be a history nobody made.
+    expect([
+      pds.all(DECK, personal).length,
+      pds.all(DECK_VERSION, personal).length
+    ]).toEqual([0, 1]);
+  });
+
+  // The deck is deleted where it was on the word that it is whole where it went. A PDS that does not say what its writes left has to be asked, or that word is nobody's.
+  it("asks what is there before it deletes, of a PDS that does not say what a write left", async () => {
+    const pds = repository(alice, { quiet: true });
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    const was = everything(pds);
+    const before = pds.calls.length;
+
+    await moveDeck(pds.account, rkey, personal);
+
+    expect([everything(pds), everything(pds, personal)]).toEqual([
+      [[], []],
+      was
+    ]);
+    const after = pds.calls.slice(before);
+    expect(after.indexOf("com.atproto.space.listRecords")).toBeGreaterThan(
+      after.indexOf("com.atproto.space.applyWrites")
+    );
+    expect(after.at(-1)).toBe("com.atproto.repo.applyWrites");
+  });
+
+  // The deck is deleted where it was only on what the PDS says it wrote where it went. One that says it wrote something else has not kept the deck's history, whatever it did keep, and the deck where it was is then the only one there is.
+  it("deletes nothing where what was written is not what was sent", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    const was = everything(pds);
+    const lying: Session = {
+      did: alice,
+      handle: async (pathname, init) => {
+        const answered = await pds.account.handle(pathname, init);
+        return pathname.includes("com.atproto.space.applyWrites")
+          ? answer({
+              results: Array.from({ length: 4 }, () => ({
+                cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
+              }))
+            })
+          : answered;
+      }
+    };
+
+    await expect(moveDeck(lying, rkey, personal)).rejects.toMatchObject({
+      code: "differs"
+    });
+    expect(everything(pds)).toEqual(was);
+  });
+
+  // What a deck was copied from is an address, and a private deck's address says that there is one, and where. In a record anyone reads, that is told to everyone: so a deck made public forgets a source that is private, and says that it did, so that its owner can be told. A source anyone can read already is kept, and so is any source while the deck itself is kept from everyone.
+  it("forgets what a deck was copied from when it is made public and its source is private, and only then", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const inside = inSpace(pds.account, personal);
+    const secret = {
+      uri: `${personal}/${alice}/${DECK_VERSION}/3mcrzzzzzzx2a`,
+      cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
+    };
+    const open = {
+      ...secret,
+      uri: `at://${bob}/${DECK_VERSION}/3mcrzzzzzzx2a`
+    };
+    const ofSecret = await withHistory(inside, phoenix, { forkedFrom: secret });
+    const ofOpen = await withHistory(
+      inside,
+      { ...phoenix, createdAt: "2026-12-21T10:00:00.000Z" },
+      { forkedFrom: open }
+    );
+    const versionsWere = pds.all(DECK_VERSION, personal);
+    // Moved from one space to another, it is still kept from everyone, and still says.
+    const other = await openSpace(pds.account, TYPE, "other");
+    const kept = await moveDeck(inside, ofSecret, other);
+    expect(kept.forgot).toBe(false);
+    expect(
+      decks({ all: (collection) => pds.all(collection, other) })[0]?.forkedFrom
+    ).toEqual(secret);
+    await moveDeck(inSpace(pds.account, other), ofSecret, personal);
+
+    const first = await moveDeck(inside, ofSecret, undefined);
+    const second = await moveDeck(inside, ofOpen, undefined);
+
+    expect([first.forgot, second.forgot]).toEqual([true, false]);
+    expect(
+      decks(pds).map(({ name, forkedFrom }) => [name, forkedFrom])
+    ).toEqual(
+      expect.arrayContaining([
+        ["Third", undefined],
+        ["Third", open]
+      ])
+    );
+    expect(JSON.stringify(everything(pds))).not.toContain("at:space/");
+    // The history is what it was: nothing in a version said where the deck came from.
+    expect(pds.all(DECK_VERSION)).toEqual(versionsWere);
+
+    // Made private again, the one that still says where it came from goes on saying it.
+    await moveDeck(pds.account, ofOpen, personal);
+    expect(
+      decks({ all: (collection) => pds.all(collection, personal) })[0]
+        ?.forkedFrom
+    ).toEqual(open);
+  });
+
+  // A history is read a hundred records of the account's versions at a time, of all its decks, and only so far. A deck moved with the part of its history that was read would leave the rest behind, public, under a deck that is gone.
+  it("moves nothing of a deck whose history is longer than it reads", async () => {
+    const pds = repository(alice);
+    await openSpace(pds.account, TYPE, "self");
+    const rkey = await withHistory(pds.account);
+    // Two thousand versions of another deck, newer than this one's.
+    await Promise.all(
+      Array.from({ length: 2001 }, async (_, index) =>
+        pds.put(DECK_VERSION, tid(Date.UTC(2027, 0, 1) + index, 0), {
+          $type: DECK_VERSION,
+          deck: "3mcrzzzzzzy22",
+          parents: [],
+          slots: [],
+          createdAt: phoenix.createdAt
+        })
+      )
+    );
+    const was = everything(pds);
+
+    await expect(moveDeck(pds.account, rkey, personal)).rejects.toMatchObject({
+      code: "history"
+    });
+    expect([everything(pds), everything(pds, personal)]).toEqual([
+      was,
+      [[], []]
+    ]);
+  });
+
+  it("leaves a deck that is already there where it is", async () => {
+    const pds = repository(alice);
+    const rkey = await withHistory(pds.account);
+    const before = pds.calls.length;
+
+    await expect(moveDeck(pds.account, rkey, undefined)).resolves.toMatchObject(
+      { uri: `at://${alice}/${DECK}/${rkey}`, forgot: false }
+    );
+    expect(writes(pds.calls.slice(before))).toEqual([]);
   });
 });
 
