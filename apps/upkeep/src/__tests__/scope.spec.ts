@@ -1,7 +1,12 @@
-import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
+import { DECK, DECK_VERSION, DECKBOX } from "@mtgkit/lexicons";
 import { describe, expect, it } from "vitest";
 import { TILE } from "@mtgkit/decklist-tile/tile";
-import { keepsVersions, publishesTiles, ratesDecks } from "../scope.ts";
+import {
+  keepsPrivate,
+  keepsVersions,
+  publishesTiles,
+  ratesDecks
+} from "../scope.ts";
 
 describe("whether a grant lets the app keep a deck's versions", () => {
   // Someone who signed in before versions were kept granted the deck's collection alone. Their next save would write a version first, and their server would refuse it: they are asked to sign in again instead, before anything is tried.
@@ -85,5 +90,34 @@ describe("whether a grant lets the app write ratings of decks", () => {
     "atproto transition:generic"
   ])("does, written as %s", (granted) => {
     expect(ratesDecks(granted, RATE)).toBe(true);
+  });
+});
+
+describe("whether a grant lets the app keep private decks", () => {
+  const decks = `repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE}`;
+
+  // Nobody is asked for a space of decks until they want a deck kept from everyone, so most grants have none, and are whole grants all the same. One read as having it would offer a switch whose every save the account's server refuses.
+  it("does not, where it names no space of decks", () => {
+    expect(keepsPrivate(`atproto ${decks} blob?accept=*/*`)).toBe(false);
+    // Leave to write everything in a repository is leave for nothing outside it.
+    expect(keepsPrivate("atproto repo:* transition:generic")).toBe(false);
+    // A space of another kind is not the one decks are kept in.
+    expect(
+      keepsPrivate(
+        `atproto ${decks} space?spaceType=com.example.notes&skey=self`
+      )
+    ).toBe(false);
+    // Nor is the kind's name in a scope that is not a space's: a repository's collection of that name is one anyone reads.
+    expect(keepsPrivate(`atproto repo?collection=${DECKBOX}`)).toBe(false);
+  });
+
+  // A server writes a grant back its own way, with what it worked out filled in. One that has the space is not to be read as one that has not: that account would be sent to give leave it has given, every time.
+  it.each([
+    `atproto ${decks} blob?accept=*/* space?spaceType=${DECKBOX}&skey=self&manage=create`,
+    `atproto space:${DECKBOX}?skey=self`,
+    `space:${DECKBOX}?authority=did:plc:abc&skey=self&collection=${DECK}&collection=${DECK_VERSION} atproto`,
+    `atproto space?spaceType=${encodeURIComponent(DECKBOX)}&authority=${encodeURIComponent("did:plc:abc")}`
+  ])("does, written as %s", (granted) => {
+    expect(keepsPrivate(granted)).toBe(true);
   });
 });

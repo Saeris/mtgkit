@@ -143,7 +143,8 @@ const DeckPage = ({
   playable,
   arena,
   tile,
-  rating
+  rating,
+  visibility
 }: Props): React.JSX.Element => (
   // The page fits itself to a window with the room for it (deck.module.css), which the app's frame is told by this (pages/layout.module.css).
   <div className={styles.sheet} data-fit="">
@@ -174,7 +175,9 @@ const DeckPage = ({
               <Rating rating={rating} me={me} mine={mine} />
             )}
             {/* Who may see the deck is its owner's to know, and one day to change. */}
-            {mine && at === null ? <Visibility id="visibility" /> : null}
+            {mine && at === null ? (
+              <Visibility id="visibility" value={visibility} />
+            ) : null}
           </div>
           <div className={styles.buttons}>
             {/* The deck as it was is not what its address leads to, so it is not what is shared; nor is it there to be edited or deleted. It can be copied, as the deck can, and the copy is of what the page shows. */}
@@ -184,17 +187,22 @@ const DeckPage = ({
                 arena={arena}
                 path={`/at/${did}/${rkey}`}
                 by={handle === undefined ? undefined : `@${handle}`}
-                tile={tileOffer({
-                  uri: tile,
-                  handle,
-                  rkey,
-                  mine,
-                  playable
-                })}
+                // A private deck has no tile and is to have none: nothing is said of one.
+                tile={
+                  visibility === "private"
+                    ? undefined
+                    : tileOffer({ uri: tile, handle, rkey, mine, playable })
+                }
                 built={declared?.name}
+                linked={visibility === "public"}
               />
             ) : null}
-            <Fork name={view.name} me={me} at={at?.key} />
+            <Fork
+              name={view.name}
+              me={me}
+              at={at?.key}
+              privately={visibility === "private"}
+            />
             <Link
               href={`/at/${did}/${rkey}/history`}
               className="button quiet icon"

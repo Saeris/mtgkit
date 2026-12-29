@@ -3,7 +3,7 @@ import { band } from "@mtgkit/decklist-tile/view";
 import { resolveSymbol } from "@mtgkit/mana";
 import { Mana } from "@mtgkit/react";
 import { Link } from "@void/react";
-import { Star } from "lucide-react";
+import { Lock, Star } from "lucide-react";
 import { useMemo } from "react";
 import { keyOf, readKept } from "../../src/draft.ts";
 import type { Look } from "../../src/look.ts";
@@ -25,6 +25,8 @@ export interface Tiled extends Partial<Look> {
   matched?: string[] | undefined;
   /** How it stands with those who rated it, where anyone has (pages/decks/_everyone.tsx). */
   stars?: { mean: string; of: number; count: number } | undefined;
+  /** Who may see it, in a person's own list: a deck only they can see says so. */
+  visibility?: "public" | "private" | undefined;
 }
 
 /** One deck of the list, told from the others at a glance: the art of the card that stands for it, the band of its colours, and under its name its colours, its size and the format it is built for. The whole tile is the link to the deck, but for the brush in its corner, which says whose art it is. A deck whose art does not arrive is a tile with no art. A deck this browser has unsaved changes to says so, since the list is where someone comes back to: after signing in again when a save found them signed out, or days after leaving an editor by the back button, and the changes are otherwise out of sight until that deck is opened. It is the browser's to say, so the server draws nothing. */
@@ -39,7 +41,8 @@ export const Tile = ({
   format,
   by,
   matched,
-  stars
+  stars,
+  visibility
 }: Tiled): React.JSX.Element => {
   const [draft] = useKept(keyOf(did, rkey), readKept);
   const stripe = useMemo(() => {
@@ -94,6 +97,13 @@ export const Tile = ({
                 `${cards} cards`,
                 ...(format === undefined ? [] : [format])
               ].join(" · ")}
+          {/* That only its owner can see it, at the line's end, where a deck anyone can see has how it is rated: a private deck is rated by nobody. */}
+          {visibility === "private" ? (
+            <span className={styles.kept}>
+              <Lock aria-hidden />
+              Private
+            </span>
+          ) : null}
           {/* What those who rated it think of it, at the line's end: one star, the mean, and how many they are. */}
           {stars === undefined ? null : (
             <span className={styles.stars}>

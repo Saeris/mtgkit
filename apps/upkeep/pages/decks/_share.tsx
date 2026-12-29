@@ -81,7 +81,8 @@ export const Share = ({
   path,
   by,
   tile,
-  built
+  built,
+  linked = true
 }: {
   view: DeckView;
   /** The deck as Arena imports it. */
@@ -94,6 +95,8 @@ export const Share = ({
   tile?: TileOffer | undefined;
   /** The format the deck says it is built for, by its name, where it says: what is said of a deck with no tile names it. */
   built?: string | undefined;
+  /** Whether the deck's page is one anyone can open. A private deck's is not: there is no link to hand anyone, and the deck is shared as what is copied from here. */
+  linked?: boolean;
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   const router = useRouter();
@@ -162,9 +165,11 @@ export const Share = ({
       </button>
       <div id="share" popover="auto" className={styles.share}>
         <form action={copy} className={styles.menu}>
-          <button type="submit" name="copy" value="link">
-            Copy link
-          </button>
+          {linked ? (
+            <button type="submit" name="copy" value="link">
+              Copy link
+            </button>
+          ) : null}
           <button type="submit" name="copy" value="arena">
             Copy for MTG Arena
           </button>
@@ -208,6 +213,12 @@ export const Share = ({
         {tile !== undefined && "missing" in tile ? (
           <p className="muted">{missing[tile.missing](built)}</p>
         ) : null}
+        {linked ? null : (
+          <p className="muted">
+            Only you can open the page of this deck, so there is no link to it
+            to share. Whoever you give a copy to has the deck as it was then.
+          </p>
+        )}
         <output className="muted">{busy ? "One moment…" : copied}</output>
       </div>
     </>

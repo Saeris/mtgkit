@@ -5,6 +5,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import type { CloudContext } from "void";
 import { Account, type Who } from "../durable-objects/account.ts";
+import { placed } from "./private.ts";
+import type { Visibility } from "./visibility.ts";
 
 // `__Host-`: a browser takes the cookie only over HTTPS, for this host alone, and sends it to no subdomain.
 const COOKIE = "__Host-session";
@@ -17,7 +19,11 @@ declare module "void" {
   interface CloudContextVariables {
     /** Who this request is from, when they are signed in (middleware/01.account.ts). */
     account: SignedIn | undefined;
-    shared: { account: Who | null; platform: HotkeyPlatform };
+    shared: {
+      account: Who | null;
+      privateDecks: boolean;
+      platform: HotkeyPlatform;
+    };
   }
 }
 
@@ -74,6 +80,10 @@ export const signedIn = (c: CloudContext): Session => {
   };
 };
 
+/** Whoever is signed in, as what reads their own private decks (src/private.ts): nobody, for a request from nobody, or from an account the app keeps no private decks for. */
+export const privateReader = (c: CloudContext): Session | undefined =>
+  c.get("account")?.privately === true ? signedIn(c) : undefined;
+
 /**
  * The signed-in account and the deck's record key, when the address is that account's own. A change is written to the signed-in account's repository whatever the address says, so one posted to another account's address is refused: it would change the poster's own deck of the same key, which is not the deck they were looking at.
  */
@@ -94,4 +104,20 @@ export const ownDeck = (
     });
   }
   return { account, rkey };
+};
+
+/** The same, with the account as what changes the deck where it is (src/private.ts, `placed`), and which that is: a private deck is changed in its owner's space, and a public one in the repository, by the same address. */
+export const placedDeck = async (
+  c: CloudContext
+): Promise<{ account: Session; rkey: string; visibility: Visibility }> => {
+  const { account, rkey } = ownDeck(c);
+  if (c.get("account")?.privately !== true) {
+    return { account, rkey, visibility: "public" };
+  }
+  const where = await placed(account, rkey);
+  return {
+    account: where,
+    rkey,
+    visibility: where.space === undefined ? "public" : "private"
+  };
 };

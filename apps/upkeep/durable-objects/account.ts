@@ -12,6 +12,7 @@ import type { Call, Session } from "@mtgkit/decklist-tile/decks";
 // The WebAssembly module itself, as a Worker imports one: compiled with the Worker, not fetched and compiled when a picture is asked for.
 import wasm from "@takumi-rs/wasm/auto";
 import { defineDurableObject } from "void/durable";
+import { env } from "void/env";
 import {
   settle,
   spender,
@@ -52,13 +53,20 @@ import {
   startPainter,
   type Painter
 } from "../src/preview-picture.tsx";
-import { keepsVersions, publishesTiles, ratesDecks } from "../src/scope.ts";
+import {
+  keepsPrivate,
+  keepsVersions,
+  publishesTiles,
+  ratesDecks
+} from "../src/scope.ts";
 import type { Kept as TileKept } from "../src/tiles.ts";
 
 /** Who is signed in, as a page may know it. */
 export interface Who {
   did: string;
   handle: string;
+  /** Whether the app may keep private decks for the account: the instance keeps them (env.ts, `PRIVATE_DECKS`), and the account has given leave (src/scope.ts). */
+  privately: boolean;
 }
 
 // How many browsers an account stays signed in on: the oldest gives way to a new one.
@@ -135,6 +143,15 @@ export class AccountObject extends DurableObject {
 
   setGrant(grant: StoredSession): void {
     this.ctx.storage.kv.put("grant", grant);
+    // An account that has given leave for private decks is asked for it at every sign-in after (`wide`): signing in from another browser would otherwise take a grant without it in place of this one, and the account's private decks would be nowhere to be seen until it was asked again.
+    if (keepsPrivate(grant.tokenSet.scope)) {
+      this.ctx.storage.kv.put("private", true);
+    }
+  }
+
+  /** Whether the account has ever given leave for private decks, which a sign-in then asks for again (routes/oauth/login.ts). Kept when the grant goes: signing out does not make its private decks any less its own. */
+  wide(): boolean {
+    return this.ctx.storage.kv.get<boolean>("private") ?? false;
   }
 
   /** The grant is gone, so nobody is signed in with it any more. */
@@ -170,7 +187,8 @@ export class AccountObject extends DurableObject {
       ? {
           did: grant.tokenSet.sub,
           handle:
-            this.ctx.storage.kv.get<string>("handle") ?? grant.tokenSet.sub
+            this.ctx.storage.kv.get<string>("handle") ?? grant.tokenSet.sub,
+          privately: env.PRIVATE_DECKS && keepsPrivate(grant.tokenSet.scope)
         }
       : undefined;
   }

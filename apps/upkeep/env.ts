@@ -1,5 +1,5 @@
 import type { ClientAssertionPrivateJwk } from "@atcute/oauth-node-client";
-import { defineEnv, json, url } from "void/env";
+import { boolean, defineEnv, json, url } from "void/env";
 import type { Prompt } from "./src/rating.ts";
 
 export default defineEnv({
@@ -14,5 +14,7 @@ export default defineEnv({
   // The relay asked which accounts have a deck record, for the list of everyone's decks (src/public-decks.ts), or what stands in for it in a test. Bluesky's, which answers `com.atproto.sync.listReposByCollection`: not every relay does.
   RELAY_ORIGIN: url().default("https://bsky.network"),
   // The question decks are rated by, and the range of its scale, as scripts/rating-prompt.ts prints them once it has published the two records. Without it the instance rates no decks (src/rated-by.ts).
-  RATING_PROMPT: json<Prompt>().optional()
+  RATING_PROMPT: json<Prompt>().optional(),
+  // Whether this instance keeps private decks: decks written to a space only their owner reads (src/private.ts), and not to the repository anyone reads. Off, the app asks no account for leave to keep them and offers none. It is turned on once the kind of space they are kept in, dev.mtgkit.test.deckbox, is published where an account's server can look it up: a server that cannot find it asks its owner about a bare name under a warning (Cirrus), or may refuse to ask at all.
+  PRIVATE_DECKS: boolean().default(false)
 });

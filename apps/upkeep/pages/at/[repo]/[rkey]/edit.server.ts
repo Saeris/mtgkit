@@ -2,6 +2,7 @@ import { importArena } from "@mtgkit/arena/deck";
 import {
   PdsError,
   readDeckVersion,
+  recordAt,
   updateDeck,
   type Card
 } from "@mtgkit/decklist-tile/decks";
@@ -27,7 +28,7 @@ import {
   unanswered
 } from "../../../../src/scryfall.ts";
 import { searchAddresses } from "../../../../src/search.ts";
-import { ownDeck, signedIn } from "../../../../src/session.ts";
+import { ownDeck, placedDeck, signedIn } from "../../../../src/session.ts";
 
 export type Props = InferProps<typeof loader>;
 
@@ -43,12 +44,13 @@ export const loader = defineHandler(async (c) => {
   ) {
     return c.redirect(`/at/${repo}/${rkey}`);
   }
-  const { account } = ownDeck(c);
+  // Wherever it is: a private deck is edited as a public one is, and saved back to where it was read from.
+  const { account, visibility } = await placedDeck(c);
   let found;
   try {
     found = await readDeckVersion(
       account.handle,
-      `at://${did}/${DECK}/${rkey}`
+      recordAt(did, DECK, rkey, account.space)
     );
   } catch (error) {
     // No such deck, or a record this app cannot read as one.
@@ -70,6 +72,7 @@ export const loader = defineHandler(async (c) => {
     did,
     rkey,
     cid,
+    visibility,
     name: deck.name ?? "",
     slots: deck.slots,
     // The format the deck says it is for, or none.
@@ -106,7 +109,7 @@ export const actions = {
       )
     })
   })(async (c, { body: { name, slots, format: built, cid, message } }) => {
-    const { account, rkey } = ownDeck(c);
+    const { account, rkey, visibility } = await placedDeck(c);
     let changed;
     try {
       ({ changed } = await updateDeck(
@@ -135,7 +138,7 @@ export const actions = {
       throw error;
     }
     // A save that changed nothing wrote nothing (`updateDeck`), and there is nothing new for the list of everyone's decks to read.
-    if (changed) {
+    if (changed && visibility === "public") {
       await everyone.changed(account.did);
       await tiles.changed(c.get("account"), rkey);
     }

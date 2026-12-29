@@ -1,5 +1,6 @@
 // A deck and its tile on a PDS, over XRPC: the deck as a dev.mtgkit.test.deck record, the tile as an ing.dasl.masl record whose files are blobs (the lexicon appendix of https://dasl.ing/tiles.html), and a post that carries the tile into a feed.
 // A deck's history is on the PDS too, since a PDS keeps a record only as it is now: every save that changes a deck writes the deck as it then is as a dev.mtgkit.test.deckVersion record, which names the version it was made from, and the deck's record names the last of them (`head`). A copy of someone's deck names what it was copied from in the same way, so decks copied from one another are one history across repositories, as forks are in git.
+// A deck is not always for everyone. Where a session names a space (`inSpace`), the deck and its versions are written to that space and not to the repository: the same records, under the same keys and with the same CIDs, on the same server, read only by whoever the space's policy lets in (atproto's permissioned data, `com.atproto.space.*`). A record's address says which it is in, `at://<did>/…` or `at:space/<authority>/<type>/<key>/<did>/…`, so whatever reads a record by its address reads it from either.
 // Every call goes through a handler: given an XRPC path and what to send, it reaches the PDS and says who is asking. signIn() makes one from a password, reader() one for a PDS's public records, and an OAuth session is one already (`@atcute/client` calls the same shape a fetch handler), so the same code serves a script, a Terrarium sandbox and an app whose tokens are bound to a key.
 import { encode } from "@atcute/cbor";
 import { CODEC_DCBOR, CODEC_RAW, create, toString } from "@atcute/cid";
@@ -41,11 +42,83 @@ export interface Call {
 /** A call to a PDS: the path of an XRPC method with its query, such as `/xrpc/com.atproto.repo.listRecords?repo=…`, and what to send. */
 export type Handler = (pathname: string, init?: Call) => Promise<Response>;
 
-/** An account, signed in: who it is, and calls to its PDS as that account. */
+/** An account, signed in: who it is, and calls to its PDS as that account. With `space`, the address of a space (`spaceAt`), its decks are the ones in that space, and not the ones in its repository. */
 export interface Session {
   did: string;
   handle: Handler;
+  space?: string;
 }
+
+/** The address of a space: whose it is, what kind it is (the NSID of a space type, such as `dev.mtgkit.test.deckbox`) and its key. The space keyed `self` is by convention an account's personal one. */
+export const spaceAt = (
+  authority: string,
+  type: string,
+  skey: string
+): string => `at:space/${authority}/${type}/${skey}`;
+
+/** The same account, with its decks in `space`: what the deck functions write and read with it is there. */
+export const inSpace = (account: Session, space: string): Session => ({
+  ...account,
+  space
+});
+
+// Where an account's records are, as the calls differ between the two: the methods' namespace, what every call says of where, and the address of a record there.
+interface Home {
+  methods: "com.atproto.repo" | "com.atproto.space";
+  where: Record<string, string>;
+  uri: (collection: string, rkey: string) => string;
+}
+
+const homeOf = (did: string, space?: string): Home =>
+  space === undefined
+    ? {
+        methods: "com.atproto.repo",
+        where: { repo: did },
+        uri: (collection, rkey) => `at://${did}/${collection}/${rkey}`
+      }
+    : {
+        methods: "com.atproto.space",
+        where: { space, repo: did },
+        uri: (collection, rkey) => `${space}/${did}/${collection}/${rkey}`
+      };
+
+/** The address of one of an account's records: in its repository, or in `space`. */
+export const recordAt = (
+  did: string,
+  collection: string,
+  rkey: string,
+  space?: string
+): string => homeOf(did, space).uri(collection, rkey);
+
+const SPACE = "at:space/";
+
+/** A record's address, taken apart: whose record it is, its collection and key, and the space it is in, where it is in one. An address that is neither kind comes apart into names of nothing, which the PDS asked for it then says. */
+export const placeOf = (
+  uri: string
+): { did: string; collection: string; rkey: string; space?: string } => {
+  if (uri.startsWith(SPACE)) {
+    const [
+      authority = "",
+      type = "",
+      skey = "",
+      did = "",
+      collection = "",
+      rkey = ""
+    ] = uri.slice(SPACE.length).split("/");
+    return { did, collection, rkey, space: spaceAt(authority, type, skey) };
+  }
+  const [did = "", collection = "", rkey = ""] = uri
+    .replace("at://", "")
+    .split("/");
+  return { did, collection, rkey };
+};
+
+const located = (
+  uri: string
+): { home: Home; collection: string; rkey: string } => {
+  const { did, collection, rkey, space } = placeOf(uri);
+  return { home: homeOf(did, space), collection, rkey };
+};
 
 /** A PDS as anyone reads it: records are public, so reading them needs no session. `origin` is the PDS's, such as `https://bsky.social`. */
 export const reader =
@@ -147,13 +220,41 @@ const createRecord = async (
 ): Promise<StrongRef> =>
   v.parse(
     strongRef,
-    await procedure(account.handle, "com.atproto.repo.createRecord", {
-      repo: account.did,
-      collection,
-      ...(rkey === undefined ? {} : { rkey }),
-      record: { $type: collection, ...record }
-    })
+    await procedure(
+      account.handle,
+      `${homeOf(account.did, account.space).methods}.createRecord`,
+      {
+        ...homeOf(account.did, account.space).where,
+        collection,
+        ...(rkey === undefined ? {} : { rkey }),
+        record: { $type: collection, ...record }
+      }
+    )
   );
+
+/**
+ * Makes a space of the account's own, of the kind `type` and keyed `skey`, for the account alone to read (`com.atproto.personalspace.policy`), and answers with its address. One that is there already is left as it is: a space is made once, and whoever is about to write to it need not know whether this is the first time.
+ *
+ * A record cannot be written to a space that has not been made, so this comes before an account's first deck in one.
+ */
+export const openSpace = async (
+  account: Session,
+  type: string,
+  skey: string
+): Promise<string> => {
+  try {
+    await procedure(account.handle, "com.atproto.space.createSpace", {
+      spaceType: type,
+      skey,
+      policy: { $type: "com.atproto.personalspace.policy" }
+    });
+  } catch (error) {
+    if (!(error instanceof PdsError && error.code === "SpaceAlreadyExists")) {
+      throw error;
+    }
+  }
+  return spaceAt(account.did, type, skey);
+};
 
 /** What a deck is, to whoever reads it: its name, what it is for, what is said of it, and its cards. A deck's record and each of its versions say it in these fields. */
 export type Content = Pick<
@@ -267,18 +368,16 @@ export const originOf = (
     ? { uri, cid }
     : { uri: deck.head.uri, cid: deck.head.cid };
 
-/** Reads a deck record back, from the PDS that holds it, with the version read: its CID, which a change made from what was read names (`updateDeck`'s `from`). Reading needs no session: records are public, so reader() will do. */
+/** Reads a deck record back, from the PDS that holds it, with the version read: its CID, which a change made from what was read names (`updateDeck`'s `from`). Reading a deck in a repository needs no session: records there are public, so reader() will do. One in a space (an `at:space/…` address) is read by whoever its policy lets in, so `handle` is theirs. */
 export const readDeckVersion = async (
   handle: Handler,
   uri: string
 ): Promise<{ deck: Deck; cid: string }> => {
-  const [repo = "", collection = "", rkey = ""] = uri
-    .replace("at://", "")
-    .split("/");
+  const { home, collection, rkey } = located(uri);
   const { value, cid } = v.parse(
     v.object({ value: deckSchema, cid: v.string() }),
-    await query(handle, "com.atproto.repo.getRecord", {
-      repo,
+    await query(handle, `${home.methods}.getRecord`, {
+      ...home.where,
       collection,
       rkey
     })
@@ -286,7 +385,7 @@ export const readDeckVersion = async (
   return { deck: value, cid };
 };
 
-/** Reads a deck record back, from the PDS that holds it. Reading needs no session: records are public, so reader() will do. */
+/** Reads a deck record back, from the PDS that holds it, as `readDeckVersion` does. */
 export const readDeck = async (handle: Handler, uri: string): Promise<Deck> =>
   (await readDeckVersion(handle, uri)).deck;
 
@@ -296,6 +395,8 @@ export const readDeck = async (handle: Handler, uri: string): Promise<Deck> =>
  * A change that leaves the deck the same deck (`sameDeck`) writes nothing, and `changed` says so: a save with nothing to save is no version of the deck, and does not make it one that was changed today.
  *
  * Otherwise the deck as it now is is kept as a version, made from the version the deck was at, with `message` as what its owner says changed; and the deck's record names it. A deck that had no versions (one written before they were kept, or by a tool that keeps none) has what it was kept first, as the version the change is made from: its history would otherwise begin at its first change, with what it was before that nowhere.
+ *
+ * A deck in a space is changed the same way, but nothing there refuses a change made over another: a write to a space names no version to write over (bluesky-social/proposals#148). What is checked is what was read here, just before the write, so two changes that arrive within the few calls a save takes can still leave the later one standing alone.
  */
 export const updateDeck = async (
   account: Session,
@@ -304,15 +405,16 @@ export const updateDeck = async (
   now: string,
   { from, message }: { from?: string; message?: string } = {}
 ): Promise<StrongRef & { changed: boolean }> => {
+  const home = homeOf(account.did, account.space);
   const { value, cid } = v.parse(
     v.object({ value: deckSchema, cid: v.string() }),
-    await query(account.handle, "com.atproto.repo.getRecord", {
-      repo: account.did,
+    await query(account.handle, `${home.methods}.getRecord`, {
+      ...home.where,
       collection: DECK,
       rkey
     })
   );
-  // Refused here as a PDS would refuse it, when the deck is no longer the version the change was made from: not every PDS checks `swapRecord` (Cirrus, which Terrarium runs, writes whatever it is sent).
+  // Refused here as a PDS would refuse it, when the deck is no longer the version the change was made from: not every PDS checks `swapRecord` (Cirrus, which Terrarium runs, writes whatever it is sent), and none does for a deck in a space.
   if (from !== undefined && from !== cid) {
     throw new PdsError(
       "com.atproto.repo.putRecord",
@@ -325,7 +427,7 @@ export const updateDeck = async (
   }
   const next = change(value);
   if (sameDeck(value, next)) {
-    return { uri: `at://${account.did}/${DECK}/${rkey}`, cid, changed: false };
+    return { uri: home.uri(DECK, rkey), cid, changed: false };
   }
   const was =
     value.head ??
@@ -346,12 +448,12 @@ export const updateDeck = async (
   );
   const reference = v.parse(
     strongRef,
-    await procedure(account.handle, "com.atproto.repo.putRecord", {
-      repo: account.did,
+    await procedure(account.handle, `${home.methods}.putRecord`, {
+      ...home.where,
       collection: DECK,
       rkey,
-      // Only the version read is written over: a change made somewhere else between the read and this write is refused by a PDS that checks.
-      swapRecord: cid,
+      // Only the version read is written over: a change made somewhere else between the read and this write is refused by a PDS that checks. A write to a space takes no such word, and one that carried it could be refused for a field the method does not have.
+      ...(account.space === undefined ? { swapRecord: cid } : {}),
       record: v.parse(deckSchema, { ...next, head, updatedAt: now })
     })
   );
@@ -363,28 +465,62 @@ export interface ListedDeck extends StrongRef {
   deck?: Deck;
 }
 
+// A repository's list gives each record's address; a space's gives its key, which the address is made from.
 const listed = v.object({
   cursor: v.optional(v.string()),
   records: v.array(
-    v.object({ uri: v.string(), cid: v.string(), value: v.unknown() })
+    v.object({
+      uri: v.optional(v.string()),
+      rkey: v.optional(v.string()),
+      cid: v.string(),
+      value: v.unknown()
+    })
   )
 });
 
-/** Every deck in a repo, newest first. A PDS answers a hundred records at a time, so this asks until there are no more. */
+// How many records a PDS is asked for at a time, which is as many as it answers of a repository's.
+const PAGE = 100;
+
+interface Page {
+  cursor?: string | undefined;
+  records: Array<{ uri: string; cid: string; value: unknown }>;
+}
+
+// A hundred of a collection's records, newest first, from `cursor` on, each with its address, wherever they are.
+const pageOf = async (
+  handle: Handler,
+  home: Home,
+  collection: string,
+  cursor?: string
+): Promise<Page> => {
+  const { records, cursor: next } = v.parse(
+    listed,
+    await query(handle, `${home.methods}.listRecords`, {
+      ...home.where,
+      collection,
+      limit: String(PAGE),
+      ...(cursor === undefined ? {} : { cursor })
+    })
+  );
+  return {
+    cursor: next,
+    records: records.map(({ uri, rkey = "", cid, value }) => ({
+      uri: uri ?? home.uri(collection, rkey),
+      cid,
+      value
+    }))
+  };
+};
+
+/** Every deck in a repo, newest first, or every deck of that account's in `space`. A PDS answers a hundred records at a time, so this asks until there are no more. A repository is read by anyone; a space by whoever its policy lets in, so `handle` is theirs. */
 export const listDecks = async (
   handle: Handler,
-  repo: string
+  repo: string,
+  space?: string
 ): Promise<ListedDeck[]> => {
+  const home = homeOf(repo, space);
   const page = async (cursor?: string): Promise<ListedDeck[]> => {
-    const { records, cursor: next } = v.parse(
-      listed,
-      await query(handle, "com.atproto.repo.listRecords", {
-        repo,
-        collection: DECK,
-        limit: "100",
-        ...(cursor === undefined ? {} : { cursor })
-      })
-    );
+    const { records, cursor: next } = await pageOf(handle, home, DECK, cursor);
     const decks = records.map(({ uri, cid, value }): ListedDeck => {
       const parsed = v.safeParse(deckSchema, value);
       return parsed.success ? { uri, cid, deck: parsed.output } : { uri, cid };
@@ -400,32 +536,29 @@ export interface ListedVersion extends StrongRef {
   version: DeckVersion;
 }
 
-// How many versions a PDS is asked for at a time, which is as many as it answers.
-const PAGE = 100;
-
 /**
- * The versions of a deck, the last saved first, with whether that is all of them. A repository keeps every deck's versions in one collection, so the collection is read, a hundred records to a request, until the deck's first version is met (it was made from nothing, or from a record in another repository, and nothing of the deck is older) or there are no more. `pages` is as many requests as the reading may make: a repository with more versions than that answers with the newest of the deck's, and `whole` says the oldest may be missing. Reading needs no session.
+ * The versions of a deck, the last saved first, with whether that is all of them. A repository keeps every deck's versions in one collection, so the collection is read, a hundred records to a request, until the deck's first version is met (it was made from nothing, or from a record somewhere else, and nothing of the deck is older) or there are no more. `pages` is as many requests as the reading may make: a repository with more versions than that answers with the newest of the deck's, and `whole` says the oldest may be missing. Reading a repository needs no session. With `space`, the deck is the one in that space, whose versions are there with it.
  */
 export const listVersions = async (
   handle: Handler,
   repo: string,
   rkey: string,
-  pages = 10
+  { pages = 10, space }: { pages?: number; space?: string | undefined } = {}
 ): Promise<{ versions: ListedVersion[]; whole: boolean }> => {
+  const home = homeOf(repo, space);
+  // Where the deck's own versions are: a parent anywhere else is what the deck was copied from.
+  const here = home.uri(DECK_VERSION, "");
   const first = ({ parents }: DeckVersion): boolean =>
-    parents.every(({ uri }) => !uri.startsWith(`at://${repo}/`));
+    parents.every(({ uri }) => !uri.startsWith(here));
   const page = async (
     left: number,
     cursor?: string
   ): Promise<{ versions: ListedVersion[]; whole: boolean }> => {
-    const { records, cursor: next } = v.parse(
-      listed,
-      await query(handle, "com.atproto.repo.listRecords", {
-        repo,
-        collection: DECK_VERSION,
-        limit: String(PAGE),
-        ...(cursor === undefined ? {} : { cursor })
-      })
+    const { records, cursor: next } = await pageOf(
+      handle,
+      home,
+      DECK_VERSION,
+      cursor
     );
     const versions = records.flatMap(({ uri, cid, value }): ListedVersion[] => {
       const parsed = v.safeParse(versionSchema, value);
@@ -449,18 +582,16 @@ export const listVersions = async (
   return page(pages);
 };
 
-/** Reads one version of a deck, from the PDS that holds it, with its CID. Reading needs no session. */
+/** Reads one version of a deck, from the PDS that holds it, with its CID. Reading one in a repository needs no session; one in a space is read as `readDeckVersion` reads a deck there. */
 export const readVersion = async (
   handle: Handler,
   uri: string
 ): Promise<ListedVersion> => {
-  const [repo = "", collection = "", rkey = ""] = uri
-    .replace("at://", "")
-    .split("/");
+  const { home, collection, rkey } = located(uri);
   const { value, cid } = v.parse(
     v.object({ value: versionSchema, cid: v.string() }),
-    await query(handle, "com.atproto.repo.getRecord", {
-      repo,
+    await query(handle, `${home.methods}.getRecord`, {
+      ...home.where,
       collection,
       rkey
     })
@@ -476,7 +607,10 @@ export const deleteDeck = async (
   account: Session,
   rkey: string
 ): Promise<void> => {
-  const { versions } = await listVersions(account.handle, account.did, rkey);
+  const home = homeOf(account.did, account.space);
+  const { versions } = await listVersions(account.handle, account.did, rkey, {
+    space: account.space
+  });
   const writes = [
     { collection: DECK, rkey },
     ...versions.map(({ uri }) => ({
@@ -484,14 +618,14 @@ export const deleteDeck = async (
       rkey: uri.slice(uri.lastIndexOf("/") + 1)
     }))
   ].map((write) => ({
-    $type: "com.atproto.repo.applyWrites#delete",
+    $type: `${home.methods}.applyWrites#delete`,
     ...write
   }));
   for (let from = 0; from < writes.length; from += WRITES) {
     // One after another: the deck is in the first, and what follows it is only more of its versions.
     // oxlint-disable-next-line no-await-in-loop
-    await procedure(account.handle, "com.atproto.repo.applyWrites", {
-      repo: account.did,
+    await procedure(account.handle, `${home.methods}.applyWrites`, {
+      ...home.where,
       writes: writes.slice(from, from + WRITES)
     });
   }

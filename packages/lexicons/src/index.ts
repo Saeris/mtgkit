@@ -5,6 +5,7 @@ import {
   type deck,
   type slot
 } from "./lexicons/deck.ts";
+import { document as deckboxDocument } from "./lexicons/deckbox.ts";
 import {
   document as deckVersionDocument,
   type deckVersion
@@ -17,6 +18,7 @@ import {
 } from "./lexicons/defs.ts";
 
 export { deck, slot } from "./lexicons/deck.ts";
+export { deckbox } from "./lexicons/deckbox.ts";
 export { deckVersion } from "./lexicons/deckVersion.ts";
 export {
   cardRef,
@@ -48,5 +50,16 @@ export const DECK = "dev.mtgkit.test.deck";
 /** The collection a deck's versions are written to, one record per save (lexicons/deckVersion.ts). */
 export const DECK_VERSION = "dev.mtgkit.test.deckVersion";
 
+/** The kind of space decks that are not public are kept in (lexicons/deckbox.ts): what an app asks an account for by name, and what a space of decks is made as. */
+export const DECKBOX = "dev.mtgkit.test.deckbox";
+
+/** The key of an account's personal space of a kind, which only the account reads. */
+export const PERSONAL = "self";
+
 /** Every Lexicon document of the package, as it would be published. */
-export const documents = [defsDocument, deckDocument, deckVersionDocument];
+export const documents = [
+  defsDocument,
+  deckDocument,
+  deckVersionDocument,
+  deckboxDocument
+];

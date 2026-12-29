@@ -2,7 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { deck, deckVersion, documents } from "../index.ts";
+import {
+  DECK,
+  DECK_VERSION,
+  DECKBOX,
+  deck,
+  deckVersion,
+  documents
+} from "../index.ts";
 
 const printing = {
   $type: "dev.mtgkit.test.defs#printingRef",
@@ -270,5 +277,44 @@ describe("the generated Lexicon documents", () => {
         }
       }
     });
+  });
+});
+
+describe("dev.mtgkit.test.deckbox", () => {
+  // An app asks an account for a kind of space by its name alone, and is then let write the collections the kind declares. A deck is two kinds of record, the deck and each of its versions: were either missing here, a private deck could be saved and its history refused, or the other way about.
+  it("declares every record a deck is written as, so that leave for the space is leave to keep a whole deck in it", () => {
+    const records = documents.flatMap(({ id, defs }) =>
+      "main" in defs && defs.main.type === "record" ? [id] : []
+    );
+    const declared = documents.find(({ id }) => id === DECKBOX);
+
+    expect(records).toEqual([DECK, DECK_VERSION]);
+    expect(declared).toMatchObject({
+      defs: { main: { type: "space", key: "any", collections: records } }
+    });
+  });
+
+  // A deck in a space names the version it is at by that version's address in the space, which is not an `at://` one. Were a reference only ever an address in a repository, a private deck could not say what it is now or what it was made from.
+  it("lets a deck in a space name its versions where they are", () => {
+    const space = `at:space/did:plc:ewvi7nxzyoun6zhxrhs64oiz/${DECKBOX}/self/did:plc:ewvi7nxzyoun6zhxrhs64oiz`;
+    const cid = "bafyreib2rxk3rh6kzwq5uyhtxgfvhcbjmsxqz7sozhwbjgm4ifxspvczvi";
+
+    expect(
+      v.safeParse(deck, {
+        $type: DECK,
+        slots: [],
+        head: { uri: `${space}/${DECK_VERSION}/3n5s2udjnzs23`, cid },
+        createdAt: "2026-12-28T20:14:03Z"
+      }).success
+    ).toBe(true);
+    expect(
+      v.safeParse(deckVersion, {
+        $type: DECK_VERSION,
+        deck: "3n5s2udgcmc22",
+        parents: [{ uri: `${space}/${DECK_VERSION}/3n5s2udjnzs23`, cid }],
+        slots: [],
+        createdAt: "2026-12-28T20:14:03Z"
+      }).success
+    ).toBe(true);
   });
 });

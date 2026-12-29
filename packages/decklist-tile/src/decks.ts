@@ -27,14 +27,19 @@ export {
   listDecks,
   listVersions,
   originOf,
+  inSpace,
+  openSpace,
   PdsError,
+  placeOf,
   readDeck,
   readDeckVersion,
   reader,
   readVersion,
+  recordAt,
   sameDeck,
   saveDeck,
   signIn,
+  spaceAt,
   updateDeck
 } from "./pds.ts";
 export type {

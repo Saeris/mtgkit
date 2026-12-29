@@ -12,6 +12,8 @@ import {
   listDecks,
   listVersions,
   reader,
+  recordAt,
+  spaceAt,
   type ListedDeck,
   type ListedVersion,
   signIn as signInWithPassword,
@@ -19,7 +21,13 @@ import {
   type Handler
 } from "@mtgkit/decklist-tile/decks";
 import { removeTile, TILE } from "@mtgkit/decklist-tile/tile";
-import { DECK, DECK_VERSION } from "@mtgkit/lexicons";
+import {
+  DECK,
+  DECK_VERSION,
+  DECKBOX,
+  documents,
+  PERSONAL
+} from "@mtgkit/lexicons";
 import {
   createTerrarium,
   type Account,
@@ -601,6 +609,12 @@ describe("keeping decks in your own account", () => {
     if (!rated.ok) {
       throw new Error(`carol's rating was not written: ${await rated.text()}`);
     }
+    // The kind of space private decks are kept in, published as whoever owns its name publishes it: an account's server reads it from there before it asks its owner for leave to keep one, and words the question by it.
+    await terrarium.createAccount({ name: "mtgkit" });
+    await terrarium.publishLexicons(
+      "mtgkit",
+      documents.filter(({ id }) => id === DECKBOX)
+    );
     signingKey = await generateClientAssertionKey("e2e", "ES256");
     repo = reader(alice.endpoint, async (input) => terrarium.fetch(input));
     app = await startWranglerApp(terrarium, {
@@ -614,7 +628,9 @@ describe("keeping decks in your own account", () => {
         SCRYFALL_ORIGIN: scryfall,
         SCRYFALL_IMAGES: images,
         RELAY_ORIGIN: relay,
-        RATING_PROMPT: JSON.stringify(prompt)
+        RATING_PROMPT: JSON.stringify(prompt),
+        // This instance keeps private decks, for the accounts that give it leave to.
+        PRIVATE_DECKS: "true"
       }
     });
     // With scroll bars, as a browser on Windows or Linux draws them, in the width they take: Playwright hides them, where a field that scrolls is narrower for its bar.
@@ -633,18 +649,19 @@ describe("keeping decks in your own account", () => {
     await terrarium.dispose();
   });
 
-  it("asks an account for its deck records, the records of their versions, their tiles and its ratings of decks, and nothing else", async () => {
+  it("may ask an account for its deck records, the records of their versions, their tiles, its ratings of decks and a space of its own for the decks it keeps private, and nothing else", async () => {
     const metadata = await terrarium.fetch(
       new Request(`${origin}/oauth/client-metadata.json`)
     );
 
-    // What a person agrees to when they sign in. Anything wider here is something this app could do to their account that it has no use for.
+    // The most a person is ever asked to agree to. Anything wider here is something this app could do to their account that it has no use for.
     expect(
       v.parse(v.object({ scope: v.string() }), await metadata.json()).scope
     ).toBe(
       // A tile is a record and the files it lists, which are of several types: a page, a face, a picture.
       // And what the account thinks of other people's decks, which is a record in its own repository.
-      `atproto repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE}&collection=${collectionsOf(prompt).rate} blob?accept=*/*`
+      // And, for whoever wants a deck nobody else can see, the one space of their own such decks are kept in: to make it, and to read and write the decks in it. No one else's space, and none of another kind.
+      `atproto repo?collection=${DECK}&collection=${DECK_VERSION}&collection=${TILE}&collection=${collectionsOf(prompt).rate} blob?accept=*/* space?spaceType=${DECKBOX}&skey=${PERSONAL}&manage=create`
     );
   });
 
@@ -674,6 +691,15 @@ describe("keeping decks in your own account", () => {
     // As people type it: with the @ a handle is shown with, and a stray space.
     await page.getByLabel("Your handle").fill(` @${alice.handle}`);
     await page.getByRole("button", { name: "Sign in" }).click();
+    // Signing in asks for the decks anyone can see and nothing of the space private ones are kept in: that is asked of whoever wants one, when they do, and of nobody else.
+    await page.waitForURL(
+      (url) =>
+        url.origin === alice.endpoint && url.pathname === "/oauth/authorize"
+    );
+    await page.getByText("This app wants to").waitFor();
+    await expect(page.locator("body").innerText()).resolves.not.toContain(
+      "Magic decks"
+    );
     await signIn(page, alice);
 
     await page.getByText(`@${alice.handle}`).waitFor();
@@ -757,7 +783,7 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("A deck exported from MTG Arena").fill(arena);
     // Arena wrote the deck's name into the export, so nobody is asked to type it again: it is in the field, where it can be seen and changed, as soon as the text is.
     await expect.poll(async () => name.inputValue()).toBe("Izzet Phoenix");
-    // A deck saved to an account is one anyone can read, which is said before it is saved and not found out afterwards. Nothing can be done about it yet, and the switch says that too, in place of being one that looks as if it could be turned: to whoever has the page read to them, as its state and its description, and to a press, which is all a finger has, as a note.
+    // A deck saved to an account is one anyone can read, which is said before it is saved and not found out afterwards. She has not given the app leave to keep a deck anywhere else, so the switch is not one she can turn yet, and it says that too, in place of being one that looks as if it could be turned: to whoever has the page read to them, as its state and its description, and to a press, which is all a finger has, as a note.
     const visibility = page.getByRole("switch", {
       name: "Public",
       exact: true
@@ -782,8 +808,9 @@ describe("keeping decks in your own account", () => {
     } = (await visibility.boundingBox()) ?? {};
     await page.mouse.click(x + width / 2, y + height / 2);
     await why.waitFor();
+    // The app has not been given leave to keep a deck of hers anywhere else, and says so with the way to give it.
     await expect(why.textContent()).resolves.toBe(
-      "Anyone can see this deck. Private decks are planned, and are not built yet."
+      "Anyone will be able to see this deck. To keep decks private, this app needs your account's leave to keep them where only you can read them. Allow private decks"
     );
     // The switch stays on: a press turns nothing.
     await expect(visibility.getAttribute("aria-checked")).resolves.toBe("true");
@@ -6218,6 +6245,243 @@ describe("keeping decks in your own account", () => {
     await expect(page.title()).resolves.toBe(`${called} · Upkeep`);
     await page.getByRole("link", { name: "Your decks" }).click();
     await expect.poll(async () => heard.textContent()).toBe("Upkeep");
+  });
+
+  it("keeps a deck where only its owner reads it, once the account gives leave for that, and shows everyone else a page that is not there", async () => {
+    const before = await listDecks(repo, alice.did);
+    // What her account's server holds, read as she reads it herself, with her password: the app is not asked what it kept.
+    const { handle: hers } = await signInWithPassword(
+      alice.endpoint,
+      alice.handle,
+      alice.password,
+      async (input) => terrarium.fetch(input)
+    );
+    const space = spaceAt(alice.did, DECKBOX, PERSONAL);
+    const visibility = page.getByRole("switch", {
+      name: "Public",
+      exact: true
+    });
+    const press = async (): Promise<void> => {
+      const {
+        x = 0,
+        y = 0,
+        width = 0,
+        height = 0
+      } = (await visibility.boundingBox()) ?? {};
+      await page.mouse.click(x + width / 2, y + height / 2);
+    };
+    await page.goto(`${origin}/decks/new`);
+    const name = page.getByLabel("Deck name");
+    const list = page.getByLabel("A deck exported from MTG Arena");
+    await list.fill(arena);
+    await name.fill("Kept back");
+
+    // She has written a deck, and only then wants it kept from everyone: the way to give leave is where she is told she has not, and it is her own account's server that asks her, in the words the kind of space was published with.
+    const allow = page.getByRole("link", { name: "Allow private decks" });
+    // Pressed until its note is open: a press before the page's script has come is lost.
+    await expect
+      .poll(async () => {
+        if (!(await allow.isVisible())) {
+          await press();
+        }
+        return allow.isVisible();
+      })
+      .toBe(true);
+    await allow.click();
+    await page
+      .getByText(/"Magic decks" spaces/u)
+      .first()
+      .waitFor();
+    await signIn(page, alice);
+    // She is back where she was, with what she had written, and the deck is to be the private one she left to ask for.
+    await expect.poll(async () => name.inputValue()).toBe("Kept back");
+    await expect(list.inputValue()).resolves.toBe(arena);
+    const turned = async (): Promise<(string | null)[]> =>
+      Promise.all(
+        ["aria-checked", "aria-disabled"].map(async (state) =>
+          visibility.getAttribute(state)
+        )
+      );
+    await expect.poll(turned).toEqual(["false", null]);
+    // It is a switch now, which turns both ways.
+    await visibility.click();
+    await expect.poll(turned).toEqual(["true", null]);
+    await visibility.click();
+    await expect.poll(turned).toEqual(["false", null]);
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Kept back" }).waitFor();
+    const address = page.url();
+    const rkey = address.split("/").at(-1) ?? "";
+
+    // The deck and the version that goes with it are in her space, and her repository, which anyone can read, has nothing of either.
+    const [kept, ...rest] = await listDecks(hers, alice.did, space);
+    expect(rest).toEqual([]);
+    expect(kept?.uri).toBe(recordAt(alice.did, DECK, rkey, space));
+    expect(kept?.deck?.name).toBe("Kept back");
+    await expect(
+      listVersions(hers, alice.did, rkey, { space })
+    ).resolves.toMatchObject({ versions: [{}], whole: true });
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
+    await expect(
+      repo(
+        `/xrpc/com.atproto.repo.getRecord?repo=${alice.did}&collection=${DECK}&rkey=${rkey}`
+      ).then(({ ok }) => ok)
+    ).resolves.toBe(false);
+
+    // Its page is at the address a deck of hers always has, and is hers alone: no cache keeps it for the next reader, nothing indexes it, and it has nothing for a link to it to unfurl as.
+    const shown = await page.goto(address);
+    expect(shown?.headers()["cache-control"]).toBe("private, no-store");
+    expect(shown?.headers()["x-robots-tag"]).toBe("noindex");
+    await page.getByRole("heading", { name: "Kept back" }).waitFor();
+    await expect(
+      page.locator('meta[property^="og:"], meta[name^="twitter:"]').count()
+    ).resolves.toBe(0);
+    await expect(
+      page.locator('meta[name="robots"]').getAttribute("content")
+    ).resolves.toBe("noindex");
+    await expect(visibility.getAttribute("aria-checked")).resolves.toBe(
+      "false"
+    );
+    // A link to it would open for nobody she sent it to, so none is offered; the list itself is hers to hand over.
+    await page.getByRole("button", { name: "Share" }).click();
+    await page.getByRole("button", { name: "Copy for MTG Arena" }).waitFor();
+    await expect(
+      page.getByRole("button", { name: "Copy link" }).count()
+    ).resolves.toBe(0);
+    await page.keyboard.press("Escape");
+    // Among her decks it is marked as the one nobody else sees, and the others are not.
+    await page.getByRole("link", { name: "Your decks" }).click();
+    const tile = page.getByRole("listitem").filter({ hasText: "Kept back" });
+    await expect.poll(async () => tile.textContent()).toContain("Private");
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "Private" }).count()
+    ).resolves.toBe(1);
+
+    // Everyone else is told what they are told of a key nobody has, to the letter: that there is a deck there at all is hers to say. The same of its history, of the deck as it was, and of its picture.
+    const made = address.replace(rkey, "3n5aaaaaaaa22");
+    const told = async (
+      where: string
+    ): Promise<{ status: number; cache: string | null; said: string }> => {
+      const answer = await terrarium.fetch(new Request(where));
+      return {
+        status: answer.status,
+        cache: answer.headers.get("cache-control"),
+        said: (await answer.text()).replaceAll(
+          where.split("/").at(-1) ?? "",
+          ""
+        )
+      };
+    };
+    const nothing = await told(made);
+    expect(nothing.status).toBe(404);
+    expect(nothing.said).not.toContain("Kept back");
+    await expect(told(address)).resolves.toEqual(nothing);
+    await expect(
+      Promise.all(
+        ["/history", "/preview.jpg", "?at=3n5aaaaaaaa22"].map(async (more) =>
+          terrarium
+            .fetch(new Request(`${address}${more}`))
+            .then(({ status }) => status)
+        )
+      )
+    ).resolves.toEqual([404, 404, 404]);
+    // And so is someone signed in as themselves, who has given the app the same leave for their own decks: it is not her space they were let into.
+    const dan = await terrarium.createAccount({ name: "dan" });
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    const other = await visitor.newPage();
+    await other.goto(origin);
+    await other.getByLabel("Your handle").fill(dan.handle);
+    await other.getByRole("button", { name: "Sign in" }).click();
+    await signIn(other, dan);
+    await other.getByText(`@${dan.handle}`).waitFor();
+    await other.goto(`${origin}/oauth/private?next=/decks/new`);
+    await signIn(other, dan);
+    await other.getByLabel("Deck name").waitFor();
+    // He has kept no deck yet, so his account has no such space: that is no decks, and not a list that could not be read.
+    await other.goto(origin);
+    await other.getByText("No decks yet").waitFor();
+    const refused = await other.goto(address);
+    expect(refused?.status()).toBe(404);
+    await other.getByText("There is no deck at this address.").waitFor();
+    await expect(other.getByText("Kept back").count()).resolves.toBe(0);
+    await visitor.close();
+
+    // She changes it where it is: the deck as it now is and both versions of it are in the space, which its history is read from, and the repository still has nothing.
+    await page.getByRole("link", { name: "Kept back" }).first().click();
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await page.getByLabel("Deck name").fill("Kept back, renamed");
+    await save();
+    await page.getByRole("heading", { name: "Kept back, renamed" }).waitFor();
+    await expect(
+      listDecks(hers, alice.did, space).then((all) =>
+        all.map(({ deck }) => deck?.name)
+      )
+    ).resolves.toEqual(["Kept back, renamed"]);
+    await expect(
+      listVersions(hers, alice.did, rkey, { space }).then(({ versions }) =>
+        versions.map(({ version }) => version.name)
+      )
+    ).resolves.toEqual(["Kept back, renamed", "Kept back"]);
+    await page.getByRole("link", { name: "History" }).click();
+    await expect
+      .poll(async () => page.getByRole("main").locator("ol > li").count())
+      .toBe(2);
+    // A copy of it is hers alone too, and is said to be before it is made: a copy that anyone could see would be the deck, out.
+    await page.goto(address);
+    await page.getByRole("button", { name: "Fork" }).click();
+    await page.getByText(/where only you can see it/u).waitFor();
+    await page.getByRole("button", { name: "Fork this deck" }).click();
+    await expect.poll(() => page.url()).not.toBe(address);
+    await page.getByRole("heading", { name: "Kept back, renamed" }).waitFor();
+    await expect(listDecks(hers, alice.did, space)).resolves.toHaveLength(2);
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
+    // Nothing of either was made for anyone to be shown: a tile is a page of the deck in her repository, and the list of everyone's decks is read from repositories.
+    await expect(everyoneSays()).resolves.not.toContain("Kept back");
+    await expect(tileOf(rkey)).resolves.toBeUndefined();
+    await expect(
+      tileOf(page.url().split("/").at(-1) ?? "")
+    ).resolves.toBeUndefined();
+
+    // Deleted, each is gone from the space, as a deck anyone can see is gone from the repository.
+    const deleted = async (left: number): Promise<void> => {
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("button", { name: "Delete this deck" }).click();
+      await expect
+        .poll(async () => listDecks(hers, alice.did, space))
+        .toHaveLength(left);
+      await page.goto(address);
+    };
+    await deleted(1);
+    await deleted(0);
+    await page.getByText("There is no deck at this address.").waitFor();
+
+    // The leave she gave is asked for again whenever she signs in, by her own server and in the same words, so that her private decks are there when she is back and not behind a second question.
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByLabel("Your handle").fill(alice.handle);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page
+      .getByText(/"Magic decks" spaces/u)
+      .first()
+      .waitFor();
+    await signIn(page, alice);
+    await page.getByText(`@${alice.handle}`).waitFor();
+
+    // And it is for one more place, which took nothing from the app that it had: a deck she does not make private is saved where her decks always were.
+    await page.goto(`${origin}/decks/new`);
+    await list.fill(["Deck", "4 Consider"].join("\n"));
+    await name.fill("Shown again");
+    await expect.poll(turned).toEqual(["true", null]);
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Shown again" }).waitFor();
+    await expect(
+      listDecks(repo, alice.did).then((all) => all.length)
+    ).resolves.toBe(before.length + 1);
+    await expect(listDecks(hers, alice.did, space)).resolves.toEqual([]);
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete this deck" }).click();
+    await expect.poll(async () => listDecks(repo, alice.did)).toEqual(before);
   });
 
   it("signs out here and at the account's server, so the old cookie signs nobody in", async () => {

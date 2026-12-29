@@ -510,6 +510,7 @@ const Editor = ({
   did,
   rkey,
   cid,
+  visibility,
   name,
   slots,
   format,
@@ -1450,6 +1451,8 @@ const Editor = ({
         </div>
         <div className={space.buttons}>
           <output className={space.state}>
+            {/* A deck only its owner can see says so where its state is said: what is saved from here is saved where only they read it. */}
+            {visibility === "private" ? "Private · " : null}
             {dirty ? "Unsaved changes" : "No changes"}
           </output>
           {dirty ? (

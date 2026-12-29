@@ -66,9 +66,19 @@ const view = viewDeck(deck, catalogue); // its name, colours, mana curve and boa
 A PDS keeps a record as it is now, and nothing of what it was. So each save that changes a deck also writes the whole deck, as it then is, as a `dev.mtgkit.test.deckVersion` record. A version names the version it was made from (`parents`), as a commit names its parent in git, and the deck's record names the last of them (`head`). Both are strong references: an address and the CID of what was there.
 
 - `updateDeck(…, { message })` keeps what the deck's owner says changed with the version. A deck that had no versions (one written before they were kept, or by another tool) has what it was kept first, as the version its first change is made from.
-- `listVersions(handle, repo, rkey)` gives `{ versions, whole }`: the deck's versions, the last saved first, each as `{ uri, cid, version }`. Every deck's versions are in one collection, read a hundred at a time until the deck's first is met; `whole` is false when the repository has more than the ten requests it makes by default reached. `readVersion(handle, uri)` reads one.
+- `listVersions(handle, repo, rkey)` gives `{ versions, whole }`: the deck's versions, the last saved first, each as `{ uri, cid, version }`. Every deck's versions are in one collection, read a hundred at a time until the deck's first is met; `whole` is false when the repository has more than the ten requests it makes by default reached (`{ pages }` asks for more or fewer). `readVersion(handle, uri)` reads one.
 - A **fork** is a copy that says what it was copied from: `saveDeck(account, deck, { forkedFrom })`, where `forkedFrom` is `originOf(uri, await readDeckVersion(handle, uri))`, the version the other deck is at, or its own record where it has no versions. The copy's record says so for good (`forkedFrom`), and its first version is made from it, so the versions of decks copied from one another are one history across repositories.
 - `contentOf(deck)` is what a deck or a version is without when and where it was written, and `sameDeck(a, b)` whether two are the same deck to a reader.
+
+### Decks in a space
+
+A deck that is not public is kept in a space: AT Protocol's permissioned data, on a PDS that has it (see [`@mtgkit/lexicons`](https://github.com/Saeris/mtgkit/tree/main/packages/lexicons#decks-that-are-not-public)). The same functions read and write it there.
+
+- `openSpace(account, type, skey)` makes the account's space of that kind and key where there is none, and gives its address either way; `spaceAt(did, type, skey)` is the address alone.
+- `inSpace(account, space)` is the account with its decks in that space: `saveDeck`, `updateDeck` and `deleteDeck` given it write there, and the addresses they return and write into a deck (`head`, `parents`) are of records in the space.
+- `listDecks(handle, repo, space)` and `listVersions(handle, repo, rkey, { space })` list from a space, and `readDeckVersion` and `readVersion` read whichever an address names. `recordAt(did, collection, rkey, space?)` is a record's address in either, and `placeOf(uri)` takes one apart.
+- Reading a space needs a session the space lets in: `reader()` is nobody, and is refused. A space that was never made answers as a record that is not there (`RepoNotFound` or `SpaceNotFound`).
+- A space's writes take no `swapRecord`, so `updateDeck` cannot have the PDS refuse a change made somewhere else between its read and its write. `{ from }` is checked as it is for a repository.
 
 A `Session` is a DID and a function that makes calls to that account's PDS (`{ did, handle }`). `signIn(origin, identifier, password)` makes one from a password or an app password. With OAuth, make it from your OAuth session's own authenticated `fetch`: nothing here depends on how the calls are signed.
 

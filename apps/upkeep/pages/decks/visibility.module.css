@@ -13,6 +13,11 @@
     /* Nothing comes of a press but the note, so it is not offered as something to turn. */
     cursor: help;
 
+    /* Where it can be turned (pages/decks/_visibility.tsx). */
+    &[data-turns] {
+      cursor: pointer;
+    }
+
     &::before {
       content: "";
       position: absolute;
@@ -35,6 +40,17 @@
     border-radius: 1rem;
     background: var(--accent);
     opacity: 0.6;
+
+    /* One that turns is not dimmed. */
+    [data-turns] > & {
+      opacity: 1;
+    }
+
+    /* Off: the thumb at the near end of a track with no colour, for a deck kept from everyone else. */
+    [aria-checked="false"] > & {
+      justify-content: flex-start;
+      background: var(--border-strong);
+    }
 
     &::after {
       content: "";
