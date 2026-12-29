@@ -9,6 +9,7 @@ import {
 import { formats as RULED } from "@mtgkit/formats";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import {
   ArrowDownNarrowWide,
   ArrowDownWideNarrow,
@@ -56,6 +57,7 @@ import { Ends } from "../../src/ends.tsx";
 import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
 import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
 import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
+import type { Answered } from "../../src/search.worker.ts";
 import { askCards, stopCards } from "../../src/searching.ts";
 import { useSettled } from "./_arena";
 import { useKept } from "./_kept";
@@ -110,6 +112,12 @@ const NO_FORMATS: readonly string[] = [];
 const NO_OFFERS: readonly Completion[] = [];
 const NO_NAMES: readonly string[] = [];
 
+/** One answer of the worker's that has cards, with the search it answers. */
+type Page = Extract<Answered, { total: number }> & {
+  of: string;
+  among: boolean;
+};
+
 /**
  * The cards `query` finds in the search file at `parts` among those `within` finds, in the order `sort`, the first of them at once and more as they are asked for. The page's worker does the fetching and the searching (src/searching.ts); one that cannot start, or a file that cannot be had, leaves the page with no search and says so.
  */
@@ -121,121 +129,125 @@ export const useCardSearch = (
   among?: string,
   descending?: boolean
 ): Results => {
-  // What was found last stays until the next answer replaces it: a gallery emptied for the moment a search takes would flash at every letter.
-  const [found, setFound] = useState<{
-    total: number;
-    cards: Found[];
-    said: string;
-    problems: string[];
-    apart: number;
-    formats: readonly string[];
-    of: string;
-    among: boolean;
-    offers: Completion[];
-    sort?: Sort;
-    descending?: boolean;
-    respelt?: string;
-    meant?: string;
-    foreign: boolean;
-  }>();
-  const [failed, setFailed] = useState(false);
-  const [late, setLate] = useState(false);
-  // The answers still wanted: the one to the query as it is now, and the one to the last call for more of it. Any other is to a query since replaced.
-  const wanted = useRef({ last: 0, first: 0, more: 0, from: -1 });
-
-  const ask = useCallback(
-    (from: number): void => {
-      if (parts === null) {
-        return;
-      }
-      wanted.current.last += 1;
-      const mine = wanted.current.last;
-      if (from === 0) {
-        wanted.current = { ...wanted.current, first: mine, more: 0, from: -1 };
-      } else {
-        wanted.current = { ...wanted.current, more: mine, from };
-      }
-      // Said of the search as it is now, and of no other: a question since replaced is late for nobody.
-      const slow =
-        from === 0
-          ? setTimeout(() => {
-              if (wanted.current.first === mine) {
-                setLate(true);
-              }
-            }, SLOW)
-          : undefined;
-      void (async (): Promise<void> => {
-        const data = await askCards({
-          parts,
-          query,
-          within,
-          ...(among === undefined
-            ? {}
-            : { among: among === "" ? [] : among.split("\n") }),
-          sort,
-          ...(descending === undefined ? {} : { descending }),
-          from,
-          count: PAGE
-        });
-        const { first, more: next } = wanted.current;
-        clearTimeout(slow);
-        if (mine === first) {
-          setLate(false);
-        }
-        if ("failed" in data) {
-          setFailed((before) => before || mine === first);
-        } else if (mine === first) {
-          setFailed(false);
-          setFound({
-            total: data.total,
-            cards: data.cards,
-            said: data.said,
-            problems: data.problems,
-            apart: data.apart,
-            formats: data.formats,
-            of: query,
-            among: among !== undefined,
-            offers: data.offers,
-            ...(data.sort === undefined ? {} : { sort: data.sort }),
-            ...(data.descending === undefined
-              ? {}
-              : { descending: data.descending }),
-            ...(data.respelt === undefined ? {} : { respelt: data.respelt }),
-            ...(data.meant === undefined ? {} : { meant: data.meant }),
-            foreign: data.foreign === true
-          });
-        } else if (mine === next) {
-          setFound((before) =>
-            before?.cards.length === data.from
-              ? { ...before, cards: [...before.cards, ...data.cards] }
-              : before
-          );
-        }
-      })();
-    },
+  // What the search is, for TanStack Query to tell one from another by: an answer to a search since replaced is never shown.
+  const key = useMemo(
+    () =>
+      [
+        "cards",
+        parts,
+        query,
+        within,
+        sort,
+        among ?? null,
+        descending ?? null
+      ] as const,
     [parts, query, within, sort, among, descending]
   );
+  const {
+    data,
+    isError,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isPlaceholderData,
+    hasNextPage,
+    fetchNextPage,
+    refetch
+  } = useInfiniteQuery({
+    queryKey: key,
+    queryFn: async ({ pageParam }): Promise<Page> => {
+      if (parts === null) {
+        throw new Error("There is no search file to search.");
+      }
+      const answer = await askCards({
+        parts,
+        query,
+        within,
+        ...(among === undefined
+          ? {}
+          : { among: among === "" ? [] : among.split("\n") }),
+        sort,
+        ...(descending === undefined ? {} : { descending }),
+        from: pageParam,
+        count: PAGE
+      });
+      if ("failed" in answer) {
+        throw new Error("The search file could not be had.");
+      }
+      return { ...answer, of: query, among: among !== undefined };
+    },
+    initialPageParam: 0,
+    // The next cards are the ones after those already had, while the search finds more than that.
+    getNextPageParam: (last, pages) => {
+      const had = pages.reduce((count, { cards }) => count + cards.length, 0);
+      return had < last.total ? had : undefined;
+    },
+    enabled: parts !== null,
+    // What was found last stays until the next answer replaces it: a gallery emptied for the moment a search takes would flash at every letter.
+    placeholderData: keepPreviousData,
+    // Nothing is kept of a search once it is no longer the one shown: what the worker answers depends on how much of the search file it has fetched by then (what a slip in a term is offered as, say), so the same search asked later may be answered otherwise. And the file is searched on this machine: nothing is asked again of itself, or waits for a network.
+    gcTime: 0,
+    retry: false,
+    networkMode: "always",
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false
+  });
+  const found = useMemo(() => {
+    const first = data?.pages[0];
+    return (
+      first && { ...first, cards: data.pages.flatMap(({ cards }) => cards) }
+    );
+  }, [data]);
+  // And stays where the next answer could not be had, marked as what it is: the cards of the search before.
+  const [last, setLast] = useState(found);
+  if (found !== undefined && found !== last) {
+    setLast(found);
+  }
+  const shown = found ?? last;
+  // More cards that could not be had leave the ones there are; a search that could not be had at all is said.
+  const failed = isError && !isFetchNextPageError;
+
+  // Said of the search as it is now, and of no other: a question since replaced is late for nobody.
+  const asking = JSON.stringify(key);
+  const searching = parts !== null && isFetching && !isFetchingNextPage;
+  const [lateFor, setLateFor] = useState<string>();
   useEffect(() => {
-    ask(0);
-  }, [ask]);
+    if (!searching) {
+      return undefined;
+    }
+    const slow = setTimeout(() => {
+      setLateFor(asking);
+    }, SLOW);
+    return (): void => {
+      clearTimeout(slow);
+    };
+  }, [searching, asking]);
+  const late = searching && lateFor === asking;
+
   // The worker goes with the page.
   useEffect(() => stopCards, []);
   const more = useCallback(() => {
-    // Once for each place the results end at, however often the end comes into view.
+    // Of the search as it is now, and once for each place its results end at, however often the end comes into view.
     if (
-      found !== undefined &&
-      found.cards.length < found.total &&
-      wanted.current.from !== found.cards.length
+      hasNextPage &&
+      !isPlaceholderData &&
+      !isFetchingNextPage &&
+      !isFetchNextPageError
     ) {
-      ask(found.cards.length);
+      void fetchNextPage();
     }
-  }, [found, ask]);
+  }, [
+    hasNextPage,
+    isPlaceholderData,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage
+  ]);
   // Said to be searching from the press, and not once it has been slow: the press is answered by that, where the sentence that it failed would stay as it was until the cards came.
   const anew = useCallback(() => {
-    setFailed(false);
-    setLate(true);
-    ask(0);
-  }, [ask]);
+    setLateFor(asking);
+    void refetch();
+  }, [asking, refetch]);
 
   return useMemo<Results>(() => {
     const status =
@@ -243,32 +255,32 @@ export const useCardSearch = (
         ? "none"
         : failed
           ? "failed"
-          : found === undefined
+          : shown === undefined
             ? "searching"
             : "found";
     return {
       status,
-      total: found?.total ?? 0,
-      cards: found?.cards ?? [],
-      said: found?.said ?? "",
-      problems: found?.problems ?? [],
-      apart: found?.apart ?? 0,
-      formats: found?.formats ?? NO_FORMATS,
-      of: found?.of ?? "",
-      among: found?.among ?? false,
-      offers: found?.offers ?? NO_OFFERS,
-      ...(found?.sort === undefined ? {} : { sort: found.sort }),
-      ...(found?.descending === undefined
+      total: shown?.total ?? 0,
+      cards: shown?.cards ?? [],
+      said: shown?.said ?? "",
+      problems: shown?.problems ?? [],
+      apart: shown?.apart ?? 0,
+      formats: shown?.formats ?? NO_FORMATS,
+      of: shown?.of ?? "",
+      among: shown?.among ?? false,
+      offers: shown?.offers ?? NO_OFFERS,
+      ...(shown?.sort === undefined ? {} : { sort: shown.sort }),
+      ...(shown?.descending === undefined
         ? {}
-        : { descending: found.descending }),
-      ...(found?.respelt === undefined ? {} : { respelt: found.respelt }),
-      ...(found?.meant === undefined ? {} : { meant: found.meant }),
-      foreign: found?.foreign ?? false,
+        : { descending: shown.descending }),
+      ...(shown?.respelt === undefined ? {} : { respelt: shown.respelt }),
+      ...(shown?.meant === undefined ? {} : { meant: shown.meant }),
+      foreign: shown?.foreign === true,
       waiting: late && status === "found",
       more,
       anew
     };
-  }, [parts, failed, found, late, more, anew]);
+  }, [parts, failed, shown, late, more, anew]);
 };
 
 /** A press that leaves the focus where it is. */
