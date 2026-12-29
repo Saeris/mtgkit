@@ -623,8 +623,8 @@ describe("an Arena decklist, shared as a tile", () => {
       await expect.poll(async () => main.isVisible()).toBe(true);
       await expect(focused()).resolves.toBe("tab-deck");
       await frame.getByRole("tab", { name: /^Deck/ }).press("ArrowLeft");
-      await expect(focused()).resolves.toBe("tab-hand");
-      await frame.getByRole("tab", { name: "Hand" }).press("ArrowRight");
+      await expect(focused()).resolves.toBe("tab-arena");
+      await frame.getByRole("tab", { name: "Arena" }).press("ArrowRight");
       await expect(focused()).resolves.toBe("tab-deck");
       await expect(main.isVisible()).resolves.toBe(true);
       await expect(side.isVisible()).resolves.toBe(false);
@@ -726,10 +726,30 @@ describe("an Arena decklist, shared as a tile", () => {
         .toBe(true);
     });
 
-    it("hands over the Arena export the deck came from", async () => {
+    // The export is what whoever is handed the tile takes away from it: under a tab of its own, and not a line to open at the foot of the whole list.
+    it("hands over the Arena export the deck came from, under a tab of its own", async () => {
       const frame = await tileFrame();
+      const text = frame.locator("textarea");
 
-      await expect(frame.locator("textarea").inputValue()).resolves.toBe(arena);
+      await expect(text.isVisible()).resolves.toBe(false);
+      await frame.getByRole("tab", { name: "Arena" }).click();
+
+      await expect.poll(async () => text.isVisible()).toBe(true);
+      await expect(text.inputValue()).resolves.toBe(arena);
+      await expect(
+        frame.getByRole("button", { name: "Copy" }).isVisible()
+      ).resolves.toBe(true);
+      // The export is in the order Arena reads: there is nothing to group it by, and no list beside it.
+      await expect(frame.getByText("Group by").isVisible()).resolves.toBe(
+        false
+      );
+      await expect(
+        frame.locator('[data-section="mainboard"]').isVisible()
+      ).resolves.toBe(false);
+
+      await frame.getByRole("tab", { name: /^Deck/ }).click();
+      await expect.poll(async () => text.isVisible()).toBe(false);
+      await expect(frame.getByText("Group by").isVisible()).resolves.toBe(true);
     });
   });
 

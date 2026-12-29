@@ -137,7 +137,8 @@ describe("a decklist tile's boards, under tabs", () => {
         ' tabindex="-1"',
         "Sideboard <span>15</span>"
       ],
-      ["hand", "panel-hand", "false", ' tabindex="-1"', "Hand"]
+      ["hand", "panel-hand", "false", ' tabindex="-1"', "Hand"],
+      ["arena", "panel-arena", "false", ' tabindex="-1"', "Arena"]
     ]);
     // Each tab names a panel the page has.
     for (const [, panel] of tabsOf(read("/"))) {
@@ -209,18 +210,29 @@ describe("a decklist tile's boards, under tabs", () => {
     expect(page).toContain('<div class="kinds" hidden>');
   });
 
-  it("has no tabs for one board alone, and no hand for a deck with no main deck to deal it from", () => {
-    // A main deck alone still has a hand to be dealt, so it has the two tabs.
+  it("has the deck as MTG Arena imports it under a tab of its own, in sight where no script runs", () => {
+    // The export is what whoever is handed the tile takes away from it, and was a line to open at the foot of the whole list: it is a tab among the others, and its panel is written to be read where there are no tabs.
+    expect(read("/")).toMatch(
+      /<div class="panel" id="panel-arena">\n<section><h2>Arena export<\/h2>\n<textarea readonly/
+    );
+  });
+
+  it("has no hand for a deck with no main deck to deal it from, and no tabs for a deck with no cards", () => {
     expect(tabsOf(only("mainboard")).map(([id]) => id)).toEqual([
       "deck",
-      "hand"
+      "hand",
+      "arena"
     ]);
-    // A sideboard alone has neither: one tab is no choice, and a hand is seven cards off the top of a main deck.
-    expect(only("sideboard")).not.toContain('role="tab');
+    // A hand is seven cards off the top of a main deck.
+    expect(tabsOf(only("sideboard")).map(([id]) => id)).toEqual([
+      "sideboard",
+      "arena"
+    ]);
     expect(only("sideboard")).not.toContain("panel-hand");
-    expect(only("sideboard")).toContain(
-      '<div class="panel" id="panel-sideboard">'
-    );
+    // A deck with no cards has no boards, and one tab is no choice.
+    const empty = pageOf(buildTile({ ...deck, slots: [] }, catalogue));
+    expect(empty).not.toContain('role="tab');
+    expect(empty).toContain('<div class="panel" id="panel-arena">');
   });
 });
 
@@ -726,7 +738,7 @@ describe("the way a tile is made", () => {
     expect({
       VERSION,
       files: files.digest("hex").slice(0, 16)
-    }).toEqual({ VERSION: 2, files: "be5b40b3eba9cbf2" });
+    }).toEqual({ VERSION: 2, files: "a570b3f12c83edb5" });
   });
 
   it("is said beside a tile only by a maker that says it", () => {

@@ -239,9 +239,11 @@ export const drawTile = (
     }));
   // A hand is dealt from the main deck, by the script: a deck with no main deck has none to deal, and a tile whose script does not run never shows the tab.
   const dealt = view.boards.some(({ key }) => key === "mainboard");
+  // The last tab is the deck as MTG Arena imports it, to be copied or kept as a file: it is not a board, and is not looked for among them.
   const tabs: Array<{ id: string; label: string; count?: number }> = [
     ...panels,
-    ...(dealt ? [{ id: "hand", label: "Hand" }] : [])
+    ...(dealt ? [{ id: "hand", label: "Hand" }] : []),
+    { id: "arena", label: "Arena" }
   ];
   const tablist =
     tabs.length < 2
@@ -338,11 +340,12 @@ ${curve}
 </header>
 <div class="views">${tablist}<fieldset class="controls" hidden><legend>Group by</legend><label><input type="radio" name="group" value="type" checked>Type</label><label><input type="radio" name="group" value="mv">Mana value</label></fieldset></div>
 ${panels.map(({ id, drawn }) => `<div class="panel" id="panel-${id}">\n${drawn}\n</div>`).join("\n")}${hand}
-<details>
-<summary>Arena export</summary>
+<div class="panel" id="panel-arena">
+<section><h2>Arena export</h2>
 <textarea readonly rows="10" aria-label="The deck as MTG Arena imports it">${escape(arena)}</textarea>
 <p class="actions"><button type="button" data-copy hidden>Copy</button><a download="${file}" href="data:text/plain;charset=utf-8,${encodeURIComponent(arena)}">Download</a></p>
-</details>
+</section>
+</div>
 <footer>${by === undefined ? "" : `<p class="by">Deck by ${escape(by)}</p>`}<p>A <code>dev.mtgkit.test.deck</code> record${uri ? ` at <code>${escape(uri)}</code>` : ""}</p>${
     cover
       ? `<p class="credit">Art of ${escape(cover.name)} by ${escape(cover.artist)} © Wizards of the Coast</p>`

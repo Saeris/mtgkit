@@ -132,9 +132,9 @@ await shareTile(
 
 The tile is the picture a link to the deck unfurls with, whole and to be used: the deck's name over the art of the card that stands for it, its colours and size, its mana curve by card type, and its whole list by type, each group beside its type's colour, with no name cut short. Each card's name opens what the card says, the list regroups by mana value, and the Arena export is there to copy, with the record itself as `/deck.json`.
 
-Its boards are under tabs, so that a tile is as tall as the board it shows and a sideboard is a press away: the deck (with its commander and its companion), each other board, and a hand. The hand is seven cards dealt off the top of the main deck shuffled, as the game deals one: "Mulligan" is seven more with one card owed to the bottom of the deck for each time the hand was taken again, chosen by whoever holds it, and "Draw a card" is the next card off the top. Each card in hand has its type's symbol before its name, and opens what it says, as it does in the list.
+Its boards are under tabs, so that a tile is as tall as the board it shows and a sideboard is a press away: the deck (with its commander and its companion), each other board, a hand, and the deck as MTG Arena imports it, to copy or to keep as a file. The hand is seven cards dealt off the top of the main deck shuffled, as the game deals one: "Mulligan" is seven more with one card owed to the bottom of the deck for each time the hand was taken again, chosen by whoever holds it, and "Draw a card" is the next card off the top. Each card in hand has its type's symbol before its name, and opens what it says, as it does in the list.
 
-It reads without its script, in the light or dark its reader has chosen: the tabs and the hand are then not there, and the boards are one under the other.
+It reads without its script, in the light or dark its reader has chosen: the tabs and the hand are then not there, and the boards are one under the other, with the Arena export after them.
 
 A tile loads nothing from outside itself, so everything it shows is one of its files, and the last argument is what the record and the catalogue cannot give it. All of it is optional:
 

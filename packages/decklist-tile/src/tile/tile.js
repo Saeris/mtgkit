@@ -309,9 +309,9 @@ const choose = (chosen) => {
     panelOf(tab).hidden = !shown;
   }
   const hand = panelOf(chosen) === dealing;
-  // A hand is in the order it was drawn, and is not grouped.
+  // Only a board's cards are grouped: a hand is in the order it was drawn, and the Arena export in the order Arena reads.
   if (controls) {
-    controls.hidden = hand;
+    controls.hidden = !panelOf(chosen).querySelector("[data-section]");
   }
   // The first hand is dealt when it is first asked to be seen, and stays the hand it was while the other tabs are looked at.
   if (hand && sample === undefined) {
