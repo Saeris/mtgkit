@@ -190,7 +190,7 @@
 
       /* The window's height less the bar and the foot, where the two meet: the workspace is this tall in a window just tall enough to hold it. */
       > main {
-        block-size: 33rem;
+        block-size: 33.5rem;
       }
     }
 

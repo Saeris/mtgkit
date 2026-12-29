@@ -166,12 +166,12 @@
     }
 
     @media (hover: hover) and (pointer: fine) {
-      .sheet .cards li {
+      .sheet .group [data-row] {
         padding-block: 0;
       }
     }
 
-    /* A row's mark reaches past its words (`.cards li`), into the room at its start, which is the page's margin: the cards are scrolled from there, so that the mark is not cut off. */
+    /* A row's mark reaches past its words (`.group [data-row]`), into the room at its start, which is the page's margin: the cards are scrolled from there, so that the mark is not cut off. */
     .sheet .boards {
       margin-inline-start: calc(-1 * var(--gutter));
       padding-inline: var(--gutter) 1.5rem;
@@ -930,7 +930,7 @@
   }
 
   /* A row whose card is open, or that a mouse is on, is marked: it is the one the card is of. The mark reaches a little past the row's words on both sides. */
-  .cards li {
+  .group [data-row] {
     display: grid;
     /* What a card costs is as wide as it is, while that leaves its name the room of a short word: a card of five parts has five costs, which as one line left its name a letter's width. */
     grid-template-columns: 1.5rem minmax(4.5rem, 1fr) auto 1.1rem;
@@ -948,6 +948,11 @@
 
     &:has(:popover-open) {
       background: color-mix(in oklch, var(--accent) 10%, transparent);
+    }
+
+    /* A row the arrow keys are on, where the deck is built: its ring is inside it, since the rows have none of the room between them that a ring outside one would be drawn in. */
+    &:focus-visible {
+      outline-offset: -2px;
     }
   }
 
@@ -991,7 +996,7 @@
   }
 
   /* A cost there is not the room for goes on to another line, between the parts of a card of several first, and stays at the row's end. */
-  .cards li .cost {
+  .group [data-row] .cost {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
@@ -1131,7 +1136,7 @@
     padding-block: 0.6rem 0.25rem;
   }
 
-  .editing .cards li {
+  .editing .group [data-row] {
     grid-template-columns: auto minmax(4.5rem, 1fr) auto 1.1rem auto;
   }
 
@@ -1163,7 +1168,7 @@
   }
 
   /* A card the format would not have as it is: under its name the line a misspelt word has, which is a shape and not a colour alone. */
-  .cards li[data-wrong] .name {
+  .group [data-row][data-wrong] .name {
     text-decoration: underline wavy var(--danger);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.2em;
@@ -1243,24 +1248,26 @@
       text-transform: uppercase;
     }
 
-    & button {
-      display: block;
-      inline-size: 100%;
+    & [role="menu"] {
+      outline: none;
+    }
+
+    & [role="menuitem"] {
       padding: 0.45rem 0.55rem;
-      border: 0;
       border-radius: 6px;
-      background: none;
-      color: inherit;
-      text-align: start;
       cursor: pointer;
 
       @media (hover: hover) and (pointer: fine) {
-        &:hover {
+        &[data-hovered] {
           background: color-mix(in oklch, var(--fg) 8%, transparent);
         }
       }
 
-      &:active {
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+
+      &[data-pressed] {
         background: color-mix(in oklch, var(--fg) 14%, transparent);
       }
     }

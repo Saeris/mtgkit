@@ -2289,7 +2289,7 @@ describe("keeping decks in your own account", () => {
     // The page is the deck as it would be once saved: its counts, its curve and the formats it is legal in are worked out again at once.
     await page.getByText("59 cards · 15 sideboard").waitFor();
     await page.getByRole("button", { name: "Move Opt" }).click();
-    await page.getByRole("button", { name: "Sideboard", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Sideboard" }).click();
     await page.getByText("56 cards · 18 sideboard").waitFor();
     // A change undone is gone, and back when redone.
     await page.getByRole("button", { name: "Undo" }).click();
@@ -3603,7 +3603,7 @@ describe("keeping decks in your own account", () => {
     await expect(read.isVisible()).resolves.toBe(false);
     await expect(
       page.evaluate(
-        () => document.activeElement?.closest("li")?.textContent ?? ""
+        () => document.activeElement?.closest("[data-row]")?.textContent ?? ""
       )
     ).resolves.toContain(second);
     await page.keyboard.press("/");
@@ -3615,8 +3615,9 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () =>
         page.evaluate(() => {
-          const tile = document.activeElement;
-          const card = tile?.closest("li");
+          // The card has the focus, and its picture is what the ring is drawn round.
+          const card = document.activeElement?.closest("[data-row]");
+          const tile = card?.querySelector('[role="gridcell"] > :first-child');
           if (!tile || !card) {
             return [];
           }
@@ -3668,11 +3669,13 @@ describe("keeping decks in your own account", () => {
     // How many copies the deck has is said over the card's corner, half outside it, and was cut to the piece inside as the ring was. It comes no further out than the room the card has to draw in, nor than the room the cards leave at their edge: on a card of the last column, a count that came further out than that gave them a way to scroll sideways.
     await expect(
       page
-        .locator('[data-region="cards"] li:has(> span[aria-hidden])')
+        .locator(
+          '[data-region="cards"] [data-row]:has([role="gridcell"] > span[aria-hidden])'
+        )
         .evaluate((card) => {
           const out =
             (card
-              .querySelector(":scope > span[aria-hidden]")
+              .querySelector('[role="gridcell"] > span[aria-hidden]')
               ?.getBoundingClientRect().right ?? 0) -
             card.getBoundingClientRect().right;
           return [
@@ -3777,7 +3780,7 @@ describe("keeping decks in your own account", () => {
     await searched.fill("uro");
     await page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Uro, Titan of Nature's Wrath\./u })
+      .getByRole("row", { name: /^Uro, Titan of Nature's Wrath\./u })
       .focus();
     await page.keyboard.press("i");
     await expect
@@ -3915,8 +3918,8 @@ describe("keeping decks in your own account", () => {
     await expect.poll(async () => among.inputValue()).toBe("deck");
     await searched.press("ArrowDown");
     await expect
-      .poll(async () => page.evaluate(() => document.activeElement?.tagName))
-      .toBe("BUTTON");
+      .poll(async () => page.evaluate(() => document.activeElement?.role))
+      .toBe("row");
     await page.keyboard.press("o");
     await expect.poll(async () => among.inputValue()).toBe("");
     await page.keyboard.press("o");
@@ -3933,8 +3936,8 @@ describe("keeping decks in your own account", () => {
       .toBe("1 card in the deck where the mana value is 3 and it is a spell");
     await searched.press("ArrowDown");
     await expect
-      .poll(async () => page.evaluate(() => document.activeElement?.tagName))
-      .toBe("BUTTON");
+      .poll(async () => page.evaluate(() => document.activeElement?.role))
+      .toBe("row");
     // To the field within the press itself, which is before any answer to it can come, and once the key has been heard: by a listener where the keys are listened for, the document, added after theirs.
     await page.evaluate(() => {
       document.addEventListener(
@@ -4039,7 +4042,7 @@ describe("keeping decks in your own account", () => {
     await searched.fill("fire");
     await page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .getByRole("row", { name: /^Fire \/\/ Ice/u })
       .focus();
     await page.keyboard.press("i");
     await opened
@@ -4057,7 +4060,7 @@ describe("keeping decks in your own account", () => {
     await searched.fill("delver");
     await page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Delver of Secrets/u })
+      .getByRole("row", { name: /^Delver of Secrets/u })
       .focus();
     await page.keyboard.press("i");
     await expect
@@ -4100,7 +4103,7 @@ describe("keeping decks in your own account", () => {
     await searched.fill("plains");
     await page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Plains/u })
+      .getByRole("row", { name: /^Plains/u })
       .focus();
     await page.keyboard.press("i");
     await expect
@@ -4132,7 +4135,7 @@ describe("keeping decks in your own account", () => {
     // Saved by the keys while a number is still in its field, the deck is saved with that number: the keys work from inside a field, and what was typed would otherwise be left behind with the page.
     await page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Llanowar Elves\./u })
+      .getByRole("row", { name: /^Llanowar Elves\./u })
       .focus();
     await page.keyboard.press("i");
     await many.fill("2");
@@ -4256,17 +4259,27 @@ describe("keeping decks in your own account", () => {
       `${origin}/at/${alice.did}/${deck?.uri.split("/").at(-1) ?? ""}/edit`
     );
     await page.getByText("6 cards", { exact: true }).waitFor();
-    const room = await page.evaluate(() => {
-      const list = document.querySelector('ul[aria-label="Cards found"]');
-      return {
-        list: list?.clientHeight ?? 0,
-        card: list?.querySelector("li")?.getBoundingClientRect().height ?? 0,
-        under:
-          document.documentElement.scrollHeight -
-          document.documentElement.clientHeight
-      };
-    });
-    expect(room.card).toBeGreaterThan(100);
+    // A card is measured by its picture, which has a size only once the card is drawn: until then, for a frame or so, the card is as tall as it is taken to be while out of sight, which is less than it is, and the list had room for that and not for the card.
+    const measured = async (): Promise<{
+      list: number;
+      card: number;
+      under: number;
+    }> =>
+      page.evaluate(() => {
+        const list = document.querySelector('[aria-label="Cards found"]');
+        return {
+          list: list?.clientHeight ?? 0,
+          card:
+            list
+              ?.querySelector('[data-row] [role="gridcell"] > :first-child')
+              ?.getBoundingClientRect().height ?? 0,
+          under:
+            document.documentElement.scrollHeight -
+            document.documentElement.clientHeight
+        };
+      });
+    await expect.poll(async () => (await measured()).card).toBeGreaterThan(100);
+    const room = await measured();
     expect(room.list).toBeGreaterThanOrEqual(room.card);
     // What does not fit in the window is scrolled to, as on any page.
     expect(room.under).toBeGreaterThan(0);
@@ -4479,7 +4492,7 @@ describe("keeping decks in your own account", () => {
         .promise;
       await asking.fallback();
     });
-    const shown = page.getByRole("list", { name: "Cards found" });
+    const shown = page.getByRole("grid", { name: "Cards found" });
     const focusOn = async (): Promise<string> =>
       page.evaluate(
         () =>
@@ -4740,7 +4753,7 @@ describe("keeping decks in your own account", () => {
     const firstFound = async (): Promise<string | null> =>
       page
         .locator('[data-region="cards"]')
-        .getByRole("button", { name: /\./u })
+        .getByRole("row", { name: /\./u })
         .first()
         .getAttribute("aria-label");
     const says = async (): Promise<string> =>
@@ -4807,7 +4820,7 @@ describe("keeping decks in your own account", () => {
       )
       .waitFor();
     const marked = page
-      .locator("li[data-wrong]")
+      .locator("[data-row][data-wrong]")
       .filter({ hasText: "Llanowar Elves" });
     await expect.poll(async () => marked.count()).toBe(1);
     await page.getByRole("button", { name: /^\d+ to put right$/u }).click();
@@ -5055,12 +5068,12 @@ describe("keeping decks in your own account", () => {
     await expect(field.inputValue()).resolves.toBe("uro");
 
     // The cards found are a list where a person would sooner read than look: a row a card, with no picture asked of Scryfall for it. The choice is the browser's, for every deck, and its key turns it back.
-    const foundCards = page.getByRole("list", { name: "Cards found" });
+    const foundCards = page.getByRole("grid", { name: "Cards found" });
     await expect.poll(async () => foundCards.locator("img").count()).toBe(1);
     await page.getByLabel("Show as").selectOption("list");
     await expect.poll(async () => foundCards.locator("img").count()).toBe(0);
     await foundCards
-      .getByRole("button", { name: /^Uro, Titan of Nature's Wrath\./u })
+      .getByRole("row", { name: /^Uro, Titan of Nature's Wrath\./u })
       .waitFor();
     await expect(
       page.evaluate(() => localStorage.getItem("upkeep:shown"))
@@ -5157,7 +5170,7 @@ describe("keeping decks in your own account", () => {
     await field.fill("fire");
     await page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .getByRole("row", { name: /^Fire \/\/ Ice/u })
       .click();
     await page.getByText("Added Fire // Ice to the deck.").waitFor();
     await page.setViewportSize({ width: 320, height: 568 });
@@ -5179,7 +5192,7 @@ describe("keeping decks in your own account", () => {
     await page.getByLabel("Show as").selectOption("list");
     const listed = page
       .locator('[data-region="cards"]')
-      .getByRole("button", { name: /^Fire \/\/ Ice/u })
+      .getByRole("row", { name: /^Fire \/\/ Ice/u })
       .locator("b");
     await expect.poll(async () => widthOf(listed)).toBeGreaterThanOrEqual(4.5);
     await page.getByLabel("Show as").selectOption("pictures");
@@ -5501,7 +5514,7 @@ describe("keeping decks in your own account", () => {
     // In the deck's own rows a name is one line too, written in the two parts that let its middle go where the row is short of room (the palette's rows, above, are where that is measured): beside the cards found the column is narrow, the longest names took five lines of it, and a name cut at its end is one of several (Monastery Swiftspear, Monastery Mentor). A pointer resting on it is shown it whole. The row looked at is one whose name is the card's whole name: the row of a card with two faces is named by its front face alone, so the card just sent to the sideboard has no row under the name it was found by.
     await expect(
       page
-        .locator('[data-region="deck"] li [data-ends]')
+        .locator('[data-region="deck"] [data-row] [data-ends]')
         .filter({ hasText: "Llanowar Elves" })
         .evaluate((parts) => {
           const row = parts.parentElement;
@@ -5751,13 +5764,11 @@ describe("keeping decks in your own account", () => {
     );
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
     const hands = page.getByRole("dialog", { name: "A sample hand" });
-    const hand = hands.getByRole("list", { name: "The hand" });
+    const hand = hands.getByRole("grid", { name: "The hand" });
     const draw = hands.getByRole("button", { name: "Draw a card" });
     /** How many cards are in hand, once the page has shown that many. */
     const holds = async (count: number): Promise<void> => {
-      await expect
-        .poll(async () => hand.getByRole("button").count())
-        .toBe(count);
+      await expect.poll(async () => hand.getByRole("row").count()).toBe(count);
     };
 
     // Its key, pressed again until the page's script, which may still be starting, has heard it.
@@ -5789,7 +5800,7 @@ describe("keeping decks in your own account", () => {
     const names = new Set(
       [...cards].flatMap((name) => [name, name.split(" // ")[0] ?? ""])
     );
-    for (const name of await hand.getByRole("button").allInnerTexts()) {
+    for (const name of await hand.getByRole("row").allInnerTexts()) {
       expect(names).toContain(name);
     }
 
@@ -5798,11 +5809,11 @@ describe("keeping decks in your own account", () => {
     await hands.getByText("choose a card to put on the bottom").waitFor();
     await holds(7);
     await expect(draw.isDisabled()).resolves.toBe(true);
-    await hand.getByRole("button").first().focus();
+    await hand.getByRole("row").first().focus();
     await page.keyboard.press("Enter");
     await holds(6);
     await hands.getByText("6 cards, after a mulligan.").waitFor();
-    // What comes next has the focus, a frame after the card left, so the draw is one more press.
+    // What comes next has the focus as the card leaves, so the draw is one more press.
     await expect
       .poll(async () =>
         draw.evaluate((button) => button === document.activeElement)
@@ -5855,7 +5866,7 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () =>
         hands.evaluate((over) => {
-          const dealtFrom = over.querySelector('ul[aria-label="The hand"]');
+          const dealtFrom = over.querySelector('[aria-label="The hand"]');
           const pressed = document.activeElement?.getBoundingClientRect();
           const drawn = dealtFrom?.lastElementChild?.getBoundingClientRect();
           const shown = dealtFrom?.getBoundingClientRect();
@@ -6153,9 +6164,7 @@ describe("keeping decks in your own account", () => {
     await field.fill("");
     await page.getByText("6 cards", { exact: true }).waitFor();
     const tile = (called: RegExp): Locator =>
-      page
-        .locator('[data-region="cards"]')
-        .getByRole("button", { name: called });
+      page.locator('[data-region="cards"]').getByRole("row", { name: called });
     await tile(/^Llanowar Elves\./u).click();
     await tile(/^Uro,/u).click();
     await expect
