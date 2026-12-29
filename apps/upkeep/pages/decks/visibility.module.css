@@ -14,7 +14,7 @@
     border: 0;
     background: none;
     color: var(--fg);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     /* Nothing comes of a press but the note, so it is not offered as something to turn. */
     cursor: help;
 

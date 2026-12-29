@@ -121,8 +121,9 @@ const HistoryPage = ({
             <div className={styles.when}>
               <Day of={at} time />
               {current ? <span className={styles.current}>Current</span> : null}
+              {/* Every section counted, and said so: the deck's own page counts its main deck, and the same deck would otherwise have two numbers of cards. */}
               <span className="muted">
-                {cards} {cards === 1 ? "card" : "cards"}
+                {cards} {cards === 1 ? "card" : "cards"} in all
               </span>
             </div>
             <div className={styles.what}>

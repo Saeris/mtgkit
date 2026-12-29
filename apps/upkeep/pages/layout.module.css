@@ -45,7 +45,7 @@
 
   .name {
     font-family: var(--font-display);
-    font-size: 1.25rem;
+    font-size: var(--text-lg);
     color: var(--fg);
     text-decoration: none;
   }
@@ -60,7 +60,7 @@
   .nav {
     display: flex;
     gap: 1rem;
-    font-size: 0.95rem;
+    font-size: var(--text-sm);
   }
 
   .nav a {
@@ -96,7 +96,7 @@
     background: var(--surface-2);
     color: var(--fg-muted);
     font: inherit;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     cursor: pointer;
 
     > svg {
@@ -140,7 +140,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem 0.75rem;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
 
   /* Whose the cards and their pictures are, on every page that shows them. */
@@ -149,7 +149,7 @@
     padding: 0.6rem var(--gutter) 1rem;
     border-block-start: 1px solid var(--border);
     color: var(--fg-muted);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 
   .who button {
@@ -242,7 +242,7 @@
   /* Whose the cards are, on one line, on a page as tall as the window, whose lines are the page's: all of it is there to be read by pointing at it, or by a screen reader. */
   .page:has([data-workspace]) > .foot {
     padding-block: 0.3rem;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
 
     /* Cut where the line of words is, which is the paragraph: an ellipsis is drawn by the block the words are set in, and not by one around it. */
     p {
@@ -255,7 +255,7 @@
   @media (width >= 64rem) and (height >= 36rem) {
     .page:has([data-fit]) > .foot {
       padding-block: 0.3rem;
-      font-size: 0.7rem;
+      font-size: var(--text-xs);
 
       p {
         white-space: nowrap;

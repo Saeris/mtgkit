@@ -32,7 +32,7 @@
 
     > h2 {
       margin: 0;
-      font-size: 1.15rem;
+      font-size: var(--text-lg);
     }
 
     > search {
@@ -48,7 +48,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     background: var(--surface-2);
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
 
   .signin {

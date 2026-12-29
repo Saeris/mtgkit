@@ -101,7 +101,7 @@
   }
 
   .plate h2 {
-    font-size: 1.15rem;
+    font-size: var(--text-lg);
   }
 
   .link {
@@ -123,14 +123,14 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     opacity: 0.9;
   }
 
   .pips {
     display: inline-flex;
     gap: 0.12rem;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
   }
 
   /* How the deck is rated, at the end of the line that says what it is: a star in the colour stars are, over any art, and the count quieter than the mean. */
@@ -195,7 +195,7 @@
     border-radius: 999px;
     background: var(--surface);
     color: var(--fg);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     pointer-events: none;
   }
@@ -210,7 +210,7 @@
   /* The cards a search found in the deck, in a list that was searched: one line, cut at its end. */
   .plays {
     overflow: hidden;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-style: italic;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -219,7 +219,7 @@
   /* Whose deck it is, in a list of everyone's: under what the deck is, and quieter. */
   .by {
     overflow: hidden;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
     opacity: 0.8;
