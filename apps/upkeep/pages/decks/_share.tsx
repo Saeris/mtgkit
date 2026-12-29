@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { action, useParams, useRouter } from "@void/react";
 import { ExternalLink, Share2 } from "lucide-react";
 import { useActionState } from "react";
+import * as v from "valibot";
 import { answered, NO_ANSWER } from "../../src/asking.ts";
 import type { TileOffer } from "../../src/tile-offer.ts";
 import styles from "./deck.module.css";
@@ -40,22 +41,22 @@ const remade = {
 };
 
 /** What the server's answer says of a tile asked for again (the page's `tile` action, which answers `{ made }` as the account's object says it). Read as it comes, since what the router says an action answers is worked out when the app is built. */
+const tileReply = v.object({
+  made: v.union([
+    v.picklist(["published", "removed"]),
+    v.object({ failed: v.string() })
+  ])
+});
+
 const outcome = (reply: unknown, built: string | undefined): string => {
-  const made =
-    typeof reply === "object" && reply !== null && "made" in reply
-      ? reply.made
-      : undefined;
-  if (made === "published" || made === "removed") {
-    return remade[made](built);
+  const read = v.safeParse(tileReply, reply);
+  if (!read.success) {
+    return "The tile could not be made: the server did not say why.";
   }
-  const why =
-    typeof made === "object" &&
-    made !== null &&
-    "failed" in made &&
-    typeof made.failed === "string"
-      ? made.failed
-      : "the server did not say why";
-  return `The tile could not be made: ${why}.`;
+  const { made } = read.output;
+  return typeof made === "string"
+    ? remade[made](built)
+    : `The tile could not be made: ${made.failed}.`;
 };
 
 /** The deck as a picture. What draws it is large (src/picture.tsx), so it is fetched when a picture is first asked for. */
