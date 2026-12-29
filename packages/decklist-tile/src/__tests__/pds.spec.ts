@@ -12,55 +12,89 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   deleteDeck,
+  inSpace,
+  listDecks,
   listVersions,
+  openSpace,
   originOf,
   PdsError,
   readDeckVersion,
   sameDeck,
   saveDeck,
+  spaceAt,
   tid,
   updateDeck,
   type Session
 } from "../pds.ts";
 
 const body = v.object({
-  repo: v.string(),
+  repo: v.optional(v.string()),
+  space: v.optional(v.string()),
+  spaceType: v.optional(v.string()),
+  skey: v.optional(v.string()),
+  policy: v.optional(v.object({ $type: v.string() })),
   collection: v.optional(v.string()),
   rkey: v.optional(v.string()),
   swapRecord: v.optional(v.string()),
   record: v.optional(v.unknown()),
   writes: v.optional(
-    v.array(v.object({ collection: v.string(), rkey: v.string() }))
+    v.array(
+      v.object({
+        $type: v.optional(v.string()),
+        collection: v.string(),
+        rkey: v.string()
+      })
+    )
   )
 });
 
 const answer = (value: unknown, status = 200): Response =>
   Response.json(value, { status });
 
-/** A repository as a PDS keeps one, and no more of a PDS than the deck functions ask of it: each record as it is now, under its collection and key, with the CID of its content. `calls` is every method asked, in order. */
+const noSpace = (space = ""): Response =>
+  answer({ error: "SpaceNotFound", message: `Space not found: ${space}` }, 404);
+
+/** A repository as a PDS keeps one, and no more of a PDS than the deck functions ask of it: each record as it is now, under its collection and key, with the CID of its content. And the account's spaces, which a PDS keeps beside it and answers for as the protocol's lexicons say and Terrarium's PDS does: a space has to be made before anything is written to it, its list gives each record's key and not its address, and a write to it has no version to write over. `calls` is every method asked, in order; `put` and `all` are of the repository, or of `space`. */
 const repository = (
   did: string
 ): {
   account: Session;
   calls: string[];
-  put: (collection: string, rkey: string, value: unknown) => Promise<string>;
-  all: (collection: string) => { rkey: string; value: unknown }[];
+  put: (
+    collection: string,
+    rkey: string,
+    value: unknown,
+    space?: string
+  ) => Promise<string>;
+  all: (
+    collection: string,
+    space?: string
+  ) => { rkey: string; value: unknown }[];
 } => {
   const records = new Map<string, { cid: string; value: unknown }>();
+  // Each space the account has made, by its address, with the account's records in it.
+  const spaces = new Map<string, typeof records>();
   const calls: string[] = [];
   let made = 0;
   const put = async (
     collection: string,
     rkey: string,
-    value: unknown
+    value: unknown,
+    space?: string
   ): Promise<string> => {
     const cid = toString(await create(CODEC_DCBOR, encode(value)));
-    records.set(`${collection}/${rkey}`, { cid, value });
+    (space === undefined ? records : spaces.get(space))?.set(
+      `${collection}/${rkey}`,
+      { cid, value }
+    );
     return cid;
   };
   // Newest first, as a PDS lists them: a record's key sorts as the moment it was made.
-  const all = (collection: string): { rkey: string; value: unknown }[] =>
-    [...records]
+  const all = (
+    collection: string,
+    space?: string
+  ): { rkey: string; value: unknown }[] =>
+    [...((space === undefined ? records : spaces.get(space)) ?? [])]
       .filter(([key]) => key.startsWith(`${collection}/`))
       .map(([key, { value }]) => ({
         rkey: key.slice(collection.length + 1),
@@ -133,6 +167,105 @@ const repository = (
           value
         }))
       });
+    },
+    // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
+    "com.atproto.space.createSpace": async ({ spaceType = "", skey = "" }) => {
+      const space = `at:space/${did}/${spaceType}/${skey}`;
+      if (spaces.has(space)) {
+        return answer({ error: "SpaceAlreadyExists" }, 409);
+      }
+      spaces.set(space, new Map());
+      return answer({ space });
+    },
+    "com.atproto.space.createRecord": async ({
+      space = "",
+      collection = "",
+      rkey,
+      record
+    }) => {
+      if (!spaces.has(space)) {
+        return noSpace(space);
+      }
+      made += 1;
+      const key = rkey ?? tid(Date.UTC(2026, 11, 24) + made, 0);
+      const cid = await put(collection, key, record, space);
+      return answer({ uri: `${space}/${did}/${collection}/${key}`, cid });
+    },
+    "com.atproto.space.putRecord": async ({
+      space = "",
+      collection = "",
+      rkey = "",
+      swapRecord,
+      record
+    }) => {
+      if (!spaces.has(space)) {
+        return noSpace(space);
+      }
+      // The method has no such field, and a PDS that reads its input strictly refuses one it does not know.
+      if (swapRecord !== undefined) {
+        return answer({ error: "InvalidRequest" }, 400);
+      }
+      const cid = await put(collection, rkey, record, space);
+      return answer({ uri: `${space}/${did}/${collection}/${rkey}`, cid });
+    },
+    // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
+    "com.atproto.space.applyWrites": async ({ space = "", writes = [] }) => {
+      const held = spaces.get(space);
+      if (!held) {
+        return noSpace(space);
+      }
+      if (
+        writes.some(
+          ({ $type }) => $type !== "com.atproto.space.applyWrites#delete"
+        )
+      ) {
+        return answer({ error: "InvalidRequest" }, 400);
+      }
+      for (const { collection, rkey } of writes) {
+        held.delete(`${collection}/${rkey}`);
+      }
+      return answer({});
+    },
+    // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
+    "com.atproto.space.getRecord": async (_asked, params) => {
+      const space = params.get("space") ?? "";
+      const collection = params.get("collection");
+      const rkey = params.get("rkey");
+      const held = spaces.get(space);
+      if (!held) {
+        return noSpace(space);
+      }
+      const found = held.get(`${collection}/${rkey}`);
+      return found
+        ? answer({ uri: `${space}/${did}/${collection}/${rkey}`, ...found })
+        : answer({ error: "RecordNotFound" }, 400);
+    },
+    // oxlint-disable-next-line typescript/require-await -- a method answers as the others do
+    "com.atproto.space.listRecords": async (_asked, params) => {
+      const space = params.get("space") ?? "";
+      const held = spaces.get(space);
+      if (!held) {
+        return noSpace(space);
+      }
+      const collection = params.get("collection") ?? "";
+      // A space's cursor names the collection too, and is whatever the PDS made it to whoever hands it back.
+      const cursor = params.get("cursor")?.slice(collection.length + 1);
+      const limit = Number(params.get("limit"));
+      const after = all(collection, space).filter(
+        ({ rkey }) => cursor === undefined || rkey < cursor
+      );
+      const page = after.slice(0, limit);
+      return answer({
+        ...(after.length > limit
+          ? { cursor: `${collection}/${page.at(-1)?.rkey}` }
+          : {}),
+        records: page.map(({ rkey, value }) => ({
+          collection,
+          rkey,
+          cid: held.get(`${collection}/${rkey}`)?.cid,
+          value
+        }))
+      });
     }
   };
   return {
@@ -188,8 +321,7 @@ const decks = (of: {
 const writes = (calls: readonly string[]): string[] =>
   calls.filter(
     (method) =>
-      method !== "com.atproto.repo.getRecord" &&
-      method !== "com.atproto.repo.listRecords"
+      !method.endsWith(".getRecord") && !method.endsWith(".listRecords")
   );
 
 describe("a deck's history, kept in its owner's repository", () => {
@@ -484,13 +616,213 @@ describe("a deck's history, kept in its owner's repository", () => {
       pds.account.handle,
       alice,
       keyOf(older.uri),
-      1
+      { pages: 1 }
     );
     expect(cut.whole).toBe(false);
     expect(cut.versions.length).toBeLessThan(121);
     const all = await listVersions(pds.account.handle, alice, keyOf(older.uri));
     expect([all.whole, all.versions.length]).toEqual([true, 121]);
     expect(all.versions.at(-1)?.version.name).toBe("Older");
+  });
+});
+
+describe("a deck that is not for everyone, kept in a space", () => {
+  const TYPE = "dev.mtgkit.test.deckbox";
+  const personal = spaceAt(alice, TYPE, "self");
+
+  // A record cannot be written to a space nobody has made, and whoever is about to save a deck cannot know whether an earlier save made it. So making it has to be safe to ask for every time: a second asking that failed would refuse every private deck after the first.
+  it("makes an account's space once, and leaves one that is already there", async () => {
+    const pds = repository(alice);
+    await expect(
+      saveDeck(inSpace(pds.account, personal), phoenix)
+    ).rejects.toMatchObject({ code: "SpaceNotFound" });
+
+    await expect(openSpace(pds.account, TYPE, "self")).resolves.toBe(personal);
+    await saveDeck(inSpace(pds.account, personal), phoenix);
+    await expect(openSpace(pds.account, TYPE, "self")).resolves.toBe(personal);
+
+    expect(
+      decks({ all: (collection) => pds.all(collection, personal) })
+    ).toHaveLength(1);
+    // Any other refusal is a refusal: a space that could not be made is not one that is there.
+    const refused: Session = {
+      did: alice,
+      // oxlint-disable-next-line typescript/require-await -- a handler answers as a PDS does
+      handle: async () => answer({ error: "InsufficientScope" }, 403)
+    };
+    await expect(openSpace(refused, TYPE, "self")).rejects.toMatchObject({
+      code: "InsufficientScope"
+    });
+  });
+
+  // What makes a deck private is where it is written, and nothing else: were any part of a save to go to the repository, that part would be public, and a deck's first version is the whole deck.
+  it("writes a private deck and its history to the space alone, each naming the other where it is", async () => {
+    const pds = repository(alice);
+    const account = inSpace(
+      pds.account,
+      await openSpace(pds.account, TYPE, "self")
+    );
+    const inside = {
+      all: (collection: string) => pds.all(collection, personal)
+    };
+
+    const saved = await saveDeck(account, phoenix);
+    const changed = await updateDeck(
+      account,
+      keyOf(saved.uri),
+      (deck) => ({ ...deck, name: "Private Phoenix" }),
+      "2026-12-28T09:00:00.000Z"
+    );
+
+    expect(saved.uri).toBe(`${personal}/${alice}/${DECK}/${keyOf(saved.uri)}`);
+    expect(changed).toMatchObject({ uri: saved.uri, changed: true });
+    expect([pds.all(DECK), pds.all(DECK_VERSION)]).toEqual([[], []]);
+    expect(pds.calls.filter((method) => method.includes(".repo."))).toEqual([]);
+    const [deck] = decks(inside);
+    const [second, first] = versions(inside);
+    expect(deck?.name).toBe("Private Phoenix");
+    expect(deck?.head?.uri).toMatch(
+      new RegExp(`^${personal}/${alice}/${DECK_VERSION}/`, "u")
+    );
+    expect(second?.parents.map(({ uri }) => uri)).toEqual([
+      `${personal}/${alice}/${DECK_VERSION}/${pds.all(DECK_VERSION, personal)[1]?.rkey}`
+    ]);
+    expect(first?.parents).toEqual([]);
+    // And it is read back by that address, by whoever may read the space.
+    await expect(
+      readDeckVersion(pds.account.handle, saved.uri)
+    ).resolves.toMatchObject({
+      deck: { name: "Private Phoenix" },
+      cid: changed.cid
+    });
+  });
+
+  // Nothing in a space refuses a change made over another, so the check made here is all there is: a page that read the deck before it was changed elsewhere must still be told so, and not write over the change.
+  it("refuses a change to a private deck made from a version it is no longer at, though the space would take it", async () => {
+    const pds = repository(alice);
+    const account = inSpace(
+      pds.account,
+      await openSpace(pds.account, TYPE, "self")
+    );
+    const saved = await saveDeck(account, phoenix);
+    const rkey = keyOf(saved.uri);
+    await updateDeck(
+      account,
+      rkey,
+      (deck) => ({ ...deck, name: "Changed elsewhere" }),
+      "2026-12-28T09:00:00.000Z"
+    );
+    const before = versions({
+      all: (collection) => pds.all(collection, personal)
+    }).length;
+
+    await expect(
+      updateDeck(
+        account,
+        rkey,
+        (deck) => ({ ...deck, name: "Changed here" }),
+        "2026-12-28T10:00:00.000Z",
+        { from: saved.cid }
+      )
+    ).rejects.toMatchObject({ code: "InvalidSwap" });
+
+    expect(
+      decks({ all: (collection) => pds.all(collection, personal) })[0]?.name
+    ).toBe("Changed elsewhere");
+    expect(
+      versions({ all: (collection) => pds.all(collection, personal) })
+    ).toHaveLength(before);
+  });
+
+  // A space's list names each record by its key. A deck listed without the address it is at could be shown, and then neither opened nor told apart from the public deck of the same key.
+  it("lists a space's decks at their addresses there, apart from the repository's", async () => {
+    const pds = repository(alice);
+    const account = inSpace(
+      pds.account,
+      await openSpace(pds.account, TYPE, "self")
+    );
+    await saveDeck(pds.account, { ...phoenix, name: "Public" });
+    const hidden = await saveDeck(account, { ...phoenix, name: "Private" });
+
+    const inSpaceListed = await listDecks(pds.account.handle, alice, personal);
+    const inRepo = await listDecks(pds.account.handle, alice);
+
+    expect(
+      inSpaceListed.map(({ uri, cid, deck }) => [uri, cid, deck?.name])
+    ).toEqual([[hidden.uri, hidden.cid, "Private"]]);
+    expect(inRepo.map(({ deck }) => deck?.name)).toEqual(["Public"]);
+  });
+
+  // A deck's history is read back until its first version, which is the one made from nothing the deck's own. In a space the deck's own versions are at addresses of the space: taken for versions of something else, a deck's every change would read as its first, and a history longer than one request would end at whatever that request held.
+  it("reads a private deck's history back to its first version, past a request's worth of another deck's", async () => {
+    const pds = repository(alice);
+    const account = inSpace(
+      pds.account,
+      await openSpace(pds.account, TYPE, "self")
+    );
+    const older = await saveDeck(account, { ...phoenix, name: "Older" });
+    const newer = await saveDeck(account, phoenix);
+    for (let change = 0; change < 100; change += 1) {
+      // One after another: each is made from the one before.
+      // oxlint-disable-next-line no-await-in-loop
+      await updateDeck(
+        account,
+        keyOf(newer.uri),
+        (deck) => ({ ...deck, name: `Change ${change}` }),
+        "2026-12-28T09:00:00.000Z"
+      );
+    }
+    await updateDeck(
+      account,
+      keyOf(older.uri),
+      (deck) => ({ ...deck, name: "Older, changed" }),
+      "2026-12-28T10:00:00.000Z"
+    );
+
+    const history = await listVersions(
+      pds.account.handle,
+      alice,
+      keyOf(older.uri),
+      {
+        space: personal
+      }
+    );
+
+    expect(history.versions.map(({ version }) => version.name)).toEqual([
+      "Older, changed",
+      "Older"
+    ]);
+    expect(history.whole).toBe(true);
+    expect(history.versions[0]?.uri.startsWith(`${personal}/${alice}/`)).toBe(
+      true
+    );
+  });
+
+  // A public deck and a private one can have the same key, as a deck that is being moved from one to the other has for a moment. Deleting the private one must not reach the other.
+  it("deletes a private deck and its versions from the space, and nothing from the repository", async () => {
+    const pds = repository(alice);
+    const account = inSpace(
+      pds.account,
+      await openSpace(pds.account, TYPE, "self")
+    );
+    const saved = await saveDeck(account, phoenix);
+    const rkey = keyOf(saved.uri);
+    await updateDeck(
+      account,
+      rkey,
+      (deck) => ({ ...deck, name: "Second" }),
+      "2026-12-28T09:00:00.000Z"
+    );
+    await pds.put(DECK, rkey, phoenix);
+    const kept = await saveDeck(account, { ...phoenix, name: "Kept" });
+
+    await deleteDeck(account, rkey);
+
+    expect(pds.all(DECK, personal).map(({ rkey: key }) => key)).toEqual([
+      keyOf(kept.uri)
+    ]);
+    expect(pds.all(DECK_VERSION, personal)).toHaveLength(1);
+    expect(pds.all(DECK).map(({ rkey: key }) => key)).toEqual([rkey]);
   });
 });
 
