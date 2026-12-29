@@ -49,5 +49,5 @@ export type {
   StrongRef
 } from "./pds.ts";
 export { buildTile, tileAssets } from "./build.ts";
-export { drawTile } from "./tile.ts";
+export { drawTile, VERSION } from "./tile.ts";
 export type { Tile, TileAssets, TileFile, TileOptions } from "./tile.ts";

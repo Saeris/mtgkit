@@ -18,6 +18,7 @@ import { ratedBy } from "../../../src/rated-by.ts";
 import { deckAt, rate } from "../../../src/rating.ts";
 import { ownDeck, signedIn } from "../../../src/session.ts";
 import { tileDue } from "../../../src/tile-offer.ts";
+import { GENERATOR } from "../../../src/tiles.ts";
 
 export type Props = InferProps<typeof loader>;
 
@@ -57,7 +58,8 @@ export const loader = defineHandler(async (c) => {
     tileDue({
       tile,
       saved: deck.updatedAt ?? deck.createdAt,
-      playable: formats.some(({ legal }) => legal)
+      playable: formats.some(({ legal }) => legal),
+      generator: GENERATOR
     })
   ) {
     await tiles.due(account, rkey);

@@ -13,11 +13,18 @@ import {
   drawTile,
   publishTile,
   removeTile,
+  VERSION,
   type TileAssets
 } from "@mtgkit/decklist-tile/tile";
 import { DECK, type Deck } from "@mtgkit/lexicons";
 import { legalityOf } from "./legality.ts";
 import { HEIGHT, WIDTH } from "./preview.ts";
+
+// The app's own way of making a tile, beside the package's (`VERSION`): the picture it draws for one (src/preview-picture.tsx) and the art it hands over. Raised when a tile made now would have another picture or other art than the tile made of the same deck before.
+const OURS = 1;
+
+/** What the app says made each tile it keeps: the package's way of making one and its own. A tile that says anything else was made another way, by an older build of the app or by something that is not the app, and is made again when its owner next opens its deck (src/tile-offer.ts): a tile is a snapshot, and one made before the tile had tabs would otherwise never have them. */
+export const GENERATOR = `upkeep ${VERSION}.${OURS}`;
 
 /** Where a tile's parts come from. */
 export interface TileSources {
@@ -89,6 +96,7 @@ export const keepTile = async (
     { uri, cid },
     {
       ...(by === undefined ? {} : { by }),
+      generator: GENERATOR,
       legal,
       ...(art === undefined
         ? {}

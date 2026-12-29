@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -5,7 +6,7 @@ import { importArena } from "@mtgkit/arena/deck";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../catalogue.ts";
 import { buildTile, tileAssets } from "../build.ts";
-import { drawTile, type Tile, type TileAssets } from "../tile.ts";
+import { drawTile, VERSION, type Tile, type TileAssets } from "../tile.ts";
 import { viewDeck } from "../view.ts";
 
 // The decks and their card data are the Arena package's fixtures.
@@ -97,6 +98,141 @@ describe("a decklist tile", () => {
     expect(new TextDecoder().decode(named.files.get("/")?.bytes)).not.toContain(
       "<img"
     );
+  });
+});
+
+const tabsOf = (page: string): string[][] =>
+  [
+    ...page.matchAll(
+      /<button type="button" role="tab" id="tab-(?<id>[a-z]+)" aria-controls="(?<panel>[a-z-]+)" aria-selected="(?<selected>true|false)"(?<rest>[^>]*)>(?<label>.*?)<\/button>/g
+    )
+  ].map(({ groups }) => [
+    groups?.["id"] ?? "",
+    groups?.["panel"] ?? "",
+    groups?.["selected"] ?? "",
+    groups?.["rest"] ?? "",
+    groups?.["label"] ?? ""
+  ]);
+const only = (section: "mainboard" | "sideboard"): string =>
+  pageOf(
+    buildTile(
+      {
+        ...deck,
+        slots: deck.slots.filter((slot) => slot.section === section)
+      },
+      catalogue
+    )
+  );
+
+// A deck and its sideboard one under the other are a tile two screens long, and a host gives a tile the height of what it shows. So the boards are under tabs, which only a script can work: the page is written to be whole without one, and the tabs to be there for the script to show.
+describe("a decklist tile's boards, under tabs", () => {
+  it("has a tab for the deck, one for each other board and one for a hand, each with the size of what it shows", () => {
+    // The first is the one shown, and the one Tab comes to: the arrows go on to the others (tile.js).
+    expect(tabsOf(read("/"))).toEqual([
+      ["deck", "panel-deck", "true", "", "Deck <span>60</span>"],
+      [
+        "sideboard",
+        "panel-sideboard",
+        "false",
+        ' tabindex="-1"',
+        "Sideboard <span>15</span>"
+      ],
+      ["hand", "panel-hand", "false", ' tabindex="-1"', "Hand"],
+      ["arena", "panel-arena", "false", ' tabindex="-1"', "Arena"]
+    ]);
+    // Each tab names a panel the page has.
+    for (const [, panel] of tabsOf(read("/"))) {
+      expect(read("/")).toContain(`<div class="panel" id="${panel}"`);
+    }
+  });
+
+  it("leaves every board in sight and the tabs out of it where no script runs", () => {
+    const page = read("/");
+
+    // Tabs nothing answers are buttons that do nothing, and a hand nothing deals is an empty list: both wait for the script. The boards do not: hidden until a script shows them, a tile whose script did not run would be a deck with no cards.
+    expect(page).toContain('<div class="tabs" role="tablist"');
+    expect(page).toMatch(/<div class="tabs" role="tablist"[^>]* hidden>/);
+    expect(page).toContain('<div class="panel" id="panel-hand" hidden>');
+    expect(page).toContain(
+      '<div class="panel" id="panel-deck">\n<section data-section="mainboard">'
+    );
+    expect(page).toContain(
+      '<div class="panel" id="panel-sideboard">\n<section data-section="sideboard">'
+    );
+    // What is marked hidden is not drawn, whatever the stylesheet says of its layout: a rule that sets `display` otherwise wins over the attribute.
+    expect(read("/tile.css")).toMatch(
+      /\[hidden\] \{\s+display: none !important;/
+    );
+  });
+
+  it("reads a companion with the deck, and counts it with the sideboard", () => {
+    // A companion is one of the sideboard's fifteen, which the deck's own line says, and is read with the deck it is built around: a tab that counted it would say sixty-one of a deck of sixty.
+    const gyruda = importArena(
+      readFileSync(join(fixtures, "grixis-gyruda.txt"), "utf8"),
+      catalogue,
+      "2026-12-10T22:00:00.000Z"
+    );
+    const page = pageOf(buildTile(gyruda, catalogue));
+    const main = gyruda.slots
+      .filter(({ section }) => section === "mainboard")
+      .reduce((count, { quantity }) => count + quantity, 0);
+
+    expect(page).toContain(
+      '<div class="panel" id="panel-deck">\n<section data-section="companion">'
+    );
+    expect(tabsOf(page)[0]?.[4]).toBe(`Deck <span>${main}</span>`);
+  });
+
+  it("carries the symbol of each card type the main deck has, for the hand to tell its cards by", () => {
+    // In the list a card's type is the heading over it. A hand has no headings, and its cards are told by their type's symbol, which the script copies from the hand's panel: a symbol the page does not draw is not in the tile's sprite, and a tile loads nothing from outside itself.
+    const page = read("/");
+    const kinds = [
+      ...page.matchAll(
+        /<span data-kind="(?<type>[A-Za-z]+)"><svg[^>]*aria-label="(?<said>[A-Za-z]+)"[^>]*>.*?<use href="\/mana\.svg#(?<glyph>[a-z-]+)">/g
+      )
+    ].map(({ groups }) => [
+      groups?.["type"],
+      groups?.["said"],
+      groups?.["glyph"]
+    ]);
+
+    expect(kinds).toEqual([
+      ["Creatures", "Creature", "ms-creature"],
+      ["Instants", "Instant", "ms-instant"],
+      ["Sorceries", "Sorcery", "ms-sorcery"],
+      ["Enchantments", "Enchantment", "ms-enchantment"],
+      ["Lands", "Land", "ms-land"]
+    ]);
+    for (const [, , glyph] of kinds) {
+      expect(read("/mana.svg")).toContain(`<symbol id="${glyph}"`);
+    }
+    // They are not part of the page until a hand is dealt.
+    expect(page).toContain('<div class="kinds" hidden>');
+  });
+
+  it("has the deck as MTG Arena imports it under a tab of its own, in sight where no script runs", () => {
+    // The export is what whoever is handed the tile takes away from it, and was a line to open at the foot of the whole list: it is a tab among the others, and its panel is written to be read where there are no tabs.
+    expect(read("/")).toMatch(
+      /<div class="panel" id="panel-arena">\n<section><h2>Arena export<\/h2>\n<textarea readonly/
+    );
+  });
+
+  it("has no hand for a deck with no main deck to deal it from, and no tabs for a deck with no cards", () => {
+    expect(tabsOf(only("mainboard")).map(([id]) => id)).toEqual([
+      "deck",
+      "hand",
+      "arena"
+    ]);
+    // A hand is seven cards off the top of a main deck.
+    expect(tabsOf(only("sideboard")).map(([id]) => id)).toEqual([
+      "sideboard",
+      "arena"
+    ]);
+    expect(only("sideboard")).not.toContain("panel-hand");
+    // A deck with no cards has no boards, and one tab is no choice.
+    const empty = pageOf(buildTile({ ...deck, slots: [] }, catalogue));
+    expect(empty).not.toContain('role="tab');
+    expect(empty).toContain('<div class="panel" id="panel-arena">');
   });
 });
 
@@ -242,9 +378,10 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
       )
     );
     const coloured = new Set(
-      [...read("/tile.css").matchAll(/\[data-type="(?<type>[^"]+)"\]/gu)].map(
-        (match) => match.groups?.["type"] ?? ""
-      )
+      // The rules that give a type its colour, which are of the type alone.
+      [
+        ...read("/tile.css").matchAll(/^\[data-type="(?<type>[^"]+)"\] \{/gmu)
+      ].map((match) => match.groups?.["type"] ?? "")
     );
 
     expect([...marked]).toContain("Creatures");
@@ -466,6 +603,13 @@ describe("what a card says, in a decklist tile", () => {
   });
 });
 
+// How far apart the middles of two discs of an icon are.
+const apart = (
+  one: { x: number; y: number } | undefined,
+  other: { x: number; y: number } | undefined
+): number =>
+  Math.hypot((one?.x ?? 0) - (other?.x ?? 0), (one?.y ?? 0) - (other?.y ?? 0));
+
 describe("a tile drawn where no file can be read", () => {
   // A Worker has no disk, and a tile is made of files: its stylesheet, its script, the symbols' and the face. `drawTile` is handed them and reads nothing, so an app on a Worker can make the tile a script in Node makes.
   const handed: TileAssets = {
@@ -490,11 +634,75 @@ describe("a tile drawn where no file can be read", () => {
     expect(fileOf(drawn, "/mana.svg")).toBe(read("/mana.svg"));
   });
 
-  it("takes the mark of the deck's first colour for its icon, and the mark of no colour where it has none", () => {
-    // The icon is what a host shows for the tile before it opens: a blue and red deck's is blue's, which is the first of its colours as Magic orders them.
-    expect(viewDeck(deck, catalogue).colours[0]).toBe("U");
-    expect(fileOf(drawn, "/icon.svg")).toBe("<svg>blue</svg>");
-    // A deck of cards the catalogue does not know has no colours to go by, and neither has one whose colour's mark was not handed over: a tile with no icon file is refused by a PDS, which is told the file's size.
+  it("draws its icon as the mark of each of the deck's colours on that colour's disc, and as the mark of no colour where it has none", () => {
+    // The icon is what a host shows for the tile before it opens. A mark alone is black on nothing, which is next to nothing on a dark page: it is drawn on its colour's disc, as a cost draws it, set in the middle of it at whatever size the mark itself says. A colour whose mark was not handed over is left out, so this blue and red deck, handed blue's alone, is one disc and the whole of the icon.
+    expect(viewDeck(deck, catalogue).colours).toEqual(["U", "R"]);
+    expect(fileOf(drawn, "/icon.svg")).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#b5cde3"/><svg x="17" y="17" width="66" height="66" color="#111">blue</svg></svg>'
+    );
+    expect(
+      fileOf(
+        drawTile(deck, catalogue, {
+          ...handed,
+          marks: {
+            ...handed.marks,
+            u: '<svg viewBox="0 0 1024 1024" width="32" height="32">blue</svg>'
+          }
+        }),
+        "/icon.svg"
+      )
+    ).toContain(
+      '<svg viewBox="0 0 1024 1024" x="17" y="17" width="66" height="66" color="#111">blue</svg>'
+    );
+    // A deck of more colours than one has a disc for each, in the order Magic gives its colours, each over the edge of the one before so that they are one thing and not a row of things: none past the edge of the icon, and none so far over another as to reach its mark.
+    const discsOf = (
+      marks: Record<string, string>,
+      of: typeof deck
+    ): { fill: string; x: number; y: number; r: number }[] =>
+      [
+        ...fileOf(
+          drawTile(of, catalogue, { ...handed, marks }),
+          "/icon.svg"
+        ).matchAll(
+          /<circle cx="(?<x>[\d.]+)" cy="(?<y>[\d.]+)" r="(?<r>[\d.]+)" fill="(?<fill>#[0-9a-f]+)"\/>/g
+        )
+      ].map(({ groups }) => ({
+        fill: groups?.["fill"] ?? "",
+        x: Number(groups?.["x"]),
+        y: Number(groups?.["y"]),
+        r: Number(groups?.["r"])
+      }));
+    const mark = "<svg>mark</svg>";
+    const [blue, red, ...more] = discsOf({ u: mark, r: mark, c: mark }, deck);
+    expect(more).toEqual([]);
+    expect([blue?.fill, red?.fill]).toEqual(["#b5cde3", "#db8664"]);
+    // Two are side by side, the first at the left, and between them they are as wide as the icon.
+    expect(blue?.y).toBe(red?.y);
+    expect((blue?.x ?? 0) - (blue?.r ?? 0)).toBeCloseTo(0, 1);
+    expect((red?.x ?? 0) + (red?.r ?? 0)).toBeCloseTo(100, 1);
+    // The mark is the middle two thirds of its disc: the next disc comes over the edge, and stops short of it.
+    expect(apart(blue, red)).toBeLessThan(2 * (blue?.r ?? 0));
+    expect(apart(blue, red)).toBeGreaterThan(1.5 * (blue?.r ?? 0));
+    // Three are a triangle, the first at the top, as the colours go round the back of a card.
+    const gyruda = importArena(
+      readFileSync(join(fixtures, "grixis-gyruda.txt"), "utf8"),
+      catalogue,
+      "2026-12-10T22:00:00.000Z"
+    );
+    const three = discsOf({ u: mark, b: mark, r: mark, c: mark }, gyruda);
+    expect(three.map(({ fill }) => fill)).toEqual([
+      "#b5cde3",
+      "#aca29a",
+      "#db8664"
+    ]);
+    expect(three[0]?.x).toBe(50);
+    expect(three[0]?.y).toBeLessThan(three[1]?.y ?? 0);
+    expect(three[1]?.x).toBeGreaterThan(three[2]?.x ?? 0);
+    for (const { x, y, r } of three) {
+      expect(Math.min(x - r, y - r)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(x + r, y + r)).toBeLessThanOrEqual(100);
+    }
+    // A deck of cards the catalogue does not know has no colours to go by, and neither has one none of whose colours' marks was handed over: a tile with no icon file is refused by a PDS, which is told the file's size.
     const unknown = drawTile(
       {
         ...deck,
@@ -509,11 +717,37 @@ describe("a tile drawn where no file can be read", () => {
       catalogue,
       handed
     );
-    expect(fileOf(unknown, "/icon.svg")).toBe("<svg>none</svg>");
+    const none =
+      '<circle cx="50" cy="50" r="50" fill="#beb9b2"/><svg x="17" y="17" width="66" height="66" color="#111">none</svg>';
+    expect(fileOf(unknown, "/icon.svg")).toContain(none);
     const { u: _, ...rest } = handed.marks;
     expect(
       fileOf(drawTile(deck, catalogue, { ...handed, marks: rest }), "/icon.svg")
-    ).toBe("<svg>none</svg>");
+    ).toContain(none);
+  });
+});
+
+// A tile is a snapshot: one published before its page, its styles or its script changed stays as it was. Whoever keeps tiles tells the old from the new by the package's `VERSION`, which is only as good as the habit of raising it. So the three files are pinned to it here: a change to any of them fails this until the number is raised and the two are written down together, which is the moment to ask whether tiles already out there should be made again (they should, if anyone would see the difference).
+describe("the way a tile is made", () => {
+  it("has another number whenever the files a tile is made of have changed", () => {
+    const files = createHash("sha256");
+    for (const path of ["/", "/tile.css", "/tile.js"]) {
+      files.update(tile.files.get(path)?.bytes ?? "");
+    }
+
+    expect({
+      VERSION,
+      files: files.digest("hex").slice(0, 16)
+    }).toEqual({ VERSION: 2, files: "a570b3f12c83edb5" });
+  });
+
+  it("is said beside a tile only by a maker that says it", () => {
+    // What made a tile is the maker's to say, in its own words: this package's number is a part of it, and whatever else the maker puts in a tile is the rest.
+    expect(tile).not.toHaveProperty("generator");
+    expect(
+      buildTile(deck, catalogue, undefined, { generator: `mine ${VERSION}` })
+        .generator
+    ).toBe("mine 2");
   });
 });
 

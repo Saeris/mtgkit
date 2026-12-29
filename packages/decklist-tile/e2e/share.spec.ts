@@ -593,10 +593,163 @@ describe("an Arena decklist, shared as a tile", () => {
       await expect.poll(async () => prompt.isVisible()).toBe(false);
     });
 
-    it("hands over the Arena export the deck came from", async () => {
+    // A deck and its sideboard one under the other are a tile two screens long. Under tabs, the sideboard is a press away, and the tile is as tall as the board it shows.
+    it("shows one board at a time under its tabs, by a press or by the arrow keys", async () => {
       const frame = await tileFrame();
+      const main = frame.locator('[data-section="mainboard"]');
+      const side = frame.locator('[data-section="sideboard"]');
+      const focused = async (): Promise<string> =>
+        frame
+          .locator("main")
+          .evaluate((root) => root.ownerDocument.activeElement?.id ?? "");
 
-      await expect(frame.locator("textarea").inputValue()).resolves.toBe(arena);
+      await expect(main.isVisible()).resolves.toBe(true);
+      await expect(side.isVisible()).resolves.toBe(false);
+
+      await frame.getByRole("tab", { name: /^Sideboard/ }).click();
+      await expect.poll(async () => side.isVisible()).toBe(true);
+      await expect(main.isVisible()).resolves.toBe(false);
+      await expect(
+        side.locator("li", { hasText: "Mystical Dispute" }).textContent()
+      ).resolves.toMatch(/^4Mystical Dispute/);
+      // The panel shown is the tab's, by name, for whoever has the page read to them.
+      await expect(
+        frame.getByRole("tabpanel", { name: /^Sideboard/ }).count()
+      ).resolves.toBe(1);
+      await expect(frame.getByRole("tabpanel").count()).resolves.toBe(1);
+
+      // A tab list is one stop for the Tab key, and the arrows go from tab to tab, each shown as it is come to: round the end to the first, and back.
+      await frame.getByRole("tab", { name: /^Sideboard/ }).press("ArrowLeft");
+      await expect.poll(async () => main.isVisible()).toBe(true);
+      await expect(focused()).resolves.toBe("tab-deck");
+      await frame.getByRole("tab", { name: /^Deck/ }).press("ArrowLeft");
+      await expect(focused()).resolves.toBe("tab-arena");
+      await frame.getByRole("tab", { name: "Arena" }).press("ArrowRight");
+      await expect(focused()).resolves.toBe("tab-deck");
+      await expect(main.isVisible()).resolves.toBe(true);
+      await expect(side.isVisible()).resolves.toBe(false);
+    });
+
+    // What whoever is shown a deck asks of it next is what it draws. A hand is dealt as the game deals one: seven off the top of the main deck, and a hand taken again is seven more with a card owed to the bottom for each time.
+    it("deals a hand of the main deck, and takes it again as the game does", async () => {
+      const frame = await tileFrame();
+      const hand = frame.locator(".hand li");
+      const held = async (): Promise<string[]> =>
+        hand.locator(".name").allTextContents();
+      const said = frame.locator("#panel-hand [role=status]");
+      const draw = frame.getByRole("button", { name: "Draw a card" });
+      const bottom = frame.getByRole("button", {
+        name: /on the bottom of the deck$/
+      });
+      const main = await frame
+        .locator('[data-section="mainboard"] li > .name')
+        .allTextContents();
+
+      await frame.getByRole("tab", { name: "Hand" }).click();
+      await expect.poll(async () => hand.count()).toBe(7);
+      const first = await held();
+      expect(first.filter((name) => !main.includes(name))).toEqual([]);
+      const counted =
+        /^7 cards: (?<lands>\d) lands?, (?<spells>\d) spells?\.$/.exec(
+          (await said.textContent()) ?? ""
+        )?.groups;
+      expect(Number(counted?.["lands"]) + Number(counted?.["spells"])).toBe(7);
+      // In the list a card's type is the heading over it. In hand it is the type's symbol before the card's name, drawn from the tile's own sprite and named for whoever has the hand read to them.
+      const kinds = await hand.evaluateAll((rows) =>
+        rows.map((row) => {
+          const symbol = row.querySelector(".kind svg");
+          return [
+            // oxlint-disable-next-line unicorn/prefer-dom-node-dataset -- an Element, as a locator hands it over: it has no dataset
+            row.getAttribute("data-type"),
+            symbol?.getAttribute("aria-label"),
+            (symbol?.getBoundingClientRect().width ?? 0) > 0
+          ];
+        })
+      );
+      const told: Record<string, string> = {
+        Creatures: "Creature",
+        Instants: "Instant",
+        Sorceries: "Sorcery",
+        Enchantments: "Enchantment",
+        Lands: "Land"
+      };
+      expect(kinds).toEqual(
+        kinds.map(([type]) => [type, told[String(type)], true])
+      );
+      // A hand is in the order it was drawn: there is nothing to group it by.
+      await expect(frame.getByText("Group by").isVisible()).resolves.toBe(
+        false
+      );
+
+      // The hand is the hand it was when the other tabs have been looked at: a hand dealt again on every look could not be thought about.
+      await frame.getByRole("tab", { name: /^Deck/ }).click();
+      await frame.getByRole("tab", { name: "Hand" }).click();
+      await expect(held()).resolves.toEqual(first);
+
+      // Taken again: seven cards, one owed to the bottom, and nothing drawn until it is put there.
+      await frame.getByRole("button", { name: "Mulligan" }).click();
+      await expect
+        .poll(async () => said.textContent())
+        .toBe("Mulligan 1: put 1 more card on the bottom of the deck.");
+      await expect(hand.count()).resolves.toBe(7);
+      await expect(draw.isDisabled()).resolves.toBe(true);
+      const [gone = "", ...kept] = await held();
+      await bottom.first().click();
+      await expect.poll(async () => hand.count()).toBe(6);
+      await expect(held()).resolves.toEqual(kept);
+      expect(gone).not.toBe("");
+      await expect(bottom.count()).resolves.toBe(0);
+
+      // Kept: the next card comes off the top, and is the hand's last.
+      await expect(draw.isDisabled()).resolves.toBe(false);
+      await draw.click();
+      await expect.poll(async () => hand.count()).toBe(7);
+      await expect(held().then((names) => names.slice(0, 6))).resolves.toEqual(
+        kept
+      );
+
+      // A card in hand says what it says, as it does in the list.
+      const card = hand.first().locator("[popover]");
+      await hand.first().locator("button.name").press("Enter");
+      await expect.poll(async () => card.isVisible()).toBe(true);
+      await expect(card.locator("h4").first().textContent()).resolves.toContain(
+        kept[0]?.split(" // ")[0] ?? ""
+      );
+      await hand.first().locator("button.name").press("Enter");
+      await expect.poll(async () => card.isVisible()).toBe(false);
+
+      await frame.getByRole("tab", { name: /^Deck/ }).click();
+      await expect
+        .poll(async () =>
+          frame.locator('[data-section="mainboard"]').isVisible()
+        )
+        .toBe(true);
+    });
+
+    // The export is what whoever is handed the tile takes away from it: under a tab of its own, and not a line to open at the foot of the whole list.
+    it("hands over the Arena export the deck came from, under a tab of its own", async () => {
+      const frame = await tileFrame();
+      const text = frame.locator("textarea");
+
+      await expect(text.isVisible()).resolves.toBe(false);
+      await frame.getByRole("tab", { name: "Arena" }).click();
+
+      await expect.poll(async () => text.isVisible()).toBe(true);
+      await expect(text.inputValue()).resolves.toBe(arena);
+      await expect(
+        frame.getByRole("button", { name: "Copy" }).isVisible()
+      ).resolves.toBe(true);
+      // The export is in the order Arena reads: there is nothing to group it by, and no list beside it.
+      await expect(frame.getByText("Group by").isVisible()).resolves.toBe(
+        false
+      );
+      await expect(
+        frame.locator('[data-section="mainboard"]').isVisible()
+      ).resolves.toBe(false);
+
+      await frame.getByRole("tab", { name: /^Deck/ }).click();
+      await expect.poll(async () => text.isVisible()).toBe(false);
+      await expect(frame.getByText("Group by").isVisible()).resolves.toBe(true);
     });
   });
 
