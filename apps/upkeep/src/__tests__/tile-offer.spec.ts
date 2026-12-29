@@ -54,14 +54,23 @@ describe("what a deck's page offers of its tile", () => {
 // A tile is made behind a save. The owner's next visit to the deck's page is what puts right a save whose tile was never made or could not be: asked for when it is not due, every visit would spend the dozen calls a tile is; not asked for when it is, a deck keeps no tile, or the tile of the deck it used to be.
 describe("whether a deck's tile is out of step with the deck", () => {
   const saved = "2026-12-28T12:00:00.000Z";
+  // What a tile made now says made it.
+  const generator = "upkeep 2.1";
 
   it("is, for a deck that can be played and has none", () => {
-    expect(tileDue({ tile: undefined, saved, playable: true })).toBe(true);
+    expect(tileDue({ generator, tile: undefined, saved, playable: true })).toBe(
+      true
+    );
   });
 
   it("is, for a tile made before the deck was last saved, and is not for one made at the save or after it", () => {
     const made = (createdAt: string): boolean =>
-      tileDue({ tile: { createdAt }, saved, playable: true });
+      tileDue({
+        generator,
+        tile: { createdAt, generator },
+        saved,
+        playable: true
+      });
     expect(made("2026-12-26T09:00:00.000Z")).toBe(true);
     expect(made(saved)).toBe(false);
     expect(made("2026-12-28T12:00:04.000Z")).toBe(false);
@@ -70,22 +79,56 @@ describe("whether a deck's tile is out of step with the deck", () => {
   });
 
   it("is, for a tile that does not say when it was made, which is then made once and says", () => {
-    expect(tileDue({ tile: {}, saved, playable: true })).toBe(true);
     expect(
-      tileDue({ tile: { createdAt: "yesterday" }, saved, playable: true })
+      tileDue({ generator, tile: { generator }, saved, playable: true })
     ).toBe(true);
+    expect(
+      tileDue({
+        generator,
+        tile: { createdAt: "yesterday", generator },
+        saved,
+        playable: true
+      })
+    ).toBe(true);
+  });
+
+  it("is, for a tile made another way than tiles are made now, however lately, and for one that does not say what made it", () => {
+    // A tile is a snapshot: one made before tiles had tabs has none until it is made again, and no save of a deck nobody is changing would ever make it. What made it is all that tells it from a tile made today.
+    const made = (says: { generator?: string }): boolean =>
+      tileDue({
+        generator,
+        tile: { createdAt: "2026-12-28T12:00:04.000Z", ...says },
+        saved,
+        playable: true
+      });
+    expect(made({ generator })).toBe(false);
+    expect(made({ generator: "upkeep 1.1" })).toBe(true);
+    expect(made({ generator: "something else 2.1" })).toBe(true);
+    expect(made({})).toBe(true);
   });
 
   it("is not, for a deck that does not say when it was saved: no tile is older than it, and one asked for on every visit would never stop being asked for", () => {
     expect(
-      tileDue({ tile: { createdAt: saved }, saved: "", playable: true })
+      tileDue({
+        generator,
+        tile: { createdAt: saved, generator },
+        saved: "",
+        playable: true
+      })
     ).toBe(false);
   });
 
   it("is, for a deck that can no longer be played and still has a tile saying it can, and is not for one with none", () => {
     expect(
-      tileDue({ tile: { createdAt: saved }, saved, playable: false })
+      tileDue({
+        generator,
+        tile: { createdAt: saved, generator },
+        saved,
+        playable: false
+      })
     ).toBe(true);
-    expect(tileDue({ tile: undefined, saved, playable: false })).toBe(false);
+    expect(
+      tileDue({ generator, tile: undefined, saved, playable: false })
+    ).toBe(false);
   });
 });

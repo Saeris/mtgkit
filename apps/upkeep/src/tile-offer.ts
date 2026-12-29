@@ -39,21 +39,27 @@ export const tileOffer = ({
 };
 
 /**
- * Whether a deck's tile is out of step with the deck: a deck that can be played has none, or has one made before the deck was last saved (a tile is made behind a save, and one that could not be made then is the deck as it was); or a deck that can no longer be played still has one, which says it is legal where it is not.
+ * Whether a deck's tile is out of step with the deck: a deck that can be played has none, or has one made before the deck was last saved (a tile is made behind a save, and one that could not be made then is the deck as it was), or has one made another way than tiles are made now, which no save of the deck would ever put right; or a deck that can no longer be played still has one, which says it is legal where it is not.
  *
- * `made` is the tile's `createdAt`, where the deck has a tile and it says; `saved` is when the deck was last saved.
+ * `tile` is what the deck's tile says, where it has one: when it was made (`createdAt`) and what made it (`generator`). `saved` is when the deck was last saved, and `generator` what a tile made now says made it (src/tiles.ts).
  */
 export const tileDue = ({
   tile,
   saved,
-  playable
+  playable,
+  generator
 }: {
-  tile: { createdAt?: string } | undefined;
+  tile: { createdAt?: string; generator?: string } | undefined;
   saved: string;
   playable: boolean;
+  generator: string;
 }): boolean => {
   if (!playable || tile === undefined) {
     return playable !== (tile !== undefined);
+  }
+  // A tile that does not say what made it was made before tiles said, which is another way.
+  if (tile.generator !== generator) {
+    return true;
   }
   const at = Date.parse(saved);
   // A deck that does not say when it was saved, as one written by something else might not, has no tile older than it. A tile that does not say when it was made is taken to be older than any deck.

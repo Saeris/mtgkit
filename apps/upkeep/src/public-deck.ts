@@ -157,16 +157,18 @@ export interface PublicDeck extends Omit<Found, "read"> {
   preview: Preview;
   /** The version of the preview, which the picture's address carries. */
   version: string;
-  /** The deck's Web Tile, where it was asked for and the deck has one: its address (`at://…`), and when it was made, where its record says. */
-  tile?: { uri: string; createdAt?: string };
+  /** The deck's Web Tile, where it was asked for and the deck has one: its address (`at://…`), and when it was made and what made it, where its record says. */
+  tile?: { uri: string; createdAt?: string; generator?: string };
 }
 
-/** A deck's Web Tile, by its address and when it was made, when its owner's repository has one: the app keeps it at the deck's own key (src/tiles.ts), but only for a deck that can be played, and only since a save made after tiles were kept, so the repository is asked. Nothing, when there is none or the server does not say: a page offers a tile only where one is known to be. */
+/** A deck's Web Tile, by its address, when it was made and what made it, when its owner's repository has one: the app keeps it at the deck's own key (src/tiles.ts), but only for a deck that can be played, and only since a save made after tiles were kept, so the repository is asked. Nothing, when there is none or the server does not say: a page offers a tile only where one is known to be. */
 const tileOf = async ({
   read,
   did,
   rkey
-}: Found): Promise<{ uri: string; createdAt?: string } | undefined> => {
+}: Found): Promise<
+  { uri: string; createdAt?: string; generator?: string } | undefined
+> => {
   try {
     const found = await read(
       `/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: did, collection: TILE, rkey }).toString()}`
@@ -174,14 +176,21 @@ const tileOf = async ({
     if (!found.ok) {
       return undefined;
     }
-    // When it was made says whether it is of the deck as it now is (src/tile-offer.ts). A tile that does not say is still a tile.
+    // When it was made says whether it is of the deck as it now is, and what made it whether it is a tile as tiles are now made (src/tile-offer.ts). A tile that says neither is still a tile.
     const made = v.safeParse(
-      v.object({ value: v.object({ createdAt: v.string() }) }),
+      v.object({
+        value: v.object({
+          createdAt: v.optional(v.string()),
+          generator: v.optional(v.string())
+        })
+      }),
       await found.json()
     );
+    const { createdAt, generator } = made.success ? made.output.value : {};
     return {
       uri: `at://${did}/${TILE}/${rkey}`,
-      ...(made.success ? { createdAt: made.output.value.createdAt } : {})
+      ...(createdAt === undefined ? {} : { createdAt }),
+      ...(generator === undefined ? {} : { generator })
     };
   } catch {
     return undefined;

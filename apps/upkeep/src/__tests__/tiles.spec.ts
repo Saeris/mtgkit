@@ -1,9 +1,9 @@
-import { TILE, type TileAssets } from "@mtgkit/decklist-tile/tile";
+import { TILE, VERSION, type TileAssets } from "@mtgkit/decklist-tile/tile";
 import type { Card, Session } from "@mtgkit/decklist-tile/decks";
 import { DECK, type Deck } from "@mtgkit/lexicons";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { keepTile, type TileSources } from "../tiles.ts";
+import { GENERATOR, keepTile, type TileSources } from "../tiles.ts";
 import { catalogue, commanderDeck } from "./commander-deck.ts";
 
 const alice = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
@@ -67,6 +67,7 @@ const tileRecord = v.object({
       v.object({ src: v.object({ ref: v.object({ $link: v.string() }) }) })
     )
   }),
+  generator: v.optional(v.string()),
   createdAt: v.string()
 });
 
@@ -190,6 +191,9 @@ describe("a deck's tile, kept in its owner's repository", () => {
     expect(others).toEqual([]);
     expect(tile?.tile.name).toBe("Atraxa Superfriends");
     expect(tile?.createdAt).toBe(NOW);
+    // And it says what made it, which is how the app tells a tile it would make differently now from one it would make the same (src/tile-offer.ts): the package's way of making a tile, and the app's own.
+    expect(tile?.generator).toBe(GENERATOR);
+    expect(GENERATOR).toBe(`upkeep ${VERSION}.1`);
     expect(JSON.parse(pds.file("/deck.json") ?? "")).toEqual({
       uri: `at://${alice}/${DECK}/${KEY}`,
       cid: "cid-of-version-1",

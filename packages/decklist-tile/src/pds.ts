@@ -546,7 +546,13 @@ export const publishTile = async (
     resources: Object.fromEntries(resources)
   };
   const manifestCid = toString(await create(CODEC_DCBOR, encode(manifest)));
-  const record = { cid: manifestCid, tile: manifest, createdAt: now };
+  // What made the tile is said beside it and not in it: the manifest's CID is of what the tile is, and two makers of the same tile have made the same tile. `generator` is not in ing.dasl.masl either, and is carried as `protocols` is.
+  const record = {
+    cid: manifestCid,
+    tile: manifest,
+    ...(tile.generator === undefined ? {} : { generator: tile.generator }),
+    createdAt: now
+  };
   const reference =
     rkey === undefined
       ? await createRecord(account, TILE, record)

@@ -92,7 +92,12 @@ Records hold references to cards and nothing else, so what a card costs, says an
 A [Web Tile](https://dasl.ing/tiles.html) is a small page with all of its files, published as a record, which an app that knows tiles can show in a post. From Node:
 
 ```ts
-import { buildTile, publishTile, shareTile } from "@mtgkit/decklist-tile";
+import {
+  buildTile,
+  publishTile,
+  shareTile,
+  VERSION
+} from "@mtgkit/decklist-tile";
 
 const tile = buildTile(
   deck,
@@ -107,7 +112,8 @@ const tile = buildTile(
       height: 630
     }, // the deck as a picture, drawn by you
     by: "@alice.example",
-    legal: ["Pioneer", "Modern"]
+    legal: ["Pioneer", "Modern"],
+    generator: `my-app ${VERSION}` // what made it, for you to read back
   }
 );
 const published = await publishTile(account, tile, now); // each file as a blob, then the ing.dasl.masl record
@@ -124,14 +130,19 @@ await shareTile(
 );
 ```
 
-The tile is the picture a link to the deck unfurls with, whole and to be used: the deck's name over the art of the card that stands for it, its colours and size, its mana curve by card type, and its whole list by type, each group beside its type's colour, with no name cut short. Each card's name opens what the card says, the list regroups by mana value, and the Arena export is there to copy, with the record itself as `/deck.json`. It reads without its script, in the light or dark its reader has chosen.
+The tile is the picture a link to the deck unfurls with, whole and to be used: the deck's name over the art of the card that stands for it, its colours and size, its mana curve by card type, and its whole list by type, each group beside its type's colour, with no name cut short. Each card's name opens what the card says, the list regroups by mana value, and the Arena export is there to copy, with the record itself as `/deck.json`.
+
+Its boards are under tabs, so that a tile is as tall as the board it shows and a sideboard is a press away: the deck (with its commander and its companion), each other board, and a hand. The hand is seven cards dealt off the top of the main deck shuffled, as the game deals one: "Mulligan" is seven more with one card owed to the bottom of the deck for each time the hand was taken again, chosen by whoever holds it, and "Draw a card" is the next card off the top. Each card in hand has its type's symbol before its name, and opens what it says, as it does in the list.
+
+It reads without its script, in the light or dark its reader has chosen: the tabs and the hand are then not there, and the boards are one under the other.
 
 A tile loads nothing from outside itself, so everything it shows is one of its files, and the last argument is what the record and the catalogue cannot give it. All of it is optional:
 
 - **`art`** is the bytes of one picture: the art of the card `viewDeck(deck, catalogue).cover` names, whose `url` is Scryfall's address for it. The tile credits it to the artist the catalogue names, as Scryfall asks of art shown without its card. A tile given none, or built for a deck with no card the catalogue knows, has no art and credits nobody. The cards' own pictures are not in a tile: one for every card would make it several megabytes and slow to start.
-- **`picture`** is the deck as a picture, with its width and height in pixels, which the tile names as its one `screenshots` entry. A host that shows a tile where it cannot run one shows that: [appmosphe.re](https://appmosphe.re) makes it the picture of a link to the tile's page, and of the tile in its lists. Give it the picture a link to the deck unfurls with, 1200 × 630 as a JPEG or a PNG, which is what the platforms that show a link's picture read. A tile given none names no picture, and such a host has only the tile's icon, the mana mark of the deck's first colour.
+- **`picture`** is the deck as a picture, with its width and height in pixels, which the tile names as its one `screenshots` entry. A host that shows a tile where it cannot run one shows that: [appmosphe.re](https://appmosphe.re) makes it the picture of a link to the tile's page, and of the tile in its lists. Give it the picture a link to the deck unfurls with, 1200 × 630 as a JPEG or a PNG, which is what the platforms that show a link's picture read. A tile given none names no picture, and such a host has only the tile's icon: the mana mark of each of the deck's colours on that colour's disc, the discs overlapping in a ring where there are several.
 - **`by`** is whose deck it is, as it is to be said.
 - **`legal`** is the formats the deck is legal in, by name, as you worked them out ([`@mtgkit/formats`](https://mtgkit.dev/guides/formats/) says which). A tile told none says nothing of formats.
+- **`generator`** is what made the tile, in your own words, which `publishTile` writes beside the tile in its record. A published tile is a snapshot and stays as it was made, so a tile made before this package gave tiles tabs has none. `VERSION` is this package's way of making a tile, a number raised whenever a tile made now would differ from one made before of the same deck: say it in `generator`, with whatever of your own goes into a tile, and a tile whose record says something else is one to make again.
 
 A deck's commanders are named under its name. The name is set in Beleren ([`@mtgkit/beleren`](https://mtgkit.dev/guides/beleren/)), whose Latin letters travel in the tile; the tile of a 75-card deck, with its art and the face, is under 200 kB.
 
@@ -162,7 +173,7 @@ const tile = drawTile(
     face: Uint8Array.from(atob(face.slice(face.indexOf(",") + 1)), (char) =>
       char.charCodeAt(0)
     ),
-    marks: { u, c } // and w, b, r and g: the icon is the mark of the deck's first colour, or `c`
+    marks: { u, c } // and w, b, r and g: the icon is the marks of the deck's colours, or `c`
   },
   saved,
   { by: "@alice.example" }

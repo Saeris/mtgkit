@@ -1816,6 +1816,44 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Copy Web Tile address" }).waitFor();
     await expect.poll(madeAt, TILE_WAIT).not.toBe(old);
 
+    // A tile made another way than the app makes tiles now is the tile of a deck nobody may ever save again: one from before a tile had tabs would never have them. It is told by what it says made it, and made again the same way.
+    const madeBy = async (): Promise<Record<string, unknown>> => {
+      const found = await terrarium.fetch(
+        new Request(
+          `${alice.endpoint}/xrpc/com.atproto.repo.getRecord?${new URLSearchParams({ repo: alice.did, collection: TILE, rkey }).toString()}`
+        )
+      );
+      return v.parse(
+        v.object({ value: v.record(v.string(), v.unknown()) }),
+        await found.json()
+      ).value;
+    };
+    const fresh = await madeBy();
+    expect(fresh["generator"]).toMatch(/^upkeep \d+\.\d+$/u);
+    const outdated = await hers.handle("/xrpc/com.atproto.repo.putRecord", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        repo: alice.did,
+        collection: TILE,
+        rkey,
+        record: { ...fresh, generator: "upkeep 0.0" }
+      })
+    });
+    expect(outdated.ok).toBe(true);
+    await page.reload();
+    await expect
+      .poll(async () => (await madeBy())["generator"], TILE_WAIT)
+      .toBe(fresh["generator"]);
+    // And a tile as tiles are now made, of the deck as it is, is left alone by its owner's next visit: made on every visit, it would be a dozen calls to her server each time she looked at her deck. What is not done has no moment to wait for, so the wait is as long as a tile takes to make here several times over.
+    const left = await madeAt();
+    await page.reload();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 4000);
+    });
+    await expect(madeAt()).resolves.toBe(left);
+    await page.getByRole("button", { name: "Share" }).click();
+
     // And she can ask, for what no date tells: what a tile says of a deck (the formats it is legal in, what its cards say) can change with no save. She is told when it is done.
     const before = await madeAt();
     await page.getByRole("button", { name: "Regenerate Tile" }).click();

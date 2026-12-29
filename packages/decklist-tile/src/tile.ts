@@ -7,12 +7,27 @@ import type { Deck } from "@mtgkit/lexicons";
 import { renderToString, resolveSymbol } from "@mtgkit/mana";
 import type { Catalogue } from "./catalogue.ts";
 import type { StrongRef } from "./pds.ts";
-import { band as bandOf, byType, sum, viewDeck, type Row } from "./view.ts";
+import {
+  band as bandOf,
+  byType,
+  sum,
+  tint,
+  viewDeck,
+  type Board,
+  type Row
+} from "./view.ts";
 
 export interface TileFile {
   bytes: Uint8Array<ArrayBuffer>;
   contentType: string;
 }
+
+/**
+ * The way this package makes a tile, as a number that is raised whenever a tile made now of some deck would not be the tile made of it before: its page, its styles, its script, its icon.
+ *
+ * A tile is a snapshot, and one already published stays as it was made. Whoever keeps a tile for a deck, as an app that publishes one to each does, says with each which way made it (`TileOptions.generator`), and makes again the tiles that say another.
+ */
+export const VERSION = 2;
 
 /** A tile before it is published: the manifest's own fields, and its resources by path. */
 export interface Tile {
@@ -25,6 +40,8 @@ export interface Tile {
   screenshots?: Array<{ src: string; sizes: string; label: string }>;
   /** What the tile asks of a host that speaks the proposed `atproto` tiles protocol (https://tangled.org/ngerakines.me/tp-atproto): to read the deck's record as it is now, and nothing else. Only a tile that knows the version of the record it shows has it. */
   protocols?: { atproto: { signIn: "optional"; scopes: string[] } };
+  /** What made the tile, as whoever made it says it (`TileOptions.generator`): written beside the tile in its record, for that same maker to read back. */
+  generator?: string;
   files: Map<string, TileFile>;
 }
 
@@ -36,6 +53,8 @@ export interface TileOptions {
   picture?: TileFile & { width: number; height: number };
   /** Whose deck it is, as it is to be said: a handle, `@alice.example`. */
   by?: string;
+  /** What made the tile, in the maker's own words, such as its name and {@link VERSION}: kept with the published tile as its record's `generator`, where the maker reads it back to tell a tile it would make differently now from one it would make the same. A maker with more of its own in a tile than this package puts there, a picture it draws, says that too. */
+  generator?: string;
   /** The formats the deck is legal in, by their names, as whoever builds the tile worked them out (`@mtgkit/formats` says which). */
   legal?: readonly string[];
 }
@@ -52,7 +71,7 @@ export interface TileAssets {
   sprite: string;
   /** The face the deck's name is set in, a WOFF2: `@mtgkit/beleren/files/beleren-latin-700-normal.woff2`. */
   face: Uint8Array<ArrayBuffer>;
-  /** The marks a tile's icon is one of, as SVG, by the letter of the colour each stands for: `@mtgkit/mana/svg/w.svg`, and so on for `u`, `b`, `r`, `g` and `c`, which is the mark of a deck with no colour. */
+  /** The marks a tile's icon is drawn from, as SVG, by the letter of the colour each stands for: `@mtgkit/mana/svg/w.svg`, and so on for `u`, `b`, `r`, `g` and `c`, which is the mark of a deck with no colour. */
   marks: Readonly<Record<string, string>>;
 }
 
@@ -110,13 +129,64 @@ const encode = (text: string): Uint8Array<ArrayBuffer> =>
 const check =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+const round = (value: number): number => Math.round(value * 100) / 100;
+
+// How far apart the middles of two discs of an icon are, in a disc's radius: near enough that they read as one thing, and far enough that the next disc stops short of a disc's mark.
+const APART = 1.55;
+
+// A tile's icon: the mark of each of the deck's colours on that colour's disc, as a colour is drawn in a card's cost. A mark alone is black on nothing, which is a shape on a light page and next to nothing on a dark one, and says "Magic" to nobody at the size a host shows it. One colour is one disc, the whole of the icon. More are a ring of them, each over the edge of the one before, in the order Magic gives its colours and the way round it draws them on the back of a card: two side by side, three a triangle, five the wheel. A mark is a whole SVG of whatever size it says, so it is set inside this one, in the middle of its disc, and its own size is left out.
+const icon = (drawn: ReadonlyArray<{ mark: string; disc: string }>): string => {
+  const reach =
+    drawn.length < 2 ? 0 : APART / (2 * Math.sin(Math.PI / drawn.length));
+  const radius = 50 / (1 + reach);
+  // Two begin at the left, four at the upper left, and three or five at the top, so that each ring stands as its shape is drawn: a row, a square, a triangle on its base.
+  const first =
+    drawn.length === 2
+      ? Math.PI
+      : drawn.length === 4
+        ? -0.75 * Math.PI
+        : -0.5 * Math.PI;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${drawn
+    .map(({ mark, disc }, at) => {
+      const angle = first + (at * 2 * Math.PI) / drawn.length;
+      const x = 50 + radius * reach * Math.cos(angle);
+      const y = 50 + radius * reach * Math.sin(angle);
+      return `<circle cx="${round(x)}" cy="${round(y)}" r="${round(radius)}" fill="${disc}"/>${mark.replace(
+        /^<svg\b[^>]*>/,
+        (open) =>
+          `${open
+            .slice(0, -1)
+            .replaceAll(
+              /\s(?:x|y|width|height|color)="[^"]*"/g,
+              ""
+            )} x="${round(x - radius * 0.66)}" y="${round(y - radius * 0.66)}" width="${round(radius * 1.32)}" height="${round(radius * 1.32)}" color="#111">`
+      )}`;
+    })
+    .join("")}</svg>`;
+};
+
+// The symbol of each card type, by the name its cards are grouped under in the list (view.ts): what a card in hand is told by, where no heading over it says.
+const kinds: Record<string, string> = {
+  Creatures: "creature",
+  Planeswalkers: "planeswalker",
+  Battles: "battle",
+  Instants: "instant",
+  Sorceries: "sorcery",
+  Artifacts: "artifact",
+  Enchantments: "enchantment",
+  Lands: "land"
+};
+
+// The tabs a tile's boards are shown under, where its script runs: the deck as it is played first, which is its commander, its companion and its main deck, and then each other board by itself.
+const played = new Set(["commander", "companion", "mainboard"]);
+
 /** Draws the tile for `deck`, from the files every tile carries (`assets`). `saved` is where the deck record is, once it has been saved: its `uri`, or the `{ uri, cid }` that saveDeck(), updateDeck() and listDecks() give, whose CID names the version of the record the tile shows. With the CID, the tile checks the record on a host that speaks the proposed `atproto` tiles protocol, and says when it has changed or gone since. `shown` is what the tile shows besides: the deck's art, whose it is, and the formats it is legal in. */
 export const drawTile = (
   deck: Deck,
   catalogue: Catalogue,
   assets: TileAssets,
   saved?: string | StrongRef,
-  { art, picture, by, legal = [] }: TileOptions = {}
+  { art, picture, by, generator, legal = [] }: TileOptions = {}
 ): Tile => {
   const { uri, cid }: Partial<StrongRef> =
     typeof saved === "string" ? { uri: saved } : (saved ?? {});
@@ -134,19 +204,75 @@ export const drawTile = (
     }</li>`;
   };
   const view = viewDeck(deck, catalogue);
-  const boards = view.boards.map(
-    ({ key, title, rows }) =>
-      `<section data-section="${key}"><h2>${title} <span>${sum(rows)}</span></h2><div class="groups">${byType(
-        rows
+  const board = ({ key, title, rows }: Board): string =>
+    `<section data-section="${key}"><h2>${title} <span>${sum(rows)}</span></h2><div class="groups">${byType(
+      rows
+    )
+      .map(
+        (group) =>
+          `<section class="group" data-type="${group.title}"><h3>${group.title} <span>${sum(group.rows)}</span></h3><ul class="cards">${group.rows
+            .map((row) => entry(row))
+            .join("")}</ul></section>`
       )
-        .map(
-          (group) =>
-            `<section class="group" data-type="${group.title}"><h3>${group.title} <span>${sum(group.rows)}</span></h3><ul class="cards">${group.rows
-              .map((row) => entry(row))
-              .join("")}</ul></section>`
-        )
-        .join("")}</div></section>`
-  );
+      .join("")}</div></section>`;
+  // The boards, a panel to each tab: one under the other where no script runs, which is the whole list and as long as it is, and one at a time under their tabs where one does (tile.js), so that a sideboard is a press away and not a deck's length down. A panel's count is its cards as the deck's size counts them: a companion is among the deck's cards to be read with them, and is one of the sideboard's fifteen.
+  const panels = [
+    {
+      id: "deck",
+      label: "Deck",
+      boards: view.boards.filter(({ key }) => played.has(key))
+    },
+    ...view.boards
+      .filter(({ key }) => !played.has(key))
+      .map((other) => ({ id: other.key, label: other.title, boards: [other] }))
+  ]
+    .filter(({ boards }) => boards.length > 0)
+    .map(({ id, label, boards }) => ({
+      id,
+      label,
+      count: sum(
+        boards
+          .filter(({ key }) => key !== "companion")
+          .flatMap(({ rows }) => rows)
+      ),
+      drawn: boards.map((shown) => board(shown)).join("\n")
+    }));
+  // A hand is dealt from the main deck, by the script: a deck with no main deck has none to deal, and a tile whose script does not run never shows the tab.
+  const dealt = view.boards.some(({ key }) => key === "mainboard");
+  const tabs: Array<{ id: string; label: string; count?: number }> = [
+    ...panels,
+    ...(dealt ? [{ id: "hand", label: "Hand" }] : [])
+  ];
+  const tablist =
+    tabs.length < 2
+      ? ""
+      : `<div class="tabs" role="tablist" aria-label="The deck, a board at a time" hidden>${tabs
+          .map(
+            ({ id, label, count }, at) =>
+              `<button type="button" role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${at === 0}"${at === 0 ? "" : ' tabindex="-1"'}>${label}${count === undefined ? "" : ` <span>${count}</span>`}</button>`
+          )
+          .join("")}</div>`;
+  // In the list, a card's type is the heading over its group. A hand has no groups, so each card in it has its type's symbol before its name, which the script copies from here: the symbols of the types the main deck has, drawn from the tile's own sprite as its costs are, and named for whoever has the hand read to them.
+  const symbols = byType(
+    view.boards.find(({ key }) => key === "mainboard")?.rows ?? []
+  )
+    .flatMap(({ title }) => {
+      const kind = kinds[title];
+      return kind === undefined
+        ? []
+        : [
+            `<span data-kind="${title}">${renderToString({ symbol: kind, fixed: true, title: `${kind.charAt(0).toUpperCase()}${kind.slice(1)}` })}</span>`
+          ];
+    })
+    .join("");
+  const hand = dealt
+    ? `\n<div class="panel" id="panel-hand" hidden>
+<div class="kinds" hidden>${symbols}</div>
+<p class="dealt" role="status"></p>
+<ul class="cards hand" aria-label="The hand, in the order it was drawn"></ul>
+<p class="actions"><button type="button" data-hand="deal">New hand</button><button type="button" data-hand="mulligan">Mulligan</button><button type="button" data-hand="draw">Draw a card</button></p>
+</div>`
+    : "";
   const { name, summary, colours, curve: values, curveByType } = view;
   const band = bandOf(colours);
   // The art is the cover's, and is credited to whoever the catalogue says made it: art for a deck with no cover is art of nothing the tile can name.
@@ -210,8 +336,8 @@ export const drawTile = (
 </div>
 ${curve}
 </header>
-<fieldset class="controls" hidden><legend>Group by</legend><label><input type="radio" name="group" value="type" checked>Type</label><label><input type="radio" name="group" value="mv">Mana value</label></fieldset>
-${boards.join("\n")}
+<div class="views">${tablist}<fieldset class="controls" hidden><legend>Group by</legend><label><input type="radio" name="group" value="type" checked>Type</label><label><input type="radio" name="group" value="mv">Mana value</label></fieldset></div>
+${panels.map(({ id, drawn }) => `<div class="panel" id="panel-${id}">\n${drawn}\n</div>`).join("\n")}${hand}
 <details>
 <summary>Arena export</summary>
 <textarea readonly rows="10" aria-label="The deck as MTG Arena imports it">${escape(arena)}</textarea>
@@ -240,8 +366,11 @@ ${boards.join("\n")}
       new RegExp(`<symbol id="${id}"[^]*?</symbol>`).exec(assets.sprite)?.[0] ??
       []
   );
-  const [firstColour = "c"] = colours;
-  const mark = resolveSymbol(`{${firstColour}}`)?.icon ?? "c";
+  // The icon is of the deck's colours, each by the mark handed over for it, or of no colour where the deck has none or none of its marks was handed over: a tile with no icon file is refused by a PDS.
+  const marked = colours.flatMap((colour) => {
+    const mark = assets.marks[resolveSymbol(`{${colour}}`)?.icon ?? ""];
+    return mark === undefined ? [] : [{ mark, disc: tint(colour) ?? "" }];
+  });
 
   const files = new Map<string, TileFile>([
     ["/", { bytes: encode(page), contentType: "text/html; charset=utf-8" }],
@@ -295,7 +424,13 @@ ${boards.join("\n")}
     [
       "/icon.svg",
       {
-        bytes: encode(assets.marks[mark] ?? assets.marks["c"] ?? ""),
+        bytes: encode(
+          icon(
+            marked.length > 0
+              ? marked
+              : [{ mark: assets.marks["c"] ?? "", disc: tint("C") ?? "" }]
+          )
+        ),
         contentType: "image/svg+xml"
       }
     ],
@@ -348,6 +483,7 @@ ${boards.join("\n")}
           }
         }
       : {}),
+    ...(generator === undefined ? {} : { generator }),
     files
   };
 };
