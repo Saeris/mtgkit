@@ -472,6 +472,15 @@ const everyoneSays = async (): Promise<string> => {
   return everyone.text();
 };
 
+/** The formats the list of everyone's decks offers while each has the one deck, as the server draws them for anyone. */
+const listedUnder = async (): Promise<string[]> =>
+  [
+    // As React writes text beside a value, with a mark between them.
+    ...(await everyoneSays())
+      .replaceAll("<!-- -->", "")
+      .matchAll(/>(?<format>[A-Z][a-z]+) \(1\)</gu)
+  ].map(({ groups }) => groups?.["format"] ?? "");
+
 /** What a page says, as the server draws it for anyone. */
 const pageSays = async (address: string): Promise<string> => {
   const answer = await terrarium.fetch(new Request(`${origin}${address}`));
@@ -2114,6 +2123,120 @@ describe("keeping decks in your own account", () => {
     ).resolves.toBe(0);
     await expect(visitor.cookies(origin)).resolves.toEqual([]);
     await visitor.close();
+  });
+
+  it("makes a deck a deck of the format its owner chooses in the editor, which is saved with it and is where the deck is then listed", async () => {
+    // A deck legal in Pioneer is legal in Historic and Timeless too, where nobody would look for it. Which of them it is for is the deck's own to say, in its record, so that every app reading the record knows it: the editor's format is that, and no longer something this browser alone remembered.
+    const rkey = await deckKey();
+    const deckPath = `/at/${alice.did}/${rkey}`;
+    const said = async (): Promise<string | undefined> =>
+      (await listDecks(repo, alice.did)).find(({ uri }) => uri.endsWith(rkey))
+        ?.deck?.format;
+    const chosen = page.getByLabel("Format", { exact: true });
+    const lists = async (name: string): Promise<string[]> =>
+      page
+        .getByRole("list", { name, exact: true })
+        .getByRole("button")
+        .allTextContents();
+    await expect(said()).resolves.toBeUndefined();
+    await expect(listedUnder()).resolves.toEqual([
+      "Pioneer",
+      "Historic",
+      "Timeless"
+    ]);
+
+    // A deck that does not say is offered the first format it is legal in, where the line that counts it against its format would be.
+    await page.goto(`${origin}${deckPath}/edit`);
+    await page.getByText("No format chosen").waitFor();
+    // Pressed until it is taken: the server draws the offer, and a press before the page's script has come does nothing.
+    const offer = page.getByRole("button", { name: "Build for Pioneer" });
+    await expect
+      .poll(async () => {
+        if (await offer.isVisible()) {
+          await offer.click();
+        }
+        return chosen.inputValue();
+      })
+      .toBe("pioneer");
+    await page.getByText(/^Pioneer 60 cards, and legal$/u).waitFor();
+    // It is a change to the deck as a card is: undone, redone, and nothing of it written until it is saved.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("No format chosen").waitFor();
+    await expect.poll(async () => chosen.inputValue()).toBe("");
+    await page.getByRole("button", { name: "Redo" }).click();
+    await expect(said()).resolves.toBeUndefined();
+    await save();
+    await expect(said()).resolves.toBe("pioneer");
+    // Its page names that format first and apart, and the others as others.
+    await expect(lists("Built for")).resolves.toEqual(["Pioneer"]);
+    await expect(lists("Also legal in")).resolves.toEqual([
+      "Historic",
+      "Timeless"
+    ]);
+    // And it is a Pioneer deck to whoever looks through everyone's: under Historic it would be in the way.
+    await expect.poll(listedUnder).toEqual(["Pioneer"]);
+
+    // A deck for a format it is not legal in is not yet the deck it says it is: its page says so, and it is neither listed nor given a tile, whatever else would have it.
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await chosen.selectOption("modern");
+    await page.getByText(/^Modern 60 cards$/u).waitFor();
+    await save();
+    await expect(said()).resolves.toBe("modern");
+    await expect(lists("Built for")).resolves.toEqual(["Modern"]);
+    await page.getByText("not legal in it yet").waitFor();
+    await expect(lists("Legal in")).resolves.toEqual([
+      "Pioneer",
+      "Historic",
+      "Timeless"
+    ]);
+    // Why not is of the format it is built for before any nearer one: that is the one its owner means to reach.
+    await page.getByRole("button", { name: "Why not the others?" }).click();
+    await page
+      .getByText(
+        "What keeps it out of Modern, which it is built for, and of the other formats, the nearest first."
+      )
+      .waitFor();
+    await expect(
+      page
+        .locator("#why-not")
+        .getByRole("region")
+        .first()
+        .getAttribute("aria-label")
+    ).resolves.toBe("Modern");
+    await page.keyboard.press("Escape");
+    await expect.poll(listedUnder).toEqual([]);
+    await expect.poll(async () => tileOf(rkey), TILE_WAIT).toBeUndefined();
+    // Nor is it named a Pioneer deck in her own list, where it would look finished, and as something it is not built to be.
+    await page.goto(origin);
+    const mine = page.getByRole("listitem").filter({ hasText: "60 cards" });
+    await mine.first().waitFor();
+    await expect(mine.first().textContent()).resolves.not.toContain("Pioneer");
+    await page.goto(`${origin}${deckPath}`);
+    await pressOpen(
+      page.getByRole("button", { name: "Share" }),
+      page.getByText(
+        "This deck gets a Web Tile once it is legal in Modern, the format it is built for."
+      )
+    );
+    await page.keyboard.press("Escape");
+
+    // Taken away again, the format is gone from the record, and the deck is once more one of every format it is legal in.
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await chosen.selectOption("");
+    await save();
+    await expect(said()).resolves.toBeUndefined();
+    await expect(lists("Legal in")).resolves.toEqual([
+      "Pioneer",
+      "Historic",
+      "Timeless"
+    ]);
+    await expect(
+      page.getByRole("list", { name: "Built for", exact: true }).count()
+    ).resolves.toBe(0);
+    await expect.poll(listedUnder).toEqual(["Pioneer", "Historic", "Timeless"]);
+    await expect
+      .poll(async () => (await tileOf(rkey))?.name, TILE_WAIT)
+      .toBeDefined();
   });
 
   it("changes a deck card by card, showing it as it would be, and writes nothing until it is saved", async () => {
@@ -4677,6 +4800,24 @@ describe("keeping decks in your own account", () => {
         .getByRole("button", { name: "Blue", exact: true })
         .getAttribute("aria-pressed")
     ).resolves.toBe("false");
+    // The format is the deck's and no filter, so clearing the filters left it: that search was made past it, the once, and the next one typed is a Modern deck's again, with the same way past it for a card Modern has banned.
+    await expect(
+      page.getByLabel("Format", { exact: true }).inputValue()
+    ).resolves.toBe("modern");
+    await field.fill("uro t:creature");
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "No cards where the name includes “uro” and the type includes “creature” and it is legal in Modern"
+      );
+    await page.getByRole("button", { name: "Search every format" }).click();
+    await expect
+      .poll(async () => said.textContent())
+      .toBe(
+        "1 card where the name includes “uro” and the type includes “creature”"
+      );
+    // What follows is of the search alone: the deck is one of no format again, as it is saved.
+    await page.getByLabel("Format", { exact: true }).selectOption("");
 
     // A term that cannot be read is said, and the rest of the search still answers.
     await field.fill("uro frob:1");

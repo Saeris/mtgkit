@@ -84,7 +84,7 @@ export interface Filters {
   colours: readonly string[];
   /** A card type, or none. */
   type: string;
-  /** A format by Scryfall's key, in which every card found is legal, or none. */
+  /** A format by Scryfall's key, in which every card found is legal, or none. On a deck's editing page it is the deck's own, saved with the deck (src/draft.ts), and what the browser keeps here is only what was chosen before decks said theirs. */
   format: string;
   /** A game by Scryfall's key, in which every card found is, or none. */
   game: string;

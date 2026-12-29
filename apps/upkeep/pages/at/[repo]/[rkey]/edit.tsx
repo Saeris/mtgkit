@@ -35,8 +35,10 @@ import {
   madeFrom,
   readKept,
   redone,
+  draftOf,
   same,
   savedAt,
+  withFormat,
   numbered,
   taken,
   undone,
@@ -59,7 +61,12 @@ import {
   type Finds
 } from "../../../../src/keys/palette.tsx";
 import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
-import { besideOf, checkOf, legalityOf } from "../../../../src/legality.ts";
+import {
+  besideOf,
+  checkOf,
+  declaredOf,
+  legalityOf
+} from "../../../../src/legality.ts";
 import {
   counted,
   filtersKey,
@@ -247,10 +254,11 @@ const reduce = (state: State, change: Change): State => {
   }
   // What the browser kept, once asked: a draft that differs from the deck is the draft, and the person is told so.
   const { base, kept, typed } = change;
-  if (kept !== undefined && !same(kept, base)) {
+  const drafted = kept && draftOf(kept, base);
+  if (kept !== undefined && drafted !== undefined && !same(drafted, base)) {
     return {
       ...state,
-      history: changed(state.history, { name: kept.name, slots: kept.slots }),
+      history: changed(state.history, drafted),
       cards: joined(state.cards, kept.cards),
       brought: { ...kept, cid: madeFrom(kept, base, state.from) },
       asked: true
@@ -504,6 +512,7 @@ const Editor = ({
   cid,
   name,
   slots,
+  format,
   createdAt,
   codes,
   cards: loaded,
@@ -511,7 +520,10 @@ const Editor = ({
   search
 }: Props): React.JSX.Element => {
   const { repo } = useParams<"/at/[repo]/[rkey]/edit">();
-  const base = useMemo<Draft>(() => ({ name, slots }), [name, slots]);
+  const base = useMemo<Draft>(
+    () => withFormat({ name, slots }, format),
+    [name, slots, format]
+  );
   const [{ from, history, cards, brought, asked }, dispatch] = useReducer(
     reduce,
     loaded,
@@ -568,8 +580,16 @@ const Editor = ({
 
   // Which board a card found is added to, and the one it goes to with Shift held: the board beside the deck, or the deck while that one is added to.
   const [board, setBoard] = useState<string>("mainboard");
-  // The format the search is kept to is the one the deck is being built for: the deck is checked against it in sight, as cards are added, and what is beside the deck is what that format has there.
-  const [{ format: builtFor }] = useKept(filtersKey(did, rkey), readFilters);
+  // The format the deck is for, which is the deck's own and saved with it: the search is kept to it, the deck is checked against it in sight, as cards are added, and what is beside the deck is what that format has there.
+  const builtFor = draft.format ?? "";
+  const declare = useCallback(
+    (to: string) => {
+      change((now) => withFormat(now, to));
+    },
+    [change]
+  );
+  // The format this browser kept the search to, from when that was all a format chosen here was: the first to offer a deck that does not yet say.
+  const [{ format: once }] = useKept(filtersKey(did, rkey), readFilters);
   const beside = besideOf(builtFor);
   const other = board === beside ? "mainboard" : beside;
   // What was just done, said where it is seen and read out: a card added shows in the deck beside it, and a card that could not be added shows nowhere.
@@ -1215,8 +1235,14 @@ const Editor = ({
 
   // The deck as the draft has it, shown as its page shows it, and checked against every format as it changes.
   const record = useMemo<Record>(
-    () => ({ $type: DECK, name: draft.name, slots: draft.slots, createdAt }),
-    [draft, createdAt]
+    () => ({
+      $type: DECK,
+      name: draft.name,
+      slots: draft.slots,
+      ...(builtFor === "" ? {} : { format: builtFor }),
+      createdAt
+    }),
+    [draft, builtFor, createdAt]
   );
   const view = useMemo(
     () => viewDeck(record, { sets: codes, cards }),
@@ -1227,6 +1253,25 @@ const Editor = ({
     () => checkOf(record, cards, builtFor),
     [record, cards, builtFor]
   );
+  const declared = useMemo(() => declaredOf(record), [record]);
+  // What a deck that does not say what it is for is offered: the format this browser kept its search to, or else the first it is legal in, which is the one with the fewest cards to choose from and so the likeliest to be meant.
+  const suggest = useMemo(() => {
+    const offered =
+      builtFor === ""
+        ? declaredOf({
+            format:
+              once === "" ? formats.find(({ legal }) => legal)?.format : once
+          })
+        : undefined;
+    return (
+      offered && {
+        name: offered.name,
+        pick: (): void => {
+          declare(offered.format);
+        }
+      }
+    );
+  }, [builtFor, once, formats, declare]);
   // What a hand is dealt from: the main deck, and not what is beside it.
   const main = useMemo(
     () =>
@@ -1255,6 +1300,7 @@ const Editor = ({
       change((now) => {
         const named = written ?? now.name;
         return {
+          ...now,
           name: named,
           slots: edited(
             { $type: DECK, name: now.name, slots: now.slots, createdAt },
@@ -1279,6 +1325,8 @@ const Editor = ({
             data: {
               name: sent.name,
               slots: sent.slots,
+              // Always said, and empty for none: a format taken away is a change as one chosen is.
+              format: sent.format ?? "",
               cid: from,
               ...(note.trim() === "" ? {} : { message: note.trim() })
             }
@@ -1500,6 +1548,8 @@ const Editor = ({
         <Finder
           search={search}
           filtersAt={filtersKey(did, rkey)}
+          format={builtFor}
+          onFormat={declare}
           searches={searches}
           copies={held}
           board={board}
@@ -1617,7 +1667,9 @@ const Editor = ({
         <Deck
           view={view}
           formats={formats}
+          declared={declared}
           check={check}
+          suggest={suggest}
           editor={editor}
           find={seek}
         />

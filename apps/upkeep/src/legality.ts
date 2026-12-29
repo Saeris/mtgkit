@@ -9,6 +9,7 @@ import {
   type Problem
 } from "@mtgkit/formats";
 import type { Deck } from "@mtgkit/lexicons";
+import { formatName } from "@mtgkit/scrykit/dataset";
 
 /** One kind of fault a format finds with a deck's cards, and the cards it finds it with. */
 export interface Fault {
@@ -180,3 +181,37 @@ export const checkOf = (
     wrong
   };
 };
+
+/**
+ * The formats a deck is played in, of those it was checked against (`legalityOf`): where it is listed among everyone's decks, and whether it has a tile at all.
+ *
+ * A deck that says which format it is for (the record's `format`) is a deck of that format alone: a Pioneer deck is legal in Modern and in Legacy too, where nobody would look for it, and listed under each it is two decks out of three that are in the wrong place. One that does not say is played wherever it is legal, which is all there is to go by. A deck that says a format it is not legal in is played nowhere, however many others would have it: it is not yet the deck it says it is. Neither is one for a format whose rules are not known here (a draft, a cube), which nothing can say is legal.
+ */
+export const playedIn = (
+  { format }: Pick<Deck, "format">,
+  formats_: readonly Legality[]
+): Legality[] =>
+  formats_.filter(
+    (one) => one.legal && (format === undefined || one.format === format)
+  );
+
+/** The formats with the one the deck says it is for first, where it is among them, and the rest in the order they were in: what names a deck's formats names that one before the others. */
+export const declaredFirst = <One extends Pick<Legality, "format">>(
+  { format }: Pick<Deck, "format">,
+  formats_: readonly One[]
+): One[] => [
+  ...formats_.filter((one) => one.format === format),
+  ...formats_.filter((one) => one.format !== format)
+];
+
+/** The format a deck says it is for, as a page names it. */
+export interface Declared {
+  format: string;
+  name: string;
+}
+
+/** The format the deck says it is for, where it says, by the name Scryfall's key for it reads as: a format another app wrote, or one with no rules to check (a cube, a draft), is still what the deck is for. */
+export const declaredOf = ({
+  format
+}: Pick<Deck, "format">): Declared | undefined =>
+  format === undefined ? undefined : { format, name: formatName(format) };

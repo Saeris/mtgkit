@@ -17,7 +17,7 @@ import {
   type TileAssets
 } from "@mtgkit/decklist-tile/tile";
 import { DECK, type Deck } from "@mtgkit/lexicons";
-import { legalityOf } from "./legality.ts";
+import { declaredFirst, legalityOf, playedIn } from "./legality.ts";
 import { HEIGHT, WIDTH } from "./preview.ts";
 
 // The app's own way of making a tile, beside the package's (`VERSION`): the picture it draws for one (src/preview-picture.tsx) and the art it hands over. Raised when a tile made now would have another picture or other art than the tile made of the same deck before.
@@ -75,11 +75,9 @@ export const keepTile = async (
     sets: await sources.codes(),
     cards: await sources.cards(deck)
   };
-  const legal = legalityOf(deck, catalogue.cards)
-    .filter((format) => format.legal)
-    .map(({ name }) => name);
-  if (legal.length === 0) {
-    // Not a deck to publish, or no longer one: a tile from when it was would say it is legal where it is not.
+  const formats = legalityOf(deck, catalogue.cards);
+  if (playedIn(deck, formats).length === 0) {
+    // Not a deck to publish, or no longer one: a tile from when it was would say it is legal where it is not, or that it is a deck of a format it is not legal in.
     await removeTile(account, rkey);
     return "removed";
   }
@@ -97,7 +95,11 @@ export const keepTile = async (
     {
       ...(by === undefined ? {} : { by }),
       generator: GENERATOR,
-      legal,
+      // Every format it is legal in, the one it says it is for first.
+      legal: declaredFirst(
+        deck,
+        formats.filter((format) => format.legal)
+      ).map(({ name }) => name),
       ...(art === undefined
         ? {}
         : { art: { bytes: new Uint8Array(art), contentType: "image/webp" } }),

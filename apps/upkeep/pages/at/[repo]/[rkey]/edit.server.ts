@@ -5,7 +5,7 @@ import {
   updateDeck,
   type Card
 } from "@mtgkit/decklist-tile/decks";
-import { DECK, slot } from "@mtgkit/lexicons";
+import { DECK, format, slot } from "@mtgkit/lexicons";
 import * as v from "valibot";
 import {
   defineHandler,
@@ -72,6 +72,8 @@ export const loader = defineHandler(async (c) => {
     cid,
     name: deck.name ?? "",
     slots: deck.slots,
+    // The format the deck says it is for, or none.
+    format: deck.format ?? "",
     createdAt: deck.createdAt,
     codes: await sets(),
     cards: cards.map(withOurPictures),
@@ -85,11 +87,13 @@ export const head = defineHead<Props>((_c, { name }) => ({
 }));
 
 export const actions = {
-  // The draft, saved over the deck as one change. The slots are the record's own, as the page changed them, so what another app wrote of a card stays with it; and whatever the page does not show of the deck (its format, what was written of it, where it came from) is kept.
+  // The draft, saved over the deck as one change. The slots are the record's own, as the page changed them, so what another app wrote of a card stays with it; and whatever the page does not show of the deck (what was written of it, where it came from) is kept.
   default: defineHandler.withValidator({
     body: v.object({
       name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
       slots: v.array(slot),
+      // The format the deck is for, or empty for none. A page from before decks said theirs sends nothing, and the deck's is then left as it is.
+      format: v.optional(v.union([v.literal(""), format])),
       // The version of the deck the page was given, which is the one the draft was made from.
       cid: v.pipe(v.string(), v.nonEmpty()),
       // What its owner says changed, kept with the version this save makes (the deck's history shows it).
@@ -101,14 +105,22 @@ export const actions = {
         )
       )
     })
-  })(async (c, { body: { name, slots, cid, message } }) => {
+  })(async (c, { body: { name, slots, format: built, cid, message } }) => {
     const { account, rkey } = ownDeck(c);
     let changed;
     try {
       ({ changed } = await updateDeck(
         account,
         rkey,
-        (before) => ({ ...before, name, slots }),
+        ({ format: was, ...before }) => {
+          const now = built ?? was;
+          return {
+            ...before,
+            name,
+            slots,
+            ...(now === undefined || now === "" ? {} : { format: now })
+          };
+        },
         new Date().toISOString(),
         { from: cid, ...(message ? { message } : {}) }
       ));

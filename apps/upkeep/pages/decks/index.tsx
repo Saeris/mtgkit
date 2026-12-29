@@ -26,7 +26,7 @@ const Decks = ({
       <h1>Public decks</h1>
       <p className="muted">
         Decks people have saved to their own accounts that are legal in at least
-        one format.
+        one format, each under the format it is built for where it says one.
       </p>
     </div>
     <Browse asked={asked} formats={formats} rated={rated} />

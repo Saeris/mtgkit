@@ -139,13 +139,15 @@ const DeckPage = ({
   updatedAt,
   view,
   formats,
+  declared,
+  playable,
   arena,
   tile,
   rating
 }: Props): React.JSX.Element => (
   // The page fits itself to a window with the room for it (deck.module.css), which the app's frame is told by this (pages/layout.module.css).
   <div className={styles.sheet} data-fit="">
-    <Deck view={view} formats={formats}>
+    <Deck view={view} formats={formats} declared={declared ?? undefined}>
       <Banner view={view}>
         <div className={styles.title}>
           <div className={styles.said}>
@@ -187,8 +189,9 @@ const DeckPage = ({
                   handle,
                   rkey,
                   mine,
-                  playable: formats.some(({ legal }) => legal)
+                  playable
                 })}
+                built={declared?.name}
               />
             ) : null}
             <Fork name={view.name} me={me} at={at?.key} />

@@ -22,6 +22,8 @@ import {
   taken,
   toKeep,
   undone,
+  draftOf,
+  withFormat,
   withQuantity,
   type Draft
 } from "../draft.ts";
@@ -116,6 +118,20 @@ describe("whether two drafts are the same deck", () => {
     );
     expect(same(withQuantity(draft, "mainboard", 0, 3), draft)).toBe(false);
   });
+
+  it("is not so once the format the deck is for is another, which is a change to save as a card is", () => {
+    // A deck says what it is for, and where it is listed follows from it: a format chosen and never saved would be a deck listed as it was.
+    const pioneer = withFormat(draft, "pioneer");
+    expect(pioneer.format).toBe("pioneer");
+    expect(same(pioneer, draft)).toBe(false);
+    expect(same(pioneer, withFormat(draft, "modern"))).toBe(false);
+    expect(same(pioneer, { ...draft, format: "pioneer" })).toBe(true);
+    // Taken away, it is the deck that never said: no format and an empty one are the same nothing.
+    const none = withFormat(pioneer, "");
+    expect(none).not.toHaveProperty("format");
+    expect(same(none, draft)).toBe(true);
+    expect(same({ ...draft, format: "" }, draft)).toBe(true);
+  });
 });
 
 describe("a draft's history", () => {
@@ -193,8 +209,40 @@ describe("a draft the browser keeps", () => {
         opt(4, "mainboard", { finish: "foil", tags: ["Cantrips"] }),
         opt(1, "sideboard")
       ],
+      // Said even when it is none, so that it is told from a draft kept before drafts had one.
+      format: "",
       cards: [card(OPT, "Opt")]
     });
+  });
+
+  it("comes back as a deck of the format it was kept with, and of the deck's own where it was kept before drafts had one", () => {
+    const base = withFormat(draft, "pioneer");
+    const keptAs = (format: string): ReturnType<typeof readKept> =>
+      readKept(
+        JSON.stringify(
+          toKeep(
+            withFormat(draft, format),
+            cards,
+            "bafyrei-version",
+            new Date("2026-12-28T10:00:00.000Z")
+          )
+        )
+      );
+    const modern = keptAs("modern");
+    expect(modern && draftOf(modern, base).format).toBe("modern");
+    // A format taken away is a change that was made, and it comes back as one.
+    const none = keptAs("");
+    expect(none && draftOf(none, base)).not.toHaveProperty("format");
+    // A draft an older page kept says nothing of the format: it changed cards, and the deck's format is not undone by it.
+    const { format: _, ...older } = toKeep(
+      draft,
+      cards,
+      "bafyrei-version",
+      new Date("2026-12-17T10:00:00.000Z")
+    );
+    const read = readKept(JSON.stringify(older));
+    expect(read && draftOf(read, base).format).toBe("pioneer");
+    expect(read && same(draftOf(read, base), base)).toBe(true);
   });
 
   it("counts as made from the deck as it is when the draft that was being saved while it was made is that deck, and from the older version when the deck is another", () => {
@@ -211,7 +259,11 @@ describe("a draft the browser keeps", () => {
         )
       )
     );
-    expect(kept?.sent).toEqual({ name: sent.name, slots: sent.slots });
+    expect(kept?.sent).toEqual({
+      name: sent.name,
+      slots: sent.slots,
+      format: ""
+    });
 
     expect(kept && madeFrom(kept, sent, "bafyrei-saved")).toBe("bafyrei-saved");
     // The deck is neither what was sent nor what the draft was made from: it was changed somewhere else since.

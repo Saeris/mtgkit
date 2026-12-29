@@ -1,4 +1,4 @@
-// A deck as its owner changes it on its editing page, before it is saved: its name and its slots, and every state it was in before, to go back to. Nothing here is written anywhere but the browser, which keeps the draft (`stored`) so that a page closed, reloaded or left has not lost it.
+// A deck as its owner changes it on its editing page, before it is saved: its name, its slots and the format it is for, and every state it was in before, to go back to. Nothing here is written anywhere but the browser, which keeps the draft (`stored`) so that a page closed, reloaded or left has not lost it.
 import { card, type Card } from "@mtgkit/scrykit/dataset";
 import { slot, type Slot } from "@mtgkit/lexicons";
 import * as v from "valibot";
@@ -9,7 +9,15 @@ import { cardKey } from "./edit.ts";
 export interface Draft {
   name: string;
   slots: Slot[];
+  /** The format the deck is for, by Scryfall's key. None, or empty, for a deck that does not say. */
+  format?: string;
 }
+
+/** The draft as a deck for `format`, or as one that does not say where that is empty. */
+export const withFormat = (
+  { format: _, ...rest }: Draft,
+  format: string
+): Draft => (format === "" ? rest : { ...rest, format });
 
 /** Where the slot is that a page shows as the `nth` row of a board: a board's rows are its slots, in order (@mtgkit/decklist-tile's viewDeck). */
 const indexOf = ({ slots }: Draft, section: string, nth: number): number =>
@@ -203,10 +211,13 @@ const canonical = (value: unknown): string =>
       : part
   );
 
+// What of a draft makes it the deck it is. No format and an empty one are the same: a deck that does not say.
+const whatOf = ({ name, slots, format = "" }: Draft): unknown =>
+  canonical({ name, slots, format });
+
 /** Whether two drafts are the same deck. */
 export const same = (one: Draft, other: Draft): boolean =>
-  canonical({ name: one.name, slots: one.slots }) ===
-  canonical({ name: other.name, slots: other.slots });
+  whatOf(one) === whatOf(other);
 
 /** A draft and the states it was in, to undo and redo. */
 export interface History {
@@ -270,12 +281,26 @@ const kept = v.object({
   at: v.string(),
   name: v.string(),
   slots: v.array(slot),
+  // Not in what a page before this one kept, which is still read: such a draft changed nothing of the deck's format (`formatOf`).
+  format: v.optional(v.string()),
   cards: v.array(card),
   /** The draft that was on its way to be saved when this one was made, where one was: the version it is kept with is the one before that save, which the save replaced. */
-  sent: v.optional(v.object({ name: v.string(), slots: v.array(slot) }))
+  sent: v.optional(
+    v.object({
+      name: v.string(),
+      slots: v.array(slot),
+      format: v.optional(v.string())
+    })
+  )
 });
 
 export type Kept = v.InferOutput<typeof kept>;
+
+/** The draft that was kept, for a page that has the deck as `base`. One kept before drafts had a format says nothing of it, and is of the deck's format as it is. */
+export const draftOf = (
+  { name, slots, format }: Pick<Kept, "name" | "slots" | "format">,
+  base: Draft
+): Draft => withFormat({ name, slots }, format ?? base.format ?? "");
 
 const DRAFTS = "upkeep:draft:";
 
@@ -331,7 +356,7 @@ export const readKept = (text: string | null): Kept | undefined => {
 
 /** The draft to keep, with only the cards it names. */
 export const toKeep = (
-  { name, slots }: Draft,
+  { name, slots, format = "" }: Draft,
   cards: readonly Card[],
   cid: string,
   at: Date,
@@ -343,10 +368,18 @@ export const toKeep = (
     at: at.toISOString(),
     name,
     slots,
+    // Always said, and empty for none, so that a draft which took the format away is told from one kept before drafts had a format.
+    format,
     cards: [...new Set(slots.flatMap((one) => cardOf(one, catalogue) ?? []))],
     ...(sent === undefined
       ? {}
-      : { sent: { name: sent.name, slots: sent.slots } })
+      : {
+          sent: {
+            name: sent.name,
+            slots: sent.slots,
+            format: sent.format ?? ""
+          }
+        })
   };
 };
 
@@ -363,7 +396,7 @@ export const keeping = (
 
 /** The version of the deck a kept draft counts as made from, for a page that has the deck as `base` at the version `cid`. A draft made while another was being saved is kept with the version before that save, and is no draft of an older deck when the deck is what was sent: nothing was changed anywhere else, and a person told otherwise would look for a change nobody made. */
 export const madeFrom = (one: Kept, base: Draft, cid: string): string =>
-  one.sent !== undefined && same(one.sent, base) ? cid : one.cid;
+  one.sent !== undefined && same(draftOf(one.sent, base), base) ? cid : one.cid;
 
 /** Whether a browser keeps a draft of any deck, whoever's: `keys` are the keys it keeps things under and `textAt` reads what is under one. For a page that has no account to look by, as the one someone signed out is shown. A draft no editor could read is not one. */
 export const anyKept = (
