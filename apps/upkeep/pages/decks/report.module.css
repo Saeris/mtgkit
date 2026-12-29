@@ -7,7 +7,7 @@
 
     display: grid;
     flex: 1 1 100%;
-    gap: 0.6rem;
+    gap: var(--space-xs);
     min-inline-size: 0;
     font-size: var(--text-sm);
 
@@ -17,7 +17,7 @@
       flex-wrap: wrap;
       align-items: baseline;
       justify-content: space-between;
-      gap: 0 1rem;
+      gap: 0 var(--space-md);
     }
 
     /* Named as the charts over it are, and no heading: a deck's headings are its boards and their groups. */
@@ -86,11 +86,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem 1.25rem;
+    gap: var(--space-sm) var(--space-md);
 
     & ul {
       display: flex;
-      gap: 0.25rem;
+      gap: var(--space-2xs);
       margin: 0;
       padding: 0;
       list-style: none;
@@ -101,9 +101,9 @@
       position: relative;
       display: grid;
       justify-items: center;
-      gap: 0.2rem;
+      gap: var(--space-2xs);
       min-inline-size: 3.75rem;
-      padding: 0.35rem 0.4rem;
+      padding: var(--space-2xs) var(--space-xs);
       border-radius: var(--radius);
       color: var(--fg-muted);
       font-size: var(--text-xs);
@@ -131,7 +131,7 @@
     display: flex;
     flex: 1 1 auto;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--space-sm);
 
     & .gauge {
       inline-size: 4rem;
@@ -173,8 +173,8 @@
     > summary {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
-      padding-block: 0.5rem;
+      gap: var(--space-xs);
+      padding-block: var(--space-xs);
       border-radius: 4px;
       cursor: pointer;
 
@@ -197,7 +197,7 @@
         content: "";
         inline-size: 0.45rem;
         block-size: 0.45rem;
-        margin-inline: 0.15rem 0.25rem;
+        margin-inline: var(--space-2xs);
         border: solid var(--fg-muted);
         border-width: 0 1.5px 1.5px 0;
         rotate: 45deg;
@@ -228,8 +228,8 @@
 
   .checks {
     display: grid;
-    gap: 0.5rem;
-    margin: 0.5rem 0;
+    gap: var(--space-xs);
+    margin: var(--space-xs) 0;
     padding: 0;
     list-style: none;
 
@@ -237,13 +237,13 @@
       display: grid;
       grid-template-columns: 1.1rem minmax(0, 1fr);
       align-items: start;
-      gap: 0.5rem;
+      gap: var(--space-xs);
     }
   }
 
   /* What would put a check right, under what was found and quieter than it, with its name in the colour of what was found: the mark beside the check has already said how it came out, so nothing here is drawn to say it again. */
   .fix {
-    margin-block-start: 0.25rem;
+    margin-block-start: var(--space-2xs);
     color: var(--fg-muted);
 
     & b {
@@ -256,7 +256,7 @@
 
     > summary {
       inline-size: fit-content;
-      padding-block: 0.25rem;
+      padding-block: var(--space-2xs);
       border-radius: 4px;
       cursor: pointer;
 
@@ -314,7 +314,7 @@
 
   .how {
     display: grid;
-    gap: 0.6rem;
+    gap: var(--space-xs);
 
     > p {
       margin: 0;

@@ -11,14 +11,14 @@
 
   /* Every page has the whole window, as an app's screens do and a document's pages do not: the bar along its top and whose the cards are along its foot, each from one edge of the window to the other, and between them the page, as wide as the window less a margin that grows with it. A page shorter than the window is as tall as the window all the same, so the foot is at the window's foot and not under the last thing on the page. */
   .page {
-    --gutter: clamp(1rem, 2.5vw, 2rem);
+    --gutter: clamp(var(--space-md), 2.5vw, var(--space-xl));
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     min-block-size: 100dvh;
     padding-inline: var(--gutter);
 
     > main {
-      padding-block: 1.5rem 3rem;
+      padding-block: var(--space-lg) var(--space-xl);
     }
   }
 
@@ -27,11 +27,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem 1rem;
+    gap: var(--space-xs) var(--space-md);
     /* As tall with nobody signed in, when it has no button, as with. */
     min-block-size: 3.3rem;
     margin-inline: calc(-1 * var(--gutter));
-    padding: 0.4rem var(--gutter);
+    padding: var(--space-2xs) var(--gutter);
     border-bottom: 1px solid var(--border);
     background: var(--bg);
 
@@ -54,17 +54,17 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.25rem 1.5rem;
+    gap: var(--space-2xs) var(--space-lg);
   }
 
   .nav {
     display: flex;
-    gap: 1rem;
+    gap: var(--space-md);
     font-size: var(--text-sm);
   }
 
   .nav a {
-    padding-block: 0.5rem;
+    padding-block: var(--space-xs);
     color: var(--fg-muted);
     text-decoration: none;
     text-decoration-thickness: 2px;
@@ -87,10 +87,10 @@
   .find {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-xs);
     min-block-size: 2.25rem;
     margin-inline-start: auto;
-    padding: 0 0.6rem;
+    padding: 0 var(--space-sm);
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface-2);
@@ -139,14 +139,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 0.75rem;
+    gap: var(--space-xs) var(--space-sm);
     font-size: var(--text-sm);
   }
 
   /* Whose the cards and their pictures are, on every page that shows them. */
   .foot {
     margin-inline: calc(-1 * var(--gutter));
-    padding: 0.6rem var(--gutter) 1rem;
+    padding: var(--space-sm) var(--gutter) var(--space-md);
     border-block-start: 1px solid var(--border);
     color: var(--fg-muted);
     font-size: var(--text-xs);
@@ -154,7 +154,7 @@
 
   .who button {
     min-height: 2.25rem;
-    padding: 0 0.75rem;
+    padding: 0 var(--space-sm);
   }
 
   /* A page that is a few words and a way on (nothing here, something went wrong): in the middle of the window, which is where a window with nothing else in it is looked at. */
@@ -162,7 +162,7 @@
     display: grid;
     place-content: center;
     justify-items: center;
-    gap: 0.75rem;
+    gap: var(--space-sm);
     min-block-size: 100%;
     text-align: center;
 
@@ -241,7 +241,7 @@
 
   /* Whose the cards are, on one line, on a page as tall as the window, whose lines are the page's: all of it is there to be read by pointing at it, or by a screen reader. */
   .page:has([data-workspace]) > .foot {
-    padding-block: 0.3rem;
+    padding-block: var(--space-2xs);
     font-size: var(--text-xs);
 
     /* Cut where the line of words is, which is the paragraph: an ellipsis is drawn by the block the words are set in, and not by one around it. */
@@ -254,7 +254,7 @@
 
   @media (width >= 64rem) and (height >= 36rem) {
     .page:has([data-fit]) > .foot {
-      padding-block: 0.3rem;
+      padding-block: var(--space-2xs);
       font-size: var(--text-xs);
 
       p {
