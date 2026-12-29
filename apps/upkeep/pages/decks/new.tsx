@@ -3,10 +3,10 @@ import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useMutation } from "@tanstack/react-query";
 import { action, Link, useShared } from "@void/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Button } from "react-aria-components";
 import { useController, useForm } from "react-hook-form";
 import * as v from "valibot";
 import { answered, sending } from "../../src/asking.ts";
-import { busy } from "../../src/busy.ts";
 import { importFields, refuse } from "../../src/forms.ts";
 import { resolutions } from "../../src/unknown.ts";
 import { ArenaField, judgedBy, useNameAnswers, useSettled } from "./_arena";
@@ -216,9 +216,9 @@ const NewDeck = ({ names }: Props): React.JSX.Element => {
               onAsk={leave}
             />
           </div>
-          <button type="submit" className="button" {...busy(saving)}>
+          <Button type="submit" className="button" isPending={saving}>
             {saving ? "Saving…" : "Save to my account"}
-          </button>
+          </Button>
           <Link href="/" className="button quiet">
             Cancel
           </Link>

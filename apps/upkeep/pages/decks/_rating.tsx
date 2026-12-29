@@ -106,6 +106,8 @@ const Give = ({
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What was just chosen, until the deck's page has been read again with it, which the action's answer does. Kept here and not read from the request: a star is a radio button the page says is checked, and Query says a request has begun a moment after the press, in which React would put the star back as it was.
   const [asked, setAsked] = useState<{ value: number | undefined }>();
+  // What is on its way to the server, which is not sent again while it is.
+  const going = useRef<{ value: number | undefined }>(undefined);
   const {
     mutate,
     error,
@@ -119,11 +121,17 @@ const Give = ({
         })
       ),
     onSettled: () => {
+      going.current = undefined;
       setAsked(undefined);
     }
   });
   const send = useCallback(
     (value: number | undefined): void => {
+      // A star pressed just as the page's script arrives is told of twice, by the script's own look at the stars (below) and by the press: sent twice, it would be two ratings in the account, of which one is taken back.
+      if (going.current !== undefined && going.current.value === value) {
+        return;
+      }
+      going.current = { value };
       setAsked({ value });
       mutate(value);
     },

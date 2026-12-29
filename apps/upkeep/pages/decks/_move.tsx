@@ -1,11 +1,12 @@
 // A saved deck made one only its owner can see, or one anyone can (pages/at/[repo]/[rkey].server.ts, `move`). Either is asked about first, where the person pressed: made public by a slip, a deck is read by whoever is quickest, and made private by one, every link to it leads nowhere.
 import { useMutation } from "@tanstack/react-query";
 import { action, useRouter, useShared } from "@void/react";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { Button } from "react-aria-components";
 import * as v from "valibot";
 import { answered, sending } from "../../src/asking.ts";
-import { busy } from "../../src/busy.ts";
 import type { Visibility as Seen } from "../../src/visibility.ts";
+import { Question } from "./_question";
 import { Visibility } from "./_visibility";
 import styles from "./deck.module.css";
 
@@ -39,7 +40,11 @@ export const Move = ({
 }): React.JSX.Element => {
   const router = useRouter();
   const { account } = useShared();
-  const question = useRef<HTMLDivElement>(null);
+  // The switch asks: it is turned by the answer, when the deck has been moved and the page is read again.
+  const [asking, setAsking] = useState(false);
+  const ask = useCallback(() => {
+    setAsking(true);
+  }, []);
   const to = value === "public" ? "private" : "public";
   // What went wrong, when the deck could not be moved, said where the person pressed. When it could, the question closes and the page is read again, with the switch turned.
   const {
@@ -58,9 +63,7 @@ export const Move = ({
       if (versions.success) {
         onMoved?.(versions.output);
       }
-      if (question.current?.matches(":popover-open") === true) {
-        question.current.hidePopover();
-      }
+      setAsking(false);
       await router.refresh({ resolveOn: "data" });
     }
   });
@@ -72,15 +75,15 @@ export const Move = ({
         id="visibility"
         end={end}
         value={value}
-        opens="confirm-move"
+        saved
         next={next}
+        onChange={ask}
       />
       {account?.privately === true ? (
-        <div
-          ref={question}
-          id="confirm-move"
-          popover="auto"
-          className={styles.confirm}
+        <Question
+          label={`Make ${name} ${to}?`}
+          isOpen={asking}
+          onOpenChange={setAsking}
         >
           {to === "private" ? (
             <p>
@@ -104,23 +107,18 @@ export const Move = ({
             </p>
           ) : null}
           <form action={move} className={styles.actions}>
-            <button type="submit" className="button" {...busy(moving)}>
+            <Button type="submit" className="button" isPending={moving}>
               {moving
                 ? "Moving…"
                 : to === "private"
                   ? "Make private"
                   : "Make public"}
-            </button>
-            <button
-              type="button"
-              className="button quiet"
-              popoverTarget="confirm-move"
-              popoverTargetAction="hide"
-            >
+            </Button>
+            <Button slot="close" className="button quiet">
               Not now
-            </button>
+            </Button>
           </form>
-        </div>
+        </Question>
       ) : null}
     </>
   );

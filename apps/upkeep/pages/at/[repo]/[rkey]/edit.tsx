@@ -24,6 +24,7 @@ import {
   useRef,
   useState
 } from "react";
+import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { useController, useForm, useWatch } from "react-hook-form";
 import {
   added,
@@ -52,7 +53,6 @@ import {
 } from "../../../../src/draft.ts";
 import { ago } from "../../../../src/ago.ts";
 import { answered, bodyOf } from "../../../../src/asking.ts";
-import { busy } from "../../../../src/busy.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
 import {
   listFields,
@@ -106,7 +106,8 @@ import space from "../../../decks/workspace.module.css";
 import type { Props } from "./edit.server";
 
 /** Whether something is open over the page, as the list as text is: the page's own shortcuts are not for what is under it. */
-const over = (): boolean => document.querySelector("dialog[open]") !== null;
+const over = (): boolean =>
+  document.querySelector("dialog[open], [data-over]") !== null;
 
 /** Opens the list of every shortcut, which the layout draws on every page. */
 const shortcuts = (): void => {
@@ -303,7 +304,7 @@ const AsText = ({
   onRead: (read: { name?: string; slots: Slot[]; cards: Card[] }) => void;
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]/edit">();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   // The form is react-hook-form's, as the import's is (pages/decks/new.tsx), with the list its one field.
   const {
@@ -341,7 +342,7 @@ const AsText = ({
       if (result) {
         onRead(result);
       }
-      dialog.current?.close();
+      setOpen(false);
     },
     onError: (refused) => {
       refuse(refused, ["arena"], setError);
@@ -349,15 +350,12 @@ const AsText = ({
   });
   const judged = useMemo(() => judgedBy(error, sent), [error, sent]);
   const problem = errors.arena?.message ?? errors.root?.["server"]?.message;
-  const open = useCallback(() => {
+  const show = useCallback(() => {
     // What was said of the list as it was last sent is not said of this one.
     fill({ arena: exportArena(record, { sets: [...codes] }) });
     reset();
-    dialog.current?.showModal();
+    setOpen(true);
   }, [record, codes, fill, reset]);
-  const close = useCallback(() => {
-    dialog.current?.close();
-  }, []);
   const submit = useMemo(
     () =>
       submitting(
@@ -369,53 +367,64 @@ const AsText = ({
   );
   return (
     <>
-      <button type="button" className="button quiet" onClick={open}>
+      <Button className="button quiet" onPress={show}>
         Edit as text
-      </button>
-      <dialog ref={dialog} className={styles.text} aria-labelledby="as-text">
-        <form className={form.form} onSubmit={submit}>
-          <h2 id="as-text">The deck as text</h2>
-          <label htmlFor="arena">The deck&rsquo;s list</label>
-          <p className="muted" id="arena-help">
-            A card to a line, as MTG Arena exports it. Change a count, add or
-            take away a line, or paste a new export over it all.
-          </p>
-          {kept.length > 0 ? (
-            <p className="muted">
-              {`An Arena list has no place for the deck’s ${new Intl.ListFormat(
-                "en"
-              ).format(
-                kept.map(
-                  ({ section, count }) =>
-                    `${section} (${count} ${count === 1 ? "card" : "cards"})`
-                )
-              )}. ${kept.length === 1 ? "It is" : "They are"} kept as ${kept.length === 1 ? "it is" : "they are"}.`}
-            </p>
-          ) : null}
-          <ArenaField
-            ref={field}
-            value={text}
-            text={settled}
-            onChange={setText}
-            answerOf={answerOf}
-            judged={judged}
-            problem={problem}
-          />
-          {problem ? (
-            <p className="problem" role="alert">
-              {problem}
-            </p>
-          ) : null}
-          <div className={form.actions}>
-            <button type="submit" className="button" {...busy(reading)}>
-              {reading ? "Reading…" : "Apply"}
-            </button>
-            <button type="button" className="button quiet" onClick={close}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      </dialog>
+      </Button>
+      {/* React Aria's dialog over the page: the keys stay in it, Escape shuts it, and what opened it has the focus back. A press beside it does not shut it, which would lose what was typed to a slip of the hand. */}
+      <ModalOverlay
+        isOpen={open}
+        onOpenChange={setOpen}
+        className="shade"
+        data-over=""
+      >
+        <Modal className={styles.text ?? ""}>
+          <Dialog aria-labelledby="as-text">
+            <form className={form.form} onSubmit={submit}>
+              <h2 id="as-text">The deck as text</h2>
+              <label htmlFor="arena">The deck&rsquo;s list</label>
+              <p className="muted" id="arena-help">
+                A card to a line, as MTG Arena exports it. Change a count, add
+                or take away a line, or paste a new export over it all.
+              </p>
+              {kept.length > 0 ? (
+                <p className="muted">
+                  {`An Arena list has no place for the deck’s ${new Intl.ListFormat(
+                    "en"
+                  ).format(
+                    kept.map(
+                      ({ section, count }) =>
+                        `${section} (${count} ${count === 1 ? "card" : "cards"})`
+                    )
+                  )}. ${kept.length === 1 ? "It is" : "They are"} kept as ${kept.length === 1 ? "it is" : "they are"}.`}
+                </p>
+              ) : null}
+              <ArenaField
+                ref={field}
+                first
+                value={text}
+                text={settled}
+                onChange={setText}
+                answerOf={answerOf}
+                judged={judged}
+                problem={problem}
+              />
+              {problem ? (
+                <p className="problem" role="alert">
+                  {problem}
+                </p>
+              ) : null}
+              <div className={form.actions}>
+                <Button type="submit" className="button" isPending={reading}>
+                  {reading ? "Reading…" : "Apply"}
+                </Button>
+                <Button slot="close" className="button quiet">
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
     </>
   );
 };
@@ -1469,7 +1478,7 @@ const Editor = ({
       <header className={space.bar}>
         {heading}
         <div className={space.buttons}>
-          {/* Not disabled when there is nothing left to undo or redo, which would take the keys off the button the last press was on (src/busy.ts) and leave the other one, a press away, to be found again from the top of the page: each says it cannot be pressed, and is not. */}
+          {/* Not disabled when there is nothing left to undo or redo, which would take the keys off the button the last press was on and leave the other one, a press away, to be found again from the top of the page: each says it cannot be pressed, and is not. */}
           <button
             type="button"
             className="button quiet icon"
@@ -1550,7 +1559,7 @@ const Editor = ({
                   </button>
                 </form>
               </div>
-              {/* Not disabled while it saves, which would take the keys off it (src/busy.ts): it says it cannot be pressed, and is not. */}
+              {/* Not disabled while it saves, which would take the keys off it: it says it cannot be pressed, and is not. */}
               <button
                 type="button"
                 className="button"

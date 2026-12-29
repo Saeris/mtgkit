@@ -246,8 +246,9 @@
     inset-inline: auto 0;
   }
 
+  /* A control of React Aria's says that the keys are on it, where the focus itself may be on a field inside it. */
   .icon:focus-visible::after,
-  .tip:focus-visible::after {
+  .tip:is(:focus-visible, [data-focus-visible])::after {
     opacity: 1;
   }
 
@@ -261,7 +262,7 @@
   }
 
   /* What a press opened is where the words would be, or is the words themselves. */
-  :root:has(:popover-open) :is(.icon, .tip)::after {
+  :root:has(:popover-open, [data-over]) :is(.icon, .tip)::after {
     opacity: 0;
     transition: none;
   }
@@ -307,7 +308,7 @@
   }
 
   /* The words a press leaves open, under the brush where the browser can place them by it, as the words a mouse is shown are; in the middle of the window where it cannot. */
-  .note {
+  .note[popover] {
     margin: auto;
 
     @supports (position-area: block-end) {
@@ -322,11 +323,27 @@
   }
 
   /* Over a control whose own words are over it (`above`), and from its start: what is under such a control is what the person goes on to press, and the note may hold a link of its own. */
-  .tip.above + .note {
+  .tip.above + .note[popover] {
     @supports (position-area: block-start) {
       margin: 0 0 0.4rem;
       position-area: block-start span-inline-end;
     }
+  }
+
+  /* A note React Aria opens (who can see a deck) is given the focus, and its being open shows that: a ring around its words would be a second border inside its own. */
+  .note > [role="dialog"] {
+    outline: none;
+  }
+
+  /* What React Aria opens over the page (a question, the deck as text, a sample hand) is in the middle of the window, over a shade that has the page behind it. */
+  .shade {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 0.75rem;
+    background: oklch(0 0 none / 0.35);
   }
 
   .muted {

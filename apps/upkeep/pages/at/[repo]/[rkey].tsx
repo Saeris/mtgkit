@@ -2,9 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
 import { FilePenLine, History, Trash2 } from "lucide-react";
 import { useMemo } from "react";
+import { Button, DialogTrigger } from "react-aria-components";
 import { ago } from "../../../src/ago.ts";
 import { answered, sending } from "../../../src/asking.ts";
-import { busy } from "../../../src/busy.ts";
 import { deletedAt, keyOf, readKept } from "../../../src/draft.ts";
 import { filtersKey } from "../../../src/finding.ts";
 import { write } from "../../../src/keys/kept.ts";
@@ -13,6 +13,7 @@ import styles from "../../decks/deck.module.css";
 import { Day } from "../../decks/_day";
 import { Fork } from "../../decks/_fork";
 import { useKept } from "../../decks/_kept";
+import { Question } from "../../decks/_question";
 import { Rating } from "../../decks/_rating";
 import { Share } from "../../decks/_share";
 import { Move } from "../../decks/_move";
@@ -59,39 +60,35 @@ const Manage = ({
       >
         <FilePenLine aria-hidden />
       </Link>
-      <button
-        type="button"
-        className="button quiet danger icon"
-        aria-label="Delete"
-        popoverTarget="confirm-delete"
-      >
-        <Trash2 aria-hidden />
-      </button>
-      <div id="confirm-delete" popover="auto" className={styles.confirm}>
-        <p>
-          Delete <strong>{name}</strong> from your account? This cannot be
-          undone.
-        </p>
-        {/* Where the person pressed, which stays open when the deck could not be deleted. */}
-        {error ? (
-          <p className="problem" role="alert">
-            {error.message}
+      <DialogTrigger>
+        <Button className="button quiet danger icon" aria-label="Delete">
+          <Trash2 aria-hidden />
+        </Button>
+        <Question label={`Delete ${name}?`}>
+          <p>
+            Delete <strong>{name}</strong> from your account? This cannot be
+            undone.
           </p>
-        ) : null}
-        <form action={remove} className={styles.actions}>
-          <button type="submit" className="button danger" {...busy(deleting)}>
-            {deleting ? "Deleting…" : "Delete this deck"}
-          </button>
-          <button
-            type="button"
-            className="button quiet"
-            popoverTarget="confirm-delete"
-            popoverTargetAction="hide"
-          >
-            Keep it
-          </button>
-        </form>
-      </div>
+          {/* Where the person pressed, which stays open when the deck could not be deleted. */}
+          {error ? (
+            <p className="problem" role="alert">
+              {error.message}
+            </p>
+          ) : null}
+          <form action={remove} className={styles.actions}>
+            <Button
+              type="submit"
+              className="button danger"
+              isPending={deleting}
+            >
+              {deleting ? "Deleting…" : "Delete this deck"}
+            </Button>
+            <Button slot="close" className="button quiet">
+              Keep it
+            </Button>
+          </form>
+        </Question>
+      </DialogTrigger>
     </>
   );
 };

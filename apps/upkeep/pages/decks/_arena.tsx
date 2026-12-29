@@ -131,6 +131,7 @@ export const judgedBy = (
  */
 export const ArenaField = ({
   ref: field,
+  first = false,
   value,
   text,
   onChange,
@@ -140,6 +141,8 @@ export const ArenaField = ({
   placeholder
 }: {
   ref: React.RefObject<HTMLTextAreaElement | null>;
+  /** The field is what a dialog it is in is opened for, and has the focus when it opens. */
+  first?: boolean;
   value: string;
   text: string;
   onChange: (text: string) => void;
@@ -282,6 +285,8 @@ export const ArenaField = ({
               ? true
               : undefined
           }
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- only in a dialog opened to edit this text, where the focus is to be on it and not on the dialog around it
+          autoFocus={first}
           spellCheck={false}
           autoCapitalize="none"
           autoCorrect="off"
