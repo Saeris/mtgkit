@@ -241,6 +241,11 @@
     inset-block: auto calc(100% + 0.4rem);
   }
 
+  /* One at the window's end, as an icon there (`end`): the words end where the control does. */
+  .tip.end::after {
+    inset-inline: auto 0;
+  }
+
   .icon:focus-visible::after,
   .tip:focus-visible::after {
     opacity: 1;

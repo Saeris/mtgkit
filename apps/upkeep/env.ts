@@ -15,6 +15,6 @@ export default defineEnv({
   RELAY_ORIGIN: url().default("https://bsky.network"),
   // The question decks are rated by, and the range of its scale, as scripts/rating-prompt.ts prints them once it has published the two records. Without it the instance rates no decks (src/rated-by.ts).
   RATING_PROMPT: json<Prompt>().optional(),
-  // Whether this instance keeps private decks: decks written to a space only their owner reads (src/private.ts), and not to the repository anyone reads. Off, the app asks no account for leave to keep them and offers none. It is turned on once the kind of space they are kept in, dev.mtgkit.test.deckbox, is published where an account's server can look it up: a server that cannot find it asks its owner about a bare name under a warning (Cirrus), or may refuse to ask at all.
+  // Whether this instance keeps private decks: decks written to a space only their owner reads (src/private.ts), and not to the repository anyone reads. Off, the app asks no account for leave to keep them and offers none. It is turned on once the kind of space they are kept in, dev.mtgkit.test.deckbox, is published where an account's server can look it up: a server that cannot find it asks its owner about a bare name under a warning (Cirrus), or refuses the request for leave, though not the sign-in (the reference PDS).
   PRIVATE_DECKS: boolean().default(false)
 });

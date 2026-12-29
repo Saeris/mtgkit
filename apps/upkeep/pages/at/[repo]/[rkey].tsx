@@ -14,7 +14,7 @@ import { Fork } from "../../decks/_fork";
 import { useKept } from "../../decks/_kept";
 import { Rating } from "../../decks/_rating";
 import { Share } from "../../decks/_share";
-import { Visibility } from "../../decks/_visibility";
+import { Move } from "../../decks/_move";
 import { Banner, Deck } from "../../decks/_view";
 import type { Props } from "./[rkey].server";
 
@@ -174,9 +174,16 @@ const DeckPage = ({
             {rating === null || at !== null ? null : (
               <Rating rating={rating} me={me} mine={mine} />
             )}
-            {/* Who may see the deck is its owner's to know, and one day to change. */}
+            {/* Who may see the deck is its owner's to know, and to change. */}
             {mine && at === null ? (
-              <Visibility id="visibility" value={visibility} />
+              <Move
+                did={did}
+                rkey={rkey}
+                name={view.name}
+                value={visibility}
+                hidden={forked?.hidden === true}
+                next={`/at/${did}/${rkey}`}
+              />
             ) : null}
           </div>
           <div className={styles.buttons}>

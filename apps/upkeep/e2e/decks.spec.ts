@@ -11,6 +11,7 @@ import { exportArena } from "@mtgkit/arena/deck";
 import {
   listDecks,
   listVersions,
+  moveDeck,
   reader,
   recordAt,
   spaceAt,
@@ -2011,10 +2012,11 @@ describe("keeping decks in your own account", () => {
     expect(renamed?.version).toMatchObject({
       deck: rkey,
       name: "Phoenix, renamed",
-      parents: [{ uri: first?.uri, cid: first?.cid }]
+      parents: [{ rkey: first?.uri.split("/").at(-1), cid: first?.cid }]
     });
-    expect(saved?.deck?.head).toMatchObject({
-      uri: renamed?.uri,
+    // Each names the other by its key and by what it was, and not by where it is: the deck is then the same records wherever it is kept.
+    expect(saved?.deck?.head).toEqual({
+      rkey: renamed?.uri.split("/").at(-1),
       cid: renamed?.cid
     });
 
@@ -2096,7 +2098,7 @@ describe("keeping decks in your own account", () => {
     expect(before).toEqual([renamed, first]);
     expect(back?.version).toMatchObject({
       name: "Izzet Phoenix",
-      parents: [{ uri: renamed?.uri, cid: renamed?.cid }],
+      parents: [{ rkey: renamed?.uri.split("/").at(-1), cid: renamed?.cid }],
       message: expect.stringMatching(
         /^Restored the version of \d{4}-\d{2}-\d{2}$/u
       )
@@ -2108,7 +2110,7 @@ describe("keeping decks in your own account", () => {
         deck: {
           name: "Izzet Phoenix",
           createdAt: saved?.deck?.createdAt,
-          head: { uri: back?.uri, cid: back?.cid }
+          head: { rkey: back?.uri.split("/").at(-1), cid: back?.cid }
         }
       }
     ]);
@@ -2737,7 +2739,7 @@ describe("keeping decks in your own account", () => {
     expect(others).toEqual([]);
     const forkKey = fork?.uri.split("/").at(-1) ?? "";
     expect(where()).toBe(`/at/${alice.did}/${forkKey}`);
-    // The record says what it was copied from as it was at that moment, by address and by content: bob's deck has no versions, so that is the deck's own record. The copy's first version is made from it, which is where a lineage across accounts is read from.
+    // The record says what it was copied from as it was at that moment, by address and by content: bob's deck has no versions, so that is the deck's own record. Only the copy's record says so: its first version is made from nothing, as any deck's is, since a version names versions of its own deck and no record anywhere else.
     const origin_ = { uri: source?.uri, cid: source?.cid };
     expect(fork?.deck).toMatchObject({
       name: ELSEWHERE,
@@ -2747,10 +2749,10 @@ describe("keeping decks in your own account", () => {
     expect(fork?.deck?.createdAt).not.toBe(source?.deck?.createdAt);
     const { versions: forked } = await listVersions(repo, alice.did, forkKey);
     expect(forked).toMatchObject([
-      { version: { deck: forkKey, name: ELSEWHERE, parents: [origin_] } }
+      { version: { deck: forkKey, name: ELSEWHERE, parents: [] } }
     ]);
-    expect(fork?.deck?.head).toMatchObject({
-      uri: forked[0]?.uri,
+    expect(fork?.deck?.head).toEqual({
+      rkey: forked[0]?.uri.split("/").at(-1),
       cid: forked[0]?.cid
     });
     await page.getByRole("link", { name: "History" }).click();
@@ -6481,6 +6483,216 @@ describe("keeping decks in your own account", () => {
     await expect(listDecks(hers, alice.did, space)).resolves.toEqual([]);
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("button", { name: "Delete this deck" }).click();
+    await expect.poll(async () => listDecks(repo, alice.did)).toEqual(before);
+  });
+
+  // Who may see a deck is its owner's to change after it is saved, and either change is one to be asked about: made public by a slip a deck is read by whoever is quickest, and made private by one every link to it leads nowhere. Whichever it is, it is the same deck: its address, its history and its versions are what they were, moved as the records they were.
+  it("moves a saved deck between everyone and its owner alone, with its history, asking first each way", async () => {
+    const before = await listDecks(repo, alice.did);
+    const { handle: hers } = await signInWithPassword(
+      alice.endpoint,
+      alice.handle,
+      alice.password,
+      async (input) => terrarium.fetch(input)
+    );
+    const space = spaceAt(alice.did, DECKBOX, PERSONAL);
+    const visibility = page.getByRole("switch", {
+      name: "Public",
+      exact: true
+    });
+    const seen = async (): Promise<string | null> =>
+      visibility.getAttribute("aria-checked");
+    const question = page.locator("#confirm-move");
+    const hidden = async (): Promise<(string | undefined)[]> =>
+      (await listDecks(hers, alice.did, space)).map(({ deck }) => deck?.name);
+    const open = async (key: string): Promise<ListedDeck | undefined> =>
+      (await listDecks(repo, alice.did)).find(({ uri }) => uri.endsWith(key));
+    // A deck's versions in one place, by what each is and what it was called.
+    const versionsIn = async (
+      read: Handler,
+      key: string,
+      where?: string
+    ): Promise<(string | undefined)[][]> =>
+      (await listVersions(read, alice.did, key, { space: where })).versions.map(
+        ({ cid, version }) => [cid, version.name]
+      );
+    const erase = async (): Promise<void> => {
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await page.getByRole("button", { name: "Delete this deck" }).click();
+      await page.getByRole("link", { name: "Import a deck" }).waitFor();
+    };
+
+    // A deck begun from nothing is on its editing page before it is anything, and is made private there before it is: what she then builds and saves was never anyone else's to read.
+    await page.goto(origin);
+    await page.getByRole("button", { name: "New deck" }).click();
+    await page.getByLabel("Search the cards", { exact: true }).waitFor();
+    await pressOpen(visibility, question);
+    await expect(question.textContent()).resolves.toContain(
+      "Make New deck private?"
+    );
+    await page.getByRole("button", { name: "Make private" }).click();
+    await expect.poll(seen).toBe("false");
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
+    await expect(hidden()).resolves.toEqual(["New deck"]);
+    // Named and saved, it is saved where it now is: the page's draft was of the deck that moved.
+    await page.getByLabel("Deck name").fill("Begun in private");
+    await save();
+    await page.getByRole("heading", { name: "Begun in private" }).waitFor();
+    await expect(seen()).resolves.toBe("false");
+    await expect(hidden()).resolves.toEqual(["Begun in private"]);
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
+    await erase();
+    await expect.poll(hidden).toEqual([]);
+
+    // A deck anyone can see, changed once, so that it has a history, a tile and a place in the list of everyone's decks.
+    await page.goto(`${origin}/decks/new`);
+    await page.getByLabel("A deck exported from MTG Arena").fill(arena);
+    await page.getByLabel("Deck name").fill("Moved about");
+    await page.getByRole("button", { name: "Save to my account" }).click();
+    await page.getByRole("heading", { name: "Moved about" }).waitFor();
+    const address = page.url();
+    const rkey = address.split("/").at(-1) ?? "";
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await page.getByLabel("Deck name").fill("Moved about, twice");
+    await save();
+    await page.getByRole("heading", { name: "Moved about, twice" }).waitFor();
+    await expect.poll(async () => tileOf(rkey), TILE_WAIT).toBeDefined();
+    await expect.poll(everyoneSays, TILE_WAIT).toContain("Moved about, twice");
+    const was = await open(rkey);
+    const history = await versionsIn(repo, rkey);
+    expect(history.map(([, called]) => called)).toEqual([
+      "Moved about, twice",
+      "Moved about"
+    ]);
+
+    // She is asked first, and told what it will do. Answered no, nothing has been done.
+    await pressOpen(visibility, question);
+    await expect(question.textContent()).resolves.toMatch(
+      /^Make Moved about, twice private\? Only you will be able to see it\..*list of everyone.s decks, with its tile\./u
+    );
+    await page.getByRole("button", { name: "Not now" }).click();
+    await question.waitFor({ state: "hidden" });
+    await expect(seen()).resolves.toBe("true");
+    await expect(open(rkey)).resolves.toEqual(was);
+
+    // Answered yes, the deck and both its versions are in her space, as the records they were, and her repository has nothing of them. Its tile is gone, it is in nobody's list, and its address is to everyone else one with no deck.
+    await pressOpen(visibility, question);
+    await page.getByRole("button", { name: "Make private" }).click();
+    await expect.poll(seen).toBe("false");
+    // The question is answered and gone: left open, it would be asking the opposite, with its button under the finger that just pressed.
+    await question.waitFor({ state: "hidden" });
+    await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
+    await expect(versionsIn(repo, rkey)).resolves.toEqual([]);
+    const [kept, ...others] = await listDecks(hers, alice.did, space);
+    expect(others).toEqual([]);
+    expect([kept?.uri, kept?.cid]).toEqual([
+      recordAt(alice.did, DECK, rkey, space),
+      was?.cid
+    ]);
+    await expect(versionsIn(hers, rkey, space)).resolves.toEqual(history);
+    await expect.poll(async () => tileOf(rkey), TILE_WAIT).toBeUndefined();
+    await expect
+      .poll(everyoneSays, TILE_WAIT)
+      .not.toContain("Moved about, twice");
+    await expect(
+      terrarium.fetch(new Request(address)).then(({ status }) => status)
+    ).resolves.toBe(404);
+    // Its history is read from where it is.
+    await page.getByRole("link", { name: "History" }).click();
+    await expect
+      .poll(async () => page.getByRole("main").locator("ol > li").count())
+      .toBe(2);
+
+    // A copy of it is private too, and says which deck it was copied from, which is an address in her space. Made public, the copy would say to everyone that a deck is there: she is told that it will no longer say, and it does not. She does it from the copy's editor, with a change not yet saved: the record is then another, and the change is still hers to save over it, since nothing of the deck was changed by anyone else.
+    await page.goto(address);
+    await page.getByRole("button", { name: "Fork" }).click();
+    await page.getByRole("button", { name: "Fork this deck" }).click();
+    await expect.poll(() => page.url()).not.toBe(address);
+    await page.getByRole("heading", { name: "Moved about, twice" }).waitFor();
+    const copy = page.url();
+    const copied = copy.split("/").at(-1) ?? "";
+    await page.getByText(/Forked from/u).waitFor();
+    // Its page says so too, where the same question is asked.
+    await pressOpen(visibility, question);
+    await expect(question.textContent()).resolves.toContain(
+      "will no longer say what it was forked from"
+    );
+    await page.getByRole("button", { name: "Not now" }).click();
+    await question.waitFor({ state: "hidden" });
+    await page.getByRole("link", { name: "Edit the deck" }).click();
+    await page.getByLabel("Deck name").fill("Copied out");
+    await pressOpen(visibility, question);
+    await expect(question.textContent()).resolves.toMatch(
+      /^Make Copied out public\? Anyone will be able to see it, and every version in its history\..*will no longer say what it was forked from\./u
+    );
+    await page.getByRole("button", { name: "Make public" }).click();
+    await expect.poll(seen).toBe("true");
+    await expect(page.getByLabel("Deck name").inputValue()).resolves.toBe(
+      "Copied out"
+    );
+    await save();
+    await page.getByRole("heading", { name: "Copied out" }).waitFor();
+    const shown = await open(copied);
+    expect(shown?.deck?.name).toBe("Copied out");
+    expect(shown?.deck).not.toHaveProperty("forkedFrom");
+    await expect(page.getByText(/Forked from/u).count()).resolves.toBe(0);
+    // Nothing her repository holds of decks, as anyone reads it, names a place in a space.
+    const read = await Promise.all(
+      [DECK, DECK_VERSION].map(async (collection) =>
+        terrarium
+          .fetch(
+            new Request(
+              `${alice.endpoint}/xrpc/com.atproto.repo.listRecords?${new URLSearchParams({ repo: alice.did, collection, limit: "100" }).toString()}`
+            )
+          )
+          .then(async (answer) => answer.text())
+      )
+    );
+    expect(read.join("")).toContain(copied);
+    expect(read.join("")).not.toContain("at:space/");
+
+    // Made public again, the first deck is the record it was, with the history it had, at the address it always had: a link to it kept from before opens it, and it has its tile and its place in the list again.
+    await page.goto(address);
+    await pressOpen(visibility, question);
+    await expect(question.textContent()).resolves.not.toContain("forked");
+    await page.getByRole("button", { name: "Make public" }).click();
+    await expect.poll(seen).toBe("true");
+    await expect(open(rkey)).resolves.toEqual(was);
+    await expect(versionsIn(repo, rkey)).resolves.toEqual(history);
+    await expect(hidden()).resolves.toEqual([]);
+    await expect(versionsIn(hers, rkey, space)).resolves.toEqual([]);
+    await expect.poll(async () => tileOf(rkey), TILE_WAIT).toBeDefined();
+    await expect.poll(everyoneSays, TILE_WAIT).toContain("Moved about, twice");
+    await expect(
+      terrarium.fetch(new Request(address)).then(({ status }) => status)
+    ).resolves.toBe(200);
+
+    // A move writes the deck where it is going before it deletes it where it was, so one that fails between the two leaves the deck in both: here, by her server refusing the second. It is then the public deck, to her as to everyone, and deleted it is gone from both. Were the other left, the deck she deleted would be back at its address, private.
+    await expect(
+      moveDeck(
+        {
+          did: alice.did,
+          handle: async (pathname, init) =>
+            pathname.includes("com.atproto.repo.applyWrites")
+              ? Response.json({ error: "InternalServerError" }, { status: 500 })
+              : hers(pathname, init)
+        },
+        rkey,
+        space
+      )
+    ).rejects.toMatchObject({ status: 500 });
+    await expect(hidden()).resolves.toEqual(["Moved about, twice"]);
+    await expect(open(rkey)).resolves.toEqual(was);
+    await page.goto(address);
+    await expect.poll(seen).toBe("true");
+    await erase();
+    await expect(open(rkey)).resolves.toBeUndefined();
+    await expect(hidden()).resolves.toEqual([]);
+    await expect(versionsIn(hers, rkey, space)).resolves.toEqual([]);
+
+    await page.goto(copy);
+    await page.getByRole("heading", { name: "Copied out" }).waitFor();
+    await erase();
     await expect.poll(async () => listDecks(repo, alice.did)).toEqual(before);
   });
 
