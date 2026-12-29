@@ -26,7 +26,7 @@ export interface Listed extends Look {
   cards: number;
   /** When it was last saved, in milliseconds, as the record says, and never later than when it was first read here. */
   at: number;
-  /** The formats it is legal in, by their keys, the narrowest card pool first (`format` is the name of the first). */
+  /** The formats it is played in (src/legality.ts), by their keys: the one it says it is for, or else every one it is legal in, the narrowest card pool first (`format` is the name of the first). */
   formats?: string[];
   /** The names of the cards it plays, each once, which a search by a card's name is asked of (src/browse.ts). A deck kept before searches were, which has none, is looked up again the next time its account is read. */
   plays?: string[];

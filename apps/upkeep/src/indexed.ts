@@ -2,11 +2,11 @@
 import { cardOf, viewDeck, type Card } from "@mtgkit/decklist-tile/decks";
 import type { SetCode } from "@mtgkit/arena/deck";
 import type { Deck } from "@mtgkit/lexicons";
-import { legalityOf } from "./legality.ts";
+import { legalityOf, playedIn } from "./legality.ts";
 import type { Look } from "./look.ts";
 import { ourCopy } from "./pictures.ts";
 
-/** A deck as the list of everyone's decks keeps it (src/listing.ts): its look, every format it is legal in, by their keys, and the names of the cards it plays, each once. */
+/** A deck as the list of everyone's decks keeps it (src/listing.ts): its look, every format it is played in (src/legality.ts), by their keys, and the names of the cards it plays, each once. */
 export interface Indexed extends Look {
   formats: string[];
   plays: string[];
@@ -20,7 +20,8 @@ export const indexFrom = (
 ): Indexed => {
   const catalogue = { sets: codes, cards };
   const { cover, colours } = viewDeck(deck, catalogue, ourCopy);
-  const legal = legalityOf(deck, cards).filter((format) => format.legal);
+  // The formats it is listed under: the one it says it is for, where it says, and is legal in.
+  const legal = playedIn(deck, legalityOf(deck, cards));
   const [first] = legal;
   return {
     ...(cover === undefined ? {} : { cover }),

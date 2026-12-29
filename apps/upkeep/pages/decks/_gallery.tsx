@@ -6,6 +6,7 @@ import {
   type Found,
   type Sort
 } from "@mtgkit/scrykit/dataset";
+import { formats as RULED } from "@mtgkit/formats";
 import { Mana } from "@mtgkit/react";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import {
@@ -323,6 +324,9 @@ export interface FinderProps {
   search: SearchAddresses | null;
   /** Where the browser keeps this deck's filters (src/finding.ts). */
   filtersAt: string;
+  /** The format the deck is for, by Scryfall's key, or empty for none: the search is kept to it, and it is the deck's own and no filter, so choosing one changes the deck. */
+  format: string;
+  onFormat: (format: string) => void;
   /** How many copies the deck has of each card, by its name, on each board. */
   copies: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** The board cards are added to, and the one a card goes to instead when Shift is held. */
@@ -351,6 +355,8 @@ export interface FinderProps {
 export const Finder = ({
   search,
   filtersAt,
+  format,
+  onFormat,
   copies,
   board,
   other,
@@ -373,7 +379,7 @@ export const Finder = ({
       setText(early);
     }
   }, [field]);
-  // The filters are the deck's, kept by the browser: a deck is built in one format and its colours from one sitting to the next. The searches a card was found by are kept for every deck.
+  // The filters are the deck's, kept by the browser: a deck is built in its colours from one sitting to the next. The searches a card was found by are kept for every deck.
   const [filters, keepFilters] = useKept(filtersAt, readFilters);
   const [recent, keepRecent] = useKept(RECENT_KEY, readRecent);
   // As their pictures, or as a list: how a person likes to look, whichever deck it is for.
@@ -382,8 +388,15 @@ export const Finder = ({
   const [open, setOpen] = useState(false);
   // Searched once the typing pauses: each search is a few milliseconds, and a gallery redrawn for every letter is what would be seen.
   const query = useSettled(text, 120).trim();
-  const within = useMemo(() => withinOf(filters), [filters]);
-  const narrowed = narrowing(filters);
+  // The search the deck's format was set aside for, as it was typed: the format is the deck's and no filter to clear, and a search it leaves nothing of (a card the format has banned, looked up to be read) would otherwise have no way on but to say the deck is for no format. It is back with the next search typed.
+  const [beyond, setBeyond] = useState<string>();
+  const apart = format !== "" && beyond === query;
+  const within = useMemo(
+    () => withinOf({ ...filters, format: apart ? "" : format }),
+    [filters, format, apart]
+  );
+  // The deck's format is not among the filters counted, since clearing them leaves it.
+  const narrowed = narrowing({ ...filters, format: "" });
   // Among the deck's cards, the names the search is kept to: the deck's, and those it had since its cards were first shown, so that a card whose last copy is taken away stays where the keys are on it, to be added again, and is not gone from under them.
   const [since, setSince] = useState(NO_NAMES);
   // Whether the deck's own cards are looked through because a search from elsewhere asked for them, as a column of the deck's curve does, and not because the person chose it: that is a look at the column, and emptying its search is the way back from it. It is of the page as it is open, and not one of the deck's filters: those the browser keeps and every tab shares, and a look kept would still be on at the next visit, with no column's search in the field to empty.
@@ -452,7 +465,9 @@ export const Finder = ({
         setText(unordered);
       } else if (name === "shown") {
         keepShown(value === "list" ? "list" : "pictures");
-      } else if (name === "type" || name === "format" || name === "game") {
+      } else if (name === "format") {
+        onFormat(value);
+      } else if (name === "type" || name === "game") {
         keepFilters({ ...filters, [name]: value });
       } else if (name === "among") {
         // The person's own choice from here on, whatever led to it.
@@ -460,7 +475,7 @@ export const Finder = ({
         keepFilters({ ...filters, held: value === "deck" });
       }
     },
-    [filters, keepFilters, keepShown]
+    [filters, keepFilters, keepShown, onFormat]
   );
   // The order the cards are in, turned round. What the search types of its order is taken out as it is when an order is chosen, and the order it typed is kept as the one chosen: turning round is not choosing another.
   const turned = useCallback(() => {
@@ -518,9 +533,15 @@ export const Finder = ({
     },
     [filters, keepFilters]
   );
+  // Whether the search found nothing, which is when what clears the filters is the way on from it.
+  const nothing = results.status === "found" && results.total === 0;
   // The order is not a filter: it is kept when the filters are cleared.
   const cleared = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
+      // A search that found nothing is made again past the deck's format too, which may be all that kept its cards out.
+      if (nothing) {
+        setBeyond(query);
+      }
       // Which cards are searched is not one of the filters, and is left as it is, as the order is.
       keepFilters({
         ...NO_FILTERS,
@@ -533,7 +554,15 @@ export const Finder = ({
         field.current?.focus();
       }
     },
-    [filters.held, filters.sort, filters.reversed, keepFilters, field]
+    [
+      filters.held,
+      filters.sort,
+      filters.reversed,
+      keepFilters,
+      field,
+      nothing,
+      query
+    ]
   );
   // Every card again, from a search the deck's own cards had nothing for.
   const widened = useCallback(
@@ -662,14 +691,14 @@ export const Finder = ({
       keepRecent(next);
     }
   }, [recent, query, results.of, results.respelt, keepRecent]);
-  // The formats the cards know, and the one chosen even before they are had, so that what is kept shows as chosen at once.
-  const formats = useMemo(
-    () =>
-      filters.format === "" || results.formats.includes(filters.format)
+  // The formats the cards know, or before they are had, and where there are none to search, the ones whose rules are known here: what a deck is for is the deck's to say whether or not its cards can be searched. And the deck's own where it is none of them (another app's, a cube), so that what the deck says shows as chosen.
+  const formats = useMemo(() => {
+    const known =
+      results.formats.length > 0
         ? results.formats
-        : [filters.format, ...results.formats],
-    [filters.format, results.formats]
-  );
+        : RULED.map(({ key }) => key);
+    return format === "" || known.includes(format) ? known : [format, ...known];
+  }, [format, results.formats]);
 
   // More cards are asked for as the end of those shown comes near, by scrolling or by the arrow keys.
   const end = useRef<HTMLLIElement>(null);
@@ -1015,8 +1044,7 @@ export const Finder = ({
             name="format"
             className={styles.pick}
             aria-label="Format"
-            disabled={search === null}
-            value={filters.format}
+            value={format}
             onChange={picked}
           >
             <option value="">Any format</option>
@@ -1155,10 +1183,12 @@ export const Finder = ({
               </button>
             ) : null}
             {/* Beside the sentence that says what the filters are, and not among them: one more thing in their line is a second line of them on a laptop, taken from the cards. Where they found nothing, it says what pressing it is for. */}
-            {narrowed > 0 ? (
+            {narrowed > 0 || (nothing && format !== "" && !apart) ? (
               <button type="button" className={styles.clear} onClick={cleared}>
-                {results.status === "found" && results.total === 0
-                  ? "Search without the filters"
+                {nothing
+                  ? narrowed > 0
+                    ? "Search without the filters"
+                    : "Search every format"
                   : "Clear filters"}
               </button>
             ) : null}

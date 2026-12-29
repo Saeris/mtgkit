@@ -18,7 +18,7 @@ import type { SetCode } from "@mtgkit/arena/deck";
 import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION, type Deck } from "@mtgkit/lexicons";
 import * as v from "valibot";
-import { legalityOf, type Legality } from "./legality.ts";
+import { declaredFirst, legalityOf, type Legality } from "./legality.ts";
 import { actorResolver } from "./oauth.ts";
 import { ourCopy } from "./pictures.ts";
 import { previewOf, versionOf, type Preview } from "./preview.ts";
@@ -227,7 +227,8 @@ export const readPublicDeck = async (
     tiled && at === undefined ? tileOf(found) : undefined
   ]);
   const view = viewDeck(deck, { sets: codes, cards }, ourCopy);
-  const formats = legalityOf(deck, cards);
+  // The format the deck says it is for first, for whatever names its formats: its page, its preview and the picture of a link to it.
+  const formats = declaredFirst(deck, legalityOf(deck, cards));
   const preview = previewOf(view, formats, where.handle);
   return {
     ...where,

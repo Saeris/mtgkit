@@ -19,26 +19,33 @@ const copies: Record<string, string> = {
 };
 
 // Why a deck has no tile, said to its owner: it cannot be played, or its tile is being made behind this page, which asked for it (src/tile-offer.ts). One that could not be made a moment ago is not being made again yet, which the button under this says when it is pressed, and why.
+// A deck that says what it is built for is told that format by its name: it may well be legal in others, and "a format" would then read as wrong.
 const missing = {
-  unplayable: "This deck gets a Web Tile once it is legal in a format.",
-  making:
+  unplayable: (built: string | undefined): string =>
+    built === undefined
+      ? "This deck gets a Web Tile once it is legal in a format."
+      : `This deck gets a Web Tile once it is legal in ${built}, the format it is built for.`,
+  making: (): string =>
     "This deck's Web Tile is being made. It is here the next time the page is opened."
 };
 
 // How a tile asked for again came out, said to its owner who asked.
 const remade = {
-  published: "The tile is made again, as the deck is now.",
-  removed: "The deck is legal in no format now, so its tile is taken away."
+  published: (): string => "The tile is made again, as the deck is now.",
+  removed: (built: string | undefined): string =>
+    built === undefined
+      ? "The deck is legal in no format now, so its tile is taken away."
+      : `The deck is not legal in ${built} now, the format it is built for, so its tile is taken away.`
 };
 
 /** What the server's answer says of a tile asked for again (the page's `tile` action, which answers `{ made }` as the account's object says it). Read as it comes, since what the router says an action answers is worked out when the app is built. */
-const outcome = (reply: unknown): string => {
+const outcome = (reply: unknown, built: string | undefined): string => {
   const made =
     typeof reply === "object" && reply !== null && "made" in reply
       ? reply.made
       : undefined;
   if (made === "published" || made === "removed") {
-    return remade[made];
+    return remade[made](built);
   }
   const why =
     typeof made === "object" &&
@@ -73,7 +80,8 @@ export const Share = ({
   arena,
   path,
   by,
-  tile
+  tile,
+  built
 }: {
   view: DeckView;
   /** The deck as Arena imports it. */
@@ -84,6 +92,8 @@ export const Share = ({
   by: string | undefined;
   /** The deck's Web Tile, or why it has none, where either is to be said. */
   tile?: TileOffer | undefined;
+  /** The format the deck says it is built for, by its name, where it says: what is said of a deck with no tile names it. */
+  built?: string | undefined;
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   const router = useRouter();
@@ -101,7 +111,7 @@ export const Share = ({
           return result.error.message;
         }
         await router.refresh({ resolveOn: "data" });
-        return outcome(result.result);
+        return outcome(result.result, built);
       }
       if (which === "picture" || which === "download") {
         try {
@@ -196,7 +206,7 @@ export const Share = ({
           ) : null}
         </form>
         {tile !== undefined && "missing" in tile ? (
-          <p className="muted">{missing[tile.missing]}</p>
+          <p className="muted">{missing[tile.missing](built)}</p>
         ) : null}
         <output className="muted">{busy ? "One moment…" : copied}</output>
       </div>

@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ends } from "../../src/ends.tsx";
 import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import { aboutOf } from "../../src/format-about.ts";
-import type { Check, Fault, Legality } from "../../src/legality.ts";
+import type { Check, Declared, Fault, Legality } from "../../src/legality.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
 import { Report } from "./_report";
@@ -428,20 +428,30 @@ const kinds: Partial<Record<Fault["code"], string>> = {
 
 /** Why the deck is not legal in the other formats, behind a mark beside the ones it is legal in: each format with what keeps the deck out of it, the formats it is nearest to first, since those are the ones a few changes would reach. */
 const WhyNot = ({
-  formats
+  formats,
+  declared
 }: {
   formats: readonly Legality[];
+  declared: Declared | undefined;
 }): React.JSX.Element | null => {
   const { enter, leave, press } = useResting("why-not");
+  // The format the deck says it is for comes before the nearer ones: it is the one its owner means to reach.
   const nearest = useMemo(
     () =>
       formats
         .filter(({ legal }) => !legal)
-        .toSorted((a, b) => a.count - b.count),
-    [formats]
+        .toSorted(
+          (a, b) =>
+            Number(b.format === declared?.format) -
+              Number(a.format === declared?.format) || a.count - b.count
+        ),
+    [formats, declared]
   );
   // Whether the deck is legal in no format at all.
   const only = nearest.length === formats.length;
+  // The format it is built for, by its name, where that is one it is kept out of.
+  const first =
+    nearest[0]?.format === declared?.format ? declared?.name : undefined;
   if (nearest.length === 0) {
     return null;
   }
@@ -463,8 +473,9 @@ const WhyNot = ({
         className={`${styles.reasons} ${styles.others}`}
       >
         <p className={styles.lede}>
-          What keeps it out of {only ? "each format" : "the other formats"}, the
-          nearest first.
+          {first === undefined
+            ? `What keeps it out of ${only ? "each format" : "the other formats"}, the nearest first.`
+            : `What keeps it out of ${first}, which it is built for, and of the other formats, the nearest first.`}
         </p>
         <div className={styles.kept}>
           {nearest.map(({ format, name, count, shape, faults }) => (
@@ -501,31 +512,50 @@ const WhyNot = ({
   );
 };
 
-/** The formats the deck is legal in, each of which opens to what the format is, and for the others, why not. */
+/** The format the deck says it is for, first and apart, and the formats it is legal in, each of which opens to what the format is, and for the others, why not. A deck that is not yet legal in the format it is for says so beside it: that it is legal in three others is not what its owner asked. */
 const Formats = ({
-  formats
+  formats,
+  declared
 }: {
   formats: readonly Legality[];
+  /** The format the deck says it is for, where it says. */
+  declared?: Declared | undefined;
 }): React.JSX.Element | null => {
-  const legal = formats.filter((format) => format.legal);
-  if (formats.length === 0) {
+  const built = formats.find(({ format }) => format === declared?.format);
+  const others = formats.filter(
+    ({ format, legal }) => legal && format !== declared?.format
+  );
+  if (formats.length === 0 && declared === undefined) {
     return null;
   }
   return (
     <div className={styles.formats}>
-      {legal.length > 0 ? (
-        <>
-          <span id="legal-in">Legal in</span>
-          <ul aria-labelledby="legal-in">
-            {legal.map(({ format, name }) => (
-              <Format key={format} format={format} name={name} />
-            ))}
+      {declared === undefined ? null : (
+        <div>
+          <span id="built-for">Built for</span>
+          <ul aria-labelledby="built-for">
+            <Format format={declared.format} name={declared.name} />
           </ul>
-        </>
-      ) : (
-        <span>Not legal in any format as it is.</span>
+          {built?.legal === false ? <span>not legal in it yet</span> : null}
+        </div>
       )}
-      <WhyNot formats={formats} />
+      <div>
+        {others.length > 0 ? (
+          <>
+            <span id="legal-in">
+              {built?.legal ? "Also legal in" : "Legal in"}
+            </span>
+            <ul aria-labelledby="legal-in">
+              {others.map(({ format, name }) => (
+                <Format key={format} format={format} name={name} />
+              ))}
+            </ul>
+          </>
+        ) : declared === undefined ? (
+          <span>Not legal in any format as it is.</span>
+        ) : null}
+        <WhyNot formats={formats} declared={declared} />
+      </div>
     </div>
   );
 };
@@ -536,7 +566,8 @@ const Checked = ({
 }: {
   check: Check;
 }): React.JSX.Element => (
-  <p className={styles.check}>
+  // Not a paragraph: what is to put right opens from inside it, and a browser reading the server's page ends a paragraph where a list begins, which is then not the page React drew.
+  <div className={styles.check}>
     {legal ? (
       <span>
         <b>{name}</b> {count} cards, and legal
@@ -563,7 +594,7 @@ const Checked = ({
         </div>
       </>
     ) : null}
-  </p>
+  </div>
 );
 
 /** What a deck's owner can do to its cards on its editing page. A card is named by its board and where it is among that board's rows, which are the board's slots in order. */
@@ -762,13 +793,19 @@ const Entry = ({
 export const Deck = ({
   view: { summary, colours, curve, curveByType, symbols, sources, boards },
   formats,
+  declared,
   check,
+  suggest,
   editor,
   find,
   children
 }: {
   view: DeckView;
   formats: readonly Legality[];
+  /** The format the deck says it is for, where it says. */
+  declared?: Declared | undefined;
+  /** On the deck's editing page, for a deck that does not say: a format to offer it, which a press makes the deck's. */
+  suggest?: { name: string; pick: () => void } | undefined;
   /** On the deck's own page, its head: over what is said of the deck, and with it beside the cards where the page fits itself to the window. */
   children?: React.ReactNode;
   /** On the deck's editing page, the deck against the format it is being built for, when one is chosen. */
@@ -779,6 +816,7 @@ export const Deck = ({
   find?: (search: string, pressed: HTMLElement, held?: boolean) => void;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
+  const offer = suggest?.pick;
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     if (isGrouping(event.target.value)) {
       setGrouping(event.target.value);
@@ -1091,7 +1129,11 @@ export const Deck = ({
           ) : null}
         </figure>
       ) : null}
-      <Report boards={boards} formats={formats} built={check?.format} />
+      <Report
+        boards={boards}
+        formats={formats}
+        built={check?.format ?? declared?.format}
+      />
     </div>
   );
   return (
@@ -1120,7 +1162,7 @@ export const Deck = ({
               <span>Statistics</span>
             </summary>
             <div className={styles.summary}>
-              <Formats formats={formats} />
+              <Formats formats={formats} declared={declared} />
               {charts}
             </div>
           </details>
@@ -1128,12 +1170,21 @@ export const Deck = ({
           <div className={styles.summary}>
             <div className={styles.facts}>
               <p className={styles.meta}>{facts}</p>
-              <Formats formats={formats} />
+              <Formats formats={formats} declared={declared} />
             </div>
             {charts}
           </div>
         )}
         {editor && check ? <Checked check={check} /> : null}
+        {/* A deck that does not say what it is for is listed under every format it is legal in, and checked against none while it is built: the one line that would say how far along it is offers to say it. */}
+        {editor && suggest ? (
+          <p className={styles.check}>
+            <span>No format chosen</span>
+            <button type="button" className={styles.why} onClick={offer}>
+              Build for {suggest.name}
+            </button>
+          </p>
+        ) : null}
       </div>
       {/* The cards, beside that and scrolled by themselves in the same way. */}
       <div className={styles.boards}>

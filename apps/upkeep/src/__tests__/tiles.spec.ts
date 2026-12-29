@@ -293,6 +293,33 @@ describe("a deck's tile, kept in its owner's repository", () => {
     expect(once.tiles()).toEqual([]);
   });
 
+  it("is of the format the deck says it is for, named before the others it is legal in, and is not kept for a deck that is not legal in that one", async () => {
+    // A tile is published to everyone who follows tiles, as a deck of a format: a deck that says it is for Modern and is not legal there is not that deck yet, whatever else would have it.
+    const both = sources({
+      cards: async () =>
+        cards.map((card) => ({
+          ...card,
+          legalities: { brawl: "legal", commander: "legal" }
+        }))
+    });
+    const pds = repository(commanderDeck);
+    await expect(keepTile(pds.account, KEY, by, both)).resolves.toBe(
+      "published"
+    );
+    // Brawl comes first of the two by the size of its card pool, and second here: the deck says Commander.
+    expect(
+      [
+        ...(pds.file("/") ?? "").matchAll(
+          /<span class="legal"><svg.*?<\/svg>(?<name>[^<]*)<\/span>/gu
+        )
+      ].map(({ groups }) => groups?.["name"])
+    ).toEqual(["Commander", "Brawl"]);
+
+    pds.save({ ...commanderDeck, format: "modern" });
+    await expect(keepTile(pds.account, KEY, by, both)).resolves.toBe("removed");
+    expect(pds.tiles()).toEqual([]);
+  });
+
   it("is taken away with a deck that is deleted", async () => {
     // Left behind, it would be a deck that nobody has, shown wherever tiles are, with a record it names that is not there.
     const pds = repository(commanderDeck);

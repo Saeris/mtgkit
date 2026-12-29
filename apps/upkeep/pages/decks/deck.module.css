@@ -568,8 +568,16 @@
     font-size: 0.85rem;
   }
 
+  /* What the deck is built for, and what it is legal in: each kept together where there is the room, so that a line does not end on the words that lead into the next one's tags. */
+  .formats > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
   /* The tags are laid out with the words before and after them, so a line breaks between tags and not around all of them. */
-  .formats > ul {
+  .formats ul {
     display: contents;
     list-style: none;
   }

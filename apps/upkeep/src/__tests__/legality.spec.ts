@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { besideOf, checkOf, legalityOf } from "../legality.ts";
+import {
+  besideOf,
+  checkOf,
+  declaredFirst,
+  declaredOf,
+  legalityOf,
+  playedIn
+} from "../legality.ts";
 import { catalogue, commanderDeck } from "./commander-deck.ts";
 
 // Scryfall's word on each card, which the fixture's cards are without: legal in Commander, and in nothing else.
@@ -183,5 +190,60 @@ describe("a deck checked against the format it is built for", () => {
     expect(checkOf(commanderDeck, cards, "")).toBeUndefined();
     expect(checkOf(commanderDeck, cards, "oathbreaker")).toBeUndefined();
     expect(checkOf(commanderDeck, [], "commander")).toBeUndefined();
+  });
+});
+
+const keys = (formats: readonly { format: string }[]): string[] =>
+  formats.map(({ format }) => format);
+
+// A deck says which format it is for (the record's `format`), and it is then a deck of that format to everything that lists or names it: the list of everyone's decks, its tile, its page.
+describe("the format a deck says it is for", () => {
+  // Legal in Brawl and in Commander, as most Commander decks of new cards are.
+  const both = catalogue.cards.map((card) => ({
+    ...card,
+    legalities: { brawl: "legal", commander: "legal", modern: "not_legal" }
+  }));
+  const all = legalityOf(commanderDeck, both);
+
+  it("is the only one the deck is played in, where it is legal in it, and every one it is legal in where it does not say", () => {
+    expect(keys(playedIn({ format: "commander" }, all))).toEqual(["commander"]);
+    // Nothing says what a deck that does not say is for, so it is played wherever it is legal.
+    expect(keys(playedIn({}, all))).toEqual(["brawl", "commander"]);
+  });
+
+  it("is played nowhere by a deck that is not legal in it, or that nothing can check", () => {
+    // Legal in two others, and still not a Modern deck.
+    expect(playedIn({ format: "modern" }, all)).toEqual([]);
+    // No rules here say what a cube's deck is.
+    expect(playedIn({ format: "cube" }, all)).toEqual([]);
+    // And with no card known, nothing was checked at all.
+    expect(playedIn({}, legalityOf(commanderDeck, []))).toEqual([]);
+  });
+
+  it("is named before the others, which stay in the order they were in", () => {
+    const legal = all.filter((one) => one.legal);
+    expect(keys(declaredFirst({ format: "commander" }, legal))).toEqual([
+      "commander",
+      "brawl"
+    ]);
+    expect(keys(declaredFirst({}, legal))).toEqual(["brawl", "commander"]);
+    // One that is not among them moves nothing.
+    expect(keys(declaredFirst({ format: "cube" }, legal))).toEqual([
+      "brawl",
+      "commander"
+    ]);
+  });
+
+  it("is called what Scryfall's key for it reads as, whether or not its rules are known here, and is nothing for a deck that does not say", () => {
+    expect(declaredOf({ format: "standardbrawl" })).toEqual({
+      format: "standardbrawl",
+      name: "Standard Brawl"
+    });
+    // No rules here, and still what the deck is for.
+    expect(declaredOf({ format: "paupercommander" })?.name).toBe(
+      "Pauper Commander"
+    );
+    expect(declaredOf({ format: "cube" })?.name).toBe("Cube");
+    expect(declaredOf({})).toBeUndefined();
   });
 });

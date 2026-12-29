@@ -12,6 +12,7 @@ import {
 } from "void";
 import { everyone, ratings, tiles } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
+import { declaredOf, playedIn } from "../../../src/legality.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { findDeck, readPublicDeck } from "../../../src/public-deck.ts";
 import { ratedBy } from "../../../src/rated-by.ts";
@@ -58,7 +59,7 @@ export const loader = defineHandler(async (c) => {
     tileDue({
       tile,
       saved: deck.updatedAt ?? deck.createdAt,
-      playable: formats.some(({ legal }) => legal),
+      playable: playedIn(deck, formats).length > 0,
       generator: GENERATOR
     })
   ) {
@@ -85,6 +86,10 @@ export const loader = defineHandler(async (c) => {
     updatedAt: deck.updatedAt,
     // The format the record says the deck is for, which its Discord embed names.
     format: deck.format,
+    // The same, as the page names it.
+    declared: declaredOf(deck) ?? null,
+    // Whether the deck is one to publish (src/legality.ts), which is what has a tile.
+    playable: playedIn(deck, formats).length > 0,
     view,
     formats,
     arena: exportArena(deck, { sets: codes }),
