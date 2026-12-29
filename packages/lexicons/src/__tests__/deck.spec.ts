@@ -114,13 +114,19 @@ const ref = (collection: string, rkey: string): unknown => ({
   cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
 });
 
+// One of a deck's own versions as it was, named from the deck's records: its key, and the hash of what was there.
+const own = (rkey: string): unknown => ({
+  rkey,
+  cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
+});
+
 describe("a deck's history", () => {
   // A deck says which of its versions it is now, and which deck it was copied from. Without the first its history cannot be found from it; without the second a copy is a deck that came from nowhere.
   it("accepts a deck that names the version it is now and what it was forked from", () => {
     const forked = {
       $type: "dev.mtgkit.test.deck",
       slots: [],
-      head: ref("dev.mtgkit.test.deckVersion", "3mcs2xgkq5k2a"),
+      head: own("3mcs2xgkq5k2a"),
       forkedFrom: ref("dev.mtgkit.test.deckVersion", "3mcrzzzzzzz2a"),
       createdAt: "2026-12-24T08:00:00Z"
     };
@@ -128,14 +134,35 @@ describe("a deck's history", () => {
     expect(v.parse(deck, forked)).toEqual(forked);
   });
 
-  // The reference is to a record as it was, and an address alone names whatever is there now: a head that could come to mean a later version is no head.
+  // The reference is to a record as it was, and a key alone names whatever is there now: a head that could come to mean a later version is no head.
   it("refuses a head that does not say which content it names", () => {
     expect(
       v.is(deck, {
         $type: "dev.mtgkit.test.deck",
         slots: [],
         createdAt: "2026-12-09T20:14:03Z",
-        head: { uri: "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/x.y.z/1" }
+        head: { rkey: "3mcs2xgkq5k2a" }
+      })
+    ).toBe(false);
+  });
+
+  // A deck is moved between its owner's repository and a space, where its address is another. Were its records to name one another by address, each would be a different record after the move, with a different CID, and the history that says what was made from what would name CIDs that are nowhere: so what is in the same place is named by its key alone, and a record that says where is refused.
+  it("refuses a deck's own version named by where it is, in the deck and in a version", () => {
+    expect(
+      v.is(deck, {
+        $type: "dev.mtgkit.test.deck",
+        slots: [],
+        createdAt: "2026-12-09T20:14:03Z",
+        head: ref("dev.mtgkit.test.deckVersion", "3mcs2xgkq5k2a")
+      })
+    ).toBe(false);
+    expect(
+      v.is(deckVersion, {
+        $type: "dev.mtgkit.test.deckVersion",
+        deck: "3mcs2xgkq5j2a",
+        parents: [ref("dev.mtgkit.test.deckVersion", "3mcs2xgkq5k2a")],
+        slots: [],
+        createdAt: "2026-12-24T08:00:00Z"
       })
     ).toBe(false);
   });
@@ -153,12 +180,11 @@ describe("a deck's history", () => {
     expect(v.parse(deckVersion, first)).toEqual(first);
   });
 
-  // A fork's first version is made from a version in someone else's repository, and a deck written by a tool that keeps no versions is forked from its own record.
-  it("accepts a version made from a record of either kind, in any repository, and says what changed", () => {
+  it("accepts a version made from another of the deck's, and says what changed", () => {
     const made = {
       $type: "dev.mtgkit.test.deckVersion",
       deck: "3mcs2xgkq5j2a",
-      parents: [ref("dev.mtgkit.test.deck", "3mcrzzzzzzz2a")],
+      parents: [own("3mcs2xgkq5k2a")],
       slots: [],
       message: "Cut the Opts for more removal",
       createdAt: "2026-12-24T08:00:00Z"
@@ -258,7 +284,7 @@ describe("the generated Lexicon documents", () => {
     expect(properties(versionDocument)).toMatchObject(
       JSON.parse(JSON.stringify(is).replaceAll('"#', '"dev.mtgkit.test.deck#'))
     );
-    // And says what it was made from as references to records as they were, in any repository.
+    // And says what it was made from as the deck's own versions as they were, by their keys.
     expect(versionDocument).toMatchObject({
       id: "dev.mtgkit.test.deckVersion",
       defs: {
@@ -270,7 +296,7 @@ describe("the generated Lexicon documents", () => {
             properties: {
               parents: {
                 type: "array",
-                items: { type: "ref", ref: "com.atproto.repo.strongRef" }
+                items: { type: "ref", ref: "dev.mtgkit.test.defs#versionRef" }
               }
             }
           }
@@ -294,8 +320,8 @@ describe("dev.mtgkit.test.deckbox", () => {
     });
   });
 
-  // A deck in a space names the version it is at by that version's address in the space, which is not an `at://` one. Were a reference only ever an address in a repository, a private deck could not say what it is now or what it was made from.
-  it("lets a deck in a space name its versions where they are", () => {
+  // What a private deck was copied from may be private too, and its address is then one in a space, which is not an `at://` one. Were a reference only ever an address in a repository, a copy of a private deck could not say what it is a copy of.
+  it("lets a deck name what it was copied from where that is in a space", () => {
     const space = `at:space/did:plc:ewvi7nxzyoun6zhxrhs64oiz/${DECKBOX}/self/did:plc:ewvi7nxzyoun6zhxrhs64oiz`;
     const cid = "bafyreib2rxk3rh6kzwq5uyhtxgfvhcbjmsxqz7sozhwbjgm4ifxspvczvi";
 
@@ -303,16 +329,8 @@ describe("dev.mtgkit.test.deckbox", () => {
       v.safeParse(deck, {
         $type: DECK,
         slots: [],
-        head: { uri: `${space}/${DECK_VERSION}/3n5s2udjnzs23`, cid },
-        createdAt: "2026-12-28T20:14:03Z"
-      }).success
-    ).toBe(true);
-    expect(
-      v.safeParse(deckVersion, {
-        $type: DECK_VERSION,
-        deck: "3n5s2udgcmc22",
-        parents: [{ uri: `${space}/${DECK_VERSION}/3n5s2udjnzs23`, cid }],
-        slots: [],
+        head: { rkey: "3n5s2udjnzs24", cid },
+        forkedFrom: { uri: `${space}/${DECK_VERSION}/3n5s2udjnzs23`, cid },
         createdAt: "2026-12-28T20:14:03Z"
       }).success
     ).toBe(true);

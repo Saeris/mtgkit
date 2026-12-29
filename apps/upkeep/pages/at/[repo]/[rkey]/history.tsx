@@ -50,7 +50,8 @@ const began: Record<Exclude<Entry["from"], "version">, string> = {
   nothing: "The deck as it was first saved.",
   elsewhere: "The deck as it was forked.",
   unread:
-    "Made from an earlier version, which is further back than this page reads."
+    "Made from an earlier version, which is further back than this page reads.",
+  gone: "Made from an earlier version, which is no longer there."
 };
 
 /** Going back to a version, which only the deck's owner is offered. It is saved as a new version, so nothing is lost by it and nothing is asked first. */

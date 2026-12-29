@@ -5,7 +5,8 @@ import {
   type Content,
   type ListedVersion
 } from "@mtgkit/decklist-tile/decks";
-import { DECK_VERSION, type Deck } from "@mtgkit/lexicons";
+import type { Deck } from "@mtgkit/lexicons";
+import { keyOf } from "./visibility.ts";
 
 /** So many copies of a card, in a part of a deck. */
 export interface Line {
@@ -86,50 +87,54 @@ export interface Entry {
   name: string;
   /** How many cards the deck had, every section counted. */
   cards: number;
-  /** What the version was made from: nothing, where it is the deck's first; another version of the deck, and then `changes` says what changed; something elsewhere, where the deck is a copy and this its first version; or a version of the deck that was not read, where its repository has more versions than were asked for. */
-  from: "nothing" | "version" | "elsewhere" | "unread";
+  /** What the version was made from: nothing, where it is the deck's first; another version of the deck, and then `changes` says what changed; something elsewhere, where the deck is a copy and this its first version; a version of the deck that was not read, where its repository has more versions than were asked for; or one that is gone, where every version was read and it is not among them. */
+  from: "nothing" | "version" | "elsewhere" | "unread" | "gone";
   changes?: Changes;
   /** Whether the deck is at this version now. */
   current: boolean;
 }
 
 /**
- * A deck's versions as its history lists them, in the order given, which is the last saved first. `head` is the address of the version the deck names as the one it is at, and `whole` whether every version of the deck was read (`listVersions`).
+ * A deck's versions as its history lists them, in the order given, which is the last saved first. `head` is the record key of the version the deck names as the one it is at, `copied` whether the deck says it was copied from another (a version does not say: what a deck was copied from is the deck's own to say, `forkedFrom`), and `whole` whether every version of the deck was read (`listVersions`).
  *
  * Each version is compared with the one it says it was made from, wherever in the list that is, and not with the one listed after it: a version made from an older one, as by a second browser, is then said to have changed what it did change.
  */
 export const historyOf = (
   versions: readonly ListedVersion[],
-  head: string | undefined,
-  whole: boolean
+  {
+    head,
+    copied,
+    whole
+  }: { head: string | undefined; copied: boolean; whole: boolean }
 ): Entry[] => {
-  const byAddress = new Map(versions.map((each) => [each.uri, each.version]));
+  const byKey = new Map(
+    versions.map((each) => [keyOf(each.uri), each.version])
+  );
   return versions.map(({ uri, version }) => {
     const [parent] = version.parents;
-    const before = parent && byAddress.get(parent.uri);
-    // A version of some deck in this repository, by its address: this deck's own, further back than was read, unless all of this deck's were.
-    const ours =
-      parent?.uri.startsWith(
-        `${uri.slice(0, uri.indexOf(`/${DECK_VERSION}/`))}/${DECK_VERSION}/`
-      ) === true;
+    const before = parent && byKey.get(parent.rkey);
+    // A version that is not among those read. Read to the end, a copy's is what the copy was made from, as a copy's first version once said; any other deck's is a version that is no longer there.
+    const missing = whole
+      ? copied
+        ? ("elsewhere" as const)
+        : ("gone" as const)
+      : ("unread" as const);
+    const key = keyOf(uri);
     return {
-      key: uri.slice(uri.lastIndexOf("/") + 1),
+      key,
       at: version.createdAt,
       ...(version.message === undefined ? {} : { message: version.message }),
       name: version.name ?? "",
       cards: version.slots.reduce((count, { quantity }) => count + quantity, 0),
       ...(parent === undefined
-        ? { from: "nothing" as const }
+        ? { from: copied ? ("elsewhere" as const) : ("nothing" as const) }
         : before === undefined
-          ? {
-              from:
-                ours && !whole ? ("unread" as const) : ("elsewhere" as const)
-            }
+          ? { from: missing }
           : {
               from: "version" as const,
               changes: changesBetween(before, version)
             }),
-      current: uri === head
+      current: key === head
     };
   });
 };

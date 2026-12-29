@@ -21,6 +21,8 @@ export {
   deleteDeck,
   listDecks,
   listVersions,
+  MoveError,
+  moveDeck,
   originOf,
   PdsError,
   publishTile,

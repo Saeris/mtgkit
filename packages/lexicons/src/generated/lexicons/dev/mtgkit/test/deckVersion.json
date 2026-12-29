@@ -18,16 +18,16 @@
           "deck": {
             "type": "string",
             "format": "record-key",
-            "description": "The record key of the dev.mtgkit.test.deck this is a version of, in the same repository."
+            "description": "The record key of the dev.mtgkit.test.deck this is a version of, in the same repository or space."
           },
           "parents": {
             "type": "array",
             "items": {
               "type": "ref",
-              "ref": "com.atproto.repo.strongRef"
+              "ref": "dev.mtgkit.test.defs#versionRef"
             },
             "maxLength": 8,
-            "description": "What this version was made from. None for a deck's first version. For a change, the version before it. For the first version of a fork, what was forked, in whichever repository that is: a version of another deck, or that deck's own record where it had no versions."
+            "description": "The versions of the same deck this one was made from. None for a deck's first version, whose deck says what it was copied from if it is a copy. For a change, the version before it."
           },
           "name": {
             "type": "string",

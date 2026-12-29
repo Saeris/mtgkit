@@ -42,7 +42,11 @@ export const loader = defineHandler(async (c) => {
     mine: c.get("account")?.did === did,
     // Whether these are all the versions the deck has: an account with a great many, across all its decks, is read only so far back.
     whole,
-    entries: historyOf(versions, deck.head?.uri, whole)
+    entries: historyOf(versions, {
+      head: deck.head?.rkey,
+      copied: deck.forkedFrom !== undefined,
+      whole
+    })
   };
 });
 
