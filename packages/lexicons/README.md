@@ -23,19 +23,21 @@ The guide at [mtgkit.dev/guides/lexicons](https://mtgkit.dev/guides/lexicons/) c
 
 ## What is in it
 
-| Export                                                                                    | What it is                                                                                                                                       |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `deck`, `slot`                                                                            | The deck record (`dev.mtgkit.test.deck`, keyed by TID) and one card of it (`#slot`), as Valibot schemas.                                         |
-| `deckVersion`                                                                             | A deck as it was at one save (`dev.mtgkit.test.deckVersion`, keyed by TID): the whole deck, and the versions it was made from.                   |
-| `strongRef`                                                                               | A record as it was at one moment: its address and the CID of what was there (`com.atproto.repo.strongRef`).                                      |
-| `printingRef`, `cardRef`                                                                  | The two ways a slot names its card (`dev.mtgkit.test.defs#printingRef`, `#cardRef`).                                                             |
-| `provenance`                                                                              | Where a deck came from: the tool, its id for the deck, a URL and when it was imported.                                                           |
-| `section`, `format`, `finish`, `language`, `tool`                                         | The vocabularies, as schemas.                                                                                                                    |
-| `sections`, `formats`, `finishes`, `languages`, `tools`                                   | Their known values, as arrays.                                                                                                                   |
-| `Deck`, `DeckVersion`, `Slot`, `PrintingRef`, `CardRef`, `StrongRef`                      | The types the schemas infer.                                                                                                                     |
-| `DECK`, `DECK_VERSION`                                                                    | The NSIDs of the deck collection and of the collection its versions are in.                                                                      |
-| `documents`                                                                               | Every Lexicon document of the package (`dev.mtgkit.test.defs`, `dev.mtgkit.test.deck`, `dev.mtgkit.test.deckVersion`), as it would be published. |
-| `@mtgkit/lexicons/lexicons/dev/mtgkit/test/deck.json`, `deckVersion.json` and `defs.json` | The same documents as JSON files, for tools that read Lexicon from disk. They are generated from the schemas and tested against them.            |
+| Export                                                                                                    | What it is                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deck`, `slot`                                                                                            | The deck record (`dev.mtgkit.test.deck`, keyed by TID) and one card of it (`#slot`), as Valibot schemas.                                                                                    |
+| `deckVersion`                                                                                             | A deck as it was at one save (`dev.mtgkit.test.deckVersion`, keyed by TID): the whole deck, and the versions it was made from.                                                              |
+| `strongRef`                                                                                               | A record as it was at one moment: its address and the CID of what was there (`com.atproto.repo.strongRef`).                                                                                 |
+| `deckbox`                                                                                                 | The kind of space decks that are not public are kept in (`dev.mtgkit.test.deckbox`), with the collections such a space holds (see [Decks that are not public](#decks-that-are-not-public)). |
+| `printingRef`, `cardRef`                                                                                  | The two ways a slot names its card (`dev.mtgkit.test.defs#printingRef`, `#cardRef`).                                                                                                        |
+| `provenance`                                                                                              | Where a deck came from: the tool, its id for the deck, a URL and when it was imported.                                                                                                      |
+| `section`, `format`, `finish`, `language`, `tool`                                                         | The vocabularies, as schemas.                                                                                                                                                               |
+| `sections`, `formats`, `finishes`, `languages`, `tools`                                                   | Their known values, as arrays.                                                                                                                                                              |
+| `Deck`, `DeckVersion`, `Slot`, `PrintingRef`, `CardRef`, `StrongRef`                                      | The types the schemas infer.                                                                                                                                                                |
+| `DECK`, `DECK_VERSION`                                                                                    | The NSIDs of the deck collection and of the collection its versions are in.                                                                                                                 |
+| `DECKBOX`, `PERSONAL`                                                                                     | The NSID of the kind of space, and the key of an account's personal space of any kind (`self`).                                                                                             |
+| `documents`                                                                                               | Every Lexicon document of the package (`dev.mtgkit.test.defs`, `dev.mtgkit.test.deck`, `dev.mtgkit.test.deckVersion`, `dev.mtgkit.test.deckbox`), as it would be published.                 |
+| `@mtgkit/lexicons/lexicons/dev/mtgkit/test/deck.json`, `deckVersion.json`, `deckbox.json` and `defs.json` | The same documents as JSON files, for tools that read Lexicon from disk. They are generated from the schemas and tested against them.                                                       |
 
 ## The deck record
 
@@ -68,6 +70,14 @@ A repository keeps a record as it is now, and nothing of what it was. A deck's h
 - A **fork** is a deck copied from another. Its `forkedFrom`, written once, and the one parent of its first version, are a strong reference to what was copied, in whichever repository that is: a version of the other deck, or that deck's own record where it had no versions. Followed parent to parent, the versions of decks copied from one another are one graph across the network.
 
 A version holds the whole deck and not a change to it, so any one can be read by itself. What changed between two is worked out by whoever shows it. Nothing merges two versions yet, though `parents` is a list so that one day something can.
+
+## Decks that are not public
+
+A record in a repository is public. A deck that is not for everyone is the same record, in the same collection, written to a **space** instead: AT Protocol's permissioned data, which an account's server keeps apart from its repository and shows only to those the space lets in. Spaces are a proposal that few servers implement yet, and what is here is being tried in Upkeep.
+
+- `deckbox` (`dev.mtgkit.test.deckbox`) is the kind of space: a space type, which names the collections a space of the kind holds, the deck's and its versions'. An app asks an account for leave by the type, and the account's server words the question with the type's title.
+- The space keyed `PERSONAL` (`self`) is an account's own, which only the account reads. Other keys are for spaces with members, which nothing here makes yet.
+- A deck in a space is the record it would be in a repository, and the same content has the same CID in either. Its address differs, and so do the addresses its `head`, its versions' `parents` and a copy's `forkedFrom` name, which are of records in the space. So a deck cannot be moved between a repository and a space with its history as it is: every reference would name an address the record is no longer at.
 
 ## Not here
 
