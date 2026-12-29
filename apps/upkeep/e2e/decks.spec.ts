@@ -5339,7 +5339,8 @@ describe("keeping decks in your own account", () => {
     const name = listed?.deck?.name ?? "";
     const rkey = listed?.uri.split("/").at(-1) ?? "";
     const palette = page.getByRole("dialog", { name: "Find anything" });
-    const chosen = palette.getByRole("option", { selected: true });
+    // The answer Enter does: the one the arrows are on, and until they are on one, the first.
+    const chosen = palette.locator('[role="option"][data-due]');
     /** Opens the field by its keys, pressed again until the page's script, which may still be starting, has heard them. */
     const open = async (): Promise<void> => {
       await expect
@@ -5428,6 +5429,10 @@ describe("keeping decks in your own account", () => {
         ];
       })
     ).resolves.toEqual([" Aberration", true, true, true, true, true, true]);
+    // Escape is a search field's: it empties the field where something is typed in it, with the palette left open for something else to be typed, and shuts the palette where nothing is.
+    await page.keyboard.press("Escape");
+    await expect(palette.getByRole("searchbox").inputValue()).resolves.toBe("");
+    await expect(palette.isVisible()).resolves.toBe(true);
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -5468,7 +5473,7 @@ describe("keeping decks in your own account", () => {
 
     // A list is entered a line at a time: with Ctrl held the card is added and the palette stays, its field emptied for the next line, and says what was done itself, being over where the page says it.
     await open();
-    const typing = palette.getByRole("combobox");
+    const typing = palette.getByRole("searchbox");
     const done = palette.locator("[data-palette-said]");
     await page.keyboard.type("3 llanowar");
     await chosen.filter({ hasText: "Llanowar Elves" }).waitFor();
@@ -5541,7 +5546,9 @@ describe("keeping decks in your own account", () => {
       .getByRole("group", { name: "Chosen before" })
       .getByRole("option");
     await again.waitFor();
-    await expect(again.getAttribute("aria-selected")).resolves.toBe("true");
+    await expect(
+      again.evaluate((row) => row.matches("[data-due]"))
+    ).resolves.toBe(true);
     await expect(again.textContent()).resolves.toMatch(later);
     // It is there once: out of the group it was found in.
     await expect(
@@ -5565,15 +5572,20 @@ describe("keeping decks in your own account", () => {
     await expect(
       palette.getByRole("option", { name: later }).count()
     ).resolves.toBe(1);
-    // Chosen again, it is first again, and a press on what says so forgets it as the key does.
+    // Chosen again, it is first again, and a press on what says the key forgets it as the key does.
     await palette.getByRole("option", { name: later }).click();
     await palette.waitFor({ state: "hidden" });
     await open();
     await page.keyboard.type("cards");
-    await before.getByRole("button", { name: "Forget" }).click();
+    await palette.getByRole("button", { name: "Forget this choice" }).click();
     await before.waitFor({ state: "detached" });
     await expect(keptFor()).resolves.toBe(0);
     await expect(typing.inputValue()).resolves.toBe("cards");
+    // The press took the focus, and the field has it back: what is typed next is typed there.
+    await expect
+      .poll(async () => typing.evaluate((field) => field.matches(":focus")))
+      .toBe(true);
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
 
@@ -5657,9 +5669,7 @@ describe("keeping decks in your own account", () => {
       await expect
         .poll(async () =>
           palette.evaluate((box) => {
-            const row = box.querySelector(
-              '[role="option"][aria-selected="true"]'
-            );
+            const row = box.querySelector('[role="option"][data-due]');
             if (!row) {
               return [];
             }
@@ -5670,10 +5680,11 @@ describe("keeping decks in your own account", () => {
         .toEqual(["solid", selected]);
       await expect(
         palette
-          .getByRole("option", { selected: false })
+          .locator('[role="option"]:not([data-due])')
           .first()
           .evaluate((row) => getComputedStyle(row).outlineStyle)
       ).resolves.toBe("none");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await palette.waitFor({ state: "hidden" });
 
@@ -6016,7 +6027,7 @@ describe("keeping decks in your own account", () => {
       .toBe(true);
     await page.keyboard.type("new deck");
     await palette
-      .getByRole("option", { selected: true })
+      .locator('[role="option"][data-due]')
       .filter({ hasText: "New deck" })
       .waitFor();
     // Saving a deck takes a moment and may not come off, and the palette is where it is said: one that shut and then did nothing would read as a press that was missed. It stays open, says the deck is being started, and where it could not be, says so and stays, for the same key to try again.
@@ -6068,7 +6079,7 @@ describe("keeping decks in your own account", () => {
     await palette.waitFor();
     await page.keyboard.type("new deck");
     await palette
-      .getByRole("option", { selected: true })
+      .locator('[role="option"][data-due]')
       .filter({ hasText: "New deck" })
       .waitFor();
     await page.keyboard.press("Enter");
@@ -6110,11 +6121,12 @@ describe("keeping decks in your own account", () => {
       .first()
       .waitFor();
     await expect(
-      palette.getByRole("option", { selected: true }).textContent()
+      palette.locator('[role="option"][data-due]').textContent()
     ).resolves.toBe("New deck");
     await expect(
       palette.getByRole("list", { name: "What the keys do here" }).textContent()
     ).resolves.toContain("Start a deck with no cards");
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "hidden" });
     // Shut with nothing to give the focus back to, since nothing had it on a page just read, the palette leaves Tab to go on from the top of the page, to its first link. Left to itself the place Tab goes on from is inside the palette, which is gone: one engine then takes Tab nowhere at all, and this one spends a press on nothing.

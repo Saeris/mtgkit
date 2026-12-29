@@ -1,4 +1,4 @@
-// What the palette holds while a person finds something in it, as a machine in two parts that run side by side. Its box is shut or open, and while open has what is typed, the answer the arrows or a pointer chose, an Enter pressed before the answers had come, what it last said, and what was chosen before. Its work is whatever was chosen and takes a moment: one thing at a time, of which only the last has its answer said, and none from an opening before this one.
+// What the palette holds while a person finds something in it, as a machine in two parts that run side by side. Its box is shut or open, and while open has what is typed, an Enter pressed before the answers had come, what it last said, and what was chosen before. Which answer the arrows are on is React Aria's to hold, and whoever draws the palette says which answer an Enter was for. Its work is whatever was chosen and takes a moment: one thing at a time, of which only the last has its answer said, and none from an opening before this one.
 import {
   and,
   assertEvent,
@@ -15,7 +15,7 @@ import type { Find } from "./palette.tsx";
 
 /** An answer as the palette shows it. */
 export interface Shown {
-  /** Its id on the page. */
+  /** What tells it from every other answer shown. */
   at: string;
   /** The group it is of, by its title: what a choice of it is kept as being from. */
   source: string;
@@ -30,8 +30,6 @@ interface Context {
   /** Which opening this is: what was found for the typing of another is not this one's to show. */
   opened: number;
   query: string;
-  /** The answer the arrows or a pointer chose, by its id on the page; until one is, the first. */
-  chosen: string | undefined;
   /** Enter pressed before every answer to what is typed had come: kept, and done when they have. */
   held: { other: boolean; stays: boolean } | undefined;
   /** What the last thing done with the palette left open answered, said under the field. */
@@ -42,10 +40,9 @@ interface Context {
 
 type Told =
   | { type: "toggle" }
-  /** The box was shut by the browser: by Escape, or by a press beside it. */
+  /** The box was shut from the page: by Escape, or by a press beside it. */
   | { type: "shut" }
   | { type: "typed"; query: string }
-  | { type: "chose"; at: string }
   /** Enter, or a press, on `answer` (none where nothing is found yet): with Shift held it does the other thing, and with Ctrl or ⌘ the palette stays for the next. */
   | { type: "enter"; answer: Shown | undefined; other: boolean; stays: boolean }
   /** The choice made before for what is typed, which `answer` is, is to be forgotten. */
@@ -101,16 +98,15 @@ export const choosing = setup({
     slow: ({ event }): boolean => acted(event)?.find.slow !== undefined
   },
   actions: {
-    /** Opens the box over the page. Given by whoever draws it. */
-    show: () => undefined,
-    /** Shuts the box, so that the focus is back where it was. Given by whoever draws it. */
-    hide: () => undefined,
+    /** Does `run` once the box is off the page and the focus is back where it was: at once, unless whoever draws the box has that to wait for. */
+    after: (_, { run }: { run: () => void }) => {
+      run();
+    },
     /** Puts the focus in the field. Given by whoever draws it. */
     focus: () => undefined,
     fresh: assign(({ context: { remembers, opened } }) => ({
       opened: opened + 1,
       query: "",
-      chosen: undefined,
       held: undefined,
       said: "",
       choices: remembers === undefined ? [] : readChosen(read(remembers))
@@ -124,14 +120,7 @@ export const choosing = setup({
       const kept = chose(choices, query, answer.source, answer.find.id);
       write(remembers, JSON.stringify(kept));
       return { choices: kept };
-    }),
-    run: ({ event }) => {
-      assertEvent(event, "enter");
-      const find = acted(event)?.find;
-      if (find !== undefined && find.slow === undefined) {
-        find.run({ other: event.other });
-      }
-    }
+    })
   }
 }).createMachine({
   id: "choosing",
@@ -139,7 +128,6 @@ export const choosing = setup({
     remembers: input.remembers,
     opened: 0,
     query: "",
-    chosen: undefined,
     held: undefined,
     said: "",
     choices: []
@@ -160,19 +148,15 @@ export const choosing = setup({
           }
         },
         open: {
-          entry: "show",
-          exit: "hide",
           on: {
             toggle: "shut",
             shut: "shut",
             typed: {
               actions: assign({
                 query: ({ event }) => event.query,
-                chosen: undefined,
                 held: undefined
               })
             },
-            chose: { actions: assign({ chosen: ({ event }) => event.at }) },
             say: { actions: assign({ said: ({ event }) => event.told }) },
             // A choice made by a slip would otherwise be first for those letters for good. Forgotten, the answers are in their own order again, and that is said, since the answer that moves is the one that was being looked at.
             forget: {
@@ -184,7 +168,6 @@ export const choosing = setup({
                   }
                   return {
                     choices: kept,
-                    chosen: undefined,
                     said: `“${query.trim()}” no longer finds ${event.answer.find.name} first.`
                   };
                 }),
@@ -204,7 +187,7 @@ export const choosing = setup({
                 guard: "staying",
                 actions: [
                   "remember",
-                  assign({ query: "", chosen: undefined, held: undefined }),
+                  assign({ query: "", held: undefined }),
                   "focus"
                 ]
               },
@@ -220,9 +203,27 @@ export const choosing = setup({
                 ]
               },
               {
-                // Shut first (the box is hidden as this state is left), so that the focus is back where it was for whatever is done there.
+                // Shut first, and done once the box is gone, so that the focus is back where it was for whatever is done there.
                 target: "shut",
-                actions: ["remember", assign({ held: undefined }), "run"]
+                actions: [
+                  "remember",
+                  assign({ held: undefined }),
+                  {
+                    type: "after",
+                    params: ({ event }): { run: () => void } => {
+                      assertEvent(event, "enter");
+                      const find = acted(event)?.find;
+                      const { other } = event;
+                      return {
+                        run: (): void => {
+                          if (find !== undefined && find.slow === undefined) {
+                            find.run({ other });
+                          }
+                        }
+                      };
+                    }
+                  }
+                ]
               }
             ]
           }

@@ -177,35 +177,43 @@
   color: var(--keys-muted);
 }
 
-/* The field that finds anything: over the page, a little below its top, where the eye already is and where a phone's keyboard does not cover it. No taller than the window, and what it found scrolls inside it. */
+/* The field that finds anything: over the page, a little below its top, where the eye already is and where a phone's keyboard does not cover it. What React Aria opens is a shade the size of the window with the palette in it. */
+[data-palette-over] {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-block-start: min(6rem, 12dvh);
+  background: oklch(0 0 none / 0.35);
+
+  @media (width < 40rem) {
+    padding-block-start: 0.75rem;
+  }
+}
+
+/* No taller than the window, and what it found scrolls inside it: a column that shrinks, so that the answers are what gives way when there are more of them than the window has room for. What the answer chosen looks like is drawn beside it, past its edge: the box inside is what has the edge. */
 [data-palette] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   inline-size: min(40rem, 100% - 1.5rem);
-  max-inline-size: none;
-  block-size: fit-content;
   max-block-size: min(32rem, 100dvh - 2 * min(6rem, 12dvh));
-  margin: min(6rem, 12dvh) auto auto;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--keys-fg);
   font-size: 0.9375rem;
-  /* What the answer chosen looks like is drawn beside the palette, past its edge: the box inside is what has the edge. */
-  overflow: visible;
-
-  &::backdrop {
-    background: oklch(0 0 none / 0.35);
-  }
-
-  /* Only while it is open: a dialog that is shut is not drawn. A column that shrinks, so that what was found is what gives way when there is more of it than the window has room for. */
-  &[open] {
-    display: flex;
-    flex-direction: column;
-  }
 
   /* Small enough for the keyboard of a phone to leave what was found in sight. */
   @media (width < 40rem) {
     max-block-size: min(32rem, 62dvh);
-    margin-block-start: 0.75rem;
+  }
+
+  /* The dialog is given the focus only on its way to the field, and is not what shows it. */
+  > [role="dialog"] {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    outline: none;
   }
 }
 
@@ -220,8 +228,8 @@
   box-shadow: 0 18px 48px oklch(0 0 none / 0.3);
   overflow: clip;
 
-  /* Sixteen pixels at the least, under which a phone zooms the page to a field. */
-  > input {
+  /* Sixteen pixels at the least, under which a phone zooms the page to a field. A search field's own cross and lens are not drawn: Escape empties it. */
+  input {
     flex: none;
     inline-size: 100%;
     min-block-size: 3.25rem;
@@ -235,10 +243,16 @@
     font: inherit;
     font-size: max(1rem, 16px);
     outline: none;
+    appearance: none;
+
+    &::-webkit-search-cancel-button,
+    &::-webkit-search-decoration {
+      display: none;
+    }
   }
 
   /* What was just done with the palette left open, under the field it was typed in; nothing, and no room taken, until something was. */
-  > [data-palette-said] {
+  [data-palette-said] {
     flex: none;
     padding: 0.45rem 1rem;
     border-block-end: 1px solid
@@ -251,13 +265,13 @@
     }
   }
 
-  /* The field always has the focus, which what is chosen shows. */
-  > input:focus-visible {
+  /* The field always has the focus, which the answer Enter does shows. */
+  input:focus-visible {
     outline: none;
     box-shadow: inset 0 -2px 0 var(--keys-accent);
   }
 
-  > [role="listbox"] {
+  [role="listbox"] {
     flex: 0 1 auto;
     min-block-size: 0;
     padding: 0.35rem;
@@ -271,7 +285,7 @@
   }
 
   /* Answers to what was typed before, while those to what is typed now are on their way. */
-  [role="group"][aria-busy="true"] {
+  [role="group"][data-busy] {
     opacity: 0.55;
   }
 
@@ -284,32 +298,6 @@
     text-transform: uppercase;
   }
 
-  /* Beside the heading that says an answer was chosen before: what forgets it. */
-  [role="presentation"] > [data-forget] {
-    margin-inline-start: 0.75rem;
-    padding: 0.1rem 0.4rem;
-    border: 1px solid color-mix(in oklch, var(--keys-border) 55%, transparent);
-    border-radius: 0.3rem;
-    background: none;
-    color: inherit;
-    font: inherit;
-    letter-spacing: inherit;
-    text-transform: inherit;
-    cursor: pointer;
-
-    /* A finger's worth of it, where a finger is what presses it. */
-    @media (pointer: coarse) {
-      min-block-size: 2rem;
-      padding-inline: 0.75rem;
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      &:hover {
-        color: var(--keys-fg);
-      }
-    }
-  }
-
   [role="option"] {
     display: flex;
     align-items: baseline;
@@ -317,6 +305,7 @@
     min-block-size: 2.25rem;
     padding: 0.4rem 0.65rem;
     border-radius: 7px;
+    outline: none;
     cursor: pointer;
 
     /* A name longer than the row has room for is cut short where it stands, and takes none of the room of what is said at the row's end: kept whole, it pushed that out of the row, and the answers scrolled sideways on a phone. */
@@ -356,19 +345,27 @@
       margin-inline-start: auto;
     }
 
-    &[aria-selected="true"] {
+    /* Under a pointer, where there is one to be under: more quietly than the answer Enter does. */
+    @media (hover: hover) and (pointer: fine) {
+      &[data-hovered] {
+        background: color-mix(in oklch, var(--keys-accent) 8%, transparent);
+      }
+    }
+
+    /* The answer Enter does: the one the arrows are on, and until they are on one, the first. */
+    &[data-due] {
       background: color-mix(in oklch, var(--keys-accent) 16%, transparent);
       box-shadow: inset 0 0 0 1px
         color-mix(in oklch, var(--keys-accent) 55%, transparent);
 
-      /* A mode that paints every background its own colour paints that tint away, and draws no shadow: there the answer that is chosen has a line round it, in the mode's colour for what is selected. */
+      /* A mode that paints every background its own colour paints that tint away, and draws no shadow: there the answer has a line round it, in the mode's colour for what is selected. */
       @media (forced-colors: active) {
         outline: 2px solid Highlight;
         outline-offset: -2px;
       }
     }
 
-    &:active {
+    &[data-pressed] {
       background: color-mix(in oklch, var(--keys-accent) 26%, transparent);
     }
 
@@ -377,13 +374,21 @@
     }
   }
 
-  [role="listbox"] > p {
-    margin: 0;
-    padding: 0.9rem 0.65rem;
-    color: var(--keys-muted);
+  /* What says nothing was found is no answer to press. */
+  [role="listbox"][data-empty] > [role="option"] {
+    display: block;
+    min-block-size: 0;
+    padding: 0;
+    cursor: default;
+
+    > p {
+      margin: 0;
+      padding: 0.9rem 0.65rem;
+      color: var(--keys-muted);
+    }
   }
 
-  > [data-legend] {
+  [data-legend] {
     display: flex;
     flex: none;
     flex-wrap: wrap;
@@ -403,14 +408,52 @@
       white-space: nowrap;
     }
 
-    /* Where there is no keyboard to press them on, the keys are not said. */
+    /* What forgets a choice is pressed as well as keyed. */
+    button {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+      cursor: pointer;
+
+      &[data-focus-visible] {
+        outline: 2px solid var(--keys-accent);
+        outline-offset: 2px;
+      }
+
+      &[data-pressed] {
+        color: var(--keys-fg);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &[data-hovered] {
+          color: var(--keys-fg);
+        }
+      }
+    }
+
+    /* Where there is no keyboard to press them on, the keys are not said: only what a finger can press is left, with a finger's worth of it, and nothing where there is none. */
     @media (hover: none) and (pointer: coarse) {
-      display: none;
+      &:not(:has(button)),
+      > li:not(:has(button)),
+      button > [data-keys] {
+        display: none;
+      }
+
+      button {
+        min-block-size: 2rem;
+      }
     }
   }
 }
 
-/* What the answer chosen looks like, to the side of the palette where the window is wide enough to have that room beside it; nowhere else, where the answers need all there is. The palette draws it only from this width (ROOM in palette.tsx), so the two say the same. */
+/* What the answer looks like, to the side of the palette where the window is wide enough to have that room beside it; nowhere else, where the answers need all there is. The palette draws it only from this width (ROOM in palette.tsx), so the two say the same. */
 [data-palette-preview] {
   display: none;
 
