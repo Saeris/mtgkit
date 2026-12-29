@@ -17,8 +17,8 @@ import {
 } from "void";
 import { ValidationError } from "void/handler";
 import { everyone, tiles } from "../../../../durable-objects/account.ts";
+import { listFields, named, noteFields } from "../../../../src/forms.ts";
 import { readList, resolvedField } from "../../../../src/import.ts";
-import { deckName } from "../../../../src/name.ts";
 import { namesAddress } from "../../../../src/names.ts";
 import { withOurPictures } from "../../../../src/pictures.ts";
 import {
@@ -98,20 +98,14 @@ export const actions = {
   // The draft, saved over the deck as one change. The slots are the record's own, as the page changed them, so what another app wrote of a card stays with it; and whatever the page does not show of the deck (what was written of it, where it came from) is kept.
   default: defineHandler.withValidator({
     body: v.object({
-      name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
+      name: named,
       slots: v.array(slot),
       // The format the deck is for, or empty for none. A page from before decks said theirs sends nothing, and the deck's is then left as it is.
       format: v.optional(v.union([v.literal(""), format])),
       // The version of the deck the page was given, which is the one the draft was made from.
       cid: v.pipe(v.string(), v.nonEmpty()),
       // What its owner says changed, kept with the version this save makes (the deck's history shows it).
-      message: v.optional(
-        v.pipe(
-          v.string(),
-          v.trim(),
-          v.maxGraphemes(300, "Keep the note to 300 characters.")
-        )
-      )
+      message: v.optional(noteFields.entries.note)
     })
   })(async (c, { body: { name, slots, format: built, cid, message } }) => {
     const { account, rkey, visibility } = await placedDeck(c);
@@ -154,7 +148,7 @@ export const actions = {
   // A list as text, read as the cards of a deck and not saved: the page puts them in the draft, as it does any change. Its errors are an import's, line by line.
   read: definePageAction(
     defineHandler.withValidator({
-      body: v.object({ arena: v.string(), resolved: resolvedField })
+      body: v.object({ ...listFields.entries, resolved: resolvedField })
     })(async (c, { body: { arena, resolved } }) => {
       // The loader does not run for this: only the deck's owner reads lists here, as only they save them.
       ownDeck(c);

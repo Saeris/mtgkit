@@ -5,8 +5,8 @@ import * as v from "valibot";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { ValidationError } from "void/handler";
 import { everyone, tiles } from "../../durable-objects/account.ts";
+import { importFields } from "../../src/forms.ts";
 import { readList, resolvedField } from "../../src/import.ts";
-import { deckName } from "../../src/name.ts";
 import { namesAddress } from "../../src/names.ts";
 import { cardIndex, keepCardsOf } from "../../src/scryfall.ts";
 import { privateOf } from "../../src/private.ts";
@@ -24,12 +24,10 @@ export const loader = defineHandler(async (c) => {
 
 export const action = defineHandler.withValidator({
   body: v.object({
-    arena: v.string(),
-    // The deck is called what the form's field says, and nothing else: an export that names itself has filled that field in, where the person could change it.
-    name: v.pipe(deckName, v.nonEmpty("Give the deck a name.")),
+    ...importFields.entries,
     resolved: resolvedField,
-    // Who may see the deck: anyone, as a deck saved without a word of it is, or its owner alone (src/private.ts).
-    visibility: v.optional(v.picklist(["public", "private"]))
+    // A deck saved without a word of who may see it is one anyone can.
+    visibility: v.optional(importFields.entries.visibility)
   })
 })(async (c, { body: { arena, name, resolved: sent, visibility } }) => {
   const account = signedIn(c);

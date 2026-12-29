@@ -3,6 +3,7 @@ import type { Card } from "@mtgkit/decklist-tile/decks";
 import { viewDeck, type Row } from "@mtgkit/decklist-tile/view";
 import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
+import { valibotResolver } from "@hookform/resolvers/valibot";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
@@ -23,6 +24,7 @@ import {
   useRef,
   useState
 } from "react";
+import { useController, useForm, useWatch } from "react-hook-form";
 import {
   added,
   begin,
@@ -52,6 +54,12 @@ import { ago } from "../../../../src/ago.ts";
 import { answered, bodyOf } from "../../../../src/asking.ts";
 import { busy } from "../../../../src/busy.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
+import {
+  listFields,
+  noteFields,
+  refuse,
+  submitting
+} from "../../../../src/forms.ts";
 import { Ends } from "../../../../src/ends.tsx";
 import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
@@ -80,12 +88,12 @@ import {
   sketchOf
 } from "../../../../src/finding.ts";
 import { askCards } from "../../../../src/searching.ts";
-import { resolutions, unknownIn } from "../../../../src/unknown.ts";
+import { resolutions } from "../../../../src/unknown.ts";
 import {
   ArenaField,
   useNameAnswers,
   useSettled,
-  type Judged
+  judgedBy
 } from "../../../decks/_arena";
 import { Finder, useFinderKeys } from "../../../decks/_gallery";
 import { useKept } from "../../../decks/_kept";
@@ -297,7 +305,20 @@ const AsText = ({
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]/edit">();
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
+  // The form is react-hook-form's, as the import's is (pages/decks/new.tsx), with the list its one field.
+  const {
+    control,
+    handleSubmit,
+    reset: fill,
+    setError,
+    formState: { errors }
+  } = useForm({
+    resolver: valibotResolver(listFields),
+    defaultValues: { arena: "" }
+  });
+  const {
+    field: { value: text, onChange: setText }
+  } = useController({ control, name: "arena" });
   const settled = useSettled(text, 300);
   const answerOf = useNameAnswers(names, settled);
   const kept = useMemo(() => unlisted(record), [record]);
@@ -321,38 +342,30 @@ const AsText = ({
         onRead(result);
       }
       dialog.current?.close();
+    },
+    onError: (refused) => {
+      refuse(refused, ["arena"], setError);
     }
   });
-  const { judged, problem } = useMemo((): {
-    judged?: Judged;
-    problem?: string | undefined;
-  } => {
-    if (error === null) {
-      return {};
-    }
-    const errors = getValidationErrors(bodyOf(error)) ?? {};
-    return {
-      judged: { lines: sent.split("\n"), problems: unknownIn(errors) },
-      problem:
-        errors["arena"] ??
-        (Object.keys(errors).length === 0 ? error.message : undefined)
-    };
-  }, [error, sent]);
+  const judged = useMemo(() => judgedBy(error, sent), [error, sent]);
+  const problem = errors.arena?.message ?? errors.root?.["server"]?.message;
   const open = useCallback(() => {
-    setText(exportArena(record, { sets: [...codes] }));
     // What was said of the list as it was last sent is not said of this one.
+    fill({ arena: exportArena(record, { sets: [...codes] }) });
     reset();
     dialog.current?.showModal();
-  }, [record, codes, reset]);
+  }, [record, codes, fill, reset]);
   const close = useCallback(() => {
     dialog.current?.close();
   }, []);
-  const submit = useCallback(
-    (event: React.SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      apply(text);
-    },
-    [apply, text]
+  const submit = useMemo(
+    () =>
+      submitting(
+        handleSubmit(({ arena }) => {
+          apply(arena);
+        })
+      ),
+    [handleSubmit, apply]
   );
   return (
     <>
@@ -549,7 +562,15 @@ const Editor = ({
     })
   );
   // What the person says changed, kept with the version this save makes, which the deck's history shows. Nothing, unless they open the note and write one.
-  const [note, setNote] = useState("");
+  const {
+    control: noting,
+    register,
+    handleSubmit: whenNoted
+  } = useForm({
+    resolver: valibotResolver(noteFields),
+    defaultValues: { note: "" }
+  });
+  const note = useWatch({ control: noting, name: "note" });
   const draft = history.present;
   const dirty = !same(draft, base);
   const key = keyOf(did, rkey);
@@ -1376,18 +1397,17 @@ const Editor = ({
   const send = useCallback(() => {
     save();
   }, [save]);
-  const noted = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setNote(event.target.value);
-  }, []);
   // The note's own form, sent by Enter in its field or by its button: the deck is saved, with the note.
-  const sendNoted = useCallback(
-    (event: React.SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (!saving) {
-        send();
-      }
-    },
-    [saving, send]
+  const sendNoted = useMemo(
+    () =>
+      submitting(
+        whenNoted(() => {
+          if (!saving) {
+            send();
+          }
+        })
+      ),
+    [whenNoted, saving, send]
   );
   // Asked for by the keys, which work from inside a field: a number still in its field is done first, by the field being left and come back to, and the deck is saved a frame later, as the deck it is once it has that number.
   const saves = useRef<() => void>(undefined);
@@ -1515,8 +1535,7 @@ const Editor = ({
                     maxLength={300}
                     autoComplete="off"
                     aria-describedby="note-help"
-                    value={note}
-                    onChange={noted}
+                    {...register("note")}
                   />
                   <p id="note-help" className="muted">
                     Optional. Kept with this version in the deck’s history,
