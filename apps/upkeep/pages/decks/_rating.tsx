@@ -1,9 +1,8 @@
 // How a deck stands with those who rated it, on its page, and the rating of whoever is looking (src/rating.ts): the stars under whose deck it is, which open what they are made of and, for someone signed in who is not its owner, the stars to give it. A rating is a record in the rater's own repository, written by the page's action (pages/at/[repo]/[rkey].server.ts, `rate`).
+import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
 import { Star } from "lucide-react";
 import {
-  startTransition,
-  useActionState,
   useCallback,
   useEffect,
   useMemo,
@@ -11,7 +10,7 @@ import {
   useState,
   type ChangeEvent
 } from "react";
-import { answered } from "../../src/answered.ts";
+import { answered } from "../../src/asking.ts";
 import { meanOf, said, starsOf } from "../../src/rating.ts";
 import deck from "./deck.module.css";
 import styles from "./rating.module.css";
@@ -105,28 +104,30 @@ const Give = ({
   rating: Pick<Rated, "min" | "max" | "unitsPerWhole" | "mine">;
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
-  // What was just chosen, until the deck's page has been read again with it.
+  // What was just chosen, until the deck's page has been read again with it, which the action's answer does. Kept here and not read from the request: a star is a radio button the page says is checked, and Query says a request has begun a moment after the press, in which React would put the star back as it was.
   const [asked, setAsked] = useState<{ value: number | undefined }>();
-  const [problem, give, giving] = useActionState(
-    async (_: string | undefined, value: number | undefined) => {
-      const result = await answered(
+  const {
+    mutate,
+    error,
+    isPending: giving
+  } = useMutation({
+    mutationFn: async (value: number | undefined) =>
+      answered(
         action("/at/[repo]/[rkey]?rate", {
           params: { repo, rkey },
           data: value === undefined ? {} : { value }
         })
-      );
-      return result.ok ? undefined : result.error.message;
-    },
-    undefined
-  );
+      ),
+    onSettled: () => {
+      setAsked(undefined);
+    }
+  });
   const send = useCallback(
     (value: number | undefined): void => {
       setAsked({ value });
-      startTransition(() => {
-        give(value);
-      });
+      mutate(value);
     },
-    [give]
+    [mutate]
   );
   const choose = useCallback(
     (event: ChangeEvent<HTMLInputElement>): void => {
@@ -151,7 +152,7 @@ const Give = ({
       send(Number(early));
     }
   }, [rating.mine, send]);
-  const chosen = giving && asked ? asked.value : rating.mine;
+  const chosen = asked ? asked.value : rating.mine;
   return (
     <fieldset className={styles.give} aria-busy={giving}>
       <legend>Your rating</legend>
@@ -195,9 +196,9 @@ const Give = ({
           </button>
         )}
       </p>
-      {problem ? (
+      {error ? (
         <p className="problem" role="alert">
-          {problem}
+          {error.message}
         </p>
       ) : null}
     </fieldset>

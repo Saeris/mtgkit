@@ -1,12 +1,13 @@
-import { action, Link } from "@void/react";
+import { Link } from "@void/react";
 import { Search } from "lucide-react";
-import { useActionState } from "react";
-import { answered } from "../src/answered.ts";
+import { useMemo } from "react";
+import { sending } from "../src/asking.ts";
 import { busy } from "../src/busy.ts";
 import { anyKept } from "../src/draft.ts";
 import browse from "./decks/browse.module.css";
 import { Everyone, Nobody } from "./decks/_everyone";
 import { useKeptAny } from "./decks/_kept";
+import { useStart } from "./_finds.ts";
 import { Tile } from "./decks/_tile";
 import tiles from "./decks/tile.module.css";
 import styles from "./index.module.css";
@@ -15,15 +16,13 @@ import type { Props } from "./index.server";
 /** The two ways a deck begins: with no cards, saved at once and opened in its editor to be built by searching, or from a list pasted on the import's page. */
 const Start = (): React.JSX.Element => {
   // What went wrong, when the deck could not be made. When it could, the action answers with the way to its editor, and the router follows it.
-  const [problem, start, starting] = useActionState(async () => {
-    const result = await answered(action("/?start"));
-    return result.ok ? undefined : result.error.message;
-  }, undefined);
+  const { mutateAsync, error, isPending: starting } = useStart();
+  const start = useMemo(() => sending(mutateAsync), [mutateAsync]);
   return (
     <form action={start} className={styles.ways}>
-      {problem ? (
+      {error ? (
         <p className="problem" role="alert">
-          {problem}
+          {error.message}
         </p>
       ) : null}
       <button type="submit" className="button" {...busy(starting)}>

@@ -5,9 +5,11 @@ import "@mtgkit/mana/css";
 import mana from "@mtgkit/mana/sprite.svg?url";
 import { SpriteProvider } from "@mtgkit/react";
 import { HotkeysProvider, useAppHotkeys } from "@tanstack/react-hotkeys";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Link, useShared } from "@void/react";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { requests } from "../src/asking.ts";
 import { appHotkeys, PALETTE, SHORTCUTS } from "../src/hotkeys.ts";
 import { Shortcuts } from "../src/keys/drawer.tsx";
 import { useKeptHotkeys } from "../src/keys/kept.ts";
@@ -84,70 +86,79 @@ const Layout = ({
   // The shortcuts that are a letter are the page's, and are not heard while a dialog is over it. Those with Control or Command still are: the palette's own shuts it.
   const behind = useModalOpen();
   useTabAfterModal(behind);
+  // What the pages ask of the server (src/asking.ts): made once for a browser, and once for each page the server draws, so that nothing one person was answered is kept for the next.
+  // oxlint-disable-next-line react/hook-use-state -- kept for as long as the page is, and never set
+  const [asking] = useState(requests);
   return (
-    <SpriteProvider sprites={sprites}>
-      <HotkeysProvider
-        appHotkeys={appHotkeys}
-        defaultOptions={keys}
-        suspendCharacterKeys={behind}
-        {...kept}
-      >
-        <div className={styles.page}>
-          <header className={styles.bar}>
-            <div className={styles.lead}>
-              <Link href="/" className={styles.name}>
-                Upkeep
-              </Link>
-              {/* The way to the decks from any page: a person's own, for whoever has decks here, and everyone's, for anyone. Link marks the one for the page that is open. */}
-              <nav aria-label="Main" className={styles.nav}>
-                {account ? <Link href="/">Your decks</Link> : null}
-                <Link href="/decks">Public decks</Link>
-              </nav>
-            </div>
-            <Find />
-            {account ? (
-              // An ordinary form, so signing out works without the page's script.
-              <form method="post" action="/oauth/logout" className={styles.who}>
-                <span>
-                  Signed in as <strong>@{account.handle}</strong>
-                </span>
-                <button type="submit" className="button quiet">
-                  Sign out
-                </button>
-              </form>
-            ) : null}
-          </header>
-          <main>{children}</main>
-          <Arrived />
-          <footer className={styles.foot}>
-            <p>
-              Card pictures, art and card text come from{" "}
-              <a href="https://scryfall.com" rel="noreferrer">
-                Scryfall
-              </a>
-              . Upkeep is unofficial Fan Content permitted under the Fan Content
-              Policy. Not approved/endorsed by Wizards. Portions of the
-              materials used are property of Wizards of the Coast. ©Wizards of
-              the Coast LLC.
-            </p>
-          </footer>
-        </div>
-        {/* The field that finds anything: on every page, shut until it is asked for. */}
-        <Palette
-          id={PALETTE}
-          opens="go.anything"
-          label="Find anything"
-          placeholder="A command, a deck, a card to add…"
-          remembers="upkeep:chosen"
-        />
-        {/* Every shortcut, and the way to change its keys: on every page, shut until it is asked for. */}
-        <Shortcuts
-          id={SHORTCUTS}
-          opens="help.shortcuts"
-          storage="upkeep:hotkeys:single-keys"
-        />
-      </HotkeysProvider>
-    </SpriteProvider>
+    <QueryClientProvider client={asking}>
+      <SpriteProvider sprites={sprites}>
+        <HotkeysProvider
+          appHotkeys={appHotkeys}
+          defaultOptions={keys}
+          suspendCharacterKeys={behind}
+          {...kept}
+        >
+          <div className={styles.page}>
+            <header className={styles.bar}>
+              <div className={styles.lead}>
+                <Link href="/" className={styles.name}>
+                  Upkeep
+                </Link>
+                {/* The way to the decks from any page: a person's own, for whoever has decks here, and everyone's, for anyone. Link marks the one for the page that is open. */}
+                <nav aria-label="Main" className={styles.nav}>
+                  {account ? <Link href="/">Your decks</Link> : null}
+                  <Link href="/decks">Public decks</Link>
+                </nav>
+              </div>
+              <Find />
+              {account ? (
+                // An ordinary form, so signing out works without the page's script.
+                <form
+                  method="post"
+                  action="/oauth/logout"
+                  className={styles.who}
+                >
+                  <span>
+                    Signed in as <strong>@{account.handle}</strong>
+                  </span>
+                  <button type="submit" className="button quiet">
+                    Sign out
+                  </button>
+                </form>
+              ) : null}
+            </header>
+            <main>{children}</main>
+            <Arrived />
+            <footer className={styles.foot}>
+              <p>
+                Card pictures, art and card text come from{" "}
+                <a href="https://scryfall.com" rel="noreferrer">
+                  Scryfall
+                </a>
+                . Upkeep is unofficial Fan Content permitted under the Fan
+                Content Policy. Not approved/endorsed by Wizards. Portions of
+                the materials used are property of Wizards of the Coast.
+                ©Wizards of the Coast LLC.
+              </p>
+            </footer>
+          </div>
+          {/* The field that finds anything: on every page, shut until it is asked for. */}
+          <Palette
+            id={PALETTE}
+            opens="go.anything"
+            label="Find anything"
+            placeholder="A command, a deck, a card to add…"
+            remembers="upkeep:chosen"
+          />
+          {/* Every shortcut, and the way to change its keys: on every page, shut until it is asked for. */}
+          <Shortcuts
+            id={SHORTCUTS}
+            opens="help.shortcuts"
+            storage="upkeep:hotkeys:single-keys"
+          />
+        </HotkeysProvider>
+      </SpriteProvider>
+    </QueryClientProvider>
   );
 };
 

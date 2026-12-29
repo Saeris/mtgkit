@@ -3742,6 +3742,14 @@ __metadata:
     "@saeris/valicon": "npm:^0.8.0"
     valibot: "npm:^1.5.0"
     valimock: "npm:^1.9.0"
+  peerDependencies:
+    "@faker-js/faker": ">=9.0.0"
+    valimock: ">=1.7.1"
+  peerDependenciesMeta:
+    "@faker-js/faker":
+      optional: true
+    valimock:
+      optional: true
   languageName: unknown
   linkType: soft
 
@@ -3834,6 +3842,7 @@ __metadata:
     "@takumi-rs/helpers": "npm:^2.22.1"
     "@takumi-rs/wasm": "npm:^2.22.1"
     "@tanstack/react-hotkeys": "npm:1.0.0"
+    "@tanstack/react-query": "npm:^5.108.10"
     "@types/react": "catalog:"
     "@types/react-dom": "catalog:"
     "@void/react": "npm:1.14.0"
@@ -5633,6 +5642,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tanstack/query-core@npm:5.108.10":
+  version: 5.108.10
+  resolution: "@tanstack/query-core@npm:5.108.10"
+  checksum: 10/2134cb10147e658ba6032fe98710d53dde352628c84edd46277f5653c51c29aa11f5649b67d4604f1991c329ce3d2b6c560c7a84c68636170f634e3c2c07be90
+  languageName: node
+  linkType: hard
+
 "@tanstack/react-hotkeys@npm:1.0.0":
   version: 1.0.0
   resolution: "@tanstack/react-hotkeys@npm:1.0.0"
@@ -5642,6 +5658,21 @@ __metadata:
     react: ">=18.0.0"
     react-dom: ">=18.0.0"
   checksum: 10/7d21ed0bff3dda8d1359aa01070870d32beb63d3bb88e8bf69c12057605992b282ed5a8f4db1a5cff1f28364b1c9c9af52a8d8c38dbae04996e38fa2e4d0cf76
+  languageName: node
+  linkType: hard
+
+"@tanstack/react-query@npm:^5.108.10":
+  version: 5.108.10
+  resolution: "@tanstack/react-query@npm:5.108.10"
+  dependencies:
+    "@tanstack/query-core": "npm:5.108.10"
+  peerDependencies:
+    "@types/react": ^18 || ^19
+    react: ^18 || ^19
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10/2d92625c39c403da65c3441a2e698bc5f24dd8dda9b845586a68b2bbc9a3088d4284e30eb1a942bfce6929eae1bd821ced2ca3f55c0467e42577add505b4e2cc
   languageName: node
   linkType: hard
 

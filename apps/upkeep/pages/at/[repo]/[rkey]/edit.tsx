@@ -4,6 +4,7 @@ import { viewDeck, type Row } from "@mtgkit/decklist-tile/view";
 import { DECK, type Deck as Record, type Slot } from "@mtgkit/lexicons";
 import type { Found } from "@mtgkit/scrykit/dataset";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { action, getValidationErrors, Link, useParams } from "@void/react";
 import {
   Keyboard,
@@ -48,7 +49,7 @@ import {
   type Kept
 } from "../../../../src/draft.ts";
 import { ago } from "../../../../src/ago.ts";
-import { answered } from "../../../../src/answered.ts";
+import { answered, bodyOf } from "../../../../src/asking.ts";
 import { busy } from "../../../../src/busy.ts";
 import { edited, unlisted } from "../../../../src/edit.ts";
 import { Ends } from "../../../../src/ends.tsx";
@@ -297,57 +298,61 @@ const AsText = ({
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
-  const [judged, setJudged] = useState<Judged>();
-  const [problem, setProblem] = useState<string>();
-  const [reading, setReading] = useState(false);
   const settled = useSettled(text, 300);
   const answerOf = useNameAnswers(names, settled);
   const kept = useMemo(() => unlisted(record), [record]);
+  // As an import's: what the server says is of the text as it was sent (the request's own `variables`), with the card each line named by a name the list reads otherwise was read as.
+  const {
+    mutate: apply,
+    variables: sent,
+    error,
+    isPending: reading,
+    reset
+  } = useMutation({
+    mutationFn: async (arena: string) =>
+      answered(
+        action("/at/[repo]/[rkey]/edit?read", {
+          params: { repo, rkey },
+          data: { arena, resolved: resolutions(arena, answerOf) }
+        })
+      ),
+    onSuccess: ({ result }) => {
+      if (result) {
+        onRead(result);
+      }
+      dialog.current?.close();
+    }
+  });
+  const { judged, problem } = useMemo((): {
+    judged?: Judged;
+    problem?: string | undefined;
+  } => {
+    if (error === null) {
+      return {};
+    }
+    const errors = getValidationErrors(bodyOf(error)) ?? {};
+    return {
+      judged: { lines: sent.split("\n"), problems: unknownIn(errors) },
+      problem:
+        errors["arena"] ??
+        (Object.keys(errors).length === 0 ? error.message : undefined)
+    };
+  }, [error, sent]);
   const open = useCallback(() => {
     setText(exportArena(record, { sets: [...codes] }));
-    setJudged(undefined);
-    setProblem(undefined);
+    // What was said of the list as it was last sent is not said of this one.
+    reset();
     dialog.current?.showModal();
-  }, [record, codes]);
+  }, [record, codes, reset]);
   const close = useCallback(() => {
     dialog.current?.close();
   }, []);
-  // As an import's: what the server says is of the text as it was sent, with the card each line named by a name the list reads otherwise was read as.
-  const apply = useCallback(async (): Promise<void> => {
-    const sent = text;
-    setReading(true);
-    setJudged(undefined);
-    setProblem(undefined);
-    try {
-      const reply = await answered(
-        action("/at/[repo]/[rkey]/edit?read", {
-          params: { repo, rkey },
-          data: { arena: sent, resolved: resolutions(sent, answerOf) }
-        })
-      );
-      if (reply.ok) {
-        if (reply.result) {
-          onRead(reply.result);
-        }
-        dialog.current?.close();
-        return;
-      }
-      const errors = getValidationErrors(reply.error.body) ?? {};
-      setJudged({ lines: sent.split("\n"), problems: unknownIn(errors) });
-      setProblem(
-        errors["arena"] ??
-          (Object.keys(errors).length === 0 ? reply.error.message : undefined)
-      );
-    } finally {
-      setReading(false);
-    }
-  }, [text, answerOf, repo, rkey, onRead]);
   const submit = useCallback(
     (event: React.SubmitEvent<HTMLFormElement>) => {
       event.preventDefault();
-      void apply();
+      apply(text);
     },
-    [apply]
+    [apply, text]
   );
   return (
     <>
@@ -543,8 +548,6 @@ const Editor = ({
       asked: false
     })
   );
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string>();
   // What the person says changed, kept with the version this save makes, which the deck's history shows. Nothing, unless they open the note and write one.
   const [note, setNote] = useState("");
   const draft = history.present;
@@ -685,31 +688,36 @@ const Editor = ({
     turn.current = mine;
     return mine;
   }, []);
-  // A card a search found, as Scryfall has it: asked of the server once, and kept with the deck's own.
-  const lookups = useRef(new Map<string, Promise<Card | undefined>>());
+  // A card a search found, as Scryfall has it: asked of the server once, however many times it is wanted while that is on its way, and kept by Query for as long as the page is, with the deck's own. One the server did not have, or could not be asked for, is no answer to keep: it is asked for again the next time, when the server may have it.
+  const requests = useQueryClient();
   const lookUp = useCallback(
     async (id: string): Promise<Card | undefined> => {
-      let card: Card | undefined;
       try {
-        const reply = await inTurn(async () =>
-          action("/at/[repo]/[rkey]/edit?cards", {
-            params: { repo, rkey },
-            data: { ids: [id] }
-          })
-        );
-        [card] = reply.ok ? (reply.result?.cards ?? []) : [];
+        return await requests.query({
+          queryKey: ["card", id],
+          staleTime: Infinity,
+          queryFn: async (): Promise<Card> => {
+            const { result: { cards: [card] = [] } = {} } = await answered(
+              inTurn(async () =>
+                action("/at/[repo]/[rkey]/edit?cards", {
+                  params: { repo, rkey },
+                  data: { ids: [id] }
+                })
+              )
+            );
+            if (card === undefined) {
+              throw new Error(`No card ${id}`);
+            }
+            dispatch({ type: "cards", more: [card] });
+            return card;
+          }
+        });
       } catch {
-        // The server could not be asked, or the page was left while it was: no card, as when it has none.
-      }
-      if (card === undefined) {
-        // Asked again the next time: the server may have it then.
-        lookups.current.delete(id);
+        // No card, as when the server has none: the page was left while it was asked, or it could not be.
         return undefined;
       }
-      dispatch({ type: "cards", more: [card] });
-      return card;
     },
-    [repo, rkey, inTurn]
+    [repo, rkey, inTurn, requests]
   );
   // The card as the page already has it, where it does: one of the deck's, or one looked up before.
   const had = useCallback(
@@ -724,10 +732,7 @@ const Editor = ({
       if (have !== undefined || id === undefined) {
         return have;
       }
-      const asking = lookups.current.get(id) ?? lookUp(id);
-      lookups.current.set(id, asking);
-      const card = await asking;
-      return card;
+      return lookUp(id);
     },
     [lookUp, had]
   );
@@ -1216,12 +1221,54 @@ const Editor = ({
     dispatch({ type: "redo" });
     setSaid("Redone.");
   }, []);
+  // The draft, saved over the deck. That it is being saved, and what went wrong where it could not be, are the request's own to say.
+  const {
+    mutate: save,
+    error: unsaved,
+    isPending: saving,
+    reset: forgiven
+  } = useMutation({
+    mutationFn: async () => {
+      const sent = draft;
+      const reply = await answered(
+        inTurn(async () =>
+          action("/at/[repo]/[rkey]/edit?default", {
+            params: { repo, rkey },
+            data: {
+              name: sent.name,
+              slots: sent.slots,
+              // Always said, and empty for none: a format taken away is a change as one chosen is.
+              format: sent.format ?? "",
+              cid: from,
+              ...(note.trim() === "" ? {} : { message: note.trim() })
+            }
+          })
+        )
+      );
+      // Saved: the router is on its way to the deck's page, and the deck is the draft that was sent. A change made while it was on its way is not in the deck, so it is kept as a draft is, here and now, since the page may be gone before anything later is run: the editor has it back the next time it is opened, where clearing what was kept would lose it with nothing said.
+      // Unless the answer is some other page than the deck's: the front page, for someone whose sign-in ended while they edited, who is sent there to sign in again as from any page. Nothing was saved then, and the draft the browser keeps is all there is of the changes, so it is left as it is; the deck's page says it is waiting once they are back.
+      if (savedAt(reply.pageData?.url, did, rkey)) {
+        saved.current = sent;
+        keep(
+          key,
+          keeping(latest.current, known.current, from, new Date(), base, sent)
+        );
+      }
+    }
+  });
+  const problem = useMemo(() => {
+    if (unsaved === null) {
+      return undefined;
+    }
+    const errors = getValidationErrors(bodyOf(unsaved));
+    return errors?.["name"] ?? errors?.["slots"] ?? unsaved.message;
+  }, [unsaved]);
   // Thrown away as any change is: it can be undone.
   const discard = useCallback(() => {
     change(() => base);
     dispatch({ type: "dismiss" });
-    setProblem(undefined);
-  }, [change, base]);
+    forgiven();
+  }, [change, base, forgiven]);
   const dismiss = useCallback(() => {
     dispatch({ type: "dismiss" });
   }, []);
@@ -1326,46 +1373,8 @@ const Editor = ({
     [change, createdAt]
   );
 
-  const save = useCallback(async () => {
-    setSaving(true);
-    setProblem(undefined);
-    const sent = draft;
-    try {
-      const reply = await answered(
-        inTurn(async () =>
-          action("/at/[repo]/[rkey]/edit?default", {
-            params: { repo, rkey },
-            data: {
-              name: sent.name,
-              slots: sent.slots,
-              // Always said, and empty for none: a format taken away is a change as one chosen is.
-              format: sent.format ?? "",
-              cid: from,
-              ...(note.trim() === "" ? {} : { message: note.trim() })
-            }
-          })
-        )
-      );
-      // Saved: the router is on its way to the deck's page, and the deck is the draft that was sent. A change made while it was on its way is not in the deck, so it is kept as a draft is, here and now, since the page may be gone before anything later is run: the editor has it back the next time it is opened, where clearing what was kept would lose it with nothing said.
-      if (reply.ok) {
-        // Unless the answer is some other page than the deck's: the front page, for someone whose sign-in ended while they edited, who is sent there to sign in again as from any page. Nothing was saved then, and the draft the browser keeps is all there is of the changes, so it is left as it is; the deck's page says it is waiting once they are back.
-        if (savedAt(reply.pageData?.url, did, rkey)) {
-          saved.current = sent;
-          keep(
-            key,
-            keeping(latest.current, known.current, from, new Date(), base, sent)
-          );
-        }
-        return;
-      }
-      const errors = getValidationErrors(reply.error.body);
-      setProblem(errors?.["name"] ?? errors?.["slots"] ?? reply.error.message);
-    } finally {
-      setSaving(false);
-    }
-  }, [repo, rkey, did, draft, note, from, key, base, inTurn]);
   const send = useCallback(() => {
-    void save();
+    save();
   }, [save]);
   const noted = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     setNote(event.target.value);
