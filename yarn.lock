@@ -3742,6 +3742,14 @@ __metadata:
     "@saeris/valicon": "npm:^0.8.0"
     valibot: "npm:^1.5.0"
     valimock: "npm:^1.9.0"
+  peerDependencies:
+    "@faker-js/faker": ">=9.0.0"
+    valimock: ">=1.7.1"
+  peerDependenciesMeta:
+    "@faker-js/faker":
+      optional: true
+    valimock:
+      optional: true
   languageName: unknown
   linkType: soft
 
