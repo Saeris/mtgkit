@@ -75,6 +75,7 @@ import {
   RECENT_KEY,
   sketchOf
 } from "../../../../src/finding.ts";
+import { readingOf } from "../../../../src/reading.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions } from "../../../../src/unknown.ts";
 import {
@@ -105,8 +106,8 @@ const shortcuts = (): void => {
 /** Where a card opened from the gallery is placed: by its picture there. */
 const PLACED = { positionAnchor: "--reading" };
 
-/** How long a card's record may take, in milliseconds, before the card is opened without it. Longer than the server takes to answer where the connection is good, so that a card there opens once and whole: one that opened with less and was filled in a moment later would be drawn twice, and would move as it grew, since it is placed by its middle. */
-const SOON = 400;
+/** A card found, opened to be read (src/reading.ts). */
+const reader = readingOf<Found, Card>();
 
 /** The boards a card can be moved to, in the order a deck is read. */
 const BOARDS = [
@@ -910,14 +911,13 @@ const Editor = ({
     }
   }, []);
 
-  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery. Its record, where the page has not got it, is asked of the server, and the card opens when that comes, whole. Where it is slow to come the card opens without it (`SOON`), with as much as the search knows of it: a press that showed nothing until the server answered was a press that seemed not to have been made, for as long as that took.
-  const [reading, setReading] = useState<{
-    row: number;
-    found: Found;
-    card?: Card;
-  }>();
-  // The card last asked for, by its row, until it is shut: a record that comes after another card was asked for, or after its own was shut, opens nothing.
-  const wanted = useRef<number | undefined>(undefined);
+  // A card found, opened to be read: its picture and what it says, as a row of the deck opens, placed by the card's picture in the gallery. Its record, where the page has not got it, is asked of the server, and what opens meanwhile, and for which card, is the machine's to say (src/reading.ts).
+  const [
+    {
+      context: { open: reading }
+    },
+    tellReader
+  ] = useActor(reader);
   const read = useCallback(
     (found: Found): void => {
       // A card shut from inside it (its Close, or Escape after its buttons were pressed) sends the focus back to the picture it was first opened from, which the gallery takes for the next card to read: it is not, while the card is shut.
@@ -925,34 +925,22 @@ const Editor = ({
       if (shut !== null && !shut.matches(":popover-open")) {
         return;
       }
-      wanted.current = found.row;
       const have = had(found);
+      tellReader({ type: "read", found, card: have });
       if (have !== undefined) {
-        setReading({ row: found.row, found, card: have });
         return;
       }
-      // Not one found before the ids of the search file were read: it has no picture to show, and no record to wait for.
-      const sketch =
-        found.id === undefined
-          ? undefined
-          : setTimeout(() => {
-              if (wanted.current === found.row) {
-                setReading({ row: found.row, found });
-              }
-            }, SOON);
       void (async (): Promise<void> => {
         const card = await cardOf(found);
-        clearTimeout(sketch);
         if (card === undefined) {
+          tellReader({ type: "missed", row: found.row });
           setSaid(`${found.name} could not be looked up just now.`);
           return;
         }
-        if (wanted.current === found.row) {
-          setReading({ row: found.row, found, card });
-        }
+        tellReader({ type: "came", row: found.row, card });
       })();
     },
-    [cardOf, had]
+    [cardOf, had, tellReader]
   );
   // Shown once it is drawn, with the card it now is.
   useEffect(() => {
@@ -966,13 +954,12 @@ const Editor = ({
     // Forgotten once it is shut, by Escape or a press anywhere else: the gallery reads whether a card is open from this.
     const toggled = (event: Event): void => {
       if (event instanceof ToggleEvent && event.newState === "closed") {
-        setReading(undefined);
-        wanted.current = undefined;
+        tellReader({ type: "shut" });
         // The focus, where the browser sent it back into the gallery, goes to the card that was being read and not to the one reading began at.
         const tiles = list.current;
         if (tiles?.contains(document.activeElement) === true) {
           tiles
-            .querySelector<HTMLElement>(`[data-row="${reading.row}"]`)
+            .querySelector<HTMLElement>(`[data-row="${reading.found.row}"]`)
             ?.focus();
         }
       }
@@ -981,7 +968,7 @@ const Editor = ({
     return (): void => {
       shown.removeEventListener("toggle", toggled);
     };
-  }, [reading]);
+  }, [reading, tellReader]);
   const readingAs = useMemo(() => {
     if (reading === undefined) {
       return undefined;
@@ -1547,7 +1534,7 @@ const Editor = ({
           onRemove={remove}
           onCount={setCopies}
           onRead={read}
-          reading={reading?.row}
+          reading={reading?.found.row}
           field={field}
           list={list}
           reveal={showCards}
