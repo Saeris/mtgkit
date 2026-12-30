@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
 import { useMemo } from "react";
+import { Button } from "react-aria-components";
 import { answered, sending } from "../../../../src/asking.ts";
-import { busy } from "../../../../src/busy.ts";
 import type { Changes, Entry } from "../../../../src/history.ts";
 import { Day } from "../../../decks/_day";
 import styles from "./history.module.css";
@@ -75,9 +75,9 @@ const Restore = ({ at }: { at: string }): React.JSX.Element => {
   const restore = useMemo(() => sending(mutateAsync), [mutateAsync]);
   return (
     <form action={restore} className={styles.restore}>
-      <button type="submit" className="button quiet" {...busy(restoring)}>
+      <Button type="submit" className="button quiet" isPending={restoring}>
         {restoring ? "Restoring…" : "Restore"}
-      </button>
+      </Button>
       {error ? (
         <p className="problem" role="alert">
           {error.message}

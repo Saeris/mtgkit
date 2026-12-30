@@ -391,6 +391,10 @@ const pressOpen = async (button: Locator, what: Locator): Promise<void> => {
     .toBe(true);
 };
 
+/** The switch that says who can see a deck, as a mouse or a finger finds it: the switch itself is a field React Aria keeps out of sight inside what is drawn of it, which is what is pressed. */
+const drawnOf = (visibility: Locator): Locator =>
+  visibility.page().locator("label").filter({ has: visibility });
+
 /** Takes back the rating whoever is signed in gave, in the sheet of a deck's ratings: pressed until it is taken back, since a press before the page's script has come does nothing. */
 const takenBack = async (sheet: Locator): Promise<void> => {
   const back = sheet.getByRole("button", { name: "Take it back" });
@@ -500,7 +504,10 @@ const pageSays = async (address: string): Promise<string> => {
 const remove = async (called: string): Promise<void> => {
   await page.goto(origin);
   await page.getByRole("link", { name: called, exact: true }).first().click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await pressOpen(
+    page.getByRole("button", { name: "Delete", exact: true }),
+    page.getByRole("alertdialog")
+  );
   await page.getByRole("button", { name: "Delete this deck" }).click();
   await page.getByRole("link", { name: "Import a deck" }).waitFor();
 };
@@ -790,15 +797,18 @@ describe("keeping decks in your own account", () => {
       exact: true
     });
     await expect(
-      Promise.all(
-        ["aria-checked", "aria-disabled"].map(async (state) =>
-          visibility.getAttribute(state)
-        )
-      )
-    ).resolves.toEqual(["true", "true"]);
-    const why = page.locator(
-      `[id="${await visibility.getAttribute("aria-describedby")}"]`
-    );
+      Promise.all([
+        visibility.isChecked(),
+        visibility.getAttribute("aria-readonly")
+      ])
+    ).resolves.toEqual([true, "true"]);
+    // What it says is its description, to whoever has the page read to them, and a note that a press opens.
+    await expect(
+      page
+        .locator(`[id="${await visibility.getAttribute("aria-describedby")}"]`)
+        .textContent()
+    ).resolves.toMatch(/^Anyone will be able to see this deck\./u);
+    const why = page.getByRole("dialog", { name: "Who can see this deck" });
     await expect(why.isVisible()).resolves.toBe(false);
     // Pressed as a finger presses it, where it is: Playwright's own click waits for a control that says it cannot be pressed to say otherwise.
     const {
@@ -806,7 +816,7 @@ describe("keeping decks in your own account", () => {
       y = 0,
       width = 0,
       height = 0
-    } = (await visibility.boundingBox()) ?? {};
+    } = (await drawnOf(visibility).boundingBox()) ?? {};
     await page.mouse.click(x + width / 2, y + height / 2);
     await why.waitFor();
     // The app has not been given leave to keep a deck of hers anywhere else, and says so with the way to give it.
@@ -814,7 +824,7 @@ describe("keeping decks in your own account", () => {
       "Anyone will be able to see this deck. To keep decks private, this app needs your account's leave to keep them where only you can read them. Allow private decks"
     );
     // The switch stays on: a press turns nothing.
-    await expect(visibility.getAttribute("aria-checked")).resolves.toBe("true");
+    await expect(visibility.isChecked()).resolves.toBe(true);
     await page.keyboard.press("Escape");
     const asked = askedOfScryfall.length;
     await page.getByRole("button", { name: "Save to my account" }).click();
@@ -1347,7 +1357,8 @@ describe("keeping decks in your own account", () => {
     // Each value of the scale is a choice, half a star to five: ten of them.
     await expect(sheet.getByRole("radio").count()).resolves.toBe(10);
 
-    await sheet.getByRole("radio", { name: "5 stars", exact: true }).check();
+    // Pressed, and not checked as Playwright checks: a star pressed as the page's script arrives is the browser's for a moment, then React's, which gives it back once it has read it (as the last of these steps shows), and a check made in that moment would find it off.
+    await sheet.getByRole("radio", { name: "5 stars", exact: true }).click();
     await sheet.getByText("You gave it 5 stars.").waitFor();
     // Counted at once, and not when alice's repository is next read: four stars and five.
     await expect
@@ -2709,12 +2720,15 @@ describe("keeping decks in your own account", () => {
     await noScryfall(visitor);
     const shared = await visitor.newPage();
     await shared.goto(`${origin}${from}`);
-    await shared.getByRole("button", { name: "Fork" }).click();
+    await pressOpen(
+      shared.getByRole("button", { name: "Fork" }),
+      shared.getByRole("alertdialog")
+    );
     await shared
       .getByText(new RegExp(`^Sign in to fork ${ELSEWHERE}:`, "u"))
       .waitFor();
     await shared
-      .locator("#confirm-fork")
+      .getByRole("alertdialog")
       .getByRole("link", { name: "Sign in" })
       .click();
     await shared.getByLabel("Your handle").waitFor();
@@ -2723,7 +2737,10 @@ describe("keeping decks in your own account", () => {
 
     // Bob's deck, which another tool wrote and which keeps no versions, forked by alice. A fork writes a deck to an account, where anyone can see it, so the press of the button asks first.
     await page.goto(`${origin}${from}`);
-    await page.getByRole("button", { name: "Fork" }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Fork" }),
+      page.getByRole("alertdialog")
+    );
     await page.getByText(new RegExp(`^Fork ${ELSEWHERE}\\?`, "u")).waitFor();
     await expect(forks()).resolves.toEqual([]);
     await page.getByRole("button", { name: "Fork this deck" }).click();
@@ -2768,7 +2785,10 @@ describe("keeping decks in your own account", () => {
 
     // A deck as it was is forked as it was: the copy of alice's own deck's first version has that version's name and cards, and says that version is what it was made from.
     await page.goto(`${origin}/at/${alice.did}/${rkey}?at=${firstKey}`);
-    await page.getByRole("button", { name: "Fork" }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Fork" }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Fork this deck" }).click();
     await page
       .getByText(`Forked from Izzet Phoenix by @${alice.handle}`)
@@ -2824,7 +2844,10 @@ describe("keeping decks in your own account", () => {
     };
     onTestFinished(again);
     await context.clearCookies();
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page
       .getByRole("alert")
@@ -2848,7 +2871,10 @@ describe("keeping decks in your own account", () => {
     await expect
       .poll(async () => (await tileOf(doomedKey))?.name, TILE_WAIT)
       .toBe("Izzet Phoenix");
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     // Asking first is the only thing between a slip and a record that cannot be brought back.
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(1);
     await page.getByRole("button", { name: "Delete this deck" }).click();
@@ -3045,7 +3071,10 @@ describe("keeping decks in your own account", () => {
     );
 
     // Taken away again, so that the decks the rest of the run counts are the ones it made.
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
@@ -3260,7 +3289,10 @@ describe("keeping decks in your own account", () => {
       }
     ]);
 
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toEqual(saved);
@@ -3399,7 +3431,10 @@ describe("keeping decks in your own account", () => {
     expect(askedOfScryfall.slice(asked)).toEqual([]);
 
     // Taken away again, so that the decks the rest of the run looks at are the ones it made.
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
@@ -4127,7 +4162,10 @@ describe("keeping decks in your own account", () => {
       )
     ).not.toEqual([]);
 
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
@@ -6167,7 +6205,10 @@ describe("keeping decks in your own account", () => {
     await page.evaluate((key) => {
       localStorage.setItem(key, "{}");
     }, filtersOf);
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await unanswered.waitFor();
     await page.getByRole("button", { name: "Delete this deck" }).waitFor();
@@ -6177,7 +6218,8 @@ describe("keeping decks in your own account", () => {
       page.evaluate((key) => localStorage.getItem(key), filtersOf)
     ).resolves.toBe("{}");
 
-    // Saving one: the draft is kept, and still to be saved.
+    // Saving one: the draft is kept, and still to be saved. The question is over the page until it is answered.
+    await page.getByRole("button", { name: "Keep it" }).click();
     await page.getByRole("link", { name: "Edit the deck" }).click();
     const name = page.getByLabel("Deck name");
     await name.fill("Renamed with no connection");
@@ -6269,7 +6311,7 @@ describe("keeping decks in your own account", () => {
         y = 0,
         width = 0,
         height = 0
-      } = (await visibility.boundingBox()) ?? {};
+      } = (await drawnOf(visibility).boundingBox()) ?? {};
       await page.mouse.click(x + width / 2, y + height / 2);
     };
     await page.goto(`${origin}/decks/new`);
@@ -6298,18 +6340,17 @@ describe("keeping decks in your own account", () => {
     // She is back where she was, with what she had written, and the deck is to be the private one she left to ask for.
     await expect.poll(async () => name.inputValue()).toBe("Kept back");
     await expect(list.inputValue()).resolves.toBe(arena);
-    const turned = async (): Promise<(string | null)[]> =>
-      Promise.all(
-        ["aria-checked", "aria-disabled"].map(async (state) =>
-          visibility.getAttribute(state)
-        )
-      );
-    await expect.poll(turned).toEqual(["false", null]);
+    const turned = async (): Promise<(boolean | string | null)[]> =>
+      Promise.all([
+        visibility.isChecked(),
+        visibility.getAttribute("aria-readonly")
+      ]);
+    await expect.poll(turned).toEqual([false, null]);
     // It is a switch now, which turns both ways.
-    await visibility.click();
-    await expect.poll(turned).toEqual(["true", null]);
-    await visibility.click();
-    await expect.poll(turned).toEqual(["false", null]);
+    await drawnOf(visibility).click();
+    await expect.poll(turned).toEqual([true, null]);
+    await drawnOf(visibility).click();
+    await expect.poll(turned).toEqual([false, null]);
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Kept back" }).waitFor();
     const address = page.url();
@@ -6341,9 +6382,7 @@ describe("keeping decks in your own account", () => {
     await expect(
       page.locator('meta[name="robots"]').getAttribute("content")
     ).resolves.toBe("noindex");
-    await expect(visibility.getAttribute("aria-checked")).resolves.toBe(
-      "false"
-    );
+    await expect(visibility.isChecked()).resolves.toBe(false);
     // A link to it would open for nobody she sent it to, so none is offered; the list itself is hers to hand over.
     await page.getByRole("button", { name: "Share" }).click();
     await page.getByRole("button", { name: "Copy for MTG Arena" }).waitFor();
@@ -6432,7 +6471,10 @@ describe("keeping decks in your own account", () => {
       .toBe(2);
     // A copy of it is hers alone too, and is said to be before it is made: a copy that anyone could see would be the deck, out.
     await page.goto(address);
-    await page.getByRole("button", { name: "Fork" }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Fork" }),
+      page.getByRole("alertdialog")
+    );
     await page.getByText(/where only you can see it/u).waitFor();
     await page.getByRole("button", { name: "Fork this deck" }).click();
     await expect.poll(() => page.url()).not.toBe(address);
@@ -6448,7 +6490,10 @@ describe("keeping decks in your own account", () => {
 
     // Deleted, each is gone from the space, as a deck anyone can see is gone from the repository.
     const deleted = async (left: number): Promise<void> => {
-      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await pressOpen(
+        page.getByRole("button", { name: "Delete", exact: true }),
+        page.getByRole("alertdialog")
+      );
       await page.getByRole("button", { name: "Delete this deck" }).click();
       await expect
         .poll(async () => listDecks(hers, alice.did, space))
@@ -6474,14 +6519,17 @@ describe("keeping decks in your own account", () => {
     await page.goto(`${origin}/decks/new`);
     await list.fill(["Deck", "4 Consider"].join("\n"));
     await name.fill("Shown again");
-    await expect.poll(turned).toEqual(["true", null]);
+    await expect.poll(turned).toEqual([true, null]);
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Shown again" }).waitFor();
     await expect(
       listDecks(repo, alice.did).then((all) => all.length)
     ).resolves.toBe(before.length + 1);
     await expect(listDecks(hers, alice.did, space)).resolves.toEqual([]);
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Delete", exact: true }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await expect.poll(async () => listDecks(repo, alice.did)).toEqual(before);
   });
@@ -6500,9 +6548,8 @@ describe("keeping decks in your own account", () => {
       name: "Public",
       exact: true
     });
-    const seen = async (): Promise<string | null> =>
-      visibility.getAttribute("aria-checked");
-    const question = page.locator("#confirm-move");
+    const seen = async (): Promise<boolean> => visibility.isChecked();
+    const question = page.getByRole("alertdialog");
     const hidden = async (): Promise<(string | undefined)[]> =>
       (await listDecks(hers, alice.did, space)).map(({ deck }) => deck?.name);
     const open = async (key: string): Promise<ListedDeck | undefined> =>
@@ -6517,7 +6564,10 @@ describe("keeping decks in your own account", () => {
         ({ cid, version }) => [cid, version.name]
       );
     const erase = async (): Promise<void> => {
-      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await pressOpen(
+        page.getByRole("button", { name: "Delete", exact: true }),
+        page.getByRole("alertdialog")
+      );
       await page.getByRole("button", { name: "Delete this deck" }).click();
       await page.getByRole("link", { name: "Import a deck" }).waitFor();
     };
@@ -6526,19 +6576,19 @@ describe("keeping decks in your own account", () => {
     await page.goto(origin);
     await page.getByRole("button", { name: "New deck" }).click();
     await page.getByLabel("Search the cards", { exact: true }).waitFor();
-    await pressOpen(visibility, question);
+    await pressOpen(drawnOf(visibility), question);
     await expect(question.textContent()).resolves.toContain(
       "Make New deck private?"
     );
     await page.getByRole("button", { name: "Make private" }).click();
-    await expect.poll(seen).toBe("false");
+    await expect.poll(seen).toBe(false);
     await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
     await expect(hidden()).resolves.toEqual(["New deck"]);
     // Named and saved, it is saved where it now is: the page's draft was of the deck that moved.
     await page.getByLabel("Deck name").fill("Begun in private");
     await save();
     await page.getByRole("heading", { name: "Begun in private" }).waitFor();
-    await expect(seen()).resolves.toBe("false");
+    await expect(seen()).resolves.toBe(false);
     await expect(hidden()).resolves.toEqual(["Begun in private"]);
     await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
     await erase();
@@ -6566,19 +6616,19 @@ describe("keeping decks in your own account", () => {
     ]);
 
     // She is asked first, and told what it will do. Answered no, nothing has been done.
-    await pressOpen(visibility, question);
+    await pressOpen(drawnOf(visibility), question);
     await expect(question.textContent()).resolves.toMatch(
       /^Make Moved about, twice private\? Only you will be able to see it\..*list of everyone.s decks, with its tile\./u
     );
     await page.getByRole("button", { name: "Not now" }).click();
     await question.waitFor({ state: "hidden" });
-    await expect(seen()).resolves.toBe("true");
+    await expect(seen()).resolves.toBe(true);
     await expect(open(rkey)).resolves.toEqual(was);
 
     // Answered yes, the deck and both its versions are in her space, as the records they were, and her repository has nothing of them. Its tile is gone, it is in nobody's list, and its address is to everyone else one with no deck.
-    await pressOpen(visibility, question);
+    await pressOpen(drawnOf(visibility), question);
     await page.getByRole("button", { name: "Make private" }).click();
-    await expect.poll(seen).toBe("false");
+    await expect.poll(seen).toBe(false);
     // The question is answered and gone: left open, it would be asking the opposite, with its button under the finger that just pressed.
     await question.waitFor({ state: "hidden" });
     await expect(listDecks(repo, alice.did)).resolves.toEqual(before);
@@ -6605,7 +6655,10 @@ describe("keeping decks in your own account", () => {
 
     // A copy of it is private too, and says which deck it was copied from, which is an address in her space. Made public, the copy would say to everyone that a deck is there: she is told that it will no longer say, and it does not. She does it from the copy's editor, with a change not yet saved: the record is then another, and the change is still hers to save over it, since nothing of the deck was changed by anyone else.
     await page.goto(address);
-    await page.getByRole("button", { name: "Fork" }).click();
+    await pressOpen(
+      page.getByRole("button", { name: "Fork" }),
+      page.getByRole("alertdialog")
+    );
     await page.getByRole("button", { name: "Fork this deck" }).click();
     await expect.poll(() => page.url()).not.toBe(address);
     await page.getByRole("heading", { name: "Moved about, twice" }).waitFor();
@@ -6613,7 +6666,7 @@ describe("keeping decks in your own account", () => {
     const copied = copy.split("/").at(-1) ?? "";
     await page.getByText(/Forked from/u).waitFor();
     // Its page says so too, where the same question is asked.
-    await pressOpen(visibility, question);
+    await pressOpen(drawnOf(visibility), question);
     await expect(question.textContent()).resolves.toContain(
       "will no longer say what it was forked from"
     );
@@ -6621,12 +6674,12 @@ describe("keeping decks in your own account", () => {
     await question.waitFor({ state: "hidden" });
     await page.getByRole("link", { name: "Edit the deck" }).click();
     await page.getByLabel("Deck name").fill("Copied out");
-    await pressOpen(visibility, question);
+    await pressOpen(drawnOf(visibility), question);
     await expect(question.textContent()).resolves.toMatch(
       /^Make Copied out public\? Anyone will be able to see it, and every version in its history\..*will no longer say what it was forked from\./u
     );
     await page.getByRole("button", { name: "Make public" }).click();
-    await expect.poll(seen).toBe("true");
+    await expect.poll(seen).toBe(true);
     await expect(page.getByLabel("Deck name").inputValue()).resolves.toBe(
       "Copied out"
     );
@@ -6653,10 +6706,10 @@ describe("keeping decks in your own account", () => {
 
     // Made public again, the first deck is the record it was, with the history it had, at the address it always had: a link to it kept from before opens it, and it has its tile and its place in the list again.
     await page.goto(address);
-    await pressOpen(visibility, question);
+    await pressOpen(drawnOf(visibility), question);
     await expect(question.textContent()).resolves.not.toContain("forked");
     await page.getByRole("button", { name: "Make public" }).click();
-    await expect.poll(seen).toBe("true");
+    await expect.poll(seen).toBe(true);
     await expect(open(rkey)).resolves.toEqual(was);
     await expect(versionsIn(repo, rkey)).resolves.toEqual(history);
     await expect(hidden()).resolves.toEqual([]);
@@ -6684,7 +6737,7 @@ describe("keeping decks in your own account", () => {
     await expect(hidden()).resolves.toEqual(["Moved about, twice"]);
     await expect(open(rkey)).resolves.toEqual(was);
     await page.goto(address);
-    await expect.poll(seen).toBe("true");
+    await expect.poll(seen).toBe(true);
     await erase();
     await expect(open(rkey)).resolves.toBeUndefined();
     await expect(hidden()).resolves.toEqual([]);

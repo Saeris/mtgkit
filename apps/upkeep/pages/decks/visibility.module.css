@@ -1,5 +1,10 @@
 @layer components {
   /* Who may see a deck (pages/decks/_visibility.tsx): a switch that is on. A line of text and no box, so that beside a date or under a field it reads as something said of the deck; a finger has more to press than is drawn. */
+  /* The switch's own box is React Aria's, and is not one of the page's: the switch is laid out as if it were where its box is. */
+  .field {
+    display: contents;
+  }
+
   .switch {
     display: inline-flex;
     align-items: center;
@@ -47,7 +52,7 @@
     }
 
     /* Off: the thumb at the near end of a track with no colour, for a deck kept from everyone else. */
-    [aria-checked="false"] > & {
+    :not([data-selected]) > & {
       justify-content: flex-start;
       background: var(--border-strong);
     }

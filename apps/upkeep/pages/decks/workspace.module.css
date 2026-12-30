@@ -1313,15 +1313,9 @@
     font-size: 0.9rem;
     /* The hand and the odds each scroll in the room there is. In a window with room for neither, zoomed as far as a browser zooms, all of it scrolls: cut off, what is done with the hand could not be reached. */
     overflow: clip auto;
-
-    &[open] {
-      display: flex;
-      flex-direction: column;
-    }
-
-    &::backdrop {
-      background: oklch(0 0 none / 0.4);
-    }
+    display: flex;
+    flex-direction: column;
+    outline: none;
 
     > header {
       display: flex;

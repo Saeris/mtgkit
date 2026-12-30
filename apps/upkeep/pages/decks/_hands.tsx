@@ -8,6 +8,7 @@ import {
   useRef,
   useState
 } from "react";
+import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
 import {
   bottomed,
   canDraw,
@@ -129,7 +130,6 @@ export const Hands = ({
   rows: readonly Row[];
   deal: React.Ref<() => void>;
 }): React.JSX.Element => {
-  const dialog = useRef<HTMLDialogElement>(null);
   const cards = useRef<HTMLUListElement>(null);
   // The deck as it was when the hand was dealt, a card a copy, and what has been done with it since.
   const [dealing, setDealing] = useState<{
@@ -143,22 +143,23 @@ export const Hands = ({
 
   const open = useCallback(() => {
     // Not over something else that is open over the page, and not of a deck with nothing in it.
-    if (size === 0 || document.querySelector("dialog[open]") !== null) {
+    if (
+      size === 0 ||
+      document.querySelector("dialog[open], [data-over]") !== null
+    ) {
       return;
     }
     const pile = rows.flatMap((row) =>
       Array.from({ length: row.quantity }, () => row)
     );
     setDealing({ pile, sample: dealt(pile.length, Math.random) });
-    dialog.current?.showModal();
   }, [rows, size]);
   useHotkey(appHotkeys["deck.hand"], open);
   useImperativeHandle(deal, () => open, [open]);
-  const shut = useCallback(() => {
-    setDealing(undefined);
-  }, []);
-  const close = useCallback(() => {
-    dialog.current?.close();
+  const shown = useCallback((still: boolean) => {
+    if (!still) {
+      setDealing(undefined);
+    }
   }, []);
 
   const again = useCallback(() => {
@@ -226,121 +227,129 @@ export const Hands = ({
 
   const due = dealing === undefined ? 0 : owed(dealing.sample);
   return (
-    <dialog
-      ref={dialog}
-      className={styles.hands}
-      aria-labelledby="hands-title"
-      onClose={shut}
+    // React Aria's dialog over the page, open while there is a hand: the keys stay in it, Escape or a press beside it shuts it, and what dealt it has the focus back.
+    <ModalOverlay
+      isDismissable
+      isOpen={dealing !== undefined}
+      onOpenChange={shown}
+      className="shade"
+      data-over=""
     >
-      {dealing && odds ? (
-        <>
-          <header>
-            <h2 id="hands-title">A sample hand</h2>
-            <button type="button" className="button quiet" onClick={close}>
-              Close
-            </button>
-          </header>
-          <ul ref={cards} className={styles.hand} aria-label="The hand">
-            {handOf(dealing.sample).map((card) => {
-              const row = dealing.pile[card];
-              const picture = row?.card?.faces[0]?.image;
-              return (
-                <li key={card}>
-                  <button
-                    type="button"
-                    data-nav=""
-                    data-card={card}
-                    aria-label={
-                      due > 0 ? `${row?.name}: put it on the bottom` : row?.name
-                    }
-                    aria-disabled={due === 0}
-                    onClick={under}
-                  >
-                    {picture === undefined ? null : (
-                      <img
-                        src={picture}
-                        alt=""
-                        // Scryfall is not told whose deck its picture is dealt from.
-                        referrerPolicy="no-referrer"
-                        onError={hide}
-                      />
-                    )}
-                    <span>{row?.name}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <div className={styles.dealt}>
-            <output>{saidOf(dealing.sample, dealing.pile)}</output>
-            <button
-              type="button"
-              className="button"
-              onClick={again}
-              // oxlint-disable-next-line jsx-a11y/no-autofocus -- the next hand is what Enter is for, the moment this one has been looked at.
-              autoFocus
-            >
-              New hand
-            </button>
-            {/* Not disabled when there is no hand left to take or no card left to draw, which would take the keys off the button whose last press that was (src/busy.ts): each says it cannot be pressed, and a press of it does nothing (src/hands.ts). */}
-            <button
-              type="button"
-              className="button quiet"
-              aria-disabled={canMulligan(dealing.sample) ? undefined : true}
-              onClick={mulligan}
-            >
-              Mulligan
-            </button>
-            <button
-              ref={next}
-              type="button"
-              className="button quiet"
-              aria-disabled={canDraw(dealing.sample) ? undefined : true}
-              onClick={draw}
-            >
-              Draw a card
-            </button>
-          </div>
-          <section className={styles.odds} aria-labelledby="hands-odds">
-            <h3 id="hands-odds">The odds</h3>
-            <div>
-              <h4 id="hands-lands">Lands in the opening hand</h4>
-              <ol aria-labelledby="hands-lands">
-                {odds.chances.map(({ count, chance }) => (
-                  <li key={count}>
-                    <span>{count}</span>
-                    <meter min={0} max={odds.peak} value={chance}>
-                      {chanceOf(chance)}
-                    </meter>
-                    <span>{chanceOf(chance)}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="muted">
-                {`${odds.lands} of the deck’s ${dealing.pile.length} cards are lands: ${odds.expected.toFixed(1)} in a hand, on average.`}
-              </p>
-            </div>
-            <div>
-              {/* What is asked first of a deck is whether a hand of it has a creature, a land, an answer: the kinds before the cards. */}
-              <Chances
-                caption="At least one of a kind, on the play"
-                of="Kind"
-                count="Cards"
-                rows={odds.kinds}
-              />
-              <Chances
-                caption="At least one copy of a card"
-                of="Card"
-                count="Copies"
-                rows={odds.cards}
-                {...(odds.singles === undefined
-                  ? {}
-                  : { singles: odds.singles })}
-              />
-            </div>
-          </section>
-        </>
-      ) : null}
-    </dialog>
+      <Modal>
+        <Dialog className={styles.hands ?? ""} aria-labelledby="hands-title">
+          {dealing && odds ? (
+            <>
+              <header>
+                <h2 id="hands-title">A sample hand</h2>
+                <Button slot="close" className="button quiet">
+                  Close
+                </Button>
+              </header>
+              <ul ref={cards} className={styles.hand} aria-label="The hand">
+                {handOf(dealing.sample).map((card) => {
+                  const row = dealing.pile[card];
+                  const picture = row?.card?.faces[0]?.image;
+                  return (
+                    <li key={card}>
+                      <button
+                        type="button"
+                        data-nav=""
+                        data-card={card}
+                        aria-label={
+                          due > 0
+                            ? `${row?.name}: put it on the bottom`
+                            : row?.name
+                        }
+                        aria-disabled={due === 0}
+                        onClick={under}
+                      >
+                        {picture === undefined ? null : (
+                          <img
+                            src={picture}
+                            alt=""
+                            // Scryfall is not told whose deck its picture is dealt from.
+                            referrerPolicy="no-referrer"
+                            onError={hide}
+                          />
+                        )}
+                        <span>{row?.name}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className={styles.dealt}>
+                <output>{saidOf(dealing.sample, dealing.pile)}</output>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={again}
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- the next hand is what Enter is for, the moment this one has been looked at.
+                  autoFocus
+                >
+                  New hand
+                </button>
+                {/* Not disabled when there is no hand left to take or no card left to draw, which would take the keys off the button whose last press that was: each says it cannot be pressed, and a press of it does nothing (src/hands.ts). */}
+                <button
+                  type="button"
+                  className="button quiet"
+                  aria-disabled={canMulligan(dealing.sample) ? undefined : true}
+                  onClick={mulligan}
+                >
+                  Mulligan
+                </button>
+                <button
+                  ref={next}
+                  type="button"
+                  className="button quiet"
+                  aria-disabled={canDraw(dealing.sample) ? undefined : true}
+                  onClick={draw}
+                >
+                  Draw a card
+                </button>
+              </div>
+              <section className={styles.odds} aria-labelledby="hands-odds">
+                <h3 id="hands-odds">The odds</h3>
+                <div>
+                  <h4 id="hands-lands">Lands in the opening hand</h4>
+                  <ol aria-labelledby="hands-lands">
+                    {odds.chances.map(({ count, chance }) => (
+                      <li key={count}>
+                        <span>{count}</span>
+                        <meter min={0} max={odds.peak} value={chance}>
+                          {chanceOf(chance)}
+                        </meter>
+                        <span>{chanceOf(chance)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="muted">
+                    {`${odds.lands} of the deck’s ${dealing.pile.length} cards are lands: ${odds.expected.toFixed(1)} in a hand, on average.`}
+                  </p>
+                </div>
+                <div>
+                  {/* What is asked first of a deck is whether a hand of it has a creature, a land, an answer: the kinds before the cards. */}
+                  <Chances
+                    caption="At least one of a kind, on the play"
+                    of="Kind"
+                    count="Cards"
+                    rows={odds.kinds}
+                  />
+                  <Chances
+                    caption="At least one copy of a card"
+                    of="Card"
+                    count="Copies"
+                    rows={odds.cards}
+                    {...(odds.singles === undefined
+                      ? {}
+                      : { singles: odds.singles })}
+                  />
+                </div>
+              </section>
+            </>
+          ) : null}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   );
 };

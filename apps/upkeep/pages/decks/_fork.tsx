@@ -2,9 +2,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
 import { GitFork } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Button, DialogTrigger } from "react-aria-components";
 import { answered, sending } from "../../src/asking.ts";
-import { busy } from "../../src/busy.ts";
+import { Question } from "./_question";
 import styles from "./deck.module.css";
 
 /** The button, and what it asks first: a fork writes a deck to an account, where anyone can see it, so it is not done by one press of an icon. Someone who is not signed in is told what signing in would let them do, where they asked to do it. `at` is the version the page is showing, where it is showing the deck as it was: the copy is then of that. */
@@ -22,6 +23,8 @@ export const Fork = ({
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What went wrong, when the deck could not be copied. When it could, the action answers with the copy's page, and the router follows it.
+  // The fork's page is this page again, of another deck: the question is shut when the deck has been forked, or it would be asked of the fork.
+  const [asking, setAsking] = useState(false);
   const {
     mutateAsync,
     error,
@@ -33,21 +36,19 @@ export const Fork = ({
           params: { repo, rkey },
           data: at === undefined ? {} : { at }
         })
-      )
+      ),
+    onSuccess: () => {
+      setAsking(false);
+    }
   });
   const fork = useMemo(() => sending(mutateAsync), [mutateAsync]);
 
   return (
-    <>
-      <button
-        type="button"
-        className="button quiet icon"
-        aria-label="Fork"
-        popoverTarget="confirm-fork"
-      >
+    <DialogTrigger isOpen={asking} onOpenChange={setAsking}>
+      <Button className="button quiet icon" aria-label="Fork">
         <GitFork aria-hidden />
-      </button>
-      <div id="confirm-fork" popover="auto" className={styles.confirm}>
+      </Button>
+      <Question label={`Fork ${name}?`}>
         {me ? (
           <>
             <p>
@@ -62,17 +63,12 @@ export const Fork = ({
               </p>
             ) : null}
             <form action={fork} className={styles.actions}>
-              <button type="submit" className="button" {...busy(forking)}>
+              <Button type="submit" className="button" isPending={forking}>
                 {forking ? "Forking…" : "Fork this deck"}
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                popoverTarget="confirm-fork"
-                popoverTargetAction="hide"
-              >
+              </Button>
+              <Button slot="close" className="button quiet">
                 Not now
-              </button>
+              </Button>
             </form>
           </>
         ) : (
@@ -85,18 +81,13 @@ export const Fork = ({
               <Link href="/" className="button">
                 Sign in
               </Link>
-              <button
-                type="button"
-                className="button quiet"
-                popoverTarget="confirm-fork"
-                popoverTargetAction="hide"
-              >
+              <Button slot="close" className="button quiet">
                 Not now
-              </button>
+              </Button>
             </div>
           </>
         )}
-      </div>
-    </>
+      </Question>
+    </DialogTrigger>
   );
 };

@@ -1,8 +1,8 @@
 import { Link } from "@void/react";
 import { Search } from "lucide-react";
 import { useMemo } from "react";
+import { Button } from "react-aria-components";
 import { sending } from "../src/asking.ts";
-import { busy } from "../src/busy.ts";
 import { anyKept } from "../src/draft.ts";
 import browse from "./decks/browse.module.css";
 import { Everyone, Nobody } from "./decks/_everyone";
@@ -25,9 +25,9 @@ const Start = (): React.JSX.Element => {
           {error.message}
         </p>
       ) : null}
-      <button type="submit" className="button" {...busy(starting)}>
+      <Button type="submit" className="button" isPending={starting}>
         {starting ? "Starting…" : "New deck"}
-      </button>
+      </Button>
       <Link href="/decks/new" className="button quiet">
         Import a deck
       </Link>
