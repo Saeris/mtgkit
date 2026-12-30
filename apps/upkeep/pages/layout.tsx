@@ -9,6 +9,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Link, useShared } from "@void/react";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Button } from "react-aria-components";
 import { requests } from "../src/asking.ts";
 import { appHotkeys, PALETTE, SHORTCUTS } from "../src/hotkeys.ts";
 import { Shortcuts } from "../src/keys/drawer.tsx";
@@ -60,17 +61,16 @@ const Find = (): React.JSX.Element => {
   const keysOf = useKeysOf();
   const declared = useAppHotkeys();
   return (
-    <button
-      type="button"
-      className={styles.find}
+    <Button
+      className={styles.find ?? ""}
       // Its name where there is room for the glass alone, and without the keys read after it.
       aria-label="Find anything"
-      onClick={find}
+      onPress={find}
     >
       <Search aria-hidden />
       <span>Find anything</span>
       <Keys parts={keysOf(declared["go.anything"].hotkey)} />
-    </button>
+    </Button>
   );
 };
 
@@ -121,9 +121,9 @@ const Layout = ({
                   <span>
                     Signed in as <strong>@{account.handle}</strong>
                   </span>
-                  <button type="submit" className="button quiet">
+                  <Button type="submit" className="button quiet">
                     Sign out
-                  </button>
+                  </Button>
                 </form>
               ) : null}
             </header>

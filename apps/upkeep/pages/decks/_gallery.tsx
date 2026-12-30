@@ -63,6 +63,7 @@ import {
 } from "../../src/finding.ts";
 import { Ends } from "../../src/ends.tsx";
 import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
+import { byKeys, dataOf } from "../../src/pressed.ts";
 import { stopOf } from "../../src/keys/stop.ts";
 import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
 import type { Answered } from "../../src/search.worker.ts";
@@ -289,11 +290,6 @@ export const useCardSearch = (
       anew
     };
   }, [parts, failed, shown, late, more, anew]);
-};
-
-/** A press that leaves the focus where it is. */
-const kept = (event: React.MouseEvent): void => {
-  event.preventDefault();
 };
 
 /** A picture that did not arrive leaves the card's name, cost and type, which are under it, to be read. */
@@ -542,13 +538,10 @@ export const Finder = ({
     }
   }, [results, deckOnly, list, field]);
   const coloured = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       keepFilters({
         ...filters,
-        colours: toggled(
-          filters.colours,
-          event.currentTarget.dataset["colour"] ?? ""
-        )
+        colours: toggled(filters.colours, dataOf(event, "colour") ?? "")
       });
     },
     [filters, keepFilters]
@@ -557,7 +550,7 @@ export const Finder = ({
   const nothing = results.status === "found" && results.total === 0;
   // The order is not a filter: it is kept when the filters are cleared.
   const cleared = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       // A search that found nothing is made again past the deck's format too, which may be all that kept its cards out.
       if (nothing) {
         setBeyond(query);
@@ -570,7 +563,7 @@ export const Finder = ({
         reversed: filters.reversed
       });
       // The button is gone once there is nothing to clear, and the focus the keys had on it would be nowhere: it goes to the field. A pointer's press is left alone, which on a phone would bring the keyboard up over the cards.
-      if (event.currentTarget.matches(":focus-visible")) {
+      if (byKeys(event)) {
         field.current?.focus();
       }
     },
@@ -586,12 +579,12 @@ export const Finder = ({
   );
   // Every card again, from a search the deck's own cards had nothing for.
   const widened = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       setLooking(false);
       if (filters.held) {
         keepFilters({ ...filters, held: false });
       }
-      if (event.currentTarget.matches(":focus-visible")) {
+      if (byKeys(event)) {
         field.current?.focus();
       }
     },
@@ -599,10 +592,10 @@ export const Finder = ({
   );
   const { anew } = results;
   const retried = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       anew();
       // Gone once it is pressed, as what clears the filters is.
-      if (event.currentTarget.matches(":focus-visible")) {
+      if (byKeys(event)) {
         field.current?.focus();
       }
     },
@@ -613,8 +606,8 @@ export const Finder = ({
   }, []);
   // A search made before is made again, and a term pressed in the help is added to what is typed; either way the field has the focus, to go on typing or down to the cards.
   const again = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      setText(event.currentTarget.dataset["search"] ?? "");
+    (event: PressEvent) => {
+      setText(dataOf(event, "search") ?? "");
       field.current?.focus();
     },
     [field]
@@ -658,8 +651,8 @@ export const Finder = ({
     [field]
   );
   const offered = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      finish(event.currentTarget.dataset["search"] ?? "");
+    (event: PressEvent) => {
+      finish(dataOf(event, "search") ?? "");
     },
     [finish]
   );
@@ -965,16 +958,15 @@ export const Finder = ({
             />
             {/* The field's own, in every browser: one draws none of its own, and the others draw theirs too small for a finger. It is not a stop for the Tab key, as theirs is not: the keys have Escape. */}
             {text === "" ? null : (
-              <button
-                type="button"
-                className={styles.empty}
-                tabIndex={-1}
+              <Button
+                className={`${styles.empty} tip end`}
+                excludeFromTabOrder
                 aria-label="Clear the search"
-                title="Clear the search"
-                onClick={emptied}
+                data-tip="Clear the search"
+                onPress={emptied}
               >
                 <X aria-hidden />
-              </button>
+              </Button>
             )}
           </div>
           {/* Said to whoever has the page read to them, from an element that is always here: one that arrived with its words in it would not be read. */}
@@ -990,33 +982,38 @@ export const Finder = ({
               aria-label="Ways to finish the search"
             >
               {offers.map(({ text: whole, term, says }, at) => (
-                <button
+                <Button
                   key={term}
-                  type="button"
-                  tabIndex={-1}
+                  excludeFromTabOrder
                   data-search={whole}
-                  title={says}
-                  onMouseDown={kept}
-                  onClick={offered}
+                  // The first says what it makes in words beside it. The others say it to a pointer that rests on them, and in their name to whoever has the page read to them.
+                  {...(at === 0
+                    ? {}
+                    : {
+                        className: "tip",
+                        "data-tip": says,
+                        "aria-label": `${term}: ${says}`
+                      })}
+                  preventFocusOnPress
+                  onPress={offered}
                 >
                   {at === 0 ? <kbd aria-label="Right arrow">→</kbd> : null}
                   <code>{term}</code>
                   {at === 0 ? <span>{says}</span> : null}
-                </button>
+                </Button>
               ))}
             </fieldset>
           ) : null}
-          <button
-            type="button"
-            className={styles.more}
+          <Button
+            className={styles.more ?? ""}
             aria-expanded={open}
             aria-controls="search-filters"
-            onClick={shown}
+            onPress={shown}
           >
             <SlidersHorizontal aria-hidden />
             Filters
             {narrowed > 0 ? <b>{narrowed}</b> : null}
-          </button>
+          </Button>
           <button
             type="button"
             className={styles.help}
@@ -1037,19 +1034,18 @@ export const Finder = ({
             className={styles.colours}
           >
             {COLOURS.map((colour) => (
-              <button
+              <Button
                 key={colour}
-                type="button"
-                className={styles.colour}
+                className={`${styles.colour} tip`}
                 data-colour={colour}
                 aria-pressed={filters.colours.includes(colour)}
                 aria-label={COLOUR_NAMES[colour]}
-                title={COLOUR_NAMES[colour]}
-                disabled={search === null}
-                onClick={coloured}
+                data-tip={COLOUR_NAMES[colour]}
+                isDisabled={search === null}
+                onPress={coloured}
               >
                 <Mana symbol={`{${colour}}`} cost />
-              </button>
+              </Button>
             ))}
           </fieldset>
           <select
@@ -1113,22 +1109,22 @@ export const Finder = ({
               ))}
             </select>
             {/* Which way that order runs, which its name does not say, and what turns it round. Said in words where there is room for them, and to whoever rests on it or hears it where there is not. */}
-            <button
-              type="button"
-              className={styles.way}
+            <Button
+              className={`${styles.way} tip`}
               aria-label="Reverse the order"
               aria-pressed={turnedTo(sortShown, falls)}
-              title={wayOf(sortShown, falls)}
-              disabled={search === null}
-              onClick={turned}
+              aria-describedby="search-way"
+              data-tip={wayOf(sortShown, falls)}
+              isDisabled={search === null}
+              onPress={turned}
             >
               {falls ? (
                 <ArrowDownWideNarrow aria-hidden />
               ) : (
                 <ArrowDownNarrowWide aria-hidden />
               )}
-              <span>{wayOf(sortShown, falls)}</span>
-            </button>
+              <span id="search-way">{wayOf(sortShown, falls)}</span>
+            </Button>
           </span>
         </div>
         <p className={styles.told}>
@@ -1189,43 +1185,42 @@ export const Finder = ({
             </output>
             {/* The same search once more: the field has not changed, and so asks nothing again of itself. */}
             {results.status === "failed" ? (
-              <button type="button" className={styles.clear} onClick={retried}>
+              <Button className={styles.clear ?? ""} onPress={retried}>
                 Try again
-              </button>
+              </Button>
             ) : null}
             {/* Only of something typed: with nothing typed they are every plane and scheme there is, which nobody asked after. */}
             {results.status === "found" && results.apart > 0 && query !== "" ? (
-              <button type="button" className={styles.clear} onClick={extras}>
+              <Button className={styles.clear ?? ""} onPress={extras}>
                 {`Show ${count.format(results.apart)} more that no deck holds (planes, schemes and the like)`}
-              </button>
+              </Button>
             ) : null}
             {results.status === "found" && better !== undefined ? (
-              <button
-                type="button"
-                className={styles.clear}
+              <Button
+                className={styles.clear ?? ""}
                 data-search={better}
-                onClick={again}
+                onPress={again}
               >
                 Search for that
-              </button>
+              </Button>
             ) : null}
             {/* Beside the sentence that says what the filters are, and not among them: one more thing in their line is a second line of them on a laptop, taken from the cards. Where they found nothing, it says what pressing it is for. */}
             {narrowed > 0 || (nothing && format !== "" && !apart) ? (
-              <button type="button" className={styles.clear} onClick={cleared}>
+              <Button className={styles.clear ?? ""} onPress={cleared}>
                 {nothing
                   ? narrowed > 0
                     ? "Search without the filters"
                     : "Search every format"
                   : "Clear filters"}
-              </button>
+              </Button>
             ) : null}
             {/* A search the deck has nothing for is as often one for a card to add to it. */}
             {results.among &&
             results.status === "found" &&
             results.total === 0 ? (
-              <button type="button" className={styles.clear} onClick={widened}>
+              <Button className={styles.clear ?? ""} onPress={widened}>
                 Search every card
-              </button>
+              </Button>
             ) : null}
           </span>
           {/* How the cards found are shown is of the cards and not of what is searched for: at the end of the line that says how many there are, where a narrow window has it without opening the filters. */}
@@ -1263,15 +1258,15 @@ export const Finder = ({
             <ul aria-labelledby="search-recent">
               {recent.map((one) => (
                 <li key={one}>
-                  <button type="button" data-search={one} onClick={again}>
+                  <Button data-search={one} onPress={again}>
                     {one}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
-            <button type="button" className={styles.clear} onClick={forgotten}>
+            <Button className={styles.clear ?? ""} onPress={forgotten}>
               Forget
-            </button>
+            </Button>
           </div>
         ) : null}
         <Syntax id="search-how" onPick={termed} />

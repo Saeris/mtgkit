@@ -176,7 +176,9 @@
     font-size: var(--text-xs);
     white-space: nowrap;
 
-    .ask:has(.field:focus) > & {
+    /* And while one of them is being pressed: the press takes the focus from the field for the moment it takes React Aria to give it back, and an offer that went away in that moment would not be pressed. */
+    .ask:has(.field:focus) > &,
+    &:active {
       display: flex;
     }
 
@@ -205,6 +207,22 @@
 
       @media (pointer: coarse) {
         min-block-size: 2.5rem;
+      }
+    }
+
+    /* What an offer makes, said to a pointer that rests on it (`tip`). The line scrolls where its offers do not fit, and what scrolls cuts off whatever reaches out of it: where the browser can place the words by the offer from outside the line, they are placed so. */
+    @supports (anchor-scope: --offer) {
+      > :global(.tip) {
+        anchor-name: --offer;
+        anchor-scope: --offer;
+      }
+
+      > :global(.tip)::after {
+        position: fixed;
+        position-anchor: --offer;
+        position-area: block-end span-inline-end;
+        inset: auto;
+        margin-block-start: var(--space-xs);
       }
     }
 

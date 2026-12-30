@@ -15,18 +15,21 @@ import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Info, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Button,
   GridList,
   GridListHeader,
   GridListItem,
   GridListSection,
   Menu,
   MenuItem,
-  type Key
+  type Key,
+  type PressEvent
 } from "react-aria-components";
 import { Ends } from "../../src/ends.tsx";
 import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import { aboutOf } from "../../src/format-about.ts";
 import type { Check, Declared, Fault, Legality } from "../../src/legality.ts";
+import { byKeys, dataOf } from "../../src/pressed.ts";
 import { useBroken } from "./_broken";
 import { Credit } from "./_credit";
 import { Report } from "./_report";
@@ -77,22 +80,21 @@ const Column = ({
   colour?: string;
   value?: number;
   says?: string;
-  onPress?: React.MouseEventHandler<HTMLButtonElement>;
+  onPress?: (event: PressEvent) => void;
   children: React.ReactNode;
 }): React.ReactNode =>
   onPress === undefined ? (
     children
   ) : (
-    <button
-      type="button"
-      className={styles.press}
+    <Button
+      className={styles.press ?? ""}
       data-colour={colour}
       data-value={value}
-      aria-label={says}
-      onClick={onPress}
+      {...(says === undefined ? {} : { "aria-label": says })}
+      onPress={onPress}
     >
       {children}
-    </button>
+    </Button>
   );
 
 /** Text with the symbols in it drawn: `{T}: Add {G}.` */
@@ -218,9 +220,9 @@ export const Oracle = ({
             )
           )}
           {sides.length > 1 ? (
-            <button type="button" className={styles.turn} onClick={turn}>
+            <Button className={styles.turn ?? ""} onPress={turn}>
               Turn over
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -751,31 +753,29 @@ const Entry = ({
     <>
       {edit ? (
         <span className={styles.stepper} onPointerDown={hush}>
-          <button
-            type="button"
-            className={styles.tool}
+          <Button
+            className={styles.tool ?? ""}
             data-act="less"
-            tabIndex={held}
+            excludeFromTabOrder
             aria-label={
               row.quantity === 1
                 ? `Take ${row.name} out`
                 : `One ${row.name} fewer`
             }
-            onClick={less}
+            onPress={less}
           >
             <Minus aria-hidden />
-          </button>
+          </Button>
           <span className={styles.quantity}>{row.quantity}</span>
-          <button
-            type="button"
-            className={styles.tool}
+          <Button
+            className={styles.tool ?? ""}
             data-act="more"
-            tabIndex={held}
+            excludeFromTabOrder
             aria-label={`One more ${row.name}`}
-            onClick={more}
+            onPress={more}
           >
             <Plus aria-hidden />
-          </button>
+          </Button>
         </span>
       ) : (
         <span className={styles.quantity}>{row.quantity}</span>
@@ -886,12 +886,14 @@ export const Deck = ({
   /** On the deck's editing page, what its rows can do to it. */
   editor?: Editor;
   /** On the deck's editing page, searches the cards for what a figure of the deck's leads to, from what was pressed: a colour's sources are then a press that looks for lands that make it, and a column of the curve one that shows the deck's cards it counts, which are searched for among the deck's own (`held`). */
-  find?: (search: string, pressed: HTMLElement, held?: boolean) => void;
+  find?: (search: string, keyed: boolean, held?: boolean) => void;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
   // The row whose card is being moved, on the deck's editing page: the one whose button opened the boards.
   const [moving, setMoving] = useState<{ board: string; nth: number }>();
-  const offer = suggest?.pick;
+  const offer = useCallback(() => {
+    suggest?.pick();
+  }, [suggest]);
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     if (isGrouping(event.target.value)) {
       setGrouping(event.target.value);
@@ -969,33 +971,22 @@ export const Deck = ({
   }, [sources, balance]);
   // A colour the chart shows to be short is one to find lands for: its bar is the way to that search.
   const seek = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      find?.(
-        landsFor(event.currentTarget.dataset["colour"] ?? "", colours),
-        event.currentTarget
-      );
+    (event: PressEvent) => {
+      find?.(landsFor(dataOf(event, "colour") ?? "", colours), byKeys(event));
     },
     [find, colours]
   );
   // A colour's column is the deck's own cards of that colour: its bar is the way to them.
   const shade = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      find?.(
-        spellsOf(event.currentTarget.dataset["colour"] ?? ""),
-        event.currentTarget,
-        true
-      );
+    (event: PressEvent) => {
+      find?.(spellsOf(dataOf(event, "colour") ?? ""), byKeys(event), true);
     },
     [find]
   );
   // A column of the curve is the deck's own cards of one mana value: its bar is the way to them.
   const show = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      find?.(
-        spellsAt(Number(event.currentTarget.dataset["value"])),
-        event.currentTarget,
-        true
-      );
+    (event: PressEvent) => {
+      find?.(spellsAt(Number(dataOf(event, "value"))), byKeys(event), true);
     },
     [find]
   );
@@ -1255,9 +1246,9 @@ export const Deck = ({
         {editor && suggest ? (
           <p className={styles.check}>
             <span>No format chosen</span>
-            <button type="button" className={styles.why} onClick={offer}>
+            <Button className={styles.why ?? ""} onPress={offer}>
               Build for {suggest.name}
-            </button>
+            </Button>
           </p>
         ) : null}
       </div>

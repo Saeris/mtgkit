@@ -11,8 +11,10 @@ import {
   useRef,
   useState
 } from "react";
+import { Button, type PressEvent } from "react-aria-components";
 import { bodyOf } from "../../src/asking.ts";
 import { askNames, stopNames } from "../../src/naming.ts";
+import { dataOf } from "../../src/pressed.ts";
 import {
   doubts,
   nameIn,
@@ -202,9 +204,9 @@ export const ArenaField = ({
   );
   // Puts the person at the problem's line in their text, selected, ready to be typed over.
   const go = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       const area = field.current;
-      const line = Number(event.currentTarget.dataset["line"]);
+      const line = Number(dataOf(event, "line"));
       if (!area) {
         return;
       }
@@ -218,10 +220,10 @@ export const ArenaField = ({
   );
   // Writes the card chosen for a line in place of the name the line has, and nothing else of it: its count, and its set and number if it has them, stay. Written as typing would write it, so that undoing takes it back, and the person is left in the field, after the name.
   const choose = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       const area = field.current;
-      const line = Number(event.currentTarget.dataset["line"]);
-      const name = event.currentTarget.dataset["name"] ?? "";
+      const line = Number(dataOf(event, "line"));
+      const name = dataOf(event, "name") ?? "";
       if (!area) {
         return;
       }
@@ -296,28 +298,27 @@ export const ArenaField = ({
                 key={`${found.line} ${found.code}`}
                 data-severity={found.severity}
               >
-                <button type="button" data-line={found.line} onClick={go}>
+                <Button data-line={found.line} onPress={go}>
                   <strong>
                     {found.severity === "error" ? "Error" : "Warning"}
                   </strong>{" "}
                   {found.message}
-                </button>
+                </Button>
                 {"candidates" in found && found.candidates.length > 0 ? (
                   <fieldset
                     className={styles.choices}
                     aria-label={`Cards line ${found.line} could name`}
                   >
                     {found.candidates.map((name) => (
-                      <button
+                      <Button
                         key={name}
-                        type="button"
                         className="button quiet"
                         data-line={found.line}
                         data-name={name}
-                        onClick={choose}
+                        onPress={choose}
                       >
                         {name}
-                      </button>
+                      </Button>
                     ))}
                     {found.more > 0 ? (
                       <span className={styles.more}>

@@ -67,9 +67,9 @@ const SignIn = (): React.JSX.Element => {
             autoCorrect="off"
             spellCheck={false}
           />
-          <button type="submit" className="button">
+          <Button type="submit" className="button">
             Sign in
-          </button>
+          </Button>
         </div>
         <p className="muted">
           You sign in on your own account’s server, never here. This app asks

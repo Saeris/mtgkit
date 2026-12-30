@@ -267,33 +267,30 @@ export const Hands = ({
               </GridList>
               <div className={styles.dealt}>
                 <output>{saidOf(sample, pile)}</output>
-                <button
-                  type="button"
+                <Button
                   className="button"
-                  onClick={again}
+                  onPress={again}
                   // oxlint-disable-next-line jsx-a11y/no-autofocus -- the next hand is what Enter is for, the moment this one has been looked at.
                   autoFocus
                 >
                   New hand
-                </button>
+                </Button>
                 {/* Not disabled when there is no hand left to take or no card left to draw, which would take the keys off the button whose last press that was: each says it cannot be pressed, and a press of it does nothing (src/hands.ts). */}
-                <button
-                  type="button"
+                <Button
                   className="button quiet"
-                  aria-disabled={canMulligan(sample) ? undefined : true}
-                  onClick={mulligan}
+                  aria-disabled={!canMulligan(sample)}
+                  onPress={mulligan}
                 >
                   Mulligan
-                </button>
-                <button
+                </Button>
+                <Button
                   ref={next}
-                  type="button"
                   className="button quiet"
-                  aria-disabled={canDraw(sample) ? undefined : true}
-                  onClick={draw}
+                  aria-disabled={!canDraw(sample)}
+                  onPress={draw}
                 >
                   Draw a card
-                </button>
+                </Button>
               </div>
               <section className={styles.odds} aria-labelledby="hands-odds">
                 <h3 id="hands-odds">The odds</h3>

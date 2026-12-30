@@ -279,6 +279,18 @@
     transition: none;
   }
 
+  /* A control inside what opened still says what it is: the words are of it, and not under what opened. */
+  :popover-open .tip:is(:focus-visible, [data-focus-visible])::after {
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :popover-open .tip:hover::after {
+      opacity: 1;
+      transition: opacity 120ms ease-out 350ms;
+    }
+  }
+
   /* Whose art it is, behind a brush in the art's corner (pages/decks/_credit.tsx): small, and dark enough to be made out on any art. A finger has more to press than is drawn. */
   .credit {
     display: grid;

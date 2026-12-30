@@ -4,6 +4,7 @@ import { useHotkey } from "@tanstack/react-hotkeys";
 import { useRouter } from "@void/react";
 import { Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "react-aria-components";
 import {
   addressOf,
   COLOURS,
@@ -164,14 +165,13 @@ export const Browse = ({
             onChange={type}
           />
           {typed === "" ? null : (
-            <button
-              type="button"
-              className={styles.empty}
+            <Button
+              className={styles.empty ?? ""}
               aria-label="Clear the search"
-              onClick={empty}
+              onPress={empty}
             >
               <X aria-hidden />
-            </button>
+            </Button>
           )}
         </div>
         <div className={styles.filters}>
@@ -245,9 +245,9 @@ export const Browse = ({
           </div>
           {/* For a browser that runs no script, which the list does not answer until it is sent. */}
           <noscript>
-            <button type="submit" className="button quiet">
+            <Button type="submit" className="button quiet">
               Search
-            </button>
+            </Button>
           </noscript>
         </div>
       </form>
