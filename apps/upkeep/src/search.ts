@@ -1,5 +1,6 @@
-// The search file the card index keeps (@mtgkit/scrykit/dataset), a row a card in five parts, which the deck editor searches in the browser: every search as it is typed, with nothing asked of the Worker but the parts, once. A part is asked for by the SHA-256 of its bytes, so it is kept as the list of names is (src/names.ts): by the browser for good, and one a day's cards did not change is not fetched again; and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each. The rules text, and what fewer searches ask (power, keyword abilities, printings), are parts of their own that the page fetches only when a search reads them.
+// The search file the card index keeps (@mtgkit/scrykit/dataset), a row a card in five parts, which the deck editor and the page of every card (pages/cards/index.tsx) search in the browser: every search as it is typed, with nothing asked of the Worker but the parts, once. A part is asked for by the SHA-256 of its bytes, so it is kept as the list of names is (src/names.ts): by the browser for good, and one a day's cards did not change is not fetched again; and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each. The rules text, and what fewer searches ask (power, keyword abilities, printings), are parts of their own that the page fetches only when a search reads them.
 import { SEARCH_PARTS, type SearchPart } from "@mtgkit/scrykit/dataset";
+import * as v from "valibot";
 import type { Cards } from "./cards.ts";
 
 export const isSearchPart = (text: string): text is SearchPart =>
@@ -17,31 +18,74 @@ export type SearchPaths = Record<Exclude<SearchPart, "more">, string> & {
   more?: string;
 };
 
-/** Where the editor's page fetches each part of the live generation's search file, and how many cards it has. */
+/** Where a page fetches each part of the live generation's search file, and how many cards it has. */
 export interface SearchAddresses {
   cards: number;
   parts: SearchPaths;
 }
 
-/** The addresses of the live generation's search file, or nothing when the index cannot answer or its generation has none, and the page has no search. */
+const addresses = v.object({
+  cards: v.number(),
+  parts: v.object({
+    cards: v.string(),
+    ids: v.string(),
+    text: v.string(),
+    rank: v.string(),
+    more: v.optional(v.string())
+  })
+});
+
+/** For how long, in seconds, a data centre gives the addresses it last read without reading them again. The page that searches the cards is anyone's to open (pages/cards/index.server.ts), and finding the live generation is two reads of R2: asked of the index at every visit, something that opened the page as often as the Worker's 100,000 requests a day allow would spend 200,000 of the day's 290,322 reads (src/budgets.ts) on it, and leave the decks' pages without their pictures. Kept this long, it is two reads every five minutes in each data centre, however many open it. A generation published meanwhile is found that much later, which costs nothing: the parts of the one before are kept by the index and by the data centre, and are still the cards of at most a day ago. */
+export const ADDRESSES_KEPT = 300;
+
+/** What keeps the addresses, which is the Cache API's cache where the Worker runs. */
+export type AddressesKept = Pick<Cache, "match" | "put">;
+
+/**
+ * The addresses of the live generation's search file, or nothing when the index cannot answer or its generation has none, and the page has no search. From this data centre's copy where it has one, and from the index otherwise (charged), then kept there for `ADDRESSES_KEPT`. That there are none is not kept: the index is asked again at the next visit, which reads nothing where it cannot answer.
+ * @param at an address of this app, whose origin the copy is kept under.
+ */
 export const searchAddresses = async (
-  cards: Cards
+  cards: Pick<Cards, "search">,
+  at: URL,
+  kept?: AddressesKept
 ): Promise<SearchAddresses | undefined> => {
-  const live = await cards.search();
-  return live === undefined
-    ? undefined
-    : {
-        cards: live.cards,
-        parts: {
-          cards: searchPath("cards", live.parts.cards.sha256),
-          ids: searchPath("ids", live.parts.ids.sha256),
-          text: searchPath("text", live.parts.text.sha256),
-          rank: searchPath("rank", live.parts.rank.sha256),
-          ...(live.parts.more === undefined
-            ? {}
-            : { more: searchPath("more", live.parts.more.sha256) })
-        }
+  const cache = kept ?? (await caches.open("card-search"));
+  const key = new URL("/cards/search/live", at);
+  const had = await cache.match(key);
+  if (had) {
+    const read = v.safeParse(addresses, await had.json());
+    if (read.success) {
+      const { more, ...parts } = read.output.parts;
+      return {
+        cards: read.output.cards,
+        parts: { ...parts, ...(more === undefined ? {} : { more }) }
       };
+    }
+  }
+  const live = await cards.search();
+  if (live === undefined) {
+    return undefined;
+  }
+  const found: SearchAddresses = {
+    cards: live.cards,
+    parts: {
+      cards: searchPath("cards", live.parts.cards.sha256),
+      ids: searchPath("ids", live.parts.ids.sha256),
+      text: searchPath("text", live.parts.text.sha256),
+      rank: searchPath("rank", live.parts.rank.sha256),
+      ...(live.parts.more === undefined
+        ? {}
+        : { more: searchPath("more", live.parts.more.sha256) })
+    }
+  };
+  await cache.put(
+    key,
+    Response.json(found, {
+      headers: { "Cache-Control": `max-age=${ADDRESSES_KEPT}` }
+    })
+  );
+  return found;
 };
 
 /** How a part is answered for: kept for good by whoever has it, as its address names its bytes. The ids are bytes; the rest is text, said to be plain so that Cloudflare compresses it on its way. */
