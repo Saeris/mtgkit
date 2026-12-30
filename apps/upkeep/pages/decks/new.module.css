@@ -114,7 +114,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
 
   /* Each problem is a button that goes to its line. */
@@ -154,12 +154,12 @@
   /* Beside the buttons, on their line. */
   .more {
     align-self: center;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
 
   .said {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
   }
 
   .actions {

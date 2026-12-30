@@ -26,7 +26,7 @@
   background: var(--keys-surface);
   color: var(--keys-fg);
   font-family: inherit;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   text-align: center;
 }
 
@@ -44,7 +44,7 @@
   background: var(--keys-surface);
   color: var(--keys-fg);
   box-shadow: 0 -10px 32px oklch(0 0 none / 0.22);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   overflow: clip;
 
   &:popover-open {
@@ -70,13 +70,13 @@
   h2 {
     margin: 0;
     margin-inline-end: auto;
-    font-size: 1rem;
+    font-size: var(--text-md);
   }
 
   h3 {
     margin: 0 0 0.25rem;
     color: var(--keys-muted);
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -158,13 +158,13 @@
     min-block-size: 1.6rem;
     padding-inline: 0.4rem;
     color: var(--keys-muted);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 
   [role="alert"] {
     grid-column: 1 / -1;
     color: var(--keys-muted);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
 
   em {
@@ -174,6 +174,7 @@
 
 [data-shortcuts] small {
   flex: 1 1 100%;
+  font-size: var(--text-xs);
   color: var(--keys-muted);
 }
 
@@ -201,7 +202,7 @@
   inline-size: min(40rem, 100% - 1.5rem);
   max-block-size: min(32rem, 100dvh - 2 * min(6rem, 12dvh));
   color: var(--keys-fg);
-  font-size: 0.9375rem;
+  font-size: var(--text-md);
 
   /* Small enough for the keyboard of a phone to leave what was found in sight. */
   @media (width < 40rem) {
@@ -258,7 +259,7 @@
     border-block-end: 1px solid
       color-mix(in oklch, var(--keys-border) 55%, transparent);
     color: var(--keys-muted);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 
     &:empty {
       display: none;
@@ -292,7 +293,7 @@
   [role="presentation"] {
     padding: 0.35rem 0.65rem 0.2rem;
     color: var(--keys-muted);
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -334,7 +335,7 @@
       flex: 1 1 0;
       min-inline-size: 0;
       color: var(--keys-muted);
-      font-size: 0.8rem;
+      font-size: var(--text-xs);
       overflow: clip;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -398,7 +399,7 @@
     border-block-start: 1px solid
       color-mix(in oklch, var(--keys-border) 55%, transparent);
     color: var(--keys-muted);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     list-style: none;
 
     > li {

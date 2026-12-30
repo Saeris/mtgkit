@@ -10,7 +10,7 @@
     border-radius: var(--radius);
     background: none;
     color: inherit;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
     cursor: pointer;
 
     &:active {
@@ -31,7 +31,7 @@
     position: relative;
     display: inline-flex;
     color: var(--star);
-    font-size: 1rem;
+    font-size: var(--text-md);
 
     & svg {
       flex: none;
@@ -106,7 +106,7 @@
     justify-content: space-between;
     margin-block-start: -0.35rem;
     color: var(--fg-muted);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
   }
 
   .give {

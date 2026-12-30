@@ -9,7 +9,7 @@
     flex: 1 1 100%;
     gap: 0.6rem;
     min-inline-size: 0;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
 
     /* As a chart's caption is (deck.module.css), with the way to how it is worked out at the line's other end. */
     > header {
@@ -24,7 +24,7 @@
     > header > p {
       color: var(--fg-muted);
       font: inherit;
-      font-size: 0.7rem;
+      font-size: var(--text-xs);
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
@@ -61,7 +61,7 @@
 
     & text {
       fill: var(--fg);
-      font-size: 1.05rem;
+      font-size: var(--text-md);
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       text-anchor: middle;
@@ -106,7 +106,7 @@
       padding: 0.35rem 0.4rem;
       border-radius: var(--radius);
       color: var(--fg-muted);
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
       text-decoration: none;
 
       &:focus-visible {
@@ -143,12 +143,12 @@
     }
 
     & b {
-      font-size: 1.15rem;
+      font-size: var(--text-lg);
       line-height: 1.2;
 
       & span {
         color: var(--fg-muted);
-        font-size: 0.8rem;
+        font-size: var(--text-xs);
         font-weight: 400;
       }
     }
@@ -222,7 +222,7 @@
 
   .band {
     margin-inline-start: auto;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
 
@@ -241,18 +241,13 @@
     }
   }
 
-  /* What would put a check right, under what was found: set apart by a line at its start, in the colour of nothing in particular, since the mark beside the check has already said how it came out. */
+  /* What would put a check right, under what was found and quieter than it, with its name in the colour of what was found: the mark beside the check has already said how it came out, so nothing here is drawn to say it again. */
   .fix {
     margin-block-start: 0.25rem;
-    padding-inline-start: 0.6rem;
-    border-inline-start: 2px solid var(--border-strong);
     color: var(--fg-muted);
 
     & b {
       color: var(--fg);
-      font-size: 0.7rem;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
     }
   }
 
