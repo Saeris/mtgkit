@@ -82,6 +82,7 @@ import {
   sketchOf
 } from "../../../../src/finding.ts";
 import { byKeys, dataOf } from "../../../../src/pressed.ts";
+import { shutJustNow, useOpened } from "../../../../src/opened.ts";
 import { readingOf } from "../../../../src/reading.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions } from "../../../../src/unknown.ts";
@@ -927,9 +928,7 @@ const Editor = ({
   ] = useActor(reader);
   const read = useCallback(
     (found: Found): void => {
-      // A card shut from inside it (its Close, or Escape after its buttons were pressed) sends the focus back to the picture it was first opened from, which the gallery takes for the next card to read: it is not, while the card is shut.
-      const shut = document.getElementById("reading");
-      if (shut !== null && !shut.matches(":popover-open")) {
+      if (shutJustNow("reading")) {
         return;
       }
       const have = had(found);
@@ -949,33 +948,11 @@ const Editor = ({
     },
     [cardOf, had, tellReader]
   );
-  // Shown once it is drawn, with the card it now is.
-  useEffect(() => {
-    const shown = document.getElementById("reading");
-    if (reading === undefined || !shown) {
-      return undefined;
-    }
-    if (!shown.matches(":popover-open")) {
-      shown.showPopover();
-    }
-    // Forgotten once it is shut, by Escape or a press anywhere else: the gallery reads whether a card is open from this.
-    const toggled = (event: Event): void => {
-      if (event instanceof ToggleEvent && event.newState === "closed") {
-        tellReader({ type: "shut" });
-        // The focus, where the browser sent it back into the gallery, goes to the card that was being read and not to the one reading began at.
-        const tiles = list.current;
-        if (tiles?.contains(document.activeElement) === true) {
-          tiles
-            .querySelector<HTMLElement>(`[data-row="${reading.found.row}"]`)
-            ?.focus();
-        }
-      }
-    };
-    shown.addEventListener("toggle", toggled);
-    return (): void => {
-      shown.removeEventListener("toggle", toggled);
-    };
-  }, [reading, tellReader]);
+  // Shown once it is drawn, with the card it now is, and forgotten once it is shut.
+  const shut = useCallback(() => {
+    tellReader({ type: "shut" });
+  }, [tellReader]);
+  useOpened("reading", reading, list, shut);
   const readingAs = useMemo(() => {
     if (reading === undefined) {
       return undefined;
@@ -1062,6 +1039,21 @@ const Editor = ({
     setShow("cards");
   }, []);
   useFinderKeys(field, list, showCards);
+  // What the search is given of the deck, the same from one drawing to the next while none of it changes.
+  const finderDeck = useMemo(
+    () => ({
+      format: builtFor,
+      onFormat: declare,
+      copies: held,
+      board,
+      other,
+      boards: BOARDS,
+      onAdd: add,
+      onRemove: remove,
+      onCount: setCopies
+    }),
+    [builtFor, declare, held, board, other, add, remove, setCopies]
+  );
   const showDeck = useCallback(() => {
     setShow("deck");
   }, []);
@@ -1518,16 +1510,8 @@ const Editor = ({
         <Finder
           search={search}
           filtersAt={filtersKey(did, rkey)}
-          format={builtFor}
-          onFormat={declare}
+          deck={finderDeck}
           searches={searches}
-          copies={held}
-          board={board}
-          other={other}
-          boards={BOARDS}
-          onAdd={add}
-          onRemove={remove}
-          onCount={setCopies}
           onRead={read}
           reading={reading?.found.row}
           field={field}

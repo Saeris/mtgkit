@@ -1,4 +1,4 @@
-// The cards a search finds, as their pictures, beside the deck they are added to: the search's field and its filters, and under them a gallery that fills what room there is and scrolls by itself, so that the deck beside it stays where it is. The search is the card index's own (@mtgkit/scrykit/dataset), run in a worker of the page (src/search.worker.ts) over a file the page fetches once, so every letter typed is answered here, with nothing asked of the server.
+// The cards a search finds, as their pictures: the search's field and its filters, and under them a gallery that fills what room there is and scrolls by itself. Beside a deck (its editor), a card found is added to it, and the deck stays where it is while the cards scroll; with no deck (pages/cards/index.tsx), a card found is opened to be read. The search is the card index's own (@mtgkit/scrykit/dataset), run in a worker of the page (src/search.worker.ts) over a file the page fetches once, so every letter typed is answered here, with nothing asked of the server.
 // The pictures are Scryfall's, loaded from Scryfall's own image host by the id of the printing that stands for each card: a search shows hundreds that nobody adds, and the app's own copy of a picture (src/pictures.ts) is a write to R2 and bytes kept for good, which only a card on a deck's page is worth.
 import {
   formatName,
@@ -120,6 +120,8 @@ const SLOW = 400;
 const NO_FORMATS: readonly string[] = [];
 const NO_OFFERS: readonly Completion[] = [];
 const NO_NAMES: readonly string[] = [];
+const NO_COPIES: ReadonlyMap<string, ReadonlyMap<string, number>> = new Map();
+const NO_BOARDS: ReadonlyArray<{ key: string; title: string }> = [];
 
 /** One answer of the worker's that has cards, with the search it answers. */
 type Page = Extract<Answered, { total: number }> & {
@@ -336,10 +338,8 @@ const said = (
     )
   ].join(" ");
 
-export interface FinderProps {
-  search: SearchAddresses | null;
-  /** Where the browser keeps this deck's filters (src/finding.ts). */
-  filtersAt: string;
+/** The deck the cards are found for: what the search reads of it, and what a card found does to it. */
+export interface FinderDeck {
   /** The format the deck is for, by Scryfall's key, or empty for none: the search is kept to it, and it is the deck's own and no filter, so choosing one changes the deck. */
   format: string;
   onFormat: (format: string) => void;
@@ -353,6 +353,18 @@ export interface FinderProps {
   onRemove: (card: Found, board: string) => void;
   /** Leaves the board with that many of the card. */
   onCount: (card: Found, board: string, count: number) => void;
+}
+
+export interface FinderProps {
+  search: SearchAddresses | null;
+  /** Where the browser keeps this search's filters (src/finding.ts): a deck's own, for each deck. */
+  filtersAt: string;
+  /** The deck the cards are found for. Without one they are only looked at: a press on a card opens it to be read, the format is a filter as the others are, and nothing is said of copies or boards. */
+  deck?: FinderDeck;
+  /** What the field holds as the page opens, where the page was asked for with a search. */
+  asked?: string;
+  /** Told each search as it is made, once the typing pauses: what a page keeps in its address. */
+  onAsked?: (query: string) => void;
   /** Opens the card to be read, placed by its picture. */
   onRead: (card: Found) => void;
   /** The card being read, whose picture the opened card is placed by. */
@@ -371,15 +383,9 @@ export interface FinderProps {
 export const Finder = ({
   search,
   filtersAt,
-  format,
-  onFormat,
-  copies,
-  board,
-  other,
-  boards,
-  onAdd,
-  onRemove,
-  onCount,
+  deck,
+  asked: opening = "",
+  onAsked,
   onRead,
   reading,
   searches,
@@ -387,7 +393,13 @@ export const Finder = ({
   list,
   reveal
 }: FinderProps): React.JSX.Element => {
-  const [text, setText] = useState("");
+  const {
+    copies = NO_COPIES,
+    board = "",
+    other = "",
+    boards = NO_BOARDS
+  } = deck ?? {};
+  const [text, setText] = useState(opening);
   // What was typed in the field before the page's script took over, which the server drew the field for: React leaves it in the field and says nothing of it, and the next time the field is drawn it would be emptied. Taken as typed, once, before anything is drawn again.
   useLayoutEffect(() => {
     const early = field.current?.value ?? "";
@@ -397,6 +409,8 @@ export const Finder = ({
   }, [field]);
   // The filters are the deck's, kept by the browser: a deck is built in its colours from one sitting to the next. The searches a card was found by are kept for every deck.
   const [filters, keepFilters] = useKept(filtersAt, readFilters);
+  // The format the search is kept to: the deck's own, or with no deck the one chosen among the filters.
+  const format = deck?.format ?? filters.format;
   const [recent, keepRecent] = useKept(RECENT_KEY, readRecent);
   // As their pictures, or as a list: how a person likes to look, whichever deck it is for.
   const [shownAs, keepShown] = useKept(SHOWN_KEY, readShown);
@@ -404,6 +418,9 @@ export const Finder = ({
   const [open, setOpen] = useState(false);
   // Searched once the typing pauses: each search is a few milliseconds, and a gallery redrawn for every letter is what would be seen.
   const query = useSettled(text, 120).trim();
+  useEffect(() => {
+    onAsked?.(query);
+  }, [onAsked, query]);
   // The search the deck's format was set aside for, as it was typed: the format is the deck's and no filter to clear, and a search it leaves nothing of (a card the format has banned, looked up to be read) would otherwise have no way on but to say the deck is for no format. It is back with the next search typed.
   const [beyond, setBeyond] = useState<string>();
   const apart = format !== "" && beyond === query;
@@ -412,7 +429,7 @@ export const Finder = ({
     [filters, format, apart]
   );
   // The deck's format is not among the filters counted, since clearing them leaves it.
-  const narrowed = narrowing({ ...filters, format: "" });
+  const narrowed = narrowing(deck ? { ...filters, format: "" } : filters);
   // Among the deck's cards, the names the search is kept to: the deck's, and those it had since its cards were first shown, so that a card whose last copy is taken away stays where the keys are on it, to be added again, and is not gone from under them.
   const [since, setSince] = useState(NO_NAMES);
   // Whether the deck's own cards are looked through because a search from elsewhere asked for them, as a column of the deck's curve does, and not because the person chose it: that is a look at the column, and emptying its search is the way back from it. It is of the page as it is open, and not one of the deck's filters: those the browser keeps and every tab shares, and a look kept would still be on at the next visit, with no column's search in the field to empty.
@@ -421,7 +438,7 @@ export const Finder = ({
   if (looking && text.trim() === "") {
     setLooking(false);
   }
-  const deckOnly = filters.held || looking;
+  const deckOnly = deck !== undefined && (filters.held || looking);
   const names = useMemo(
     () =>
       deckOnly
@@ -482,7 +499,11 @@ export const Finder = ({
       } else if (name === "shown") {
         keepShown(value === "list" ? "list" : "pictures");
       } else if (name === "format") {
-        onFormat(value);
+        if (deck) {
+          deck.onFormat(value);
+        } else {
+          keepFilters({ ...filters, format: value });
+        }
       } else if (name === "type" || name === "game") {
         keepFilters({ ...filters, [name]: value });
       } else if (name === "among") {
@@ -491,7 +512,7 @@ export const Finder = ({
         keepFilters({ ...filters, held: value === "deck" });
       }
     },
-    [filters, keepFilters, keepShown, onFormat]
+    [filters, keepFilters, keepShown, deck]
   );
   // The order the cards are in, turned round. What the search types of its order is taken out as it is when an order is chosen, and the order it typed is kept as the one chosen: turning round is not choosing another.
   const turned = useCallback(() => {
@@ -521,13 +542,18 @@ export const Finder = ({
   });
   // Whether the keys were on a card when the cards shown were changed for others.
   const onCard = useRef(false);
-  useHotkey(appHotkeys["cards.held"], () => {
-    onCard.current = list.current?.contains(document.activeElement) ?? false;
-    reveal?.();
-    // The other of what is shown, which a look is part of, and the person's own choice from here on.
-    setLooking(false);
-    keepFilters({ ...filters, held: !deckOnly });
-  });
+  useHotkey(
+    appHotkeys["cards.held"],
+    () => {
+      onCard.current = list.current?.contains(document.activeElement) ?? false;
+      reveal?.();
+      // The other of what is shown, which a look is part of, and the person's own choice from here on.
+      setLooking(false);
+      keepFilters({ ...filters, held: !deckOnly });
+    },
+    // There are a deck's cards to show only where there is a deck.
+    { enabled: deck !== undefined }
+  );
   // Once the other cards are shown, the keys are on a card still: the one they were on where it is among them, and the first of them where it is not, since a card no longer drawn leaves the keys on nothing. On nothing is where they are put from: the answer comes a moment after the key, and whoever has gone to the search's field or to the deck in that moment keeps the keys there, where taken to a card they would make the next letter typed one of a card's own keys.
   useEffect(() => {
     if (onCard.current && results.among === deckOnly) {
@@ -744,12 +770,17 @@ export const Finder = ({
     (row: Key) => {
       const card = byRow.get(String(row));
       if (card !== undefined) {
-        onAdd(card, shifted.current ? other : board);
+        // With no deck to add it to, a card pressed is opened to be read: the search found what was looked for either way.
+        if (deck) {
+          deck.onAdd(card, shifted.current ? other : board);
+        } else {
+          onRead(card);
+        }
         noted();
       }
       shifted.current = false;
     },
-    [byRow, onAdd, board, other, noted]
+    [byRow, deck, onRead, board, other, noted]
   );
   // One listener for the two small buttons of every card, which take one away and open it.
   const tooled = useCallback(
@@ -759,12 +790,12 @@ export const Finder = ({
         return;
       }
       if (event.target.matches('[data-act="less"]')) {
-        onRemove(card, board);
+        deck?.onRemove(card, board);
       } else {
         onRead(card);
       }
     },
-    [cardAt, onRemove, onRead, board]
+    [cardAt, deck, onRead, board]
   );
 
   // A list has no pictures, so the card of the row a mouse rests on, or the arrows came to, is shown beside it: its picture, which is all a card says. Which row that is, for each of the two; the mouse's is the one shown when both have one.
@@ -841,45 +872,50 @@ export const Finder = ({
   );
   useHotkeys(
     [
-      {
-        hotkey: appHotkeys["card.add"],
-        callback: (): void => {
-          const card = focused();
-          if (card) {
-            onAdd(card, board);
-            noted();
-          }
-        }
-      },
-      {
-        hotkey: appHotkeys["card.add.other"],
-        callback: (): void => {
-          const card = focused();
-          if (card) {
-            onAdd(card, other);
-            noted();
-          }
-        }
-      },
-      {
-        hotkey: appHotkeys["card.remove"],
-        callback: (): void => {
-          const card = focused();
-          if (card) {
-            onRemove(card, board);
-          }
-        }
-      },
-      {
-        hotkey: appHotkeys["card.count"],
-        callback: (event): void => {
-          const card = focused();
-          if (card) {
-            onCount(card, board, copiesAsked(event));
-            noted();
-          }
-        }
-      },
+      // What changes a deck, where there is one.
+      ...(deck
+        ? [
+            {
+              hotkey: appHotkeys["card.add"],
+              callback: (): void => {
+                const card = focused();
+                if (card) {
+                  deck.onAdd(card, board);
+                  noted();
+                }
+              }
+            },
+            {
+              hotkey: appHotkeys["card.add.other"],
+              callback: (): void => {
+                const card = focused();
+                if (card) {
+                  deck.onAdd(card, other);
+                  noted();
+                }
+              }
+            },
+            {
+              hotkey: appHotkeys["card.remove"],
+              callback: (): void => {
+                const card = focused();
+                if (card) {
+                  deck.onRemove(card, board);
+                }
+              }
+            },
+            {
+              hotkey: appHotkeys["card.count"],
+              callback: (event: KeyboardEvent): void => {
+                const card = focused();
+                if (card) {
+                  deck.onCount(card, board, copiesAsked(event));
+                  noted();
+                }
+              }
+            }
+          ]
+        : []),
       {
         hotkey: appHotkeys["card.inspect"],
         callback: (): void => {
@@ -1032,7 +1068,9 @@ export const Finder = ({
           data-open={open ? "" : undefined}
         >
           <fieldset
-            aria-label="Colours the deck may play"
+            aria-label={
+              deck ? "Colours the deck may play" : "Colours a deck may play"
+            }
             className={styles.colours}
           >
             {COLOURS.map((colour) => (
@@ -1133,7 +1171,11 @@ export const Finder = ({
           <span className={styles.found}>
             <output id="search-said" className={styles.said}>
               {results.status === "none" ? (
-                "There are no cards to search here just now. The deck can still be changed as text."
+                deck ? (
+                  "There are no cards to search here just now. The deck can still be changed as text."
+                ) : (
+                  "There are no cards to search here just now."
+                )
               ) : results.status === "failed" ? (
                 "The cards could not be loaded."
               ) : results.status === "searching" ? (
@@ -1228,17 +1270,19 @@ export const Finder = ({
           {/* How the cards found are shown is of the cards and not of what is searched for: at the end of the line that says how many there are, where a narrow window has it without opening the filters. */}
           <span className={styles.views}>
             {/* Which cards are looked through is beside how they are shown, and not among the filters: the deck as its pictures is a way of looking at the deck, which a narrow window has here without opening them. */}
-            <select
-              name="among"
-              className={`${styles.pick} ${styles.view}`}
-              aria-label="Search among"
-              disabled={search === null}
-              value={deckOnly ? "deck" : ""}
-              onChange={picked}
-            >
-              <option value="">Every card</option>
-              <option value="deck">In the deck</option>
-            </select>
+            {deck ? (
+              <select
+                name="among"
+                className={`${styles.pick} ${styles.view}`}
+                aria-label="Search among"
+                disabled={search === null}
+                value={deckOnly ? "deck" : ""}
+                onChange={picked}
+              >
+                <option value="">Every card</option>
+                <option value="deck">In the deck</option>
+              </select>
+            ) : null}
             <select
               name="shown"
               className={`${styles.pick} ${styles.view}`}
@@ -1343,26 +1387,29 @@ export const Finder = ({
                   {elsewhere > 0 ? <small>+{elsewhere}</small> : null}
                 </span>
               ) : null}
-              <span className={styles.tools}>
-                {here > 0 ? (
+              {/* Beside a deck, where a press on the card adds it: with none, the press itself opens the card. */}
+              {deck ? (
+                <span className={styles.tools}>
+                  {here > 0 ? (
+                    <Button
+                      data-act="less"
+                      excludeFromTabOrder
+                      aria-label={`Take one ${card.name} away`}
+                      onPress={tooled}
+                    >
+                      <Minus aria-hidden />
+                    </Button>
+                  ) : null}
                   <Button
-                    data-act="less"
+                    data-act="read"
                     excludeFromTabOrder
-                    aria-label={`Take one ${card.name} away`}
+                    aria-label={`Read ${card.name}`}
                     onPress={tooled}
                   >
-                    <Minus aria-hidden />
+                    <Info aria-hidden />
                   </Button>
-                ) : null}
-                <Button
-                  data-act="read"
-                  excludeFromTabOrder
-                  aria-label={`Read ${card.name}`}
-                  onPress={tooled}
-                >
-                  <Info aria-hidden />
-                </Button>
-              </span>
+                </span>
+              ) : null}
             </GridListItem>
           );
         })}
