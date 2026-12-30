@@ -1,0 +1,25 @@
+/* The page that searches every card: the search and the cards found, as the deck's editor has them (pages/decks/workspace.module.css), with the whole window to themselves. */
+@layer components {
+  .cards {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    min-block-size: 0;
+
+    /* The cards found take what the search over them leaves, and scroll by themselves. */
+    > section {
+      flex: 1 1 0;
+      padding-inline-end: 0;
+    }
+  }
+
+  /* Heard and not seen: the bar over the page marks which page this is, and a line for its name would be a row of cards fewer. */
+  .title {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

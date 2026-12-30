@@ -1,0 +1,4 @@
+# The page of one search of the cards is the page of every card over again, and there is no end of searches; the parts of the search file are megabytes that are no page. Neither is worth a visit from what reads the web, and each visit is one of the requests a day the app has.
+User-agent: *
+Disallow: /cards?
+Disallow: /cards/search/
