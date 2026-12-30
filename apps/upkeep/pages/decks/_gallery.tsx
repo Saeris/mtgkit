@@ -1015,6 +1015,8 @@ export const Finder = ({
             {narrowed > 0 ? <b>{narrowed}</b> : null}
           </Button>
           <button
+            // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+            tabIndex={0}
             type="button"
             className={styles.help}
             popoverTarget="search-how"

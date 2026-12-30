@@ -17,6 +17,8 @@ export const Credit = ({
   return (
     <>
       <button
+        // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+        tabIndex={0}
         type="button"
         className={`icon credit ${className ?? ""}`}
         aria-label={says}
