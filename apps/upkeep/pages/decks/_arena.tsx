@@ -1,6 +1,7 @@
 // A deck's list as Arena writes it, in a field that says what is wrong with it as it is typed: for an import, and for a deck's list edited as text.
 import { lint, parseLine, type Problem } from "@mtgkit/arena";
 import type { NameMatch } from "@mtgkit/scrykit/dataset";
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { getValidationErrors } from "@void/react";
 import {
   useCallback,
@@ -11,7 +12,7 @@ import {
   useState
 } from "react";
 import { bodyOf } from "../../src/asking.ts";
-import type { Answered, Asked } from "../../src/names.worker.ts";
+import { askNames, stopNames } from "../../src/naming.ts";
 import {
   doubts,
   nameIn,
@@ -45,67 +46,57 @@ const namesByName = (text: string): string[] => [
   )
 ];
 
+/** A name as it was written, and the card it is read as. */
+interface Named {
+  name: string;
+  match: NameMatch;
+}
+
+/** The answers that have come, by the name each is for. */
+const answersOf = (
+  results: Array<UseQueryResult<Named>>
+): ReadonlyMap<string, NameMatch> =>
+  new Map(
+    results.flatMap(({ data }) =>
+      data === undefined ? [] : [[data.name, data.match]]
+    )
+  );
+
 /**
- * Each line's name in `text`, matched against the name of every card, once a name, in a worker of its own (src/names.worker.ts), which fetches the list at `names` once a line names a card by its name alone: a name written as no card's is said as the text is typed, rather than once it is sent, and the typing is not held up for it. The answers are kept here, by name, so that a name is sent once however often the text changes around it, and they are said of the lines of the text as it is now, whatever text they were asked for. Without the list (the index has none, or it could not be fetched) or the worker (it could not start), nothing is said of names, and the server reads them as they are written.
+ * Each line's name in `text`, matched against the name of every card, once a name, in a worker of its own (src/names.worker.ts), which fetches the list at `names` once a line names a card by its name alone: a name written as no card's is said as the text is typed, rather than once it is sent, and the typing is not held up for it. Each name is a request of TanStack Query's, which keeps its answer for as long as the page is open, so that a name is asked once however often the text changes around it, and the answers are said of the lines of the text as it is now, whatever text they were asked for. Without the list (the index has none, or it could not be fetched) or the worker (it could not start), nothing is said of names, and the server reads them as they are written.
  */
 export const useNameAnswers = (
   names: string | null,
   text: string
 ): ((name: string) => NameMatch | undefined) => {
-  const [answers, setAnswers] = useState<ReadonlyMap<string, NameMatch>>(
-    () => new Map()
+  const wanted = useMemo(
+    () => (names === null ? [] : namesByName(text)),
+    [names, text]
   );
-  // Not started yet, started, or not to be: a worker that failed is not started again.
-  const worker = useRef<Worker | null>(undefined);
-  const asked = useRef(new Set<string>());
-  useEffect(() => {
-    if (names === null || worker.current === null) {
-      return;
-    }
-    const wanted = namesByName(text).filter((name) => !asked.current.has(name));
-    if (wanted.length === 0) {
-      return;
-    }
-    if (worker.current === undefined) {
-      try {
-        const started = new Worker(
-          new URL("../../src/names.worker.ts", import.meta.url),
-          { type: "module" }
-        );
-        const fail = (): void => {
-          started.terminate();
-          worker.current = null;
-        };
-        started.addEventListener("message", (event: MessageEvent<Answered>) => {
-          const { data } = event;
-          if ("failed" in data) {
-            fail();
-            return;
-          }
-          setAnswers((known) => new Map([...known, ...data.answers]));
-        });
-        started.addEventListener("error", fail);
-        worker.current = started;
-      } catch {
-        worker.current = null;
-        return;
-      }
-    }
-    for (const name of wanted) {
-      asked.current.add(name);
-    }
-    const asking: Asked = { address: names, names: wanted };
-    worker.current.postMessage(asking);
-  }, [names, text]);
-  // The worker goes with the page. One made again, as React does once in development, is asked every name again.
-  useEffect(() => {
-    const named = asked.current;
-    return (): void => {
-      worker.current?.terminate();
-      worker.current = undefined;
-      named.clear();
-    };
-  }, []);
+  const answers = useQueries({
+    queries: wanted.map((name) => ({
+      // The list's address names its generation, so an answer is one for good.
+      queryKey: ["name", names, name],
+      queryFn: async (): Promise<Named> => {
+        const answer = await askNames({ address: names ?? "", name });
+        if ("failed" in answer) {
+          throw new Error("The list of names could not be had.");
+        }
+        return { name, match: answer.match };
+      },
+      staleTime: Infinity,
+      gcTime: Infinity,
+      // A list that could not be had is not asked for again: the worker fetches it once, and every name after is told the same.
+      retry: false,
+      // The names are matched on this machine, and wait for no network once the list is had.
+      networkMode: "always" as const,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false
+    })),
+    combine: answersOf
+  });
+  // The worker goes with the page, and the list it read with it.
+  useEffect(() => stopNames, []);
   return useCallback((name: string) => answers.get(name), [answers]);
 };
 
