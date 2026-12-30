@@ -63,6 +63,13 @@
     --text-sm: 0.875rem;
     --text-md: 1rem;
     --text-lg: 1.25rem;
+    /* The room between things and around them, and no other: a small mark and its words, or a thing and the line under it; things side by side, and what opens and what opened it; the inside of a button, a field or a small box; the inside of a panel; parts of a page; and what is furthest apart. Two pixels, written as such, are not of the scale: they are inside one thing (the symbols of a cost, the bars of a chart, a word and the edge of its tag). What is reserved for something of a size of its own, as a field's end for the button over it, is as long as that thing needs. */
+    --space-2xs: 0.25rem;
+    --space-xs: 0.5rem;
+    --space-sm: 0.75rem;
+    --space-md: 1rem;
+    --space-lg: 1.5rem;
+    --space-xl: 2rem;
     --radius: 8px;
   }
 }
@@ -105,7 +112,7 @@
     /* Where the colours are the system's, so is the mark: a picture of one would keep a colour of its own. */
     @media (forced-colors: active) {
       appearance: auto;
-      padding-inline-end: 0.5rem;
+      padding-inline-end: var(--space-xs);
       background-image: none;
     }
   }
@@ -146,7 +153,7 @@
     align-items: center;
     justify-content: center;
     min-height: 2.75rem;
-    padding: 0 1.1rem;
+    padding: 0 var(--space-md);
     border: 1px solid transparent;
     border-radius: var(--radius);
     background: var(--accent);
@@ -198,7 +205,7 @@
   .note {
     inline-size: max-content;
     max-inline-size: min(18rem, 100cqi - 1rem);
-    padding: 0.3rem 0.6rem;
+    padding: var(--space-2xs) var(--space-xs);
     border: 1px solid var(--border-strong);
     border-radius: 6px;
     background: var(--surface);
@@ -214,7 +221,7 @@
   .tip::after {
     position: absolute;
     z-index: 3;
-    inset-block-start: calc(100% + 0.4rem);
+    inset-block-start: calc(100% + var(--space-xs));
     opacity: 0;
     pointer-events: none;
   }
@@ -243,7 +250,7 @@
   }
 
   .tip.above::after {
-    inset-block: auto calc(100% + 0.4rem);
+    inset-block: auto calc(100% + var(--space-xs));
   }
 
   /* One at the window's end, as an icon there (`end`): the words end where the control does. */
@@ -318,7 +325,7 @@
 
     @supports (position-area: block-end) {
       inset: auto;
-      margin: 0.4rem 0 0;
+      margin: var(--space-xs) 0 0;
       position-area: block-end span-inline-start;
       position-try-fallbacks:
         flip-block,
@@ -330,7 +337,7 @@
   /* Over a control whose own words are over it (`above`), and from its start: what is under such a control is what the person goes on to press, and the note may hold a link of its own. */
   .tip.above + .note[popover] {
     @supports (position-area: block-start) {
-      margin: 0 0 0.4rem;
+      margin: 0 0 var(--space-xs);
       position-area: block-start span-inline-end;
     }
   }
@@ -347,7 +354,7 @@
     z-index: 20;
     display: grid;
     place-items: center;
-    padding: 0.75rem;
+    padding: var(--space-sm);
     background: oklch(0 0 none / 0.35);
   }
 
@@ -384,7 +391,7 @@
 
   /* Something went wrong, said where it did. */
   .problem {
-    padding: 0.75rem 1rem;
+    padding: var(--space-sm) var(--space-md);
     border: 1px solid var(--danger);
     border-radius: var(--radius);
     color: var(--danger);
