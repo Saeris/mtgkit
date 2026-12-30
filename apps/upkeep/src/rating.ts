@@ -1,6 +1,6 @@
 // What a deck is rated with: a question, the scale it is answered on, and a rating, which is a record in the repository of whoever gave it and so theirs to change or take back with any tool. The three shapes are the "Rating all the things" proposal's (https://discourse.atmosphere.community/t/a-general-purpose-ratings-lexicon/1265), under the names its author is trying them out with until the Lexicon Community publishes final ones.
 // The question and its scale are records too, published once by an account of whoever runs the instance (scripts/rating-prompt.ts) and never changed: a rating names the question at the version it answered. Which collections are written is read from the question's own address, so the move to the final names is another question, told to the instance, and no change here.
-import { PdsError, type Session } from "@mtgkit/decklist-tile/decks";
+import { procedure, type Session } from "@mtgkit/decklist-tile/decks";
 import { DECK } from "@mtgkit/lexicons";
 import * as lex from "@saeris/valicon";
 import * as v from "valibot";
@@ -267,17 +267,8 @@ const call = async (
   account: Session,
   method: string,
   body: Record<string, unknown>
-): Promise<unknown> => {
-  const response = await account.handle(`/xrpc/${method}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ repo: account.did, ...body })
-  });
-  if (!response.ok) {
-    throw new PdsError(method, response.status, await response.text());
-  }
-  return response.json();
-};
+): Promise<unknown> =>
+  procedure(account.handle, method, { repo: account.did, ...body });
 
 const kept = v.object({ uri: v.string(), cid: v.string() });
 

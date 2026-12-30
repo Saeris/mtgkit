@@ -59,6 +59,7 @@ The guide at [mtgkit.dev/guides/decklist-tile](https://mtgkit.dev/guides/decklis
 - `updateDeck(account, rkey, change, now)` reads the record and writes what `change` makes of it over the version it read. A change made somewhere else in between is refused by the PDS (`InvalidSwap`) and not written over. Pass `{ from: cid }` as a fifth argument when the change was made from a version read earlier, such as a deck edited on a page: one changed somewhere else since then is refused the same way, before anything is written, whether or not the PDS checks `swapRecord`. A change that leaves the deck the same deck (`sameDeck`) writes nothing, and the result's `changed` says which it was.
 - `deleteDeck(account, rkey)` deletes one, and every version of it, in one write.
 - A call the PDS refuses throws a `PdsError`, whose `code` is the error the PDS named, such as `RecordNotFound`.
+- Every call is made by [`@atcute/client`](https://github.com/mary-ext/atcute). For a method this package has no function for, `query(handle, method, params)` and `procedure(handle, method, body)` call it by name and return what the PDS answered, unread, and `clientOf(handle)` is the client itself.
 
 ### A deck's history
 

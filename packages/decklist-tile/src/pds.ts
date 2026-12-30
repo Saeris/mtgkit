@@ -4,6 +4,7 @@
 // Every call goes through a handler: given an XRPC path and what to send, it reaches the PDS and says who is asking. signIn() makes one from a password, reader() one for a PDS's public records, and an OAuth session is one already (`@atcute/client` calls the same shape a fetch handler), so the same code serves a script, a Terrarium sandbox and an app whose tokens are bound to a key.
 import { encode } from "@atcute/cbor";
 import { CODEC_DCBOR, CODEC_RAW, create, toString } from "@atcute/cid";
+import { Client, type XRPCErrorPayload } from "@atcute/client";
 import {
   blobUploadType,
   uploadedBlobRef,
@@ -174,7 +175,30 @@ const uploaded = v.object({
 
 const refusal = v.object({ error: v.string() });
 
-/** A call a PDS refused. Its message says which and why, in the PDS's own words; `code` is the error it named, such as `RecordNotFound`, for a caller that does something about one. */
+// What of a request's body a handler is given: text, or bytes that are their own and not shared with another thread, which is all this module sends.
+const sendable = (body: unknown): body is string | Uint8Array<ArrayBuffer> =>
+  typeof body === "string" ||
+  (body instanceof Uint8Array && body.buffer instanceof ArrayBuffer);
+
+/** `@atcute/client`'s XRPC client, for methods named as they are called: what one answers is read by whoever asked, since the methods of a space are in no published lexicon yet. */
+export type Xrpc = Client<Record<string, unknown>, Record<string, unknown>>;
+
+/**
+ * An XRPC client over a handler: the client writes a call (its address, its query, its body) and reads what the PDS answers, and the handler sends it, as anyone or as an account.
+ *
+ * A handler takes no more than crosses a Worker's RPC boundary (`Call`), so the client's request is said that way: its method in capitals, as whatever signs a request reads it, its headers as a plain object, and a body that is text or bytes.
+ */
+export const clientOf = (handle: Handler): Xrpc =>
+  new Client({
+    handler: async (pathname, { method, headers, body }) =>
+      handle(pathname, {
+        method: method?.toUpperCase() === "POST" ? "POST" : "GET",
+        headers: Object.fromEntries(new Headers(headers)),
+        ...(sendable(body) ? { body } : {})
+      })
+  });
+
+/** A call a PDS refused. Its message says which and why, in the PDS's own words; `code` is the error it named, such as `RecordNotFound`, for a caller that does something about one, and `UnknownXRPCError`, the client's name for it, where the PDS or something in front of it named none. */
 export class PdsError extends Error {
   override readonly name = "PdsError";
   readonly status: number;
@@ -195,37 +219,41 @@ export class PdsError extends Error {
 }
 
 // What the PDS answered, or an error that says which call it refused and why.
-const answer = async (response: Response, method: string): Promise<unknown> => {
+const answer = (
+  method: string,
+  response:
+    | { ok: true; data: unknown }
+    | { ok: false; status: number; data: XRPCErrorPayload }
+): unknown => {
   if (response.ok) {
-    return response.json();
+    return response.data;
   }
-  throw new PdsError(method, response.status, await response.text());
+  throw new PdsError(method, response.status, JSON.stringify(response.data));
 };
 
-const procedure = async (
+/** Calls a procedure of a PDS through `handle`, and answers with what it answered. A `PdsError`, where it refused. `body` is the call's input, or the bytes of a blob with their `type`. */
+export const procedure = async (
   handle: Handler,
   method: string,
   body: Uint8Array<ArrayBuffer> | Record<string, unknown>,
-  type = "application/json"
+  type?: string
 ): Promise<unknown> =>
   answer(
-    await handle(`/xrpc/${method}`, {
-      method: "POST",
-      headers: { "content-type": type },
-      body: body instanceof Uint8Array ? body : JSON.stringify(body)
-    }),
-    method
+    method,
+    await clientOf(handle).post(method, {
+      as: "json",
+      input: body,
+      ...(type === undefined ? {} : { headers: { "content-type": type } })
+    })
   );
 
-const query = async (
+/** Asks a query of a PDS through `handle`, and answers with what it answered. A `PdsError`, where it refused. */
+export const query = async (
   handle: Handler,
   method: string,
   params: Record<string, string>
 ): Promise<unknown> =>
-  answer(
-    await handle(`/xrpc/${method}?${String(new URLSearchParams(params))}`),
-    method
-  );
+  answer(method, await clientOf(handle).get(method, { as: "json", params }));
 
 // A record as its PDS has it, unread, with its CID.
 const recordOf = async (

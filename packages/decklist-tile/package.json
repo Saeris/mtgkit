@@ -66,6 +66,7 @@
   "dependencies": {
     "@atcute/cbor": "^2.3.8",
     "@atcute/cid": "^2.5.0",
+    "@atcute/client": "^6.0.0",
     "@dasl/tile-lexicon": "^4.1.0",
     "@mtgkit/arena": "workspace:^",
     "@mtgkit/beleren": "workspace:^",

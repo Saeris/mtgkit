@@ -23,6 +23,7 @@ export {
 export type { Art, Board, DeckView, Face, Group, Row } from "./view.ts";
 export {
   contentOf,
+  clientOf,
   deleteDeck,
   listDecks,
   listVersions,
@@ -33,6 +34,8 @@ export {
   openSpace,
   PdsError,
   placeOf,
+  procedure,
+  query,
   readDeck,
   readDeckVersion,
   reader,
@@ -52,5 +55,6 @@ export type {
   ListedVersion,
   Request,
   Session,
-  StrongRef
+  StrongRef,
+  Xrpc
 } from "./pds.ts";

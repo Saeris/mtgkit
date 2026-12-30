@@ -3748,6 +3748,7 @@ __metadata:
   dependencies:
     "@atcute/cbor": "npm:^2.3.8"
     "@atcute/cid": "npm:^2.5.0"
+    "@atcute/client": "npm:^6.0.0"
     "@dasl/tile-lexicon": "npm:^4.1.0"
     "@dasl/tile-loader": "npm:^5.1.0"
     "@dasl/tile-server": "npm:^4.4.0"

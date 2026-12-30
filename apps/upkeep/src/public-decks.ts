@@ -4,7 +4,7 @@ import {
   DocumentNotFoundError
 } from "@atcute/identity-resolver";
 import { isDid } from "@atcute/lexicons/syntax";
-import { PdsError, reader } from "@mtgkit/decklist-tile/decks";
+import { query, reader } from "@mtgkit/decklist-tile/decks";
 import type { SetCode } from "@mtgkit/arena/deck";
 import { DECK } from "@mtgkit/lexicons";
 import * as v from "valibot";
@@ -50,24 +50,16 @@ export const network = (): Sources => {
         }
         throw error;
       }
-      const response = await reader(
-        actor.pds.replace(/\/$/u, ""),
-        async (input) => fetch(input, { signal: AbortSignal.timeout(WAIT) })
-      )(
-        `/xrpc/com.atproto.repo.listRecords?${new URLSearchParams({
-          repo: did,
-          collection: DECK,
-          limit: String(PER_ACCOUNT)
-        }).toString()}`
-      );
-      if (!response.ok) {
-        throw new PdsError(
+      const { records } = v.parse(
+        listed,
+        await query(
+          reader(actor.pds.replace(/\/$/u, ""), async (input) =>
+            fetch(input, { signal: AbortSignal.timeout(WAIT) })
+          ),
           "com.atproto.repo.listRecords",
-          response.status,
-          await response.text()
-        );
-      }
-      const { records } = v.parse(listed, await response.json());
+          { repo: did, collection: DECK, limit: String(PER_ACCOUNT) }
+        )
+      );
       return {
         // An account whose handle does not lead back to it has none to show.
         ...(actor.handle === "handle.invalid" ? {} : { handle: actor.handle }),
