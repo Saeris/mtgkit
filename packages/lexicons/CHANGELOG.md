@@ -1,6 +1,17 @@
 # Changelog
 
 
+
+## 0.3.0
+<sub>2026-12-30</sub>
+
+- [#166](https://github.com/Saeris/mtgkit/pull/166)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  The kind of space a deck that is not public is kept in, `dev.mtgkit.test.deckbox`: a space type, AT Protocol's permissioned data, which declares the deck's collection and its versions'. `deckbox` is the schema, `DECKBOX` its NSID and `PERSONAL` the key of an account's own space (`self`), and the document is with the others in `documents` and as `deckbox.json`. Spaces are a proposal few servers implement yet, and the name is under the test namespace with the rest.
+- [#167](https://github.com/Saeris/mtgkit/pull/167)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  A deck and its versions name one another by record key and CID, with a new `versionRef` (`dev.mtgkit.test.defs#versionRef`), and no longer by address: a deck's `head` and a version's `parents` are version references, where they were strong references. None of a deck's own records then says where it is, so a deck is the same records, with the same CIDs, in a repository or in a space, and can be moved between them with its history. What a deck was copied from is said by the deck's `forkedFrom` alone, which is still a strong reference, and a fork's first version has no parents. Breaking, under the test namespace: records written to the earlier shape are not valid against this one.
+- [#168](https://github.com/Saeris/mtgkit/pull/168)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  A new entry, `@mtgkit/lexicons/mocks`, makes records up for tests from the schemas with Valimock: `mocks(seed)` gives makers for a deck, a version, a slot, the two card references and the two record references, each of which takes the fields a test is about and makes up the rest as the schema allows. `valimock` and `@faker-js/faker` are optional peers, needed only by that entry. The schemas are now written with `@saeris/valicon` 0.8, and the generated Lexicon documents are unchanged.
+
 ## 0.2.0
 <sub>2026-12-28</sub>
 
