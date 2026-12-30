@@ -11,11 +11,11 @@ import {
 } from "../index.ts";
 import { mocks } from "../mocks.ts";
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe("records made up for tests", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   // A fixture that its own schema refuses tests nothing a real record would meet. Fifty runs of random numbers, because one may happen to leave out the field that would have been wrong.
   it("are records their schemas take, whatever the run of random numbers", () => {
     for (let seed = 0; seed < 50; seed++) {
