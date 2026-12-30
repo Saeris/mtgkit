@@ -21,6 +21,14 @@ import {
 } from "lucide-react";
 import { flushSync } from "react-dom";
 import {
+  Button,
+  GridList,
+  GridListItem,
+  GridListLoadMoreItem,
+  type Key,
+  type PressEvent
+} from "react-aria-components";
+import {
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -55,7 +63,7 @@ import {
 } from "../../src/finding.ts";
 import { Ends } from "../../src/ends.tsx";
 import { appHotkeys, copiesAsked } from "../../src/hotkeys.ts";
-import { stopOf, useRoving, type Direction } from "../../src/keys/roving.ts";
+import { stopOf } from "../../src/keys/stop.ts";
 import type { SearchAddresses, SearchPaths } from "../../src/search.ts";
 import type { Answered } from "../../src/search.worker.ts";
 import { askCards, stopCards } from "../../src/searching.ts";
@@ -304,7 +312,7 @@ const RESTS = 140;
 const rowOf = (target: EventTarget): number | undefined => {
   const row =
     target instanceof Element
-      ? target.closest<HTMLElement>("li[data-row]")?.dataset["row"]
+      ? target.closest<HTMLElement>("[data-row]")?.dataset["row"]
       : undefined;
   return row === undefined ? undefined : Number(row);
 };
@@ -359,7 +367,7 @@ export interface FinderProps {
   >;
   /** The search's field and the gallery, for the page to send the focus to. */
   field: React.RefObject<HTMLInputElement | null>;
-  list: React.RefObject<HTMLUListElement | null>;
+  list: React.RefObject<HTMLDivElement | null>;
   /** Shows the search and the cards found, where a narrow window has them behind the deck: the focus cannot go to what is not shown. */
   reveal?: () => void;
 }
@@ -712,26 +720,10 @@ export const Finder = ({
     return format === "" || known.includes(format) ? known : [format, ...known];
   }, [format, results.formats]);
 
-  // More cards are asked for as the end of those shown comes near, by scrolling or by the arrow keys.
-  const end = useRef<HTMLLIElement>(null);
+  // That the cards shown are of the search before is said of the list, to whoever has the page read to them. React Aria's list takes no such word of its own.
   useEffect(() => {
-    const mark = end.current;
-    if (!mark) {
-      return undefined;
-    }
-    const seen = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          more();
-        }
-      },
-      { root: list.current, rootMargin: "600px" }
-    );
-    seen.observe(mark);
-    return (): void => {
-      seen.disconnect();
-    };
-  }, [more, list, cards.length]);
+    list.current?.setAttribute("aria-busy", String(results.waiting));
+  }, [list, results.waiting]);
   // A new search starts at its top.
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
@@ -744,34 +736,49 @@ export const Finder = ({
   /** The card whose picture has the focus, or the one an event came from. */
   const cardAt = useCallback(
     (from: Element | null): Found | undefined =>
-      byRow.get(from?.closest("li")?.dataset["row"] ?? ""),
+      byRow.get(from?.closest<HTMLElement>("[data-row]")?.dataset["row"] ?? ""),
     [byRow]
   );
-  // One listener for every button of every picture: a press on the picture adds the card, and its two small buttons take one away and open it.
-  const pressed = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      const card = cardAt(event.currentTarget);
-      const { act } = event.currentTarget.dataset;
+  // A press on a card, or Enter on it, adds it: the card is a row of React Aria's list, which says that a row was pressed and not what was held with the press. Whether Shift was, for a pointer's press, is kept from the press's start to its end; Shift with Enter is a shortcut of its own (`card.add.other`).
+  const shifted = useRef(false);
+  const shift = useCallback((event: React.PointerEvent) => {
+    shifted.current = event.shiftKey;
+  }, []);
+  const unshift = useCallback(() => {
+    shifted.current = false;
+  }, []);
+  const added = useCallback(
+    (row: Key) => {
+      const card = byRow.get(String(row));
+      if (card !== undefined) {
+        onAdd(card, shifted.current ? other : board);
+        noted();
+      }
+      shifted.current = false;
+    },
+    [byRow, onAdd, board, other, noted]
+  );
+  // One listener for the two small buttons of every card, which take one away and open it.
+  const tooled = useCallback(
+    (event: PressEvent) => {
+      const card = cardAt(event.target);
       if (card === undefined) {
         return;
       }
-      if (act === "less") {
+      if (event.target.matches('[data-act="less"]')) {
         onRemove(card, board);
-      } else if (act === "read") {
-        onRead(card);
       } else {
-        onAdd(card, event.shiftKey ? other : board);
-        noted();
+        onRead(card);
       }
     },
-    [cardAt, onAdd, onRemove, onRead, board, other, noted]
+    [cardAt, onRemove, onRead, board]
   );
 
   // A list has no pictures, so the card of the row a mouse rests on, or the arrows came to, is shown beside it: its picture, which is all a card says. Which row that is, for each of the two; the mouse's is the one shown when both have one.
   const [rested, setRested] = useState<number>();
   const [reached, setReached] = useState<number>();
   const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const over = useCallback((event: React.PointerEvent<HTMLUListElement>) => {
+  const over = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     clearTimeout(resting.current);
     const row = event.pointerType === "mouse" ? rowOf(event.target) : undefined;
     if (row === undefined) {
@@ -785,6 +792,8 @@ export const Finder = ({
   const left = useCallback(() => {
     clearTimeout(resting.current);
     setRested(undefined);
+    // A press let go of outside the list is no press of a card.
+    shifted.current = false;
   }, []);
   const unreached = useCallback(() => {
     setReached(undefined);
@@ -803,7 +812,7 @@ export const Finder = ({
 
   // While a card is open to be read, the one the focus comes to is the one shown: reading through what a search found is then one arrow a card.
   const followed = useCallback(
-    (event: React.FocusEvent<HTMLButtonElement>) => {
+    (event: React.FocusEvent) => {
       const card = cardAt(event.currentTarget);
       if (reading !== undefined && card && card.row !== reading) {
         onRead(card);
@@ -816,18 +825,23 @@ export const Finder = ({
     [cardAt, onRead, reading]
   );
 
-  // Past the gallery's top is the search's field, and past its end are more cards.
-  const edge = useCallback(
-    (direction: Direction) => {
-      if (direction === "up") {
-        field.current?.focus();
-      } else if (direction === "down") {
-        more();
-      }
-    },
-    [field, more]
-  );
-  useRoving(list, edge);
+  // Past the gallery's top is the search's field. The arrows are the list's own (React Aria's), which stop at its first line of cards: from a card of that line, up goes on to the field. Heard and not kept from the list, whose key it is.
+  const above = useCallback(() => {
+    const at = document.activeElement?.closest("[data-row]");
+    const top = list.current?.querySelector("[data-row]");
+    if (
+      at &&
+      top &&
+      at.getBoundingClientRect().top === top.getBoundingClientRect().top
+    ) {
+      field.current?.focus();
+    }
+  }, [list, field]);
+  useHotkeys([{ hotkey: "ArrowUp", callback: above }], {
+    target: list,
+    preventDefault: false,
+    stopPropagation: false
+  });
   const focused = useCallback(
     (): Found | undefined => cardAt(document.activeElement),
     [cardAt]
@@ -883,7 +897,8 @@ export const Finder = ({
         }
       }
     ],
-    { target: list }
+    // Heard before the list hears them: React Aria takes Enter with any key held for a press of the card, which is what Enter alone is, and lets nobody after it hear the key. A shortcut that has Enter in it, as the one that adds to the other board has, was then a press and never the shortcut.
+    { target: list, capture: true }
   );
   // From the field, down or Enter goes to the cards found: type, Enter, Enter adds the first of them. Of what was typed, that is: keys faster than the answer, which a search that first has a part to fetch can be by seconds, wait for it, where they would have gone to the first card of the search before and added that.
   const toCards = useCallback(() => {
@@ -1261,14 +1276,18 @@ export const Finder = ({
         ) : null}
         <Syntax id="search-how" onPick={termed} />
       </search>
-      {/* A list, and not a grid of cells: each card is one thing to press, and the arrows move between them by where they are. */}
-      <ul
+      {/* React Aria's grid of things: one stop for Tab, which comes back to the card the focus last had, and the arrows move between the cards by where they are. A letter is one of the page's shortcuts here, and not the start of a card's name to go to. */}
+      <GridList
         ref={list}
-        className={styles.gallery}
+        className={styles.gallery ?? ""}
         data-shown={shownAs}
         aria-label="Cards found"
-        aria-busy={results.waiting}
+        layout="grid"
+        disallowTypeAhead
         data-stale={results.status === "failed" ? "" : undefined}
+        onAction={added}
+        onPointerDown={shift}
+        onClick={unshift}
         onPointerOver={over}
         onPointerLeave={left}
       >
@@ -1279,29 +1298,21 @@ export const Finder = ({
             .filter(([key]) => key !== board)
             .reduce((total, [, copiesThere]) => total + copiesThere, 0);
           return (
-            <li
+            <GridListItem
               key={card.row}
+              id={card.row}
+              textValue={said(card, held, titles)}
               data-row={card.row}
-              className={styles.card}
-              style={
-                reading === card.row
-                  ? READ
-                  : peek?.row === card.row
-                    ? PEEKED
-                    : undefined
-              }
+              className={styles.card ?? ""}
+              {...(reading === card.row
+                ? { style: READ }
+                : peek?.row === card.row
+                  ? { style: PEEKED }
+                  : {})}
+              onFocus={followed}
+              onBlur={unreached}
             >
-              <button
-                type="button"
-                className={styles.tile}
-                data-nav=""
-                data-act="add"
-                tabIndex={-1}
-                aria-label={said(card, held, titles)}
-                onClick={pressed}
-                onFocus={followed}
-                onBlur={unreached}
-              >
+              <span className={styles.tile}>
                 <span className={styles.words} aria-hidden>
                   {/* In a list a name is one line, cut in the middle where the row is short of room. Over a picture that has not come, it is as many lines as it needs. */}
                   <b>
@@ -1328,7 +1339,7 @@ export const Finder = ({
                     onError={hide}
                   />
                 )}
-              </button>
+              </span>
               {here + elsewhere > 0 ? (
                 <span className={styles.held} aria-hidden>
                   {here > 0 ? here : null}
@@ -1337,35 +1348,38 @@ export const Finder = ({
               ) : null}
               <span className={styles.tools}>
                 {here > 0 ? (
-                  <button
-                    type="button"
+                  <Button
                     data-act="less"
-                    tabIndex={-1}
+                    excludeFromTabOrder
                     aria-label={`Take one ${card.name} away`}
-                    onClick={pressed}
+                    onPress={tooled}
                   >
                     <Minus aria-hidden />
-                  </button>
+                  </Button>
                 ) : null}
-                <button
-                  type="button"
+                <Button
                   data-act="read"
-                  tabIndex={-1}
+                  excludeFromTabOrder
                   aria-label={`Read ${card.name}`}
-                  onClick={pressed}
+                  onPress={tooled}
                 >
                   <Info aria-hidden />
-                </button>
+                </Button>
               </span>
-            </li>
+            </GridListItem>
           );
         })}
+        {/* More cards are asked for as the end of those shown comes near, by scrolling or by the arrow keys. */}
         {cards.length < results.total ? (
-          <li ref={end} className={styles.end} aria-hidden>
+          <GridListLoadMoreItem
+            className={styles.end ?? ""}
+            onLoadMore={more}
+            isLoading
+          >
             More…
-          </li>
+          </GridListLoadMoreItem>
         ) : null}
-      </ul>
+      </GridList>
       {/* Not read out: the row has said the card's name, cost and type, and the card is opened to be read by its own button and key. */}
       {peek?.id === undefined ? null : (
         <img
@@ -1386,7 +1400,7 @@ export const Finder = ({
 /** Registered by the page for the whole editor: the keys that send the focus to the search or to the cards found, from wherever it is. */
 export const useFinderKeys = (
   field: React.RefObject<HTMLInputElement | null>,
-  list: React.RefObject<HTMLUListElement | null>,
+  list: React.RefObject<HTMLDivElement | null>,
   reveal?: () => void
 ): void => {
   // Shown first, and drawn, where a narrow window has them behind the deck: the focus cannot go to what is not shown.

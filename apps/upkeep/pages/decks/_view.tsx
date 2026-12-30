@@ -14,6 +14,15 @@ import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
 import { ArrowRightLeft, Info, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  GridList,
+  GridListHeader,
+  GridListItem,
+  GridListSection,
+  Menu,
+  MenuItem,
+  type Key
+} from "react-aria-components";
 import { Ends } from "../../src/ends.tsx";
 import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import { aboutOf } from "../../src/format-about.ts";
@@ -604,18 +613,29 @@ export interface Editor {
   move: (board: string, nth: number, to: string) => void;
   /** The boards a card can be moved to, in the order a deck is read. */
   boards: ReadonlyArray<{ key: string; title: string }>;
-  /** Whether the list is one stop for Tab, with the arrow keys moving between its rows (src/keys/roving.ts): a row's controls are then reached by their keys and by a pointer, and not each by Tab, which a deck of sixty cards would make two hundred presses of. */
-  roving?: boolean;
 }
+
+/** A row of a deck being edited: what its controls change, where it is, and the way to say it is the row whose card is being moved. */
+interface RowEdit {
+  editor: Editor;
+  board: string;
+  nth: number;
+  /** Where the row is among the rows of its board as they are listed, whatever its card: the row that takes a row's place is then the same row to the list, and keeps the focus the other had. */
+  at: number;
+  moving: (from: { board: string; nth: number }) => void;
+}
+
+/** The boards a card can be moved to: one list for the whole deck, opened by a row's button and placed by it. */
+const MOVES = "move-to";
 
 /** A row's controls on the editing page: its count between a button that takes a copy away and one that adds one, and at the row's end a button that opens the boards it can be moved to. */
 const useRowEdit = (
   row: Row,
-  edit: { editor: Editor; board: string; nth: number } | undefined
+  edit: RowEdit | undefined
 ): {
   less: () => void;
   more: () => void;
-  move: React.MouseEventHandler<HTMLButtonElement>;
+  move: () => void;
 } => {
   const less = useCallback(() => {
     edit?.editor.quantity(edit.board, edit.nth, row.quantity - 1);
@@ -623,19 +643,55 @@ const useRowEdit = (
   const more = useCallback(() => {
     edit?.editor.quantity(edit.board, edit.nth, row.quantity + 1);
   }, [edit, row.quantity]);
-  const move = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      const to = event.currentTarget.dataset["to"];
-      if (edit && to !== undefined) {
-        edit.editor.move(edit.board, edit.nth, to);
-      }
-    },
-    [edit]
-  );
+  // The row is named before the boards open, which a press does by itself once this has run.
+  const move = useCallback(() => {
+    edit?.moving({ board: edit.board, nth: edit.nth });
+  }, [edit]);
   return { less, more, move };
 };
 
-/** One row of a board. The name of a card Scryfall knows is a button that opens the card, which also opens while a mouse rests on the row. On the editing page the row also has its controls (`useRowEdit`), whose buttons name their card: read out one after another, they would otherwise be a list of "one more". */
+/** The boards the card of `from` can be moved to, as a menu: the arrow keys move between them, Enter or a press chooses one, and Escape or a press anywhere else puts them away. Opened, the first of them has the focus, and put away, the focus is back where it was. */
+const Moves = ({
+  editor,
+  from
+}: {
+  editor: Editor;
+  from: { board: string; nth: number } | undefined;
+}): React.JSX.Element => {
+  const opened = useCallback((event: React.ToggleEvent<HTMLDivElement>) => {
+    if (event.newState === "open") {
+      event.currentTarget
+        .querySelector<HTMLElement>('[role="menuitem"]')
+        ?.focus();
+    }
+  }, []);
+  const chosen = useCallback(
+    (to: Key) => {
+      // Put away first, which gives the focus back to the row: the row that takes its place then has it.
+      document.getElementById(MOVES)?.hidePopover();
+      if (from) {
+        editor.move(from.board, from.nth, String(to));
+      }
+    },
+    [editor, from]
+  );
+  return (
+    <div id={MOVES} popover="auto" className={styles.moves} onToggle={opened}>
+      <p id={`${MOVES}-label`}>Move to</p>
+      <Menu aria-labelledby={`${MOVES}-label`} onAction={chosen}>
+        {editor.boards
+          .filter(({ key }) => key !== from?.board)
+          .map(({ key, title }) => (
+            <MenuItem key={key} id={key}>
+              {title}
+            </MenuItem>
+          ))}
+      </Menu>
+    </div>
+  );
+};
+
+/** One row of a board. The name of a card Scryfall knows is a button that opens the card, which also opens while a mouse rests on the row. On the editing page the row also has its controls (`useRowEdit`), whose buttons name their card: read out one after another, they would otherwise be a list of "one more". There the row is a row of a grid list, which the arrow keys reach, and elsewhere an item of a list. */
 const Entry = ({
   row,
   id,
@@ -644,14 +700,34 @@ const Entry = ({
 }: {
   row: Row;
   id: string;
-  edit?: { editor: Editor; board: string; nth: number };
+  edit?: RowEdit;
   /** What is wrong with the card in the format the deck is built for, as a sentence. */
   wrong?: string | undefined;
 }): React.JSX.Element => {
   const { near, want, enter, leave, press, hush } = useResting(id);
   const { less, more, move } = useRowEdit(row, edit);
-  // Where the arrow keys move between the rows, a row's controls are not each a stop for Tab.
-  const held = edit?.editor.roving ? -1 : undefined;
+  // In the editor each board is one stop for Tab, with the arrow keys moving between its rows and along a row's controls (React Aria's grid list): the controls are not each a stop for Tab, which a deck of sixty cards would make two hundred presses of.
+  const held = edit ? -1 : undefined;
+  // A card that is open goes with the focus: shut behind it, and the card of the row the focus comes to opened, so that reading down a list is one key a row.
+  const followed = useCallback(
+    (event: React.FocusEvent) => {
+      const to =
+        event.relatedTarget instanceof Element
+          ? event.relatedTarget.closest("[data-row]")
+          : null;
+      const mine = document.getElementById(id);
+      if (
+        to === null ||
+        to === event.currentTarget ||
+        mine?.matches(":popover-open") !== true
+      ) {
+        return;
+      }
+      mine.hidePopover();
+      to.querySelector<HTMLElement>(`.${styles.oracle}`)?.showPopover();
+    },
+    [id]
+  );
   // The card is placed by its row, by name: a card opened for a resting mouse has no button that opened it to be placed by.
   const anchor = useMemo(
     () => ({
@@ -660,18 +736,19 @@ const Entry = ({
     }),
     [id]
   );
-  return (
-    <li
-      style={anchor.row}
-      data-row=""
-      // Where the row is in the deck, for what a key pressed on it changes.
-      data-board={edit?.board}
-      data-nth={edit?.nth}
-      // Marked in the list, where the card is, and said with its name: by a pointer that rests on it, and to whoever has the page read to them.
-      data-wrong={wrong === undefined ? undefined : ""}
-      onPointerEnter={enter}
-      onPointerLeave={leave}
-    >
+  const marks = {
+    style: anchor.row,
+    "data-row": "",
+    // Where the row is in the deck, for what a key pressed on it changes.
+    "data-board": edit?.board,
+    "data-nth": edit?.nth,
+    // Marked in the list, where the card is, and said with its name: by a pointer that rests on it, and to whoever has the page read to them.
+    "data-wrong": wrong === undefined ? undefined : "",
+    onPointerEnter: enter,
+    onPointerLeave: leave
+  };
+  const inside = (
+    <>
       {edit ? (
         <span className={styles.stepper} onPointerDown={hush}>
           <button
@@ -707,7 +784,8 @@ const Entry = ({
         <button
           type="button"
           className={styles.name}
-          data-nav=""
+          data-act="read"
+          tabIndex={held}
           popoverTarget={id}
           title={wrong}
           aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
@@ -721,10 +799,8 @@ const Entry = ({
         // A card nothing is known of has nothing to open, and is still a row the arrow keys reach, to change its count.
         <span
           className={styles.name}
-          data-nav=""
           title={wrong}
           aria-describedby={wrong === undefined ? undefined : `${id}-wrong`}
-          tabIndex={edit?.editor.roving ? -1 : undefined}
         >
           <Ends of={row.name} title={wrong} />
         </span>
@@ -746,36 +822,19 @@ const Entry = ({
         )}
       </span>
       {edit ? (
-        <>
-          <button
-            type="button"
-            className={styles.tool}
-            data-act="move"
-            tabIndex={held}
-            aria-label={`Move ${row.name}`}
-            popoverTarget={`${id}-move`}
-            onPointerDown={hush}
-          >
-            <ArrowRightLeft aria-hidden />
-          </button>
-          <div id={`${id}-move`} popover="auto" className={styles.moves}>
-            <p>Move to</p>
-            {edit.editor.boards
-              .filter(({ key }) => key !== edit.board)
-              .map(({ key, title }) => (
-                <button
-                  key={key}
-                  type="button"
-                  data-to={key}
-                  popoverTarget={`${id}-move`}
-                  popoverTargetAction="hide"
-                  onClick={move}
-                >
-                  {title}
-                </button>
-              ))}
-          </div>
-        </>
+        <button
+          type="button"
+          className={styles.tool}
+          data-act="move"
+          tabIndex={held}
+          aria-label={`Move ${row.name}`}
+          aria-haspopup="menu"
+          popoverTarget={MOVES}
+          onPointerDown={hush}
+          onClick={move}
+        >
+          <ArrowRightLeft aria-hidden />
+        </button>
       ) : null}
       {row.card ? (
         <Oracle id={id} card={row.card} style={anchor.card} wanted={near} />
@@ -786,7 +845,21 @@ const Entry = ({
           {wrong}
         </span>
       )}
-    </li>
+    </>
+  );
+  return edit ? (
+    <GridListItem
+      id={`${edit.board}-${edit.at}`}
+      // What the row is, to whoever has the page read to them: how many, of which card, and what is wrong with it there.
+      textValue={`${row.quantity} ${row.name}${wrong === undefined ? "" : `. ${wrong}`}`}
+      {...marks}
+      onFocus={want}
+      onBlur={followed}
+    >
+      {inside}
+    </GridListItem>
+  ) : (
+    <li {...marks}>{inside}</li>
   );
 };
 
@@ -816,6 +889,8 @@ export const Deck = ({
   find?: (search: string, pressed: HTMLElement, held?: boolean) => void;
 }): React.JSX.Element => {
   const [grouping, setGrouping] = useState<keyof typeof groupings>("type");
+  // The row whose card is being moved, on the deck's editing page: the one whose button opened the boards.
+  const [moving, setMoving] = useState<{ board: string; nth: number }>();
   const offer = suggest?.pick;
   const regroup = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     if (isGrouping(event.target.value)) {
@@ -1197,68 +1272,100 @@ export const Deck = ({
               : null}
           </p>
         ) : null}
-        {boards.map(({ key, title, rows }, index) => (
-          <section key={key} aria-labelledby={`board-${key}`}>
-            <div className={styles.board}>
-              <h2 id={`board-${key}`}>
-                {title} <span>{sum(rows)}</span>
-              </h2>
-              {/* How the cards of every board are grouped, on the line of the first board's name. */}
-              {index === 0 ? (
-                <fieldset className={styles.controls}>
-                  <legend>Group by</legend>
-                  <label>
-                    <input
-                      type="radio"
-                      name="group"
-                      value="type"
-                      checked={grouping === "type"}
-                      onChange={regroup}
-                    />
-                    Type
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="group"
-                      value="mv"
-                      checked={grouping === "mv"}
-                      onChange={regroup}
-                    />
-                    Mana value
-                  </label>
-                </fieldset>
-              ) : null}
-            </div>
-            <div className={styles.groups}>
-              {groupings[grouping](rows).map((group) => (
-                <section key={group.title} className={styles.group}>
-                  <h3>
-                    {group.title} <span>{sum(group.rows)}</span>
-                  </h3>
-                  <ul className={styles.cards}>
-                    {group.rows.map((row) => {
-                      // A card's place in its board is its own however the board is grouped, so its popover stays its own.
-                      const nth = rows.indexOf(row);
-                      const id = `card-${key}-${nth}`;
-                      return (
-                        <Entry
-                          key={id}
-                          row={row}
-                          id={id}
-                          wrong={check?.wrong.get(row.name)}
-                          {...(editor
-                            ? { edit: { editor, board: key, nth } }
-                            : {})}
-                        />
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </section>
-        ))}
+        {boards.map(({ key, title, rows }, index) => {
+          const groups = groupings[grouping](rows);
+          // The rows in the order they are listed, which is their groups' and not their board's.
+          const listed = groups.flatMap((group) => group.rows);
+          const entry = (row: Row): React.JSX.Element => {
+            // A card's place in its board is its own however the board is grouped, so its popover stays its own.
+            const nth = rows.indexOf(row);
+            const id = `card-${key}-${nth}`;
+            const at = listed.indexOf(row);
+            return (
+              <Entry
+                key={editor ? `${key}-${at}` : id}
+                row={row}
+                id={id}
+                wrong={check?.wrong.get(row.name)}
+                {...(editor
+                  ? {
+                      edit: { editor, board: key, nth, at, moving: setMoving }
+                    }
+                  : {})}
+              />
+            );
+          };
+          return (
+            <section key={key} aria-labelledby={`board-${key}`}>
+              <div className={styles.board}>
+                <h2 id={`board-${key}`}>
+                  {title} <span>{sum(rows)}</span>
+                </h2>
+                {/* How the cards of every board are grouped, on the line of the first board's name. */}
+                {index === 0 ? (
+                  <fieldset className={styles.controls}>
+                    <legend>Group by</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name="group"
+                        value="type"
+                        checked={grouping === "type"}
+                        onChange={regroup}
+                      />
+                      Type
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="group"
+                        value="mv"
+                        checked={grouping === "mv"}
+                        onChange={regroup}
+                      />
+                      Mana value
+                    </label>
+                  </fieldset>
+                ) : null}
+              </div>
+              {editor ? (
+                // One stop for Tab, a board: the arrow keys move between its rows, through its groups, and along a row to its controls. No key types its way to a card, since the keys of a row are its shortcuts.
+                <GridList
+                  className={styles.groups ?? ""}
+                  aria-labelledby={`board-${key}`}
+                  layout="stack"
+                  disallowTypeAhead
+                >
+                  {groups.map((group) => (
+                    <GridListSection
+                      key={group.title}
+                      className={styles.group ?? ""}
+                    >
+                      <GridListHeader>
+                        <h3>
+                          {group.title} <span>{sum(group.rows)}</span>
+                        </h3>
+                      </GridListHeader>
+                      {group.rows.map(entry)}
+                    </GridListSection>
+                  ))}
+                </GridList>
+              ) : (
+                <div className={styles.groups}>
+                  {groups.map((group) => (
+                    <section key={group.title} className={styles.group}>
+                      <h3>
+                        {group.title} <span>{sum(group.rows)}</span>
+                      </h3>
+                      <ul className={styles.cards}>{group.rows.map(entry)}</ul>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {editor ? <Moves editor={editor} from={moving} /> : null}
       </div>
     </div>
   );

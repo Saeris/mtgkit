@@ -57,7 +57,7 @@ import {
   type Find,
   type Finds
 } from "../../../../src/keys/palette.tsx";
-import { stopOf, useRoving } from "../../../../src/keys/roving.ts";
+import { stopOf } from "../../../../src/keys/stop.ts";
 import {
   besideOf,
   checkOf,
@@ -573,20 +573,23 @@ const Editor = ({
     [createdAt]
   );
   const deckList = useRef<HTMLElement>(null);
-  // What goes from the list (a row whose last copy was taken, a card moved to another board) leaves the focus on the row that took its place. Left nowhere, the next arrow would start again from the top of the page.
+  // What goes from the list (a row whose last copy was taken, a card moved to another board) leaves the focus in the list. The row that took its place has it with nothing done here, being the same row to the list (_view.tsx), and so has the row before it where it was the last of its board. Where no row has it, the focus goes to the last row of the board, and where the board went with its last card, to a row that is left: left nowhere, the next arrow would start again from the top of the page.
   const stay = useCallback((): void => {
     const group = deckList.current;
-    const row = document.activeElement?.closest("[data-row]");
-    if (!group || !row) {
+    const grid = document.activeElement?.closest('[role="grid"]');
+    if (group?.contains(document.activeElement) !== true) {
       return;
     }
-    const at = [...group.querySelectorAll("[data-nav]")].findIndex((stop) =>
-      row.contains(stop)
-    );
     requestAnimationFrame(() => {
       if (!group.contains(document.activeElement)) {
-        const left = [...group.querySelectorAll<HTMLElement>("[data-nav]")];
-        left[Math.min(at, left.length - 1)]?.focus();
+        // A board that went with its last card is off the page and still has its rows, none of which can take the focus.
+        (
+          [
+            ...(grid?.isConnected === true
+              ? grid.querySelectorAll<HTMLElement>('[role="row"][tabindex]')
+              : [])
+          ].at(-1) ?? stopOf(group)
+        )?.focus();
       }
     });
   }, []);
@@ -608,8 +611,7 @@ const Editor = ({
         change((now) => moved(now, off, nth, to));
         setSaid(`Moved ${called} to the ${titleOf(to).toLowerCase()}.`);
       },
-      boards: BOARDS,
-      roving: true
+      boards: BOARDS
     }),
     [change, stay]
   );
@@ -895,7 +897,7 @@ const Editor = ({
   useFinds(cardFinds);
 
   const field = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   // A deck with no cards is opened to be built, and it is built by searching: the search has the focus, where the page is used with a keyboard. Not where it is used with a finger, whose keyboard would come up over the page that was opened to be seen.
   useEffect(() => {
     // And not from someone already in a field, who got there before the page's script did and is writing in it, as on the page a list is pasted into (pages/decks/new.tsx).
@@ -970,7 +972,7 @@ const Editor = ({
         const tiles = list.current;
         if (tiles?.contains(document.activeElement) === true) {
           tiles
-            .querySelector<HTMLElement>(`li[data-row="${reading.row}"] button`)
+            .querySelector<HTMLElement>(`[data-row="${reading.row}"]`)
             ?.focus();
         }
       }
@@ -1065,7 +1067,6 @@ const Editor = ({
     }
   }, [readFound, remove, board, readHeld]);
 
-  useRoving(deckList);
   const showCards = useCallback(() => {
     setShow("cards");
   }, []);
@@ -1092,14 +1093,30 @@ const Editor = ({
     setBoard(other);
     setSaid(`Cards are added to the ${titleOf(other).toLowerCase()}.`);
   });
-  // A row's controls, by the keys: each presses the button a pointer would. The boards a card can be moved to take the focus when they open, so that the arrows and Enter choose one, and Escape gives it back to the row.
+  // A row's controls, by the keys: each presses the button a pointer would. The boards a card can be moved to take the focus when they open (_view.tsx), so that the arrows and Enter choose one, and Escape gives it back to the row.
   const press = useCallback((act: string): void => {
-    const row = document.activeElement?.closest("[data-row]");
-    row?.querySelector<HTMLElement>(`[data-act="${act}"]`)?.click();
-    row?.querySelector<HTMLElement>("[popover]:popover-open button")?.focus();
+    document.activeElement
+      ?.closest("[data-row]")
+      ?.querySelector<HTMLElement>(`[data-act="${act}"]`)
+      ?.click();
   }, []);
   useHotkeys(
     [
+      {
+        // Enter on a row opens its card to be read, as a press on its name does. The key is the list's own, which a shortcut is kept from unless it asks, and on one of a row's buttons it is still that button's: nothing of it is taken there.
+        hotkey: "Enter",
+        callback: (event): void => {
+          if (document.activeElement?.matches("[data-row]") === true) {
+            event.preventDefault();
+            press("read");
+          }
+        },
+        options: {
+          ignoreInputs: false,
+          preventDefault: false,
+          stopPropagation: false
+        }
+      },
       {
         hotkey: appHotkeys["card.add"],
         callback: (): void => {

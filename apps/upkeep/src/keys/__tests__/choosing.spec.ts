@@ -15,11 +15,9 @@ const palette = (
   createActor(
     choosing.provide({
       actions: {
-        show: () => {
-          done.push("shown");
-        },
-        hide: () => {
-          done.push("hidden");
+        after: (_, { run }) => {
+          done.push("box gone");
+          run();
         },
         focus: () => {
           done.push("focused");
@@ -90,16 +88,14 @@ describe("the palette's choosing", () => {
 
     box.send({ type: "toggle" });
     box.send({ type: "typed", query: "und" });
-    box.send({ type: "chose", at: "palette-commands-undo" });
     box.send({ type: "toggle" });
     box.send({ type: "toggle" });
 
     const { value, context } = box.getSnapshot();
     expect(value).toEqual({ box: "open", work: "idle" });
-    expect(context).toMatchObject({ query: "", chosen: undefined, said: "" });
+    expect(context).toMatchObject({ query: "", said: "" });
     // A second opening is another: what the first found is not shown in it.
     expect(context.opened).toBe(2);
-    expect(done).toEqual(["shown", "hidden", "shown"]);
   });
 
   it("keeps an Enter pressed before the answers have come, and does nothing by it", () => {
@@ -126,7 +122,7 @@ describe("the palette's choosing", () => {
       stays: false
     });
     expect(box.getSnapshot().value).toEqual({ box: "open", work: "idle" });
-    expect(done).toEqual(["shown"]);
+    expect(done).toEqual([]);
   });
 
   it("forgets an Enter it kept once something else is typed", () => {
@@ -139,10 +135,20 @@ describe("the palette's choosing", () => {
     expect(box.getSnapshot().context.held).toBeUndefined();
   });
 
-  it("shuts before it does what was chosen, so that the focus is back where it was for what is done there", () => {
-    // A command is run as its keys would run it, on whatever has the focus, and some do nothing while anything is open over the page.
+  it("shuts, and does what was chosen only once the page says the box is gone, so that the focus is back where it was for what is done there", () => {
+    // A command is run as its keys would run it, on whatever has the focus, and some do nothing while anything is open over the page. The box is taken off the page a moment after it is shut, and the focus given back a moment after that: when is the page's to say.
     const done: Done = [];
-    const box = palette(done);
+    const owed: (() => void)[] = [];
+    const box = createActor(
+      choosing.provide({
+        actions: {
+          after: (_, { run }) => {
+            owed.push(run);
+          }
+        }
+      }),
+      { input: {} }
+    ).start();
     box.send({ type: "toggle" });
 
     box.send({
@@ -152,8 +158,12 @@ describe("the palette's choosing", () => {
       stays: false
     });
 
-    expect(done).toEqual(["shown", "hidden", "ran Undo the other way"]);
     expect(box.getSnapshot().value).toEqual({ box: "shut", work: "idle" });
+    expect(done).toEqual([]);
+    for (const run of owed) {
+      run();
+    }
+    expect(done).toEqual(["ran Undo the other way"]);
   });
 
   it("does what was chosen once and shuts, where the palette was asked to stay for something that has no next", () => {
@@ -168,7 +178,7 @@ describe("the palette's choosing", () => {
       stays: true
     });
 
-    expect(done).toEqual(["shown", "hidden", "ran Undo"]);
+    expect(done).toEqual(["box gone", "ran Undo"]);
   });
 
   it("does what was chosen and shuts, where it could have stayed for the next and was not asked to", () => {
@@ -194,7 +204,7 @@ describe("the palette's choosing", () => {
       stays: false
     });
 
-    expect(done).toEqual(["shown", "hidden", "ran Opt"]);
+    expect(done).toEqual(["box gone", "ran Opt"]);
     expect(box.getSnapshot().value).toEqual({ box: "shut", work: "idle" });
   });
 
@@ -245,7 +255,7 @@ describe("the palette's choosing", () => {
 
     expect(box.getSnapshot().value).toEqual({ box: "open", work: "next" });
     expect(box.getSnapshot().context.query).toBe("");
-    expect(done).toEqual(["shown", "focused", "adding Opt beside the deck"]);
+    expect(done).toEqual(["focused", "adding Opt beside the deck"]);
     added.keep("Added Opt beside the deck.");
     await vi.waitFor(() => {
       expect(box.getSnapshot().context.said).toBe("Added Opt beside the deck.");
@@ -311,7 +321,7 @@ describe("the palette's choosing", () => {
       await vi.waitFor(() => {
         expect(box.getSnapshot().value).toEqual({ box: "shut", work: "idle" });
       });
-      expect(done).toEqual(["shown", "hidden"]);
+      expect(done).toEqual([]);
     });
 
     it("stays open and says why, where it could not be done", async () => {
@@ -375,7 +385,6 @@ describe("the palette's choosing", () => {
       expect(box.getSnapshot().context.said).toBe(
         "The deck was changed elsewhere."
       );
-      expect(done).toEqual(["shown", "hidden", "shown"]);
     });
 
     it("says nothing of it in a palette opened since: that one was not what it was chosen in", async () => {
@@ -413,7 +422,6 @@ describe("the palette's choosing", () => {
     const box = palette(done, "test:chosen");
     box.send({ type: "toggle" });
     box.send({ type: "typed", query: "Un" });
-    box.send({ type: "chose", at: "palette-before-undo" });
 
     box.send({ type: "forget", answer: shown(plain(done)) });
 
@@ -425,9 +433,7 @@ describe("the palette's choosing", () => {
       context.choices
     );
     expect(context.said).toBe("“Un” no longer finds Undo first.");
-    // The answers are in their own order again, and the first of them is the one chosen.
-    expect(context.chosen).toBeUndefined();
-    expect(done).toEqual(["shown", "focused"]);
+    expect(done).toEqual(["focused"]);
   });
 
   it("does nothing by an Enter while it is shut", () => {

@@ -1,4 +1,5 @@
-// One field that finds anything by typing, over the page, as Spotlight is over a desktop: what the page's shortcuts do, by their names, and whatever else the app says can be found (its pages, a person's own things, what the page in hand works on). The first answer is chosen, so the way to anything is the keys that open this, a few letters, and Enter.
+// One field that finds anything by typing, over the page, as Spotlight is over a desktop: what the page's shortcuts do, by their names, and whatever else the app says can be found (its pages, a person's own things, what the page in hand works on). Enter does the first answer until the arrows are on another, so the way to anything is the keys that open this, a few letters, and Enter.
+// It is React Aria's command palette: a dialog over the page, a search field, and a list of options the field's keys go through with the focus left in the field (`Autocomplete`). What is typed, what was chosen before and what is being done are the machine's (choosing.ts), and the answers are asked for by TanStack Query.
 // The commands are the app's declared shortcuts that something on the page is listening for, run as their keys would run them (`trigger`), so a page that registers a shortcut has a command by doing so, and a person who has turned single keys off still has every one of them here. Everything else is given by the app (`useFinds`), and nothing here knows what any of it is.
 import {
   useAppHotkeyList,
@@ -11,10 +12,25 @@ import { useActor } from "@xstate/react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore
 } from "react";
+import {
+  Autocomplete,
+  Button,
+  Dialog,
+  Header,
+  Input,
+  ListBox,
+  ListBoxItem,
+  ListBoxSection,
+  Modal,
+  ModalOverlay,
+  SearchField
+} from "react-aria-components";
 import { chosenFor } from "./chosen.ts";
 import { choosing, type Shown } from "./choosing.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
@@ -168,14 +184,97 @@ interface Group {
   ready: boolean;
 }
 
-/** The id of the answer a pointer is on, if it is on one. */
-const optionAt = (target: EventTarget): string | undefined =>
-  target instanceof Element ? target.closest("[role=option]")?.id : undefined;
-
 const ENTER = ["↵"];
 const SHIFT_ENTER = ["⇧", "↵"];
 const ARROWS = ["↑", "↓"];
 const ESCAPE = ["Esc"];
+
+/** Does `then` once the palette `id` names is off the page and the focus is back where it was. React Aria gives the focus back in the frame after the one the palette is taken away in, so `then` waits for a frame that finds it gone, and then for every other thing that frame was to do. */
+const gone = (id: string, then: () => void): void => {
+  requestAnimationFrame(() => {
+    if (document.querySelector(`[data-palette-over="${id}"]`) === null) {
+      setTimeout(then);
+    } else {
+      gone(id, then);
+    }
+  });
+};
+
+/** What a row shows of an answer. It says when the arrows are on it, which React Aria holds and tells only the row. */
+const Row = ({
+  find,
+  at,
+  focused,
+  onFocused
+}: {
+  find: Find;
+  at: string;
+  focused: boolean;
+  onFocused: (at: string | undefined) => void;
+}): React.JSX.Element => {
+  // Before the row is painted, so that what the legend says is never of the row the arrows have left.
+  useLayoutEffect(() => {
+    if (!focused) {
+      return undefined;
+    }
+    onFocused(at);
+    return (): void => {
+      onFocused(undefined);
+    };
+  }, [focused, at, onFocused]);
+  return (
+    <>
+      <span>{find.label ?? find.name}</span>
+      {find.detail === undefined ? null : <small>{find.detail}</small>}
+      {find.aside === undefined ? null : (
+        <span data-aside="">{find.aside}</span>
+      )}
+      {find.keys === undefined || find.keys.length === 0 ? null : (
+        <Keys parts={find.keys} />
+      )}
+    </>
+  );
+};
+
+/** One answer, as an option of the list. */
+const Answer = ({
+  answer,
+  due,
+  onAct,
+  onPoint,
+  onFocused
+}: {
+  answer: Shown;
+  /** Whether it is what Enter does now. */
+  due: boolean;
+  onAct: (answer: Shown) => void;
+  onPoint: (at: string, is: boolean) => void;
+  onFocused: (at: string | undefined) => void;
+}): React.JSX.Element => {
+  const { at, find } = answer;
+  const act = useCallback(() => {
+    onAct(answer);
+  }, [onAct, answer]);
+  const point = useCallback(
+    (is: boolean) => {
+      onPoint(at, is);
+    },
+    [onPoint, at]
+  );
+  return (
+    <ListBoxItem
+      id={at}
+      textValue={find.name}
+      data-due={due ? "" : undefined}
+      onAction={act}
+      onHoverChange={point}
+    >
+      {({ isFocused }) => (
+        <Row find={find} at={at} focused={isFocused} onFocused={onFocused} />
+      )}
+    </ListBoxItem>
+  );
+};
 
 /**
  * The palette. Drawn once, anywhere inside the `HotkeysProvider` that has the app's shortcuts; shut until `togglePalette(id)` or the shortcut `opens` opens it.
@@ -198,35 +297,33 @@ export const Palette = ({
   placeholder: string;
   remembers?: string;
 }): React.JSX.Element => {
-  const dialog = useRef<HTMLDialogElement>(null);
   const typing = useRef<HTMLInputElement>(null);
   // What the palette holds while something is found in it, and what it is doing (choosing.ts), with what that does to the page given here.
   const machine = useMemo(
     () =>
       choosing.provide({
         actions: {
-          show: () => {
-            if (dialog.current?.open === false) {
-              dialog.current.showModal();
-            }
-          },
-          hide: () => {
-            if (dialog.current?.open === true) {
-              dialog.current.close();
-            }
+          after: (_, { run }) => {
+            gone(id, run);
           },
           focus: () => {
             typing.current?.focus();
           }
         }
       }),
-    []
+    [id]
   );
   const [state, tell] = useActor(machine, { input: { remembers } });
   const open = state.matches({ box: "open" });
-  const { opened, query, chosen, held, said, choices } = state.context;
+  const { opened, query, held, said, choices } = state.context;
   const given_ = useSyncExternalStore(watch, sourcesNow, noSources);
   const roomy = useSyncExternalStore(roomChanged, hasRoom, noRoom);
+  // The answer the arrows are on, which React Aria holds: none until an arrow is pressed or something is typed.
+  const [chosen, setChosen] = useState<string>();
+  // The answer a pointer is on, and in which opening: what is shown beside the answers follows it.
+  const [pointed, setPointed] = useState<{ opened: number; at: string }>();
+  // Whether Shift, and Ctrl or ⌘, were held for the key or the press in hand: React Aria says that an answer was chosen, and not how.
+  const how = useRef({ other: false, stays: false });
 
   const toggle = useCallback(() => {
     tell({ type: "toggle" });
@@ -239,24 +336,15 @@ export const Palette = ({
   }, [id, toggle]);
   const declared = useAppHotkeys();
   useHotkey(declared[opens], toggle);
-  const shut = useCallback(() => {
-    tell({ type: "shut" });
-  }, [tell]);
-
-  // A press beside the palette shuts it, as Escape does. The palette fills its box, so a press on the box itself is one on what is behind it.
-  useEffect(() => {
-    const box = dialog.current;
-    const beside = (event: MouseEvent): void => {
-      if (event.target === box) {
-        box?.close();
+  // Escape, or a press beside the palette.
+  const turned = useCallback(
+    (is: boolean) => {
+      if (!is) {
+        tell({ type: "shut" });
       }
-    };
-    box?.addEventListener("click", beside);
-    return (): void => {
-      box?.removeEventListener("click", beside);
-    };
-  }, []);
-
+    },
+    [tell]
+  );
   // Each thing the app gave is asked what the typing finds, by TanStack Query, which drops an answer to typing since replaced. What a source found for the typing before is shown until it has answered this, unless that was in another opening or of another source. Nothing is kept once it is no longer shown: a source finds among what the page has now, and the same letters may find something else a moment later.
   const answers = useQueries({
     queries: given_.map((source) => {
@@ -379,253 +467,215 @@ export const Palette = ({
     }
     return ordered.filter(({ finds }) => finds.length > 0);
   }, [commands, given_, answers, before]);
-  // Every answer in the order shown, for the arrows to go through.
+  // Every answer in the order shown.
   const shown = useMemo<Shown[]>(
     () =>
       groups.flatMap(({ key, source, finds, ready }) =>
         finds.map((find) => ({
-          at: `${id}-${key}-${find.id}`,
+          at: `${key}-${find.id}`,
           source,
           find,
           ready
         }))
       ),
-    [groups, id]
+    [groups]
   );
-  const current = shown.find(({ at }) => at === chosen) ?? shown[0];
+  // What Enter does: the answer the arrows are on, and until they are on one, the first.
+  const due = shown.find(({ at }) => at === chosen) ?? shown[0];
   // What was chosen for this typing before, where it is an answer now: what there is to forget.
-  const again = shown.find(({ at }) => at.startsWith(`${id}-before-`));
+  const again = shown.find(({ at }) => at.startsWith("before-"));
   // A choice made by a slip would otherwise be first for those letters for good, so it can be forgotten.
   const forget = useCallback(() => {
     if (again !== undefined) {
       tell({ type: "forget", answer: again });
     }
   }, [again, tell]);
-  // Whatever the typing or the answers left chosen is in sight.
-  useEffect(() => {
-    if (current !== undefined) {
-      document.getElementById(current.at)?.scrollIntoView({ block: "nearest" });
-    }
-  }, [current]);
 
   const typed = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      tell({ type: "typed", query: event.target.value });
+    (value: string) => {
+      tell({ type: "typed", query: value });
     },
     [tell]
   );
-  // The Enter that was kept, done once the answer chosen is an answer to what is typed.
+  // The Enter that was kept, done once the first answer is an answer to what is typed.
+  const [first] = shown;
   useEffect(() => {
-    if (held !== undefined && current?.ready === true) {
-      tell({ type: "enter", answer: current, ...held });
+    if (held !== undefined && first?.ready === true) {
+      tell({ type: "enter", answer: first, ...held });
     }
-  }, [held, current, tell]);
-  const keyed = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      // Keys that are choosing a letter are the keyboard's own.
-      if (event.nativeEvent.isComposing) {
-        return;
+  }, [held, first, tell]);
+  // Enter in the field with the arrows on no answer, which React Aria leaves to the field: the first answer is done, or the Enter kept until there is one.
+  const submitted = useCallback(() => {
+    if (chosen === undefined) {
+      tell({ type: "enter", answer: first, ...how.current });
+    }
+  }, [chosen, first, tell]);
+  // Enter on the answer the arrows are on, or a press on any. One that answers what was typed before is not what is being pointed at for long, and does nothing, unless it is the first: Enter pressed the moment the typing stops means the first answer to all of it, and is kept until that has come.
+  const act = useCallback(
+    (answer: Shown) => {
+      if (answer.ready || answer === first) {
+        tell({ type: "enter", answer, ...how.current });
       }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        if (shown.length > 0) {
-          const from = current === undefined ? 0 : shown.indexOf(current);
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          const to = shown[(from + step + shown.length) % shown.length];
-          if (to !== undefined) {
-            tell({ type: "chose", at: to.at });
-          }
+    },
+    [first, tell]
+  );
+  const point = useCallback(
+    (at: string, is: boolean) => {
+      setPointed((was) => {
+        if (is) {
+          return { opened, at };
         }
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        tell({
-          type: "enter",
-          answer: current,
-          other: event.shiftKey,
-          stays: event.ctrlKey || event.metaKey
-        });
-      } else if (
+        return was?.at === at ? undefined : was;
+      });
+    },
+    [opened]
+  );
+  const noted = useCallback((event: React.MouseEvent) => {
+    how.current = {
+      other: event.shiftKey,
+      stays: event.ctrlKey || event.metaKey
+    };
+  }, []);
+  const keyed = useCallback(
+    (event: React.KeyboardEvent) => {
+      how.current = {
+        other: event.shiftKey,
+        stays: event.ctrlKey || event.metaKey
+      };
+      // As a browser's address field forgets what it offers: while the answer chosen before is the one Enter does, and otherwise the key is the field's own.
+      if (
         event.key === "Delete" &&
         event.shiftKey &&
-        current !== undefined &&
-        current === again
+        due !== undefined &&
+        due === again
       ) {
-        // As a browser's address field forgets what it offers: while the answer chosen before is the one chosen now, and otherwise the key is the field's own.
         event.preventDefault();
+        event.stopPropagation();
         forget();
       }
     },
-    [shown, current, tell, again, forget]
+    [due, again, forget]
   );
-  const pointed = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const at = optionAt(event.target);
-      if (at !== undefined) {
-        tell({ type: "chose", at });
-      }
-    },
-    [tell]
+  const nothing = useCallback(
+    () => (
+      <p>
+        {query.trim() === ""
+          ? "There is nothing to find here yet."
+          : `Nothing found for “${query.trim()}”.`}
+      </p>
+    ),
+    [query]
   );
-  const pressed = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      const at = optionAt(event.target);
-      // A press on an answer to what was typed before does nothing: it is not what is being pointed at for long.
-      const answer = shown.find((one) => one.at === at);
-      if (answer?.ready === true) {
-        tell({
-          type: "enter",
-          answer,
-          other: event.shiftKey,
-          stays: event.ctrlKey || event.metaKey
-        });
-      }
-    },
-    [shown, tell]
-  );
+  const seen =
+    (pointed?.opened === opened
+      ? shown.find(({ at }) => at === pointed.at)
+      : undefined) ?? due;
 
   return (
-    <dialog
-      ref={dialog}
-      id={id}
-      data-palette=""
-      aria-label={label}
-      onClose={shut}
+    <ModalOverlay
+      data-palette-over={id}
+      data-over=""
+      isOpen={open}
+      onOpenChange={turned}
+      isDismissable
     >
-      {/* Nothing of it is drawn while it is shut: what it lists is of the page as it is when it opens. */}
-      {open ? (
-        <div data-palette-box="">
-          <input
-            ref={typing}
-            role="combobox"
-            aria-label={label}
-            aria-expanded
-            aria-controls={`${id}-found`}
-            aria-activedescendant={current?.at}
-            aria-autocomplete="list"
-            placeholder={placeholder}
-            value={query}
-            onChange={typed}
-            onKeyDown={keyed}
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- it is what the palette was opened for, and the dialog gives the focus back when it shuts.
-            autoFocus
-          />
-          {/* Read out as it changes, which what the page says behind an open palette is not. */}
-          <output data-palette-said="">{said}</output>
-          {/* The keys are the field's, which keeps the focus: the arrows choose an answer and Enter does it. */}
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
+      <Modal data-palette="">
+        <Dialog aria-label={label}>
+          {/* The keys and presses are heard here on their way down, for what was held with them. */}
           <div
-            id={`${id}-found`}
-            role="listbox"
-            aria-label="What was found"
-            tabIndex={-1}
-            onPointerMove={pointed}
-            onClick={pressed}
+            data-palette-box=""
+            onKeyDownCapture={keyed}
+            onPointerDownCapture={noted}
+            onClickCapture={noted}
           >
-            {groups.map(({ key, title, finds, ready }) => (
-              <div
-                key={key}
-                role="group"
-                aria-labelledby={`${id}-${key}`}
-                aria-busy={!ready}
-              >
-                <div role="presentation">
-                  {/* The group is called by its title alone, and not by what is beside it. */}
-                  <span id={`${id}-${key}`}>{title}</span>
-                  {key === "before" ? (
-                    // For a pointer and a finger, which have no keys: not a stop of its own, since the key that does it is said under the answers.
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      data-forget=""
-                      onClick={forget}
-                    >
-                      Forget
-                    </button>
-                  ) : null}
-                </div>
-                {finds.map((find) => {
-                  const at = `${id}-${key}-${find.id}`;
-                  return (
-                    <div
-                      key={find.id}
-                      id={at}
-                      role="option"
-                      aria-selected={at === current?.at}
-                    >
-                      <span>{find.label ?? find.name}</span>
-                      {find.detail === undefined ? null : (
-                        <small>{find.detail}</small>
-                      )}
-                      {find.aside === undefined ? null : (
-                        <span data-aside="">{find.aside}</span>
-                      )}
-                      {find.keys === undefined ||
-                      find.keys.length === 0 ? null : (
-                        <Keys parts={find.keys} />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-            {shown.length === 0 ? (
-              <p>
-                {query.trim() === ""
-                  ? "There is nothing to find here yet."
-                  : `Nothing found for “${query.trim()}”.`}
-              </p>
-            ) : null}
-          </div>
-          {/* What the keys do to the answer chosen, as the legend along a page's foot says what they do there. */}
-          <ul data-legend="" aria-label="What the keys do here">
-            {current === undefined ? null : (
-              <>
+            {/* The keys are the field's, which keeps the focus: the arrows go through the answers and Enter does the one they are on. */}
+            <Autocomplete inputValue={query} onInputChange={typed}>
+              {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- it is what the palette was opened for, and the dialog gives the focus back when it shuts. */}
+              <SearchField aria-label={label} onSubmit={submitted} autoFocus>
+                <Input
+                  ref={typing}
+                  placeholder={placeholder}
+                  autoCapitalize="none"
+                />
+              </SearchField>
+              {/* Read out as it changes, which what the page says behind an open palette is not. */}
+              <output data-palette-said="">{said}</output>
+              <ListBox aria-label="What was found" renderEmptyState={nothing}>
+                {groups.map(({ key, title, source, finds, ready }) => (
+                  <ListBoxSection
+                    key={key}
+                    id={key}
+                    data-busy={ready ? undefined : ""}
+                  >
+                    <Header>{title}</Header>
+                    {finds.map((find) => {
+                      const at = `${key}-${find.id}`;
+                      return (
+                        <Answer
+                          key={at}
+                          answer={{ at, source, find, ready }}
+                          due={at === due?.at}
+                          onAct={act}
+                          onPoint={point}
+                          onFocused={setChosen}
+                        />
+                      );
+                    })}
+                  </ListBoxSection>
+                ))}
+              </ListBox>
+            </Autocomplete>
+            {/* What the keys do to the answer Enter does, as the legend along a page's foot says what they do there. */}
+            <ul data-legend="" aria-label="What the keys do here">
+              {due === undefined ? null : (
+                <>
+                  <li>
+                    <Keys parts={ENTER} />
+                    {due.find.does}
+                  </li>
+                  {due.find.otherwise === undefined ? null : (
+                    <li>
+                      <Keys parts={SHIFT_ENTER} />
+                      {due.find.otherwise}
+                    </li>
+                  )}
+                  {due.find.next === undefined ? null : (
+                    <li>
+                      <Keys parts={keysOf("Mod+Enter")} />
+                      {due.find.next.does}
+                    </li>
+                  )}
+                  <li>
+                    <Keys parts={ARROWS} />
+                    Choose
+                  </li>
+                </>
+              )}
+              {again === undefined ? null : (
+                // A button, for a pointer and a finger, which have no keys; the keys are said on it while they do it.
                 <li>
-                  <Keys parts={ENTER} />
-                  {current.find.does}
-                </li>
-                {current.find.otherwise === undefined ? null : (
-                  <li>
-                    <Keys parts={SHIFT_ENTER} />
-                    {current.find.otherwise}
-                  </li>
-                )}
-                {current.find.next === undefined ? null : (
-                  <li>
-                    <Keys parts={keysOf("Mod+Enter")} />
-                    {current.find.next.does}
-                  </li>
-                )}
-                {current === again ? (
-                  <li>
-                    <Keys parts={keysOf("Shift+Delete")} />
+                  <Button onPress={forget}>
+                    {due === again ? (
+                      <Keys parts={keysOf("Shift+Delete")} />
+                    ) : null}
                     Forget this choice
-                  </li>
-                ) : null}
-                <li>
-                  <Keys parts={ARROWS} />
-                  Choose
+                  </Button>
                 </li>
-              </>
-            )}
-            <li>
-              <Keys parts={ESCAPE} />
-              Close
-            </li>
-          </ul>
-        </div>
-      ) : null}
-      {/* What the answer chosen looks like, beside the palette and not in it, so that the answers stay where they are whichever is chosen. */}
-      {open && roomy && current?.find.preview !== undefined ? (
-        <div data-palette-preview="" aria-hidden>
-          {current.find.preview}
-        </div>
-      ) : null}
-    </dialog>
+              )}
+              <li>
+                <Keys parts={ESCAPE} />
+                {query === "" ? "Close" : "Clear"}
+              </li>
+            </ul>
+          </div>
+          {/* What the answer looks like, beside the palette and not in it, so that the answers stay where they are whichever it is of. */}
+          {roomy && seen?.find.preview !== undefined ? (
+            <div data-palette-preview="" aria-hidden>
+              {seen.find.preview}
+            </div>
+          ) : null}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   );
 };

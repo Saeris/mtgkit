@@ -3,7 +3,15 @@ import type { Row } from "@mtgkit/decklist-tile/view";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useActor } from "@xstate/react";
 import { useCallback, useImperativeHandle, useMemo, useRef } from "react";
-import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
+import {
+  Button,
+  Dialog,
+  GridList,
+  GridListItem,
+  Modal,
+  ModalOverlay,
+  type Key
+} from "react-aria-components";
 import { dealingOf } from "../../src/dealing.ts";
 import {
   canDraw,
@@ -17,7 +25,6 @@ import {
   type Sample
 } from "../../src/hands.ts";
 import { appHotkeys } from "../../src/hotkeys.ts";
-import { useRoving } from "../../src/keys/roving.ts";
 import styles from "./workspace.module.css";
 
 const percent = new Intl.NumberFormat("en", {
@@ -124,7 +131,7 @@ export const Hands = ({
   rows: readonly Row[];
   deal: React.Ref<() => void>;
 }): React.JSX.Element => {
-  const cards = useRef<HTMLUListElement>(null);
+  const cards = useRef<HTMLDivElement>(null);
   // The hand, where one is dealt: the deck as it was then, a card a copy, and what has been done with it since (src/dealing.ts).
   const [hand, tell, table] = useActor(dealing);
   const { pile, sample } = hand.context;
@@ -174,29 +181,17 @@ export const Hands = ({
       cards.current?.scrollTo({ top: cards.current.scrollHeight });
     });
   }, [tell]);
-  // A card of the hand, pressed while one is owed to the bottom, is the one put there. It goes from the hand, and the focus with it unless it is given somewhere: to the card that took its place while more are owed, and then to the draw, which is what comes next.
+  // A card of the hand, pressed while one is owed to the bottom, is the one put there. It goes from the hand, and the focus with it: to the card beside it while more are owed, which is the list's doing (React Aria's), and then to the draw, which is what comes next. The draw has it before the card is gone: the list gives the focus of a card that left to the one beside it, whenever it comes to hear that it left, and so would take it back from a draw that was given it a frame later.
   const next = useRef<HTMLButtonElement>(null);
   const under = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (!isOwing) {
-        return;
+    (card: Key) => {
+      tell({ type: "bottom", card: Number(card) });
+      if (table.getSnapshot().matches({ dealt: "kept" })) {
+        next.current?.focus();
       }
-      const card = Number(event.currentTarget.dataset["card"]);
-      const at = handOf(sample).indexOf(card);
-      tell({ type: "bottom", card });
-      const isKept = table.getSnapshot().matches({ dealt: "kept" });
-      requestAnimationFrame(() => {
-        if (isKept) {
-          next.current?.focus();
-        } else {
-          const left = cards.current?.querySelectorAll("button") ?? [];
-          left[Math.min(at, left.length - 1)]?.focus();
-        }
-      });
     },
-    [isOwing, sample, tell, table]
+    [tell, table]
   );
-  useRoving(cards);
 
   // The odds are of the deck, and not of the hand: they are the same however often it is dealt.
   const odds = useMemo(() => {
@@ -235,39 +230,41 @@ export const Hands = ({
                   Close
                 </Button>
               </header>
-              <ul ref={cards} className={styles.hand} aria-label="The hand">
+              {/* React Aria's grid of things: one stop for Tab, and the arrows move between the cards by where they are. A card is something to press only while one is owed to the bottom. */}
+              <GridList
+                ref={cards}
+                className={styles.hand ?? ""}
+                aria-label="The hand"
+                layout="grid"
+                data-owing={isOwing ? "" : undefined}
+                {...(isOwing ? { onAction: under } : {})}
+              >
                 {handOf(sample).map((card) => {
                   const row = pile[card];
                   const picture = row?.card?.faces[0]?.image;
+                  const name = row?.name ?? "";
                   return (
-                    <li key={card}>
-                      <button
-                        type="button"
-                        data-nav=""
-                        data-card={card}
-                        aria-label={
-                          isOwing
-                            ? `${row?.name}: put it on the bottom`
-                            : row?.name
-                        }
-                        aria-disabled={!isOwing}
-                        onClick={under}
-                      >
-                        {picture === undefined ? null : (
-                          <img
-                            src={picture}
-                            alt=""
-                            // Scryfall is not told whose deck its picture is dealt from.
-                            referrerPolicy="no-referrer"
-                            onError={hide}
-                          />
-                        )}
-                        <span>{row?.name}</span>
-                      </button>
-                    </li>
+                    <GridListItem
+                      key={card}
+                      id={card}
+                      textValue={
+                        isOwing ? `${name}: put it on the bottom` : name
+                      }
+                    >
+                      {picture === undefined ? null : (
+                        <img
+                          src={picture}
+                          alt=""
+                          // Scryfall is not told whose deck its picture is dealt from.
+                          referrerPolicy="no-referrer"
+                          onError={hide}
+                        />
+                      )}
+                      <span>{name}</span>
+                    </GridListItem>
                   );
                 })}
-              </ul>
+              </GridList>
               <div className={styles.dealt}>
                 <output>{saidOf(sample, pile)}</output>
                 <button
