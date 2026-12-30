@@ -1,6 +1,7 @@
 // A deck's list as Arena writes it, in a field that says what is wrong with it as it is typed: for an import, and for a deck's list edited as text.
 import { lint, parseLine, type Problem } from "@mtgkit/arena";
 import type { NameMatch } from "@mtgkit/scrykit/dataset";
+import { getValidationErrors } from "@void/react";
 import {
   useCallback,
   useEffect,
@@ -9,8 +10,15 @@ import {
   useRef,
   useState
 } from "react";
+import { bodyOf } from "../../src/asking.ts";
 import type { Answered, Asked } from "../../src/names.worker.ts";
-import { doubts, nameIn, type Doubt, type Unknown } from "../../src/unknown.ts";
+import {
+  doubts,
+  nameIn,
+  unknownIn,
+  type Doubt,
+  type Unknown
+} from "../../src/unknown.ts";
 import styles from "./new.module.css";
 
 /** A value once it has stopped changing for `wait` milliseconds. */
@@ -106,6 +114,17 @@ export interface Judged {
   lines: string[];
   problems: Unknown[];
 }
+
+/** What the server said of the lines of a list, which is of the text as it was `sent` and of no other: the form forgets what a field was refused for as soon as the field changes at all, where each of these is kept until its own line does. */
+export const judgedBy = (
+  error: Error | null,
+  sent: string | undefined
+): Judged | undefined => {
+  const errors = getValidationErrors(bodyOf(error));
+  return errors && sent !== undefined
+    ? { lines: sent.split("\n"), problems: unknownIn(errors) }
+    : undefined;
+};
 
 /**
  * The field, with each line that has a problem marked behind its text, and under it the list of problems, each of which goes to its line, and for a name in doubt the cards it could be. `value` is the text as typed and `text` the text once the typing has paused, which is what is judged here. `judged` is what the server refused the text for when it was last sent, and `problem` anything else it said. `ref` is the textarea, for a page that reads what was typed before its script took over.
