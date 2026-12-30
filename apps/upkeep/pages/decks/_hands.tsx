@@ -1,23 +1,15 @@
 // What a deck's builder asks of it before it is played: a hand dealt off the top of it, taken again as the rule has it, and drawn on from; and how likely each of its cards is to be in that hand, or drawn by a turn. Over the editor, which stays as it was under it. The counting is src/hands.ts; this is what shows it.
 import type { Row } from "@mtgkit/decklist-tile/view";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import {
-  useCallback,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState
-} from "react";
+import { useActor } from "@xstate/react";
+import { useCallback, useImperativeHandle, useMemo, useRef } from "react";
 import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { dealingOf } from "../../src/dealing.ts";
 import {
-  bottomed,
   canDraw,
   canMulligan,
-  dealt,
-  drew,
   HAND,
   handOf,
-  mulliganed,
   oddsOf,
   owed,
   spread,
@@ -123,6 +115,8 @@ const saidOf = (sample: Sample, pile: readonly Row[]): string => {
  * @param rows the deck's cards, as its list shows them: the main deck only, which is what is drawn from.
  * @param deal given what deals a hand, for a button elsewhere on the page.
  */
+const dealing = dealingOf<Row>();
+
 export const Hands = ({
   rows,
   deal
@@ -131,11 +125,11 @@ export const Hands = ({
   deal: React.Ref<() => void>;
 }): React.JSX.Element => {
   const cards = useRef<HTMLUListElement>(null);
-  // The deck as it was when the hand was dealt, a card a copy, and what has been done with it since.
-  const [dealing, setDealing] = useState<{
-    pile: readonly Row[];
-    sample: Sample;
-  }>();
+  // The hand, where one is dealt: the deck as it was then, a card a copy, and what has been done with it since (src/dealing.ts).
+  const [hand, tell, table] = useActor(dealing);
+  const { pile, sample } = hand.context;
+  const isDealt = hand.matches("dealt");
+  const isOwing = hand.matches({ dealt: "owing" });
   const size = useMemo(
     () => rows.reduce((count, { quantity }) => count + quantity, 0),
     [rows]
@@ -149,53 +143,50 @@ export const Hands = ({
     ) {
       return;
     }
-    const pile = rows.flatMap((row) =>
-      Array.from({ length: row.quantity }, () => row)
-    );
-    setDealing({ pile, sample: dealt(pile.length, Math.random) });
-  }, [rows, size]);
+    tell({
+      type: "deal",
+      pile: rows.flatMap((row) =>
+        Array.from({ length: row.quantity }, () => row)
+      )
+    });
+  }, [rows, size, tell]);
   useHotkey(appHotkeys["deck.hand"], open);
   useImperativeHandle(deal, () => open, [open]);
-  const shown = useCallback((still: boolean) => {
-    if (!still) {
-      setDealing(undefined);
-    }
-  }, []);
+  const shown = useCallback(
+    (still: boolean) => {
+      if (!still) {
+        tell({ type: "shut" });
+      }
+    },
+    [tell]
+  );
 
   const again = useCallback(() => {
-    setDealing(
-      (before) =>
-        before && { ...before, sample: dealt(before.pile.length, Math.random) }
-    );
-  }, []);
+    tell({ type: "again" });
+  }, [tell]);
   const mulligan = useCallback(() => {
-    setDealing(
-      (before) =>
-        before && { ...before, sample: mulliganed(before.sample, Math.random) }
-    );
-  }, []);
+    tell({ type: "mulligan" });
+  }, [tell]);
   const draw = useCallback(() => {
-    setDealing(
-      (before) => before && { ...before, sample: drew(before.sample) }
-    );
+    tell({ type: "draw" });
     // The card drawn is the last of the hand, which scrolls where it is taller than the window has room for: it is brought into sight, once it is there.
     requestAnimationFrame(() => {
       cards.current?.scrollTo({ top: cards.current.scrollHeight });
     });
-  }, []);
+  }, [tell]);
   // A card of the hand, pressed while one is owed to the bottom, is the one put there. It goes from the hand, and the focus with it unless it is given somewhere: to the card that took its place while more are owed, and then to the draw, which is what comes next.
   const next = useRef<HTMLButtonElement>(null);
   const under = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (dealing === undefined || owed(dealing.sample) === 0) {
+      if (!isOwing) {
         return;
       }
       const card = Number(event.currentTarget.dataset["card"]);
-      const at = handOf(dealing.sample).indexOf(card);
-      const sample = bottomed(dealing.sample, card);
-      setDealing({ ...dealing, sample });
+      const at = handOf(sample).indexOf(card);
+      tell({ type: "bottom", card });
+      const isKept = table.getSnapshot().matches({ dealt: "kept" });
       requestAnimationFrame(() => {
-        if (owed(sample) === 0) {
+        if (isKept) {
           next.current?.focus();
         } else {
           const left = cards.current?.querySelectorAll("button") ?? [];
@@ -203,17 +194,17 @@ export const Hands = ({
         }
       });
     },
-    [dealing]
+    [isOwing, sample, tell, table]
   );
   useRoving(cards);
 
   // The odds are of the deck, and not of the hand: they are the same however often it is dealt.
   const odds = useMemo(() => {
-    if (dealing === undefined) {
+    if (!isDealt) {
       return undefined;
     }
-    const total = dealing.pile.length;
-    const lands = dealing.pile.filter(({ group }) => group === "Lands").length;
+    const total = pile.length;
+    const lands = pile.filter(({ group }) => group === "Lands").length;
     const chances = spread(total, lands, HAND);
     return {
       lands,
@@ -221,23 +212,22 @@ export const Hands = ({
       // The tallest bar is the whole width, so that the shape is read and not the room it was given.
       peak: Math.max(...chances),
       chances: chances.map((chance, count) => ({ count, chance })),
-      ...oddsOf(dealing.pile, TURNS.map(seenBy))
+      ...oddsOf(pile, TURNS.map(seenBy))
     };
-  }, [dealing]);
+  }, [isDealt, pile]);
 
-  const due = dealing === undefined ? 0 : owed(dealing.sample);
   return (
     // React Aria's dialog over the page, open while there is a hand: the keys stay in it, Escape or a press beside it shuts it, and what dealt it has the focus back.
     <ModalOverlay
       isDismissable
-      isOpen={dealing !== undefined}
+      isOpen={isDealt}
       onOpenChange={shown}
       className="shade"
       data-over=""
     >
       <Modal>
         <Dialog className={styles.hands ?? ""} aria-labelledby="hands-title">
-          {dealing && odds ? (
+          {odds ? (
             <>
               <header>
                 <h2 id="hands-title">A sample hand</h2>
@@ -246,8 +236,8 @@ export const Hands = ({
                 </Button>
               </header>
               <ul ref={cards} className={styles.hand} aria-label="The hand">
-                {handOf(dealing.sample).map((card) => {
-                  const row = dealing.pile[card];
+                {handOf(sample).map((card) => {
+                  const row = pile[card];
                   const picture = row?.card?.faces[0]?.image;
                   return (
                     <li key={card}>
@@ -256,11 +246,11 @@ export const Hands = ({
                         data-nav=""
                         data-card={card}
                         aria-label={
-                          due > 0
+                          isOwing
                             ? `${row?.name}: put it on the bottom`
                             : row?.name
                         }
-                        aria-disabled={due === 0}
+                        aria-disabled={!isOwing}
                         onClick={under}
                       >
                         {picture === undefined ? null : (
@@ -279,7 +269,7 @@ export const Hands = ({
                 })}
               </ul>
               <div className={styles.dealt}>
-                <output>{saidOf(dealing.sample, dealing.pile)}</output>
+                <output>{saidOf(sample, pile)}</output>
                 <button
                   type="button"
                   className="button"
@@ -293,7 +283,7 @@ export const Hands = ({
                 <button
                   type="button"
                   className="button quiet"
-                  aria-disabled={canMulligan(dealing.sample) ? undefined : true}
+                  aria-disabled={canMulligan(sample) ? undefined : true}
                   onClick={mulligan}
                 >
                   Mulligan
@@ -302,7 +292,7 @@ export const Hands = ({
                   ref={next}
                   type="button"
                   className="button quiet"
-                  aria-disabled={canDraw(dealing.sample) ? undefined : true}
+                  aria-disabled={canDraw(sample) ? undefined : true}
                   onClick={draw}
                 >
                   Draw a card
@@ -324,7 +314,7 @@ export const Hands = ({
                     ))}
                   </ol>
                   <p className="muted">
-                    {`${odds.lands} of the deck’s ${dealing.pile.length} cards are lands: ${odds.expected.toFixed(1)} in a hand, on average.`}
+                    {`${odds.lands} of the deck’s ${pile.length} cards are lands: ${odds.expected.toFixed(1)} in a hand, on average.`}
                   </p>
                 </div>
                 <div>

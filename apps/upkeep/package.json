@@ -29,13 +29,15 @@
     "@takumi-rs/wasm": "^2.22.1",
     "@tanstack/react-hotkeys": "1.0.0",
     "@tanstack/react-query": "^5.108.10",
+    "@xstate/react": "^6.1.0",
     "hono": "^4.13.19",
     "lucide-react": "^1.89.0",
     "react": "catalog:",
     "react-aria-components": "^1.23.0",
     "react-dom": "catalog:",
     "react-hook-form": "^7.94.0",
-    "valibot": "^1.5.0"
+    "valibot": "^1.5.0",
+    "xstate": "^5.33.5"
   },
   "devDependencies": {
     "@atproto/pds": "^0.6.1",
