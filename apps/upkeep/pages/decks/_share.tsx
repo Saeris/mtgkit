@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { action, useParams, useRouter } from "@void/react";
 import { ExternalLink, Share2 } from "lucide-react";
 import { useActionState } from "react";
+import { Button } from "react-aria-components";
 import * as v from "valibot";
 import { answered, NO_ANSWER } from "../../src/asking.ts";
 import type { TileOffer } from "../../src/tile-offer.ts";
@@ -175,32 +176,32 @@ export const Share = ({
       <div id="share" popover="auto" className={styles.share}>
         <form action={copy} className={styles.menu}>
           {linked ? (
-            <button type="submit" name="copy" value="link">
+            <Button type="submit" name="copy" value="link">
               Copy link
-            </button>
+            </Button>
           ) : null}
-          <button type="submit" name="copy" value="arena">
+          <Button type="submit" name="copy" value="arena">
             Copy for MTG Arena
-          </button>
-          <button type="submit" name="copy" value="text">
+          </Button>
+          <Button type="submit" name="copy" value="text">
             Copy as plain text
-          </button>
-          <button type="submit" name="copy" value="markdown">
+          </Button>
+          <Button type="submit" name="copy" value="markdown">
             Copy as Markdown
-          </button>
-          <button type="submit" name="copy" value="picture">
+          </Button>
+          <Button type="submit" name="copy" value="picture">
             Copy as a picture
-          </button>
-          <button type="submit" name="copy" value="download">
+          </Button>
+          <Button type="submit" name="copy" value="download">
             Download as a picture
-          </button>
+          </Button>
           {/* The deck as a Web Tile, which an app that knows tiles shows where a link would be a picture: its address is what such an app is given. */}
           {tile !== undefined && "uri" in tile ? (
             <>
               <hr />
-              <button type="submit" name="copy" value="tile">
+              <Button type="submit" name="copy" value="tile">
                 Copy Web Tile address
-              </button>
+              </Button>
               {tile.page === undefined ? null : (
                 <a href={tile.page} target="_blank" rel="noreferrer">
                   See the Web Tile on appmosphe.re
@@ -213,9 +214,9 @@ export const Share = ({
           {regenerates ? (
             <>
               {"uri" in tile ? null : <hr />}
-              <button type="submit" name="copy" value="regenerate">
+              <Button type="submit" name="copy" value="regenerate">
                 Regenerate Tile
-              </button>
+              </Button>
             </>
           ) : null}
         </form>

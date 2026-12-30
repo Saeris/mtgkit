@@ -4757,7 +4757,7 @@ describe("keeping decks in your own account", () => {
         .first()
         .getAttribute("aria-label");
     const says = async (): Promise<string> =>
-      `${await way.getAttribute("title")}, ${await way.getAttribute("aria-pressed")}`;
+      `${await way.getAttribute("data-tip")}, ${await way.getAttribute("aria-pressed")}`;
     await expect.poll(says).toBe("The least mana value first, false");
     await expect.poll(firstFound).toMatch(/^Plains/u);
     await way.click();

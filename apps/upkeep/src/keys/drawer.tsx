@@ -9,6 +9,7 @@ import {
   type RegisteredAppHotkeyListItem
 } from "@tanstack/react-hotkeys";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { Button } from "react-aria-components";
 import { useSingleKeys } from "./kept.ts";
 import { Keys, useKeysOf } from "./legend.tsx";
 
@@ -92,9 +93,8 @@ const Row = ({
   return (
     <li data-status={status}>
       <span title={meta?.description}>{name}</span>
-      <button
+      <Button
         ref={changes}
-        type="button"
         data-change=""
         aria-pressed={isRecording}
         aria-label={
@@ -102,7 +102,7 @@ const Row = ({
             ? `Press the keys for “${name}”, or Escape to leave them as they are`
             : `Change the keys of “${name}”: ${parts.length > 0 ? parts.join(" ") : "none"}`
         }
-        onClick={change}
+        onPress={change}
       >
         {isRecording ? (
           <em>Press the keys…</em>
@@ -111,16 +111,15 @@ const Row = ({
         ) : (
           <em>No keys</em>
         )}
-      </button>
+      </Button>
       {isCustom ? (
-        <button
-          type="button"
+        <Button
           data-restore=""
           aria-label={`Give “${name}” its own keys back`}
-          onClick={restore}
+          onPress={restore}
         >
           Restore
-        </button>
+        </Button>
       ) : null}
       {problem === undefined ? null : <span role="alert">{problem}</span>}
     </li>
@@ -195,13 +194,11 @@ export const Shortcuts = ({
           Single keys are shortcuts
         </label>
         {changed.length > 0 ? (
-          <button type="button" onClick={restoreAll}>
-            Restore all
-          </button>
+          <Button onPress={restoreAll}>Restore all</Button>
         ) : null}
-        <button type="button" onClick={toggle}>
+        <Button onPress={toggle}>
           Close <Keys parts={ESCAPE} />
-        </button>
+        </Button>
         {single ? null : (
           <small>
             A key alone does nothing on the page. In a list that has the focus,

@@ -18,7 +18,13 @@ import {
   Undo2
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
+import {
+  Button,
+  Dialog,
+  Modal,
+  ModalOverlay,
+  type PressEvent
+} from "react-aria-components";
 import { useController, useForm, useWatch } from "react-hook-form";
 import {
   added,
@@ -75,6 +81,7 @@ import {
   RECENT_KEY,
   sketchOf
 } from "../../../../src/finding.ts";
+import { byKeys, dataOf } from "../../../../src/pressed.ts";
 import { readingOf } from "../../../../src/reading.ts";
 import { askCards } from "../../../../src/searching.ts";
 import { resolutions } from "../../../../src/unknown.ts";
@@ -1018,23 +1025,20 @@ const Editor = ({
   );
   // A search that something pressed leads to, with the focus in the search to go on from, where there are keys to go on with, which is where it was pressed by one or a mouse is what points: a finger's keyboard would come up over the cards it asked to see.
   const seek = useCallback(
-    (sought: string, pressed: HTMLElement, among = false) => {
+    (sought: string, keyed: boolean, among = false) => {
       inGallery(
         sought,
-        !(
-          pressed.matches(":focus-visible") ||
-          matchMedia("(hover: hover) and (pointer: fine)").matches
-        ),
+        !(keyed || matchMedia("(hover: hover) and (pointer: fine)").matches),
         among
       );
     },
     [inGallery]
   );
   const pivot = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: PressEvent) => {
       // Shut first, so that the focus the browser gives back as it shuts is given before the search takes it.
       document.getElementById("reading")?.hidePopover();
-      seek(event.currentTarget.dataset["term"] ?? "", event.currentTarget);
+      seek(dataOf(event, "term") ?? "", byKeys(event));
     },
     [seek]
   );
@@ -1393,24 +1397,22 @@ const Editor = ({
         {heading}
         <div className={space.buttons}>
           {/* Not disabled when there is nothing left to undo or redo, which would take the keys off the button the last press was on and leave the other one, a press away, to be found again from the top of the page: each says it cannot be pressed, and is not. */}
-          <button
-            type="button"
+          <Button
             className="button quiet icon"
             aria-label="Undo"
-            aria-disabled={history.past.length === 0 ? true : undefined}
-            onClick={history.past.length === 0 ? undefined : undo}
+            aria-disabled={history.past.length === 0}
+            onPress={undo}
           >
             <Undo2 aria-hidden />
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             className="button quiet icon"
             aria-label="Redo"
-            aria-disabled={history.future.length === 0 ? true : undefined}
-            onClick={history.future.length === 0 ? undefined : redo}
+            aria-disabled={history.future.length === 0}
+            onPress={redo}
           >
             <Redo2 aria-hidden />
-          </button>
+          </Button>
           <AsText record={record} codes={codes} names={names} onRead={read_} />
         </div>
         <div className={space.buttons}>
@@ -1430,9 +1432,9 @@ const Editor = ({
           </output>
           {dirty ? (
             <>
-              <button type="button" className="button quiet" onClick={discard}>
+              <Button className="button quiet" onPress={discard}>
                 Discard
-              </button>
+              </Button>
               {/* A word on what changed, for the deck's history, which most saves go without: behind a button, so that it is no line of the page and nothing to get past on the way to saving. The button says whether there is one. */}
               <button
                 type="button"
@@ -1464,22 +1466,13 @@ const Editor = ({
                     Optional. Kept with this version in the deck’s history,
                     which anyone can read.
                   </p>
-                  <button
-                    type="submit"
-                    className="button"
-                    aria-disabled={saving ? true : undefined}
-                  >
+                  <Button type="submit" className="button" isPending={saving}>
                     {saving ? "Saving…" : "Save changes"}
-                  </button>
+                  </Button>
                 </form>
               </div>
-              {/* Not disabled while it saves, which would take the keys off it: it says it cannot be pressed, and is not. */}
-              <button
-                type="button"
-                className="button"
-                aria-disabled={saving ? true : undefined}
-                onClick={saving ? undefined : send}
-              >
+              {/* Not disabled while it saves, which would take the keys off it: it says it cannot be pressed, and is not (React Aria's `isPending`). */}
+              <Button className="button" isPending={saving} onPress={send}>
                 {saving ? (
                   "Saving…"
                 ) : (
@@ -1487,7 +1480,7 @@ const Editor = ({
                     Save<span className={space.rest}> changes</span>
                   </>
                 )}
-              </button>
+              </Button>
             </>
           ) : (
             <Link href={`/at/${did}/${rkey}`} className="button">
@@ -1504,9 +1497,9 @@ const Editor = ({
                 ? `Your changes from ${ago(brought.at)} are back, unsaved.`
                 : `Your changes from ${ago(brought.at)} are back, unsaved. They were made before the deck was changed somewhere else, and saving them replaces that change.`}
             </output>
-            <button type="button" className="button quiet" onClick={dismiss}>
+            <Button className="button quiet" onPress={dismiss}>
               Dismiss
-            </button>
+            </Button>
           </div>
         ) : null}
         {problem ? (
@@ -1553,30 +1546,28 @@ const Editor = ({
               <>
                 <div className={space.counted}>
                   <span>In the {titleOf(board).toLowerCase()}</span>
-                  <button
-                    type="button"
+                  <Button
                     className="button quiet"
                     aria-label={`Take one ${readFound.name} away`}
-                    disabled={readHeld === 0}
-                    onClick={readLess}
+                    isDisabled={readHeld === 0}
+                    onPress={readLess}
                   >
                     <Minus aria-hidden />
-                  </button>
+                  </Button>
                   <Many
                     held={readHeld}
                     label={`How many ${readFound.name} in the ${titleOf(board).toLowerCase()}`}
                     onCount={readMany}
                     onEnter={readOn}
                   />
-                  <button
-                    type="button"
+                  <Button
                     className="button quiet"
                     ref={oneMore}
                     aria-label={`One more ${readFound.name}`}
-                    onClick={readMore}
+                    onPress={readMore}
                   >
                     <Plus aria-hidden />
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     className="button quiet"
@@ -1591,18 +1582,23 @@ const Editor = ({
                   <div className={space.like}>
                     <span id="reading-like">More like it</span>
                     <ul aria-labelledby="reading-like">
-                      {readLike.map((term) => (
+                      {readLike.map((term, at) => (
                         <li key={term}>
                           {/* In a player's words, with the search it makes for whoever rests a pointer on it: the search is what the field then has, to be read and changed there. */}
-                          <button
-                            type="button"
+                          <Button
+                            className="tip above"
                             data-term={term}
-                            title={term}
+                            data-tip={term}
                             aria-label={`Search for ${inWords(term)}`}
-                            onClick={pivot}
+                            aria-describedby={`reading-like-${at}`}
+                            onPress={pivot}
                           >
                             {inWords(term)}
-                          </button>
+                          </Button>
+                          {/* The search itself, as the button's description to whoever has the page read to them. */}
+                          <span id={`reading-like-${at}`} hidden>
+                            {term}
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -1630,14 +1626,13 @@ const Editor = ({
               ))}
             </select>
           </label>
-          <button
-            type="button"
+          <Button
             className="button quiet"
-            disabled={main.length === 0}
-            onClick={dealHand}
+            isDisabled={main.length === 0}
+            onPress={dealHand}
           >
             Sample hand
-          </button>
+          </Button>
         </div>
         <Deck
           view={view}
@@ -1652,22 +1647,18 @@ const Editor = ({
       <footer className={space.foot}>
         <output>{said}</output>
         <Legend hints={hints} label="What the keys do here" />
-        <button type="button" className={space.all} onClick={shortcuts}>
+        <Button className={space.all ?? ""} onPress={shortcuts}>
           <Keyboard aria-hidden />
           All shortcuts
-        </button>
+        </Button>
       </footer>
       <div className={space.tabs}>
-        <button
-          type="button"
-          aria-pressed={show === "cards"}
-          onClick={showCards}
-        >
+        <Button aria-pressed={show === "cards"} onPress={showCards}>
           Cards
-        </button>
-        <button type="button" aria-pressed={show === "deck"} onClick={showDeck}>
+        </Button>
+        <Button aria-pressed={show === "deck"} onPress={showDeck}>
           {`Deck ${total.get("mainboard") ?? 0}${total.has("sideboard") ? ` + ${total.get("sideboard")}` : ""}`}
-        </button>
+        </Button>
       </div>
       <Hands rows={main} deal={deal} />
     </div>

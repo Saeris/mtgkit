@@ -10,6 +10,7 @@ import {
   useState,
   type ChangeEvent
 } from "react";
+import { Button } from "react-aria-components";
 import { answered } from "../../src/asking.ts";
 import { meanOf, said, starsOf } from "../../src/rating.ts";
 import deck from "./deck.module.css";
@@ -199,9 +200,9 @@ const Give = ({
             : `You gave it ${said(chosen, rating)}.`}
         </output>
         {chosen === undefined ? null : (
-          <button type="button" className={deck.why} onClick={takeBack}>
+          <Button className={deck.why ?? ""} onPress={takeBack}>
             Take it back
-          </button>
+          </Button>
         )}
       </p>
       {error ? (
