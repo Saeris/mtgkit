@@ -16,7 +16,8 @@ export default defineConfig({
     }
   },
   pack: {
-    entry: "src/index.ts",
+    // `mocks` makes records up for tests (src/mocks.ts), and is the only entry that needs Valimock and Faker.
+    entry: { index: "src/index.ts", mocks: "src/mocks.ts" },
     // No source maps in the tarball: declaration maps would point at src/, which is not published. Turning them off here also drops the JavaScript maps, which the unminified output does not need.
     dts: { sourcemap: false }
   },

@@ -39,6 +39,7 @@ The guide at [mtgkit.dev/guides/lexicons](https://mtgkit.dev/guides/lexicons/) c
 | `DECKBOX`, `PERSONAL`                                                                                     | The NSID of the kind of space, and the key of an account's personal space of any kind (`self`).                                                                                             |
 | `documents`                                                                                               | Every Lexicon document of the package (`dev.mtgkit.test.defs`, `dev.mtgkit.test.deck`, `dev.mtgkit.test.deckVersion`, `dev.mtgkit.test.deckbox`), as it would be published.                 |
 | `@mtgkit/lexicons/lexicons/dev/mtgkit/test/deck.json`, `deckVersion.json`, `deckbox.json` and `defs.json` | The same documents as JSON files, for tools that read Lexicon from disk. They are generated from the schemas and tested against them.                                                       |
+| `mocks` from `@mtgkit/lexicons/mocks`                                                                     | Records made up for tests, from the schemas (see [Records for tests](#records-for-tests)).                                                                                                  |
 
 ## The deck record
 
@@ -82,6 +83,32 @@ A record in a repository is public. A deck that is not for everyone is the same 
 - The space keyed `PERSONAL` (`self`) is an account's own, which only the account reads. Other keys are for spaces with members, which nothing here makes yet.
 - A deck in a space is the record it would be in a repository, to the byte, and so is each of its versions: they name one another by record key and CID (`versionRef`), which are the same in either. So a deck is moved between a repository and a space by writing the same records there, and its history and every CID are what they were.
 - `forkedFrom` is the one address a deck carries, of a record somewhere else. Where that is a record in a space, the address says to whoever reads it that the record is there, so a deck made public is written without it.
+
+## Records for tests
+
+`@mtgkit/lexicons/mocks` makes records up from the schemas with [Valimock](https://github.com/Saeris/valimock), so that a test says only the fields it is about and a fixture cannot fall behind the lexicon. It needs `valimock` and `@faker-js/faker`, which are optional peers that nothing else of the package uses.
+
+```ts
+import { mocks } from "@mtgkit/lexicons/mocks";
+
+const made = mocks();
+const island = made.slot({
+  card: made.cardRef({ name: "Island" }),
+  quantity: 24,
+  section: "mainboard"
+});
+const deck = made.deck({
+  name: "Mono Island",
+  slots: [island],
+  head: undefined
+});
+```
+
+- `mocks(seed)` gives the makers `deck`, `deckVersion`, `slot`, `cardRef`, `printingRef`, `strongRef` and `versionRef`, and `mock` for any other schema. The same seed gives the same records in the same order, and two calls of one maker give two records.
+- Every record is valid by its schema and has whatever else the schema allows: a made-up deck may have a format, a description, a `head` and a `forkedFrom`. A field given as `undefined` is left out.
+- What a test passes replaces what was made up and is not checked, so a test of a record that is not valid passes one.
+- A list has at most three items past the fewest its schema asks for, where a deck may hold two thousand slots.
+- A Scryfall id and an oracle id are UUIDs, which the schemas do not ask for; no id names a real card.
 
 ## Not here
 

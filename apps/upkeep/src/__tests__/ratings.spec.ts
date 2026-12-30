@@ -1,3 +1,4 @@
+import { mocks } from "@mtgkit/lexicons/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AT_ONCE, EVERY, type Listed } from "../listing.ts";
 import { deckAt, rateRecord, type Prompt, type Rated } from "../rating.ts";
@@ -17,9 +18,15 @@ import {
 const NOW = Date.parse("2026-12-26T12:00:00Z");
 const DAY = 86_400_000;
 
+const made = mocks();
+
+// The Phoenix deck's record as it is now, and as it was before its last save.
+const { cid: current } = made.strongRef();
+const { cid: earlier } = made.strongRef();
+
 const prompt: Prompt = {
   uri: "at://did:plc:upkeep/garden.lexicon.avid-antelope-359377.prompt/3mprompt",
-  cid: "bafyprompt",
+  cid: made.strongRef().cid,
   min: 1,
   max: 10,
   unitsPerWhole: 2
@@ -35,7 +42,7 @@ const rated = (
   {
     subject = phoenix,
     days = 1,
-    cid = "now"
+    cid = current
   }: Partial<Rated> & { days?: number } = {}
 ): Rated => ({ rkey, subject, cid, value, at: NOW - days * DAY });
 
@@ -44,7 +51,7 @@ const record = (one: Rated): { rkey: string; value: unknown } => ({
   rkey: one.rkey,
   value: rateRecord(
     prompt,
-    { uri: one.subject, cid: one.cid ?? "" },
+    { uri: one.subject, cid: one.cid ?? current },
     one.value,
     new Date(one.at).toISOString()
   )
@@ -281,7 +288,7 @@ describe("the ratings that count", () => {
 const listed = (rkey: string, more: Partial<Listed> = {}): Listed => ({
   did: "did:plc:alice",
   rkey,
-  cid: "now",
+  cid: current,
   name: rkey,
   cards: 60,
   at: NOW,
@@ -292,7 +299,7 @@ const listed = (rkey: string, more: Partial<Listed> = {}): Listed => ({
 describe("how a deck stands", () => {
   const counted = countedOf([
     rater("did:plc:bob", [rated("3a", 9)]),
-    rater("did:plc:carol", [rated("3b", 10, { cid: "before" })]),
+    rater("did:plc:carol", [rated("3b", 10, { cid: earlier })]),
     rater("did:plc:dan", [rated("3c", 9)]),
     rater("did:plc:erin", [{ rkey: "3d", subject: phoenix, value: 4, at: NOW }])
   ]);
@@ -315,7 +322,7 @@ describe("how a deck stands", () => {
 
   it("is, on its page, how many gave it each value, how many rated it as it was, and what whoever is looking gave it", () => {
     expect(
-      standingOf(counted.get(phoenix) ?? [], prompt, "now", "did:plc:carol")
+      standingOf(counted.get(phoenix) ?? [], prompt, current, "did:plc:carol")
     ).toEqual({
       count: 4,
       sum: 32,
@@ -326,11 +333,11 @@ describe("how a deck stands", () => {
     });
     // To someone who has not rated it, or is not signed in.
     expect(
-      standingOf(counted.get(phoenix) ?? [], prompt, "now")
+      standingOf(counted.get(phoenix) ?? [], prompt, current)
     ).not.toHaveProperty("mine");
     // A deck nobody has rated.
     expect(
-      standingOf(counted.get(burn) ?? [], prompt, "now", "did:plc:bob")
+      standingOf(counted.get(burn) ?? [], prompt, current, "did:plc:bob")
     ).toEqual({
       count: 0,
       sum: 0,

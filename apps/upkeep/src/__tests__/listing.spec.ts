@@ -1,3 +1,4 @@
+import { mocks } from "@mtgkit/lexicons/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AT_ONCE,
@@ -15,7 +16,11 @@ import {
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 
-// A deck record, as an account's server lists it: `cards` of one card in the main deck, and one beside it that the count is not of.
+const made = mocks();
+const island = made.cardRef({ name: "Island" });
+const negate = made.cardRef({ name: "Negate" });
+
+// A deck record, as an account's server lists it, with all a deck may say: `cards` of one card in the main deck, and one beside it that the count is not of.
 const record = (
   rkey: string,
   {
@@ -27,28 +32,17 @@ const record = (
 ): { rkey: string; cid: string; value: unknown } => ({
   rkey,
   cid,
-  value: {
-    $type: "dev.mtgkit.test.deck",
+  value: made.deck({
     name,
     slots: [
       ...(cards > 0
-        ? [
-            {
-              card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Island" },
-              quantity: cards,
-              section: "mainboard"
-            }
-          ]
+        ? [{ card: island, quantity: cards, section: "mainboard" }]
         : []),
-      {
-        card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Negate" },
-        quantity: 3,
-        section: "sideboard"
-      }
+      { card: negate, quantity: 3, section: "sideboard" }
     ],
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: savedAt
-  }
+  })
 });
 
 // A deck as it is kept, legal in `format` unless it is said to be legal in none.

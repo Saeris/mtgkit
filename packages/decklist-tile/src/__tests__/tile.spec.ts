@@ -3,6 +3,10 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { importArena } from "@mtgkit/arena/deck";
+import type { Slot } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
+import { did } from "@saeris/valicon";
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../catalogue.ts";
 import { buildTile, tileAssets } from "../build.ts";
@@ -19,6 +23,18 @@ const catalogue: Catalogue = JSON.parse(
 );
 const text = readFileSync(join(fixtures, "izzet-phoenix.txt"), "utf8");
 const deck = importArena(text, catalogue, "2026-12-10T22:00:00.000Z");
+
+const made = mocks();
+
+// A slot of a card known by its name alone, as a line typed without a set leaves one, with whatever else a slot may say.
+const slotOf = (name: string, quantity: number, section: string): Slot =>
+  made.slot({
+    card: made.cardRef({ name, oracleId: undefined }),
+    quantity,
+    section
+  });
+
+// The address is written out, and is not made up as the records of other tests are: the tile's page carries it, and the page is pinned by its hash below ("the way a tile is made"), which is to change when the package's files do and for no other reason.
 const tile = buildTile(
   deck,
   catalogue,
@@ -283,14 +299,7 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
         ...deck,
         slots: [
           ...deck.slots,
-          {
-            card: {
-              $type: "dev.mtgkit.test.defs#cardRef",
-              name: "Narset, Parter of Veils"
-            },
-            quantity: 1,
-            section: "commander"
-          }
+          slotOf("Narset, Parter of Veils", 1, "commander")
         ]
       },
       catalogue,
@@ -317,16 +326,7 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
     const unknown = buildTile(
       {
         ...deck,
-        slots: [
-          {
-            card: {
-              $type: "dev.mtgkit.test.defs#cardRef",
-              name: "A card nobody printed"
-            },
-            quantity: 4,
-            section: "mainboard"
-          }
-        ]
+        slots: [slotOf("A card nobody printed", 4, "mainboard")]
       },
       catalogue,
       undefined,
@@ -418,14 +418,7 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
           ...deck,
           slots: [
             ...deck.slots,
-            {
-              card: {
-                $type: "dev.mtgkit.test.defs#cardRef",
-                name: "Narset, Parter of Veils"
-              },
-              quantity: 1,
-              section: "commander"
-            }
+            slotOf("Narset, Parter of Veils", 1, "commander")
           ]
         },
         catalogue
@@ -441,11 +434,9 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
       buildTile(
         {
           ...deck,
-          slots: ["Narset, Parter of Veils", "Brazen Borrower"].map((name) => ({
-            card: { $type: "dev.mtgkit.test.defs#cardRef" as const, name },
-            quantity: 1,
-            section: "commander"
-          }))
+          slots: ["Narset, Parter of Veils", "Brazen Borrower"].map((name) =>
+            slotOf(name, 1, "commander")
+          )
         },
         catalogue
       )
@@ -468,10 +459,10 @@ describe("a decklist tile, drawn as the picture a link to the deck unfurls with"
 });
 
 describe("a decklist tile that knows the version of the record it shows", () => {
-  const saved = {
-    uri: "at://did:plc:example/dev.mtgkit.test.deck/3n4dsbzrluo2o",
-    cid: "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"
-  };
+  // The record the tile is of: a deck of any account's, at any key, as any version of it.
+  const owner = made.mock(v.pipe(v.string(), did()));
+  const { rkey, cid } = made.versionRef();
+  const saved = { uri: `at://${owner}/dev.mtgkit.test.deck/${rkey}`, cid };
   const following = buildTile(deck, catalogue, saved);
 
   // A host that speaks the atproto tiles protocol checks every read against the manifest. The tile is about this one record, whoever publishes it, so it names the deck's own repository and key: `repos=author` would be the publisher's repository, and a collection without a key every deck there.
@@ -480,7 +471,7 @@ describe("a decklist tile that knows the version of the record it shows", () => 
       atproto: {
         signIn: "optional",
         scopes: [
-          "repo:dev.mtgkit.test.deck?action=read&repos=did:plc:example&rkey=3n4dsbzrluo2o"
+          `repo:dev.mtgkit.test.deck?action=read&repos=${owner}&rkey=${rkey}`
         ]
       }
     });
@@ -567,17 +558,7 @@ describe("what a card says, in a decklist tile", () => {
     const stranger = buildTile(
       {
         ...deck,
-        slots: [
-          ...deck.slots,
-          {
-            section: "mainboard",
-            quantity: 1,
-            card: {
-              $type: "dev.mtgkit.test.defs#cardRef",
-              name: "Mystery Card"
-            }
-          }
-        ]
+        slots: [...deck.slots, slotOf("Mystery Card", 1, "mainboard")]
       },
       catalogue
     );
@@ -706,13 +687,7 @@ describe("a tile drawn where no file can be read", () => {
     const unknown = drawTile(
       {
         ...deck,
-        slots: [
-          {
-            section: "mainboard",
-            quantity: 60,
-            card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Mystery" }
-          }
-        ]
+        slots: [slotOf("Mystery", 60, "mainboard")]
       },
       catalogue,
       handed

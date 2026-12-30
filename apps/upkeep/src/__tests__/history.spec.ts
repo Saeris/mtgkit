@@ -1,27 +1,26 @@
 import type { ListedVersion } from "@mtgkit/decklist-tile/decks";
-import { DECK_VERSION, type DeckVersion, type Slot } from "@mtgkit/lexicons";
+import type { DeckVersion, Slot } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import { describe, expect, it } from "vitest";
 import { changesBetween, historyOf, restored } from "../history.ts";
 
+const made = mocks();
+
+// A slot as any tool may have written it, with whatever else a slot may say, and no finish, which one test gives a card.
+const written = made.slot({ card: made.cardRef(), finish: undefined });
+
+// Slots alike in all but what is said of them here, so that what a test finds changed is what it changed.
 const card = (
   name: string,
   quantity: number,
   section = "mainboard",
   more: Partial<Slot> = {}
 ): Slot => ({
+  ...written,
   section,
   quantity,
-  card: { $type: "dev.mtgkit.test.defs#cardRef", name },
+  card: { ...written.card, name },
   ...more
-});
-
-const printing = (name: string, scryfallId: string): Slot["card"] => ({
-  $type: "dev.mtgkit.test.defs#printingRef",
-  scryfallId,
-  set: "grn",
-  collectorNumber: "91",
-  lang: "en",
-  name
 });
 
 const phoenix = {
@@ -88,11 +87,11 @@ describe("what changed between two versions of a deck", () => {
       slots: [
         {
           ...card("Arclight Phoenix", 2),
-          card: printing("Arclight Phoenix", "a".repeat(36))
+          card: made.printingRef({ name: "Arclight Phoenix" })
         },
         {
           ...card("arclight phoenix", 2),
-          card: printing("Arclight Phoenix", "b".repeat(36))
+          card: made.printingRef({ name: "Arclight Phoenix" })
         },
         card("Opt", 4),
         card("Blood Moon", 2, "sideboard")
@@ -133,54 +132,35 @@ describe("what changed between two versions of a deck", () => {
 describe("a deck gone back to a version", () => {
   // Going back is to the deck as it was: what it has been given since, which the version had not, goes too. Kept, a description written last week would sit over a list from last month as if it had been there.
   it("is the version in all that says what the deck is, and the deck in everything else", () => {
-    const source = { tool: "mtga", importedAt: "2026-12-01T09:00:00.000Z" };
-    const forkedFrom = {
-      uri: "at://did:plc:z72i7hdynmk6r22z27h6tvur/dev.mtgkit.test.deck/3mc",
-      cid: "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a"
-    };
-
-    expect(
-      restored(
-        {
-          $type: "dev.mtgkit.test.deck",
-          name: "Phoenix, rebuilt",
-          format: "modern",
-          description: "Now with Consider.",
-          tags: ["tempo"],
-          slots: [card("Consider", 4)],
-          source,
-          forkedFrom,
-          createdAt: "2026-12-01T09:00:00.000Z",
-          updatedAt: "2026-12-20T09:00:00.000Z"
-        },
-        { ...phoenix, format: "pioneer" }
-      )
-    ).toEqual({
-      $type: "dev.mtgkit.test.deck",
-      ...phoenix,
-      format: "pioneer",
-      source,
-      forkedFrom,
-      createdAt: "2026-12-01T09:00:00.000Z",
-      updatedAt: "2026-12-20T09:00:00.000Z"
+    // Any deck, with all a deck may say, and something said of it since that the version had not.
+    const deck = made.deck({
+      description: "Now with Consider.",
+      tags: ["tempo"]
     });
+    const { name, format, description, tags, slots, ...rest } = deck;
+
+    expect(restored(deck, { ...phoenix, format: "pioneer" })).toEqual({
+      ...rest,
+      ...phoenix,
+      format: "pioneer"
+    });
+    expect(rest).toHaveProperty("createdAt");
   });
 });
 
-const alice = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-const cid = "bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a";
-const address = (key: string): string => `at://${alice}/${DECK_VERSION}/${key}`;
+// A version as any save may have left it, and each version of a test like it in all but what the test says: no word from whoever saved it, which only some have.
+const saved = made.deckVersion({ message: undefined });
+const { uri: address, cid } = made.strongRef();
 
 const version = (
   key: string,
   parents: string[],
   more: Partial<DeckVersion> = {}
 ): ListedVersion => ({
-  uri: address(key),
+  uri: `${address.slice(0, address.lastIndexOf("/"))}/${key}`,
   cid,
   version: {
-    $type: DECK_VERSION,
-    deck: "3mcdeck",
+    ...saved,
     parents: parents.map((rkey) => ({ rkey, cid })),
     ...phoenix,
     createdAt: `2026-12-2${key}T09:00:00.000Z`,

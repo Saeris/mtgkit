@@ -1,44 +1,33 @@
-import type { Deck, Slot } from "@mtgkit/lexicons";
+import type { Slot } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import { describe, expect, it } from "vitest";
 import { edited, unlisted } from "../edit.ts";
 
+const made = mocks();
+
+// A slot as a line of an Arena list says it: a card, how many, and where, and nothing else a record may say of a card.
+const printing = made.printingRef({ name: "Opt" });
 const opt = (
   quantity: number,
   section: string,
   more: Partial<Slot> = {}
-): Slot => ({
-  card: {
-    $type: "dev.mtgkit.test.defs#printingRef",
-    scryfallId: "2a7e3e5c-0000-4000-8000-000000000001",
-    set: "xln",
-    collectorNumber: "65",
-    lang: "en",
-    name: "Opt"
-  },
-  quantity,
-  section,
-  ...more
-});
+): Slot => ({ card: printing, quantity, section, ...more });
 
+const named = made.cardRef({ name: "Island" });
 const island = (quantity: number): Slot => ({
-  card: { $type: "dev.mtgkit.test.defs#cardRef", name: "Island" },
+  card: named,
   quantity,
   section: "mainboard"
 });
 
-const before: Deck = {
-  $type: "dev.mtgkit.test.deck",
+// A deck another app wrote, with all a deck may say: only its name and its cards are the list's to change.
+const before = made.deck({
   name: "Izzet Phoenix",
-  format: "pioneer",
-  description: "Written by another app.",
-  tags: ["tempo"],
   slots: [
     opt(4, "mainboard", { finish: "foil", tags: ["Cantrips"] }),
     { ...island(5), tags: ["Lands"] }
-  ],
-  source: { tool: "mtga", importedAt: "2026-12-01T00:00:00.000Z" },
-  createdAt: "2026-12-01T00:00:00.000Z"
-};
+  ]
+});
 
 describe("a deck whose list was edited as text", () => {
   it("keeps what an Arena line cannot say of a card the edit kept where it was", () => {

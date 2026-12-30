@@ -35,7 +35,9 @@
   },
   "devDependencies": {
     "@atproto/pds": "^0.6.1",
+    "@faker-js/faker": "^10.6.0",
     "@saeris/terrarium": "^0.16.1",
+    "@saeris/valicon": "^0.8.0",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@void/react": "1.14.0",
@@ -43,6 +45,7 @@
     "msw": "^3.0.0",
     "playwright-core": "^1.48.0",
     "typescript": "catalog:",
+    "valimock": "^1.9.0",
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "void": "1.14.0",

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { importArena } from "@mtgkit/arena/deck";
 import { viewDeck, type Catalogue } from "@mtgkit/decklist-tile/decks";
 import type { Deck } from "@mtgkit/lexicons";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import emoji from "../../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
@@ -76,12 +77,14 @@ const texts = (top: Container): string[] =>
 const lines = (text: string | undefined): string[] =>
   texts(parse(text)).flatMap((content) => content.split("\n"));
 
+const made = mocks();
+
 const slot = (
   name: string,
   section: string,
   quantity = 1
 ): Deck["slots"][number] => ({
-  card: { $type: "dev.mtgkit.test.defs#cardRef", name },
+  card: made.cardRef({ name }),
   quantity,
   section
 });
@@ -146,14 +149,10 @@ describe("user text in Discord's markdown", () => {
     name: hostile,
     format: "<@123> # big\n> quote",
     slots: [
-      {
-        card: {
-          $type: "dev.mtgkit.test.defs#cardRef",
-          name: "<:pwned:1> <#42> @here `code` ~~gone~~ ||spoiler|| _x_ \\"
-        },
-        quantity: 1,
-        section: "mainboard"
-      }
+      slot(
+        "<:pwned:1> <#42> @here `code` ~~gone~~ ||spoiler|| _x_ \\",
+        "mainboard"
+      )
     ]
   };
   const [heading = "", list = ""] = texts(parse(embedOf(deck, catalogue)));

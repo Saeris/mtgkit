@@ -1,4 +1,5 @@
 import { PdsError, type Session } from "@mtgkit/decklist-tile/decks";
+import { mocks } from "@mtgkit/lexicons/mocks";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,6 +14,7 @@ import {
   ratedOf,
   said,
   scaleRecord,
+  shapesOf,
   STARS,
   starsOf,
   stepsOf,
@@ -22,16 +24,21 @@ import {
 const FAMILY = "garden.lexicon.avid-antelope-359377";
 const NOW = Date.parse("2026-12-26T12:00:00Z");
 
+const made = mocks();
+
 // The question as an instance is told it: half stars, a half to five.
 const prompt: Prompt = {
   uri: `at://did:plc:upkeep/${FAMILY}.prompt/3mprompt`,
-  cid: "bafyprompt",
+  cid: made.strongRef().cid,
   min: 1,
   max: 10,
   unitsPerWhole: 2
 };
 
-const deck = { uri: deckAt("did:plc:alice", "3mdeck"), cid: "bafydeck" };
+const deck = {
+  uri: deckAt("did:plc:alice", "3mdeck"),
+  cid: made.strongRef().cid
+};
 
 // A rating record as this app writes it, with whatever is said of it changed.
 const record = (
@@ -97,7 +104,10 @@ describe("the question an instance is told", () => {
   it("is one this app publishes itself, on a scale it can draw", () => {
     const now = "2026-12-26T00:00:00.000Z";
     const scale = scaleRecord(FAMILY, now);
-    const ref = { uri: `at://did:plc:upkeep/${FAMILY}.scale/3m`, cid: "bafy" };
+    const ref = {
+      uri: `at://did:plc:upkeep/${FAMILY}.scale/3m`,
+      cid: made.strongRef().cid
+    };
     // What the proposal requires of each record, by its own name for it.
     expect(scale).toMatchObject({
       $type: `${FAMILY}.scale`,
@@ -121,6 +131,47 @@ describe("the question an instance is told", () => {
   });
 });
 
+describe("the records of a family of collections", () => {
+  // What this app writes has to be what it would itself count, and what any other reader of the proposal's shapes takes: a record a schema of its own family refuses is one this app published and nobody can use.
+  it("are what this app writes of them", () => {
+    const now = "2026-12-26T00:00:00.000Z";
+    const { scale, prompt: question, rate: rating } = shapesOf(FAMILY);
+
+    expect(v.is(scale, scaleRecord(FAMILY, now))).toBe(true);
+    expect(v.is(question, promptRecord(FAMILY, deck, now))).toBe(true);
+    expect(v.is(rating, rateRecord(prompt, deck, 8, now))).toBe(true);
+    // And not another family's, which are other collections.
+    expect(
+      v.is(shapesOf("community.lexicon.rating").scale, scaleRecord(FAMILY, now))
+    ).toBe(false);
+  });
+
+  // Whatever else a rating says, and however its writer filled in what the proposal leaves open: it is of this deck, by this question, a value the scale has, and so it counts.
+  it("count as ratings however another tool wrote the rest of them", () => {
+    for (let seed = 0; seed < 25; seed++) {
+      const written = {
+        ...mocks(seed).mock(shapesOf(FAMILY).rate),
+        subject: { $type: "com.atproto.repo.strongRef", ...deck },
+        prompt: { uri: prompt.uri, cid: prompt.cid },
+        value: { $type: `${FAMILY}.scale#intervalValue`, value: 7 }
+      };
+
+      expect(read(written)).toMatchObject({
+        subject: deck.uri,
+        cid: deck.cid,
+        value: 7
+      });
+    }
+  });
+
+  // And whatever a tool rated that is no deck, or by another question, counts for nothing here: most of what the collection holds.
+  it("count for nothing where they are of anything else", () => {
+    for (let seed = 0; seed < 25; seed++) {
+      expect(read(mocks(seed).mock(shapesOf(FAMILY).rate))).toBeUndefined();
+    }
+  });
+});
+
 describe("a rating", () => {
   it("is written of the deck at the version rated, in answer to the question at the version asked", () => {
     expect(record()).toEqual({
@@ -128,9 +179,9 @@ describe("a rating", () => {
       subject: {
         $type: "com.atproto.repo.strongRef",
         uri: "at://did:plc:alice/dev.mtgkit.test.deck/3mdeck",
-        cid: "bafydeck"
+        cid: deck.cid
       },
-      prompt: { uri: prompt.uri, cid: "bafyprompt" },
+      prompt: { uri: prompt.uri, cid: prompt.cid },
       value: { $type: `${FAMILY}.scale#intervalValue`, value: 8 },
       createdAt: "2026-12-25T00:00:00.000Z"
     });
@@ -140,7 +191,7 @@ describe("a rating", () => {
     expect(read(record())).toEqual({
       rkey: "3mrate",
       subject: deck.uri,
-      cid: "bafydeck",
+      cid: deck.cid,
       value: 8,
       at: Date.parse("2026-12-25T00:00:00Z")
     });
@@ -165,29 +216,49 @@ describe("a rating", () => {
   it("does not count where it is no rating of a deck by this app's question", () => {
     // Most of what the collection holds: a website, a post, rated by someone else's question.
     expect(
-      read(record({ subject: { uri: "https://go90.example/" } }))
+      read(
+        record({
+          subject: {
+            $type: `${FAMILY}.rate#subjectUri`,
+            uri: "https://go90.example/"
+          }
+        })
+      )
     ).toBeUndefined();
     expect(
       read(
         record({
           subject: {
+            $type: "com.atproto.repo.strongRef",
             uri: "at://did:plc:alice/app.bsky.feed.post/3mdeck",
-            cid: "bafy"
+            cid: deck.cid
           }
         })
       )
     ).toBeUndefined();
     // A deck's address with something after it is not a deck's address.
     expect(
-      read(record({ subject: { uri: `${deck.uri}/more`, cid: "bafy" } }))
+      read(
+        record({
+          subject: {
+            $type: `${FAMILY}.rate#subjectUri`,
+            uri: `${deck.uri}/more`
+          }
+        })
+      )
     ).toBeUndefined();
     expect(
       read(
         record({
-          prompt: { uri: `at://did:plc:other/${FAMILY}.prompt/3m`, cid: "x" }
+          prompt: {
+            uri: `at://did:plc:other/${FAMILY}.prompt/3m`,
+            cid: prompt.cid
+          }
         })
       )
     ).toBeUndefined();
+    // The question without the version of it that was answered, which the proposal requires: a question reworded is another question, and this says which neither way.
+    expect(read(record({ prompt: { uri: prompt.uri } }))).toBeUndefined();
     // Nothing a record of the collection must be.
     expect(read({ $type: `${FAMILY}.rate` })).toBeUndefined();
     expect(read(record({ createdAt: "yesterday" }))).toBeUndefined();
@@ -262,7 +333,7 @@ describe("rating a deck", () => {
       given: {
         rkey: "3new1",
         subject: deck.uri,
-        cid: "bafydeck",
+        cid: deck.cid,
         value: 9,
         at: when.getTime()
       }
