@@ -1,8 +1,9 @@
+import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
 import { FilePenLine, History, Trash2 } from "lucide-react";
-import { useActionState } from "react";
+import { useMemo } from "react";
 import { ago } from "../../../src/ago.ts";
-import { answered } from "../../../src/answered.ts";
+import { answered, sending } from "../../../src/asking.ts";
 import { busy } from "../../../src/busy.ts";
 import { deletedAt, keyOf, readKept } from "../../../src/draft.ts";
 import { filtersKey } from "../../../src/finding.ts";
@@ -28,23 +29,26 @@ const Manage = ({
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What went wrong, when the deck could not be deleted. When it could, the action answers with the way back to the list, and the router follows it.
-  const [problem, remove, deleting] = useActionState(async () => {
-    const result = await answered(
-      action("/at/[repo]/[rkey]?delete", {
-        params: { repo, rkey }
-      })
-    );
-    if (!result.ok) {
-      return result.error.message;
+  const {
+    mutateAsync,
+    error,
+    isPending: deleting
+  } = useMutation({
+    mutationFn: async () => {
+      const result = await answered(
+        action("/at/[repo]/[rkey]?delete", {
+          params: { repo, rkey }
+        })
+      );
+      // What this browser kept for the deck goes with it: changes never saved to it, and the filters of its search. Left behind, the changes would be promised to someone signed out ever after (pages/index.tsx), for a deck that is nowhere to go on with.
+      // Only with a deck that did go: someone whose sign-in ended is answered with the front page too, to sign in, and their deck is where it was. Its changes went all the same, with nothing said, and were not there when they came back to it.
+      if (deletedAt(result.pageData?.url)) {
+        write(keyOf(did, rkey), null);
+        write(filtersKey(did, rkey), null);
+      }
     }
-    // What this browser kept for the deck goes with it: changes never saved to it, and the filters of its search. Left behind, the changes would be promised to someone signed out ever after (pages/index.tsx), for a deck that is nowhere to go on with.
-    // Only with a deck that did go: someone whose sign-in ended is answered with the front page too, to sign in, and their deck is where it was. Its changes went all the same, with nothing said, and were not there when they came back to it.
-    if (deletedAt(result.pageData?.url)) {
-      write(keyOf(did, rkey), null);
-      write(filtersKey(did, rkey), null);
-    }
-    return undefined;
-  }, undefined);
+  });
+  const remove = useMemo(() => sending(mutateAsync), [mutateAsync]);
 
   return (
     <>
@@ -69,9 +73,9 @@ const Manage = ({
           undone.
         </p>
         {/* Where the person pressed, which stays open when the deck could not be deleted. */}
-        {problem ? (
+        {error ? (
           <p className="problem" role="alert">
-            {problem}
+            {error.message}
           </p>
         ) : null}
         <form action={remove} className={styles.actions}>

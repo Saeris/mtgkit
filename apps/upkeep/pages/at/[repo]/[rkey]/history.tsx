@@ -1,6 +1,7 @@
+import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
-import { useActionState } from "react";
-import { answered } from "../../../../src/answered.ts";
+import { useMemo } from "react";
+import { answered, sending } from "../../../../src/asking.ts";
 import { busy } from "../../../../src/busy.ts";
 import type { Changes, Entry } from "../../../../src/history.ts";
 import { Day } from "../../../decks/_day";
@@ -58,23 +59,28 @@ const began: Record<Exclude<Entry["from"], "version">, string> = {
 const Restore = ({ at }: { at: string }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]/history">();
   // What went wrong, when the deck could not be put back. When it could, the action answers with the deck's page, and the router follows it.
-  const [problem, restore, restoring] = useActionState(async () => {
-    const result = await answered(
-      action("/at/[repo]/[rkey]/history?restore", {
-        params: { repo, rkey },
-        data: { at }
-      })
-    );
-    return result.ok ? undefined : result.error.message;
-  }, undefined);
+  const {
+    mutateAsync,
+    error,
+    isPending: restoring
+  } = useMutation({
+    mutationFn: async () =>
+      answered(
+        action("/at/[repo]/[rkey]/history?restore", {
+          params: { repo, rkey },
+          data: { at }
+        })
+      )
+  });
+  const restore = useMemo(() => sending(mutateAsync), [mutateAsync]);
   return (
     <form action={restore} className={styles.restore}>
       <button type="submit" className="button quiet" {...busy(restoring)}>
         {restoring ? "Restoring…" : "Restore"}
       </button>
-      {problem ? (
+      {error ? (
         <p className="problem" role="alert">
-          {problem}
+          {error.message}
         </p>
       ) : null}
     </form>

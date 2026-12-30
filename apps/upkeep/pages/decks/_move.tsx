@@ -1,8 +1,9 @@
 // A saved deck made one only its owner can see, or one anyone can (pages/at/[repo]/[rkey].server.ts, `move`). Either is asked about first, where the person pressed: made public by a slip, a deck is read by whoever is quickest, and made private by one, every link to it leads nowhere.
+import { useMutation } from "@tanstack/react-query";
 import { action, useRouter, useShared } from "@void/react";
-import { useActionState, useRef } from "react";
+import { useMemo, useRef } from "react";
 import * as v from "valibot";
-import { answered } from "../../src/answered.ts";
+import { answered, sending } from "../../src/asking.ts";
 import { busy } from "../../src/busy.ts";
 import type { Visibility as Seen } from "../../src/visibility.ts";
 import { Visibility } from "./_visibility";
@@ -41,26 +42,29 @@ export const Move = ({
   const question = useRef<HTMLDivElement>(null);
   const to = value === "public" ? "private" : "public";
   // What went wrong, when the deck could not be moved, said where the person pressed. When it could, the question closes and the page is read again, with the switch turned.
-  const [problem, move, moving] = useActionState(async () => {
-    const result = await answered(
-      action("/at/[repo]/[rkey]?move", {
-        params: { repo: did, rkey },
-        data: { to }
-      })
-    );
-    if (!result.ok) {
-      return result.error.message;
+  const {
+    mutateAsync,
+    error,
+    isPending: moving
+  } = useMutation({
+    mutationFn: async () => {
+      const result = await answered(
+        action("/at/[repo]/[rkey]?move", {
+          params: { repo: did, rkey },
+          data: { to }
+        })
+      );
+      const versions = v.safeParse(moved, result.result);
+      if (versions.success) {
+        onMoved?.(versions.output);
+      }
+      if (question.current?.matches(":popover-open") === true) {
+        question.current.hidePopover();
+      }
+      await router.refresh({ resolveOn: "data" });
     }
-    const versions = v.safeParse(moved, result.result);
-    if (versions.success) {
-      onMoved?.(versions.output);
-    }
-    if (question.current?.matches(":popover-open") === true) {
-      question.current.hidePopover();
-    }
-    await router.refresh({ resolveOn: "data" });
-    return undefined;
-  }, undefined);
+  });
+  const move = useMemo(() => sending(mutateAsync), [mutateAsync]);
 
   return (
     <>
@@ -94,9 +98,9 @@ export const Move = ({
                 : null}
             </p>
           )}
-          {problem ? (
+          {error ? (
             <p className="problem" role="alert">
-              {problem}
+              {error.message}
             </p>
           ) : null}
           <form action={move} className={styles.actions}>

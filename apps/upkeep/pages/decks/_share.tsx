@@ -1,9 +1,10 @@
 // The ways a deck leaves this app that ask nothing of anyone's account: its address, its list as text and its list as a picture, to paste or post wherever it is going.
 import { asMarkdown, asText, type DeckView } from "@mtgkit/decklist-tile/view";
+import { useMutation } from "@tanstack/react-query";
 import { action, useParams, useRouter } from "@void/react";
 import { ExternalLink, Share2 } from "lucide-react";
 import { useActionState } from "react";
-import { answered } from "../../src/answered.ts";
+import { answered, NO_ANSWER } from "../../src/asking.ts";
 import type { TileOffer } from "../../src/tile-offer.ts";
 import styles from "./deck.module.css";
 
@@ -100,21 +101,28 @@ export const Share = ({
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   const router = useRouter();
+  // The deck's tile made again by the server, which answers when it has been. The page is then read again, so that the menu offers the tile as it now is: one that was not there before, or no longer one.
+  const { mutateAsync: regenerate } = useMutation({
+    mutationFn: async () => {
+      const { result } = await answered(
+        action("/at/[repo]/[rkey]?tile", { params: { repo, rkey } })
+      );
+      await router.refresh({ resolveOn: "data" });
+      return outcome(result, built);
+    }
+  });
   // Each button is the form's submitter, and says which copy it is.
   const [copied, copy, busy] = useActionState(
     async (_: string | undefined, pressed: FormData) => {
       const named = pressed.get("copy");
       const which = typeof named === "string" ? named : "link";
-      // Not a copy: the deck's tile made again by the server, which answers when it has been. The page is then read again, so that the menu offers the tile as it now is: one that was not there before, or no longer one.
+      // Not a copy, and said where a copy is: what came of making the tile again.
       if (which === "regenerate") {
-        const result = await answered(
-          action("/at/[repo]/[rkey]?tile", { params: { repo, rkey } })
-        );
-        if (!result.ok) {
-          return result.error.message;
+        try {
+          return await regenerate();
+        } catch (error) {
+          return error instanceof Error ? error.message : NO_ANSWER;
         }
-        await router.refresh({ resolveOn: "data" });
-        return outcome(result.result, built);
       }
       if (which === "picture" || which === "download") {
         try {

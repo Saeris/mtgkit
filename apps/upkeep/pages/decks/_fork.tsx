@@ -1,8 +1,9 @@
 // A copy of someone's deck, or of one's own, in the account of whoever is signed in: theirs to change, and saying for good which deck it was copied from (pages/at/[repo]/[rkey].server.ts, `fork`).
+import { useMutation } from "@tanstack/react-query";
 import { action, Link, useParams } from "@void/react";
 import { GitFork } from "lucide-react";
-import { useActionState } from "react";
-import { answered } from "../../src/answered.ts";
+import { useMemo } from "react";
+import { answered, sending } from "../../src/asking.ts";
 import { busy } from "../../src/busy.ts";
 import styles from "./deck.module.css";
 
@@ -21,15 +22,20 @@ export const Fork = ({
 }): React.JSX.Element => {
   const { repo, rkey } = useParams<"/at/[repo]/[rkey]">();
   // What went wrong, when the deck could not be copied. When it could, the action answers with the copy's page, and the router follows it.
-  const [problem, fork, forking] = useActionState(async () => {
-    const result = await answered(
-      action("/at/[repo]/[rkey]?fork", {
-        params: { repo, rkey },
-        data: at === undefined ? {} : { at }
-      })
-    );
-    return result.ok ? undefined : result.error.message;
-  }, undefined);
+  const {
+    mutateAsync,
+    error,
+    isPending: forking
+  } = useMutation({
+    mutationFn: async () =>
+      answered(
+        action("/at/[repo]/[rkey]?fork", {
+          params: { repo, rkey },
+          data: at === undefined ? {} : { at }
+        })
+      )
+  });
+  const fork = useMemo(() => sending(mutateAsync), [mutateAsync]);
 
   return (
     <>
@@ -50,9 +56,9 @@ export const Fork = ({
               to change, and says which deck it was forked from.
             </p>
             {/* Where the person pressed, which stays open when the deck could not be copied. */}
-            {problem ? (
+            {error ? (
               <p className="problem" role="alert">
-                {problem}
+                {error.message}
               </p>
             ) : null}
             <form action={fork} className={styles.actions}>

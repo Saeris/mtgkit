@@ -53,7 +53,7 @@ import {
   onTestFinished
 } from "vitest";
 import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type: "json" };
-import { NO_ANSWER } from "../src/answered.ts";
+import { NO_ANSWER } from "../src/asking.ts";
 import { budgets, type BudgetName } from "../src/budgets.ts";
 import { atLeastOne } from "../src/hands.ts";
 import {
