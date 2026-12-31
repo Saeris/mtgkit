@@ -37,6 +37,12 @@ const deck = importArena(
 // Deck records made up from the lexicon, where a test needs one the fixtures do not have.
 const records = mocks();
 
+/** The Oracle id the deck's Arclight Phoenix is said to have, in a view made with these cards. */
+const said = (of: Catalogue): string | undefined =>
+  viewDeck(deck, of)
+    .boards.flatMap(({ rows }) => rows)
+    .find(({ name }) => name === "Arclight Phoenix")?.card?.oracle;
+
 // A card as the catalogue has one, with only what the mana it makes is counted from.
 const made = (
   name: string,
@@ -70,6 +76,22 @@ describe("a view of a deck", () => {
 
     expect(sum(grouped)).toBe(60);
     expect(new Set(grouped)).toEqual(new Set(main));
+  });
+
+  // A page of a card is named by the card's own id, which is the same whichever printing a deck has of it: a row says it, so that the row can lead there, and says none where the card data has none, as data kept from before it was read has.
+  it("says each card's Oracle id, which is what the card's own page is named by", () => {
+    const phoenix = catalogue.cards.find(
+      ({ name }) => name === "Arclight Phoenix"
+    );
+
+    expect(phoenix?.oracle_id).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(said(catalogue)).toBe(phoenix?.oracle_id);
+    expect(
+      said({
+        ...catalogue,
+        cards: catalogue.cards.map(({ oracle_id: _, ...card }) => card)
+      })
+    ).toBeUndefined();
   });
 
   // A land's mana value is 0, and a deck's lands listed among its free spells would say nothing true of either.

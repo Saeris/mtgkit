@@ -1550,9 +1550,18 @@
     text-align: end;
   }
 
-  .oracle a {
+  /* Not a link that reads as a button, which has a button's own layout wherever it is. */
+  .oracle a:not(:global(.button)) {
     display: inline-block;
     margin-block-start: var(--space-xs);
+  }
+
+  /* Where the card leads, side by side, and one under the other where the card is too narrow for both. */
+  .oracle .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-md);
+    margin: 0;
   }
 
   /* The share menu: a popover of its button, under it where the browser can place one by what opened it. */

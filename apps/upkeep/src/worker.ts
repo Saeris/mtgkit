@@ -6,9 +6,12 @@ export interface Failed {
   failed: true;
 }
 
+/** A question without its number, which the asker gives it: of each kind of question, where a worker is asked more than one. */
+type Asking<Asked> = Asked extends unknown ? Omit<Asked, "id"> : never;
+
 export interface Asker<Asked extends { id: number }, Answered> {
   /** The worker's answer, or that there is none to wait for. Each answer goes to whoever asked for it, in the order the questions were asked. */
-  ask: (asking: Omit<Asked, "id">) => Promise<Answered | Failed>;
+  ask: (asking: Asking<Asked>) => Promise<Answered | Failed>;
   /** Stops the worker, which goes with the page that asks: what it had read goes with it, and the next question starts another. */
   stop: () => void;
 }

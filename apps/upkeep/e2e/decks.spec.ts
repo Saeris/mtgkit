@@ -184,9 +184,10 @@ const fakeImageHost = async (request: Request): Promise<Response> => {
     : new Response("Not found", { status: 404 });
 };
 
-// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. The one exception is noted apart: the editor's gallery of the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as.
+// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. Two exceptions are noted apart. One is the editor's gallery of the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as. The other is a card's own page, which anything that reads the web may ask for, for every card there is: its pictures are Scryfall's own so that being read fills no bucket of the app's.
 const askedOfScryfallByBrowsers: string[] = [];
 const askedForTheGallery: string[] = [];
+const askedForACard: string[] = [];
 const noScryfall = async (browsing: BrowserContext): Promise<void> => {
   await browsing.route("https://cards.scryfall.io/**", async (asked) => {
     const address = asked.request().url();
@@ -197,7 +198,18 @@ const noScryfall = async (browsing: BrowserContext): Promise<void> => {
       /^https:\/\/cards\.scryfall\.io\/(?:small|normal)\/front\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.jpg$/u.test(
         address
       );
-    (gallery ? askedForTheGallery : askedOfScryfallByBrowsers).push(address);
+    const card =
+      // A card's own page, or the page of every card on the way to one: a press there draws the card's page before the address is its own.
+      /^\/cards(?:\/[0-9a-f-]{36})?$/u.test(shownOn) &&
+      /^https:\/\/cards\.scryfall\.io\/grid\/(?:front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.webp\?\d+$/u.test(
+        address
+      );
+    (gallery
+      ? askedForTheGallery
+      : card
+        ? askedForACard
+        : askedOfScryfallByBrowsers
+    ).push(address);
     await asked.abort("connectionrefused");
   });
 };
@@ -964,6 +976,14 @@ describe("keeping decks in your own account", () => {
         page.getByRole("link", { name: "View on Scryfall" }).first().isVisible()
       )
       .toBe(true);
+    // And the card leads to its own page here, which is named by the card and not by the printing the deck has.
+    await expect(
+      phoenix
+        .getByRole("link", { name: "Open the card’s page" })
+        .getAttribute("href")
+    ).resolves.toBe(
+      `/cards/${catalogue.cards.find(({ name }) => name === "Arclight Phoenix")?.oracle_id}`
+    );
     await page.keyboard.press("Escape");
 
     // The same cards, counted another way: nothing is asked of the server again.
@@ -4252,6 +4272,113 @@ describe("keeping decks in your own account", () => {
     expect(robots.status).toBe(200);
     expect(told).toContain("Disallow: /cards?");
     expect(told).toContain("Disallow: /cards/search/");
+  });
+
+  it("gives a card a page of its own, at an address that is the card's whatever its printing, and leads to it from where the card was found", async () => {
+    // A card is something to send someone, as a deck is: it needs an address that is its own and stays its own. The address is the card's Oracle id, which every printing of it shares, so a link made today leads to the same card after the printing shown for it has changed.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    onTestFinished(async () => {
+      await visitor.close();
+    });
+    const printed = await scryfallCards();
+    const oracleOf = (named: string): string =>
+      String(printed.find(({ name }) => name === named)?.["oracle_id"]);
+    const elves = oracleOf("Llanowar Elves");
+    const cards = await visitor.newPage();
+
+    // The search knows a card by its row in the search file and not by its id: the ids are a part of that file as large as everything a search by name reads, so a page that only searches fetches none of them, and the first card opened does.
+    const parts: string[] = [];
+    cards.on("request", (request) => {
+      const { part } =
+        /\/cards\/search\/(?<part>[a-z]+)\//u.exec(request.url())?.groups ?? {};
+      if (part !== undefined) {
+        parts.push(part);
+      }
+    });
+    await cards.goto(`${origin}/cards?q=elves`);
+    await expect
+      .poll(async () => cards.locator("#search-said").textContent())
+      .toBe("1 card where the name includes “elves”");
+    expect(parts).not.toContain("oracles");
+    const field = cards.getByLabel("Search the cards", { exact: true });
+    await field.press("Enter");
+    await cards.keyboard.press("Enter");
+    const way = cards
+      .locator("#reading")
+      .getByRole("link", { name: "Open the card’s page" });
+    await way.waitFor();
+    expect(parts).toContain("oracles");
+    await way.click();
+    await cards.waitForURL(`${origin}/cards/${elves}`);
+    await cards
+      .getByRole("heading", { name: /^Llanowar Elves/u, level: 1 })
+      .waitFor();
+
+    // What a link to the page unfurls as, and the one address a search engine is to know it by.
+    await expect(cards.title()).resolves.toBe("Llanowar Elves · Upkeep");
+    await expect(
+      cards.locator('link[rel="canonical"]').getAttribute("href")
+    ).resolves.toBe(`${origin}/cards/${elves}`);
+    await expect(
+      cards.locator('meta[name="description"]').getAttribute("content")
+    ).resolves.toBe("Creature — Elf Druid: {T}: Add {G}.");
+    await expect(
+      cards.locator('meta[property="og:image"]').getAttribute("content")
+    ).resolves.toMatch(
+      /^https:\/\/cards\.scryfall\.io\/normal\/front\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.jpg$/u
+    );
+    await expect(cards.locator('meta[name="robots"]').count()).resolves.toBe(0);
+    // Its picture is asked of Scryfall's own host by whoever looks, so that a page anything may read keeps nothing in the app's bucket.
+    await expect.poll(() => askedForACard.length).toBeGreaterThan(0);
+
+    // The card leads on to the searches it is one answer to, on the page of every card.
+    await cards.getByRole("link", { name: "Elf", exact: true }).click();
+    await cards.waitForURL(`${origin}/cards?q=t%3Delf`);
+    await expect(field.inputValue()).resolves.toBe("t=elf");
+
+    // How it stands in each format is what is asked of a card most: one that is banned says so.
+    await cards.goto(
+      `${origin}/cards/${oracleOf("Uro, Titan of Nature's Wrath")}`
+    );
+    const standing = async (format: string): Promise<string | null> =>
+      cards
+        .locator("dl > div")
+        .filter({ has: cards.getByText(format, { exact: true }) })
+        .locator("dd")
+        .textContent();
+    await expect(standing("Modern")).resolves.toBe("Banned");
+    await expect(standing("Commander")).resolves.toBe("Legal");
+    await expect(standing("Standard")).resolves.toBe("Not legal");
+
+    // A card of two sides is each of them, named: the page's own name is both.
+    await cards.goto(
+      `${origin}/cards/${oracleOf("Delver of Secrets // Insectile Aberration")}`
+    );
+    await cards
+      .getByRole("heading", {
+        name: "Delver of Secrets // Insectile Aberration",
+        level: 1
+      })
+      .waitFor();
+    await cards
+      .getByRole("heading", { name: /^Insectile Aberration/u, level: 2 })
+      .waitFor();
+
+    // An address that is no card's says so, as a deck's does, and points at where cards are found. One that is not an id at all is answered without the index being read.
+    const none = await cards.goto(
+      `${origin}/cards/00000000-0000-4000-8000-000000000000`
+    );
+    expect(none?.status()).toBe(404);
+    await cards.getByText("There is no card at this address.").waitFor();
+    await expect(
+      cards.getByRole("link", { name: "Search the cards" }).getAttribute("href")
+    ).resolves.toBe("/cards");
+    const nonsense = await terrarium.fetch(
+      new Request(`${origin}/cards/llanowar-elves`)
+    );
+    expect(nonsense.status).toBe(404);
   });
 
   it("answers a search typed into the field before the page's script has come, and leaves it in the field", async () => {

@@ -74,8 +74,8 @@ export interface Row {
   edhrecRank?: number;
   /** The mana the card can make, by its letters (`W`, `U`, `B`, `R`, `G`, `C`), where it makes any and the catalogue says so. */
   makes?: string[];
-  /** What the card says, when the catalogue knows it, its printing's page on Scryfall, and its art where Scryfall has it. */
-  card?: { faces: Face[]; url: string; art?: Art };
+  /** What the card says, when the catalogue knows it, its printing's page on Scryfall, its art where Scryfall has it, and its Oracle id, which is the card's own whichever printing this is: what a page of the card is named by. */
+  card?: { faces: Face[]; url: string; art?: Art; oracle?: string };
 }
 
 export interface Board {
@@ -123,6 +123,28 @@ const stats = ({ power, toughness, loyalty, defense }: Printed): string => {
   return defense === undefined ? "" : `Defense ${defense}`;
 };
 
+/** A printing's page on Scryfall. */
+export const scryfallPage = ({
+  set,
+  collector_number: number
+}: Pick<Card, "set" | "collector_number">): string =>
+  `https://scryfall.com/card/${encodeURIComponent(set)}/${encodeURIComponent(number)}`;
+
+/** A card's faces, as the card prints them: one for most cards, and each of a card that has more. `picture` is where a picture is loaded from, given Scryfall's address for it. */
+export const facesOf = (card: Card, picture: (url: string) => string): Face[] =>
+  (card.card_faces ?? [card]).map((face, at) => {
+    const image =
+      face.image_uris?.grid ?? (at === 0 ? card.image_uris?.grid : undefined);
+    return {
+      name: face.name,
+      cost: symbolsOf(face.mana_cost ?? ""),
+      type: face.type_line ?? "",
+      text: face.oracle_text ?? "",
+      stats: stats(face),
+      ...(image === undefined ? {} : { image: picture(image) })
+    };
+  });
+
 const rowOf = (
   slot: Slot,
   card: Card | undefined,
@@ -165,20 +187,9 @@ const rowOf = (
     ...(card.edhrec_rank === undefined ? {} : { edhrecRank: card.edhrec_rank }),
     ...(card.produced_mana === undefined ? {} : { makes: card.produced_mana }),
     card: {
-      faces: (card.card_faces ?? [card]).map((face, at) => {
-        const image =
-          face.image_uris?.grid ??
-          (at === 0 ? card.image_uris?.grid : undefined);
-        return {
-          name: face.name,
-          cost: symbolsOf(face.mana_cost ?? ""),
-          type: face.type_line ?? "",
-          text: face.oracle_text ?? "",
-          stats: stats(face),
-          ...(image === undefined ? {} : { image: picture(image) })
-        };
-      }),
-      url: `https://scryfall.com/card/${encodeURIComponent(card.set)}/${encodeURIComponent(card.collector_number)}`,
+      faces: facesOf(card, picture),
+      url: scryfallPage(card),
+      ...(card.oracle_id === undefined ? {} : { oracle: card.oracle_id }),
       ...(crop === undefined || artist === undefined
         ? {}
         : {

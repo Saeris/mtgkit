@@ -46,16 +46,24 @@ export interface Manifest {
   objects: { count: number; bytes: number; digest: string };
 }
 
-/** The parts of a generation's search file, each one object, with a row for every card a player puts in a deck, in the same order in each (search.ts): what is searched for every query (`cards`), the Scryfall id of the printing that stands for each card (`ids`), what each card says, for a query that searches it (`text`), where each stands among the cards Commander decks play (`rank`), and what fewer searches ask of a card, its power and toughness, its keyword abilities and where it has been printed among them (`more`). Apart, so that a page reads `text` and `more`, the largest, only for a query that needs them, and so that a day on which only the ranks changed changes one small object. */
-export const SEARCH_PARTS = ["cards", "ids", "text", "rank", "more"] as const;
+/** The parts of a generation's search file, each one object, with a row for every card a player puts in a deck, in the same order in each (search.ts): what is searched for every query (`cards`), the Scryfall id of the printing that stands for each card (`ids`), what each card says, for a query that searches it (`text`), where each stands among the cards Commander decks play (`rank`), what fewer searches ask of a card, its power and toughness, its keyword abilities and where it has been printed among them (`more`), and each card's Oracle id, which is the card's own whichever printing stands for it (`oracles`). Apart, so that a page reads `text`, `more` and `oracles`, the largest, only for what needs them, and so that a day on which only the ranks changed changes one small object. */
+export const SEARCH_PARTS = [
+  "cards",
+  "ids",
+  "text",
+  "rank",
+  "more",
+  "oracles"
+] as const;
 export type SearchPart = (typeof SEARCH_PARTS)[number];
 
-/** Each part of a generation's search file, as its manifest records them. A generation built before `more` was written has none, and a search that needs it cannot be answered from that generation. */
+/** Each part of a generation's search file, as its manifest records them. A generation built before `more` was written has none, and a search that needs it cannot be answered from that generation; one built before `oracles` was has none of that, and its cards are found without their Oracle ids. */
 export type SearchObjects = Record<
-  Exclude<SearchPart, "more">,
+  Exclude<SearchPart, "more" | "oracles">,
   SearchObject
 > & {
   more?: SearchObject;
+  oracles?: SearchObject;
 };
 
 /** One part of a search file, as the manifest records it. */
@@ -102,7 +110,8 @@ const searchFiles: Record<SearchPart, string> = {
   ids: "ids.bin",
   text: "text.tsv",
   rank: "rank.tsv",
-  more: "more.tsv"
+  more: "more.tsv",
+  oracles: "oracles.bin"
 };
 
 /** One part of the generation's search file. */

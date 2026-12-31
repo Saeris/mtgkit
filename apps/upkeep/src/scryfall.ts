@@ -25,6 +25,7 @@ import * as v from "valibot";
 import { env } from "void/env";
 import { kv } from "void/kv";
 import { budget } from "../durable-objects/account.ts";
+import { cardBy } from "./card.ts";
 import { cardsFrom, type Cards } from "./cards.ts";
 
 /** Says in the Worker's log that Scryfall could not be asked, and why. The reason is written out as text because the log Cloudflare keeps has an error's stack without its message, and the message is where the status Scryfall answered with is. Cut short, because what Scryfall answers with can be a whole page. */
@@ -197,6 +198,13 @@ const cardsKey = async (deck: Deck): Promise<string> => {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")}`;
 };
+
+/** The card of an Oracle id, for the card's own page (src/card.ts): the index's alone, and null where it has none. Nothing when the index cannot answer: Scryfall is not asked in its place, for a page that anyone can open as often as they like. */
+export const oracleCard = async (
+  oracle: string,
+  at: URL
+): Promise<Card | null | undefined> =>
+  cardBy({ index: isBucket(bucket()) ? index : undefined, budget }, oracle, at);
 
 /** The card index of one request, for its list of card names (src/names.ts), with its reads charged as a lookup's are. */
 export const cardIndex = (): Cards => lookupsWith();

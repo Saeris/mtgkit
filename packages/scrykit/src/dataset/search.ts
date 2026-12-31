@@ -1,4 +1,4 @@
-// The search file: what is asked of every card at once, which the index's chunks and shards cannot answer, since each holds a few cards by their key. It has a row for every card a player puts in a deck (not its printings, and not tokens, emblems or art cards), in five parts with their rows in one order, so that a page reads only the parts a search needs (layout.ts, `SEARCH_PARTS`). `writeSearch` lays the parts out, for the builder; `createCardSearch` reads them and answers searches, in a page's worker or anywhere else, since making it over every card takes longer than a Worker's request may spend. Pure, and needing nothing but the parts.
+// The search file: what is asked of every card at once, which the index's chunks and shards cannot answer, since each holds a few cards by their key. It has a row for every card a player puts in a deck (not its printings, and not tokens, emblems or art cards), in six parts with their rows in one order, so that a page reads only the parts a search needs (layout.ts, `SEARCH_PARTS`). `writeSearch` lays the parts out, for the builder; `createCardSearch` reads them and answers searches, in a page's worker or anywhere else, since making it over every card takes longer than a Worker's request may spend. Pure, and needing nothing but the parts.
 import type { SearchPart } from "./layout.ts";
 import { normalizeName, slips } from "./names.ts";
 import {
@@ -38,6 +38,8 @@ export interface SearchSource {
   legalities: Readonly<Record<string, string>>;
   /** The Scryfall id of the printing that stands for the card, whose picture a result shows. */
   id: string;
+  /** The card's Oracle id, which every printing of it has and no other card: what the card is named by where a printing is not meant. */
+  oracle: string;
   /** Whether that printing has a picture on its back as well. */
   twoSided: boolean;
   text: string;
@@ -120,16 +122,22 @@ export const writeSearch = (
     ...new Set(ordered.flatMap(({ legalities }) => Object.keys(legalities)))
   ].toSorted();
   const ids = new Uint8Array(ordered.length * 16);
+  const oracles = new Uint8Array(ordered.length * 16);
   const rows = ordered.map((card, row) => {
-    const hex = card.id.toLowerCase().replaceAll("-", "");
-    if (!HEX.test(hex)) {
-      throw new TypeError(`${card.name} has no Scryfall id: ${card.id}`);
-    }
-    for (let byte = 0; byte < 16; byte++) {
-      ids[row * 16 + byte] = Number.parseInt(
-        hex.slice(byte * 2, byte * 2 + 2),
-        16
-      );
+    for (const [into, id, what] of [
+      [ids, card.id, "Scryfall"],
+      [oracles, card.oracle, "Oracle"]
+    ] as const) {
+      const hex = id.toLowerCase().replaceAll("-", "");
+      if (!HEX.test(hex)) {
+        throw new TypeError(`${card.name} has no ${what} id: ${id}`);
+      }
+      for (let byte = 0; byte < 16; byte++) {
+        into[row * 16 + byte] = Number.parseInt(
+          hex.slice(byte * 2, byte * 2 + 2),
+          16
+        );
+      }
     }
     const rarities = new Set(
       [...card.rarities].map((rarity) => rarityLetters[rarity])
@@ -172,6 +180,7 @@ export const writeSearch = (
   return {
     cards: `${[head, ...rows].join("\n")}\n`,
     ids,
+    oracles,
     text: `${ordered.map(searchable).join("\n")}\n`,
     rank: `${ordered.map(({ rank }) => (rank === undefined ? "" : String(rank))).join("\n")}\n`,
     more: `${[
@@ -226,6 +235,8 @@ export interface Found {
   twoSided: boolean;
   /** The Scryfall id of the printing that stands for it; none until the `ids` part is read. */
   id?: string;
+  /** Its Oracle id; none until the `oracles` part is read. */
+  oracle?: string;
 }
 
 export interface Searched {
@@ -345,6 +356,17 @@ const setComparisons: Record<
 };
 
 const hex = (byte: number): string => byte.toString(16).padStart(2, "0");
+
+/** The id a row has in a part of 16 bytes a row, written as Scryfall writes one: `8-4-4-4-12`. */
+const idAt = (part: Uint8Array, row: number): string => {
+  const bytes = part.subarray(row * 16, row * 16 + 16);
+  return [4, 2, 2, 2, 6]
+    .map((length, group, lengths) => {
+      const start = lengths.slice(0, group).reduce((sum, one) => sum + one, 0);
+      return [...bytes.subarray(start, start + length)].map(hex).join("");
+    })
+    .join("-");
+};
 
 /** The numbers of a card's faces, as they are compared: what is not a number is nought (`*`), and what starts with one is that (`1+*`), as Scryfall compares them. */
 const numbers = (written: string): number[] =>
@@ -609,7 +631,7 @@ const typesAsked = (query: Query): string[] =>
       : [];
 
 /**
- * A reader of a search file. `cards` is needed; a search that sorts by rank reads `rank`, a result's `id` reads `ids`, a search of what cards say reads `text`, and one of their power, keywords or printings reads `more`, and answers that it `needs` the part when it has not been given.
+ * A reader of a search file. `cards` is needed; a search that sorts by rank reads `rank`, a result's `id` reads `ids` and its `oracle` reads `oracles`, a search of what cards say reads `text`, and one of their power, keywords or printings reads `more`, and answers that it `needs` the part when it has not been given.
  */
 export const createCardSearch = (
   parts: { cards: string } & Partial<Record<SearchPart, string | Uint8Array>>
@@ -677,6 +699,10 @@ export const createCardSearch = (
       : undefined;
   const ids =
     parts.ids instanceof Uint8Array ? sized("ids", parts.ids, 16) : undefined;
+  const oracles =
+    parts.oracles instanceof Uint8Array
+      ? sized("oracles", parts.oracles, 16)
+      : undefined;
   // The `more` part by its columns, each a row's own text: whichever of them its first line names, in whatever order.
   const more =
     typeof parts.more === "string"
@@ -1332,21 +1358,6 @@ export const createCardSearch = (
       if (!Number.isInteger(row) || row < 0 || row >= count) {
         throw new RangeError(`The search file has no row ${row}`);
       }
-      const at = row * 16;
-      const bytes = ids?.subarray(at, at + 16);
-      const id =
-        bytes === undefined
-          ? undefined
-          : [4, 2, 2, 2, 6]
-              .map((length, group, lengths) => {
-                const start = lengths
-                  .slice(0, group)
-                  .reduce((sum, one) => sum + one, 0);
-                return [...bytes.subarray(start, start + length)]
-                  .map(hex)
-                  .join("");
-              })
-              .join("-");
       return {
         row,
         name: names[row] ?? "",
@@ -1361,7 +1372,8 @@ export const createCardSearch = (
         type: types[row] ?? "",
         rarities: rarities[row] ?? "",
         twoSided: sides[row] === 2,
-        ...(id === undefined ? {} : { id })
+        ...(ids === undefined ? {} : { id: idAt(ids, row) }),
+        ...(oracles === undefined ? {} : { oracle: idAt(oracles, row) })
       };
     },
     standing: (row, format) =>

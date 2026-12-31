@@ -324,7 +324,10 @@ export const likeOf = (
     colors,
     identity,
     mv
-  }: Pick<Found, "type" | "colors" | "identity" | "mv">,
+  }: Pick<Found, "type" | "identity" | "mv"> & {
+    /** The card's colours, by their letters. Where they are not known, the cards that would take its place are offered for a land alone, which is alike by its identity. */
+    colors?: string;
+  },
   keywords: readonly string[] = []
 ): string[] => {
   const [front = ""] = type.split(" // ");
@@ -338,7 +341,9 @@ export const likeOf = (
         ? identity === ""
           ? undefined
           : `t=land id=${identity.toLowerCase()}`
-        : `t=${kind} c=${colors === "" ? "c" : colors.toLowerCase()} mv=${mv}`;
+        : colors === undefined
+          ? undefined
+          : `t=${kind} c=${colors === "" ? "c" : colors.toLowerCase()} mv=${mv}`;
   return [
     ...words(under)
       .slice(0, 4)

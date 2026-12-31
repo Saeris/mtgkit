@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { build, RefusedError } from "../build.ts";
 import type { Card } from "../card.ts";
+import { createCardIndex } from "../client.ts";
+import { fromDirectory } from "../directory.ts";
 import {
   manifestKey,
   namesKey,
@@ -124,7 +126,8 @@ describe("building an index", () => {
       ids: new Uint8Array(await part("ids")),
       text: (await part("text")).toString(),
       rank: (await part("rank")).toString(),
-      more: (await part("more")).toString()
+      more: (await part("more")).toString(),
+      oracles: new Uint8Array(await part("oracles"))
     });
     const finds = (query: string): string[] =>
       search.search(query).rows.map((row) => search.card(row).name);
@@ -147,6 +150,17 @@ describe("building an index", () => {
       cost: "{G}",
       colors: "G",
       twoSided: false
+    });
+    // And the card's own id, the same on all four, by which the index finds that same printing: a page of the card, named by it, shows the card the search showed.
+    expect(named("Llanowar Elves").oracle).toBe(
+      "68954295-54e3-4303-a6bc-fc4547a4e3a3"
+    );
+    await expect(
+      createCardIndex(fromDirectory(out)).lookup([
+        { oracle_id: named("Llanowar Elves").oracle ?? "" }
+      ])
+    ).resolves.toMatchObject({
+      found: [{ id: "5368ce20-0970-4630-8c46-439db2231a39" }]
     });
     // A card with a back has its colours and its pictures on its faces.
     expect(named("Delver of Secrets // Insectile Aberration")).toMatchObject({
@@ -175,7 +189,7 @@ describe("building an index", () => {
     expect(finds("is:split")).toEqual(["Fire // Ice"]);
     // What the manifest says of a part is what a page asks for it by: it has to be the part's bytes.
     for (const name of SEARCH_PARTS) {
-      // oxlint-disable-next-line no-await-in-loop -- five small files.
+      // oxlint-disable-next-line no-await-in-loop -- six small files.
       const body = await part(name);
       expect(manifest.search?.parts[name]).toEqual({
         bytes: body.length,
