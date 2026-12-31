@@ -1,0 +1,174 @@
+/* A card's own page: its name over the card, picture beside words, and beside or under that what is said about it. As wide as the window, as every page is, with the words held to a width that reads. */
+@layer components {
+  .card {
+    display: grid;
+    align-content: start;
+    gap: var(--space-lg) var(--space-xl);
+
+    > h1 {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs) var(--space-sm);
+      /* A name of one long word, which a phone is narrower than, breaks where the line ends. */
+      overflow-wrap: anywhere;
+    }
+
+    /* At a desk, what is said about the card is a column at the window's end, where a deck's page has what is said of the deck. On a window narrower than that the column would take the room the card's words have beside its picture, so it goes under the card. */
+    @media (width >= 80rem) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+
+      > h1 {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
+  .cost {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--text-lg);
+  }
+
+  /* The sides of a card that has two, one under the other: each is its picture and what is printed on it. */
+  .sides {
+    display: grid;
+    align-content: start;
+    gap: var(--space-xl);
+  }
+
+  /* A picture beside its words where both fit, and over them where they do not. */
+  .side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--space-md) var(--space-lg);
+  }
+
+  /* A card's picture, whole: its corners are the card's own. Its size is said here and not left to the picture, which has none until it arrives. */
+  .picture {
+    flex: none;
+    inline-size: min(20rem, 100%);
+    block-size: auto;
+    aspect-ratio: 488 / 680;
+    border-radius: 4.75% / 3.5%;
+    background: var(--surface-2);
+  }
+
+  .says {
+    flex: 1 1 18rem;
+    max-inline-size: 38rem;
+
+    /* A side with two faces says each in turn. */
+    > section + section {
+      margin-block-start: var(--space-md);
+      padding-block-start: var(--space-md);
+      border-block-start: 1px solid var(--border);
+    }
+
+    & h2 {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs) var(--space-sm);
+      overflow-wrap: anywhere;
+    }
+
+    & p {
+      margin-block-start: var(--space-xs);
+    }
+
+    > section > :first-child {
+      margin-block-start: 0;
+    }
+  }
+
+  .type {
+    color: var(--fg-muted);
+  }
+
+  .stats {
+    font-weight: 600;
+  }
+
+  .about {
+    display: grid;
+    align-content: start;
+    gap: var(--space-lg);
+
+    & h2 {
+      margin-block-end: var(--space-xs);
+    }
+  }
+
+  /* A format a line, its name at one end and how the card stands in it at the other; in as many columns as fit where this is under the card and not beside it. */
+  .standings {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 0 var(--space-xl);
+    margin: 0;
+    font-size: var(--text-sm);
+
+    > div {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-md);
+      padding-block: var(--space-2xs);
+      border-block-end: 1px solid var(--border);
+    }
+
+    & dd {
+      margin: 0;
+    }
+
+    /* Most cards are legal in most formats they are in at all: what is looked for is where one is not. */
+    [data-standing="Not legal"] {
+      color: var(--fg-muted);
+    }
+
+    :is([data-standing="Banned"], [data-standing="Restricted"]) dd {
+      color: var(--danger);
+      font-weight: 600;
+    }
+  }
+
+  /* The searches the card leads on to, each a tag, as they are where a card is opened among the cards a search found (pages/decks/workspace.module.css). */
+  .like {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+
+    & a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2rem;
+      padding: 2px var(--space-xs);
+      border: 1px solid var(--border);
+      border-radius: 0.35rem;
+      background: var(--surface-2);
+      color: var(--fg);
+      text-decoration: none;
+
+      /* A finger's worth of height. */
+      @media (pointer: coarse) {
+        min-block-size: 2.5rem;
+        padding-inline: var(--space-sm);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &:hover {
+          border-color: var(--border-strong);
+        }
+      }
+
+      &:active {
+        background: color-mix(in oklch, var(--fg) 10%, var(--surface-2));
+      }
+    }
+  }
+}

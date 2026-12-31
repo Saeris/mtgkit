@@ -12,6 +12,7 @@ import {
 } from "@mtgkit/decklist-tile/view";
 import { resolveSymbol } from "@mtgkit/mana";
 import { Keyrune, Mana } from "@mtgkit/react";
+import { Link } from "@void/react";
 import { ArrowRightLeft, Info, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -25,6 +26,7 @@ import {
   type Key,
   type PressEvent
 } from "react-aria-components";
+import { cardPath } from "../../src/card.ts";
 import { Ends } from "../../src/ends.tsx";
 import { landsFor, spellsAt, spellsOf } from "../../src/finding.ts";
 import { aboutOf } from "../../src/format-about.ts";
@@ -57,7 +59,7 @@ const Glyph = ({ code }: { code: string }): React.JSX.Element => (
   <Mana symbol={code} cost title={resolveSymbol(code)?.name ?? code} />
 );
 
-const Symbols = ({
+export const Symbols = ({
   codes
 }: {
   codes: readonly string[];
@@ -107,7 +109,7 @@ export const Drawn = ({ text }: { text: string }): React.JSX.Element => (
 );
 
 /** A card's text as the card prints it: a paragraph to a line, and reminder text in italics. */
-const Rules = ({ text }: { text: string }): React.JSX.Element => (
+export const Rules = ({ text }: { text: string }): React.JSX.Element => (
   <>
     {keyed(text.split("\n")).map(([line, paragraph]) => (
       <p key={line}>
@@ -157,7 +159,7 @@ const Picture = ({
 );
 
 /** The sides of a card: each picture with the faces printed on it. Both halves of a split card are on one side, and a card that turns over has two. A card with no pictures is one side. */
-const sidesOf = (
+export const sidesOf = (
   faces: readonly Face[]
 ): Array<{ image: string | undefined; faces: Face[] }> =>
   faces
@@ -172,10 +174,10 @@ const sidesOf = (
       )
     }));
 
-/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. What can be done with the card from where it is read (`children`) comes after what it says. */
+/** A card, opened from its row or, in the editor, from its picture among the cards a search found: its picture, and beside or under it what the card says (each face's name, cost, type and text), the way to the card's own page (pages/cards/[oracle].tsx) and the printing's page on Scryfall. A card with two sides shows one at a time, picture and words together, and turns over. A card whose picture does not arrive is shown as a card with no picture: all it says, with nothing to turn over and no room kept for a picture. `style` names the row as what it is placed by, and `wanted` says the card is about to be opened. What can be done with the card from where it is read (`children`) comes after what it says. */
 export const Oracle = ({
   id,
-  card: { faces, url },
+  card: { faces, url, oracle },
   style,
   wanted,
   heading: Name = "h4",
@@ -242,11 +244,18 @@ export const Oracle = ({
             {face.stats ? <p className={styles.stats}>{face.stats}</p> : null}
           </section>
         ))}
-        {/* A card shown before its record is had has no page to go to yet. */}
-        {url === "" ? null : (
-          <a href={url} rel="noreferrer">
-            View on Scryfall
-          </a>
+        {/* Where the card leads: its own page here, where its Oracle id is known, which a card's record says, and its printing's page on Scryfall. A card shown before its record is had has neither yet. */}
+        {oracle === undefined && url === "" ? null : (
+          <p className={styles.links}>
+            {oracle === undefined ? null : (
+              <Link href={cardPath(oracle)}>Open the card’s page</Link>
+            )}
+            {url === "" ? null : (
+              <a href={url} rel="noreferrer">
+                View on Scryfall
+              </a>
+            )}
+          </p>
         )}
         {children}
       </div>
