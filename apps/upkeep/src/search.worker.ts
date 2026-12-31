@@ -14,6 +14,14 @@ import {
 } from "@mtgkit/scrykit/dataset";
 import type { SearchPaths } from "./search.ts";
 
+/** What the page asks of a card it was sent before: its Oracle id, which its own page is named by (pages/cards/[oracle].tsx). The ids are a part of the search file that is fetched the first time one is asked for, since a page that only searches reads none of them. */
+export interface Named {
+  id: number;
+  parts: SearchPaths;
+  /** The card's row, as it was found. */
+  oracle: number;
+}
+
 /** What the page asks: `count` of the cards a query finds, from the `from`th, of the search file at these addresses. `within` is what the page's filters ask, as a search of its own that every card found must answer too. */
 export interface Asked {
   id: number;
@@ -56,6 +64,11 @@ export type Answered =
     }
   | { id: number; failed: true };
 
+/** What the page is told of a card it asked the Oracle id of: the id, or null where the cards kept here were laid out before their ids were; or that the ids could not be had. */
+export type Naming =
+  | { id: number; oracle: string | null }
+  | { id: number; failed: true };
+
 /** How many ways to finish a term are offered: what one line under the search's field has room for. */
 const OFFERS = 4;
 
@@ -79,9 +92,13 @@ let basis: Promise<Basis> | undefined;
 let reader: Promise<CardSearch> | undefined;
 /** The reader last made, of the parts that were here then: what answers a search that asks for no more than those while a part another asked for is on its way, which on a poor connection is many seconds. */
 let ready: CardSearch | undefined;
-/** The parts a query has asked for so far, as text once each is fetched, or as nothing where it could not be. */
-const extra: Record<"text" | "more", Promise<string | undefined> | undefined> =
-  { text: undefined, more: undefined };
+/** The parts a query has asked for so far, as text once each is fetched, or as nothing where it could not be; and the cards' Oracle ids, as bytes, once a card's has been asked for. */
+const extra: Record<"text" | "more", Promise<string | undefined> | undefined> &
+  Record<"oracles", Promise<Uint8Array | undefined> | undefined> = {
+  text: undefined,
+  more: undefined,
+  oracles: undefined
+};
 
 const fetchBasis = async (parts: SearchPaths): Promise<Basis> => {
   const [cards, ids, rank] = await Promise.all([
@@ -111,11 +128,16 @@ const read = async (parts: SearchPaths): Promise<CardSearch> => {
   basis ??= basisOf(parts);
   // Its own, to the end: one that could not be had is forgotten while this waits, and is then no longer `basis`.
   const fetching = basis;
-  const [text, more] = await Promise.all([extra.text, extra.more]);
+  const [text, more, oracles] = await Promise.all([
+    extra.text,
+    extra.more,
+    extra.oracles
+  ]);
   return createCardSearch({
     ...(await fetching),
     ...(text === undefined ? {} : { text }),
-    ...(more === undefined ? {} : { more })
+    ...(more === undefined ? {} : { more }),
+    ...(oracles === undefined ? {} : { oracles })
   });
 };
 
@@ -128,6 +150,16 @@ const partOf = async (
     return await (await fetched(address)).text();
   } catch {
     extra[needs] = undefined;
+    return undefined;
+  }
+};
+
+/** The cards' Oracle ids, as bytes, or nothing where they could not be fetched, and then forgotten, as a part a query asks for is. */
+const oraclesOf = async (address: string): Promise<Uint8Array | undefined> => {
+  try {
+    return new Uint8Array(await (await fetched(address)).arrayBuffer());
+  } catch {
+    extra.oracles = undefined;
     return undefined;
   }
 };
@@ -321,11 +353,40 @@ const answer = async ({
   }
 };
 
-// Each as soon as it can be: a search that waits for a part of the file does not hold up the ones asked after it, which are answered with the parts that are here. The page takes the answer to the search as it is now, by its number, and no other.
-const told = async (asked: Asked): Promise<void> => {
-  globalThis.postMessage(await answer(asked));
+/** The Oracle id of a card found, from a reader that has the part with them, which is fetched and the reader made again the first time one is asked for. */
+const name = async ({ id, parts, oracle: row }: Named): Promise<Naming> => {
+  try {
+    const address = parts.oracles;
+    if (address === undefined) {
+      return { id, oracle: null };
+    }
+    let part = extra.oracles;
+    let making: Promise<CardSearch>;
+    if (part === undefined) {
+      part = oraclesOf(address);
+      extra.oracles = part;
+      making = made(parts);
+    } else {
+      // Asked for before, and here or on its way: the reader being made has it.
+      making = reader ?? made(parts);
+    }
+    if ((await part) === undefined) {
+      void lost(making);
+      throw new Error("The oracles part could not be had.");
+    }
+    return { id, oracle: (await making).card(row).oracle ?? null };
+  } catch {
+    return { id, failed: true };
+  }
 };
-globalThis.addEventListener("message", (event: MessageEvent<Asked>) => {
+
+// Each as soon as it can be: a search that waits for a part of the file does not hold up the ones asked after it, which are answered with the parts that are here. The page takes the answer to the search as it is now, by its number, and no other.
+const told = async (asked: Asked | Named): Promise<void> => {
+  globalThis.postMessage(
+    "oracle" in asked ? await name(asked) : await answer(asked)
+  );
+};
+globalThis.addEventListener("message", (event: MessageEvent<Asked | Named>) => {
   // Nothing to catch: a search that could not be answered is answered with that.
   void told(event.data);
 });

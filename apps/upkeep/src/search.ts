@@ -1,4 +1,4 @@
-// The search file the card index keeps (@mtgkit/scrykit/dataset), a row a card in five parts, which the deck editor and the page of every card (pages/cards/index.tsx) search in the browser: every search as it is typed, with nothing asked of the Worker but the parts, once. A part is asked for by the SHA-256 of its bytes, so it is kept as the list of names is (src/names.ts): by the browser for good, and one a day's cards did not change is not fetched again; and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each. The rules text, and what fewer searches ask (power, keyword abilities, printings), are parts of their own that the page fetches only when a search reads them.
+// The search file the card index keeps (@mtgkit/scrykit/dataset), a row a card in six parts, which the deck editor and the page of every card (pages/cards/index.tsx) search in the browser: every search as it is typed, with nothing asked of the Worker but the parts, once. A part is asked for by the SHA-256 of its bytes, so it is kept as the list of names is (src/names.ts): by the browser for good, and one a day's cards did not change is not fetched again; and by the Cache API in each of Cloudflare's data centres, so that R2 is read for it once a generation in each. The rules text, and what fewer searches ask (power, keyword abilities, printings), are parts of their own that the page fetches only when a search reads them, and so are the cards' Oracle ids, which it fetches when a card found is first to be led on from to its own page (pages/cards/[oracle].tsx).
 import { SEARCH_PARTS, type SearchPart } from "@mtgkit/scrykit/dataset";
 import * as v from "valibot";
 import type { Cards } from "./cards.ts";
@@ -13,9 +13,13 @@ export const isSha256 = (text: string): boolean => /^[0-9a-f]{64}$/u.test(text);
 export const searchPath = (part: SearchPart, sha256: string): string =>
   `/cards/search/${part}/${sha256}`;
 
-/** Where a page fetches each part of a search file. A generation built before the `more` part was written has none, and a search that reads it says so (src/search.worker.ts). */
-export type SearchPaths = Record<Exclude<SearchPart, "more">, string> & {
+/** Where a page fetches each part of a search file. A generation built before the `more` part was written has none, and a search that reads it says so (src/search.worker.ts); one built before `oracles` was has none of that, and its cards lead to no page of their own. */
+export type SearchPaths = Record<
+  Exclude<SearchPart, "more" | "oracles">,
+  string
+> & {
   more?: string;
+  oracles?: string;
 };
 
 /** Where a page fetches each part of the live generation's search file, and how many cards it has. */
@@ -31,7 +35,8 @@ const addresses = v.object({
     ids: v.string(),
     text: v.string(),
     rank: v.string(),
-    more: v.optional(v.string())
+    more: v.optional(v.string()),
+    oracles: v.optional(v.string())
   })
 });
 
@@ -56,10 +61,14 @@ export const searchAddresses = async (
   if (had) {
     const read = v.safeParse(addresses, await had.json());
     if (read.success) {
-      const { more, ...parts } = read.output.parts;
+      const { more, oracles, ...parts } = read.output.parts;
       return {
         cards: read.output.cards,
-        parts: { ...parts, ...(more === undefined ? {} : { more }) }
+        parts: {
+          ...parts,
+          ...(more === undefined ? {} : { more }),
+          ...(oracles === undefined ? {} : { oracles })
+        }
       };
     }
   }
@@ -76,7 +85,10 @@ export const searchAddresses = async (
       rank: searchPath("rank", live.parts.rank.sha256),
       ...(live.parts.more === undefined
         ? {}
-        : { more: searchPath("more", live.parts.more.sha256) })
+        : { more: searchPath("more", live.parts.more.sha256) }),
+      ...(live.parts.oracles === undefined
+        ? {}
+        : { oracles: searchPath("oracles", live.parts.oracles.sha256) })
     }
   };
   await cache.put(
@@ -88,10 +100,12 @@ export const searchAddresses = async (
   return found;
 };
 
-/** How a part is answered for: kept for good by whoever has it, as its address names its bytes. The ids are bytes; the rest is text, said to be plain so that Cloudflare compresses it on its way. */
+/** How a part is answered for: kept for good by whoever has it, as its address names its bytes. The ids, of the printings and of the cards, are bytes; the rest is text, said to be plain so that Cloudflare compresses it on its way. */
 export const searchHeaders = (part: SearchPart): Record<string, string> => ({
   "Content-Type":
-    part === "ids" ? "application/octet-stream" : "text/plain; charset=utf-8",
+    part === "ids" || part === "oracles"
+      ? "application/octet-stream"
+      : "text/plain; charset=utf-8",
   "Cache-Control": "public, max-age=31536000, immutable",
   "X-Content-Type-Options": "nosniff"
 });

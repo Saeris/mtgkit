@@ -13,6 +13,11 @@
     }
   }
 
+  /* The room of the way to a card's own page, until the card's id is had and the way is there. */
+  .pending {
+    visibility: hidden;
+  }
+
   /* Heard and not seen: the bar over the page marks which page this is, and a line for its name would be a row of cards fewer. */
   .title {
     position: absolute;

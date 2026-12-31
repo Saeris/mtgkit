@@ -21,7 +21,12 @@ const index = (
           ids: { bytes: 1, sha256: sha("b") },
           text: { bytes: 1, sha256: sha("c") },
           rank: { bytes: 1, sha256: sha("d") },
-          ...(more ? { more: { bytes: 1, sha256: sha("e") } } : {})
+          ...(more
+            ? {
+                more: { bytes: 1, sha256: sha("e") },
+                oracles: { bytes: 1, sha256: sha("f") }
+              }
+            : {})
         }
       };
     }
@@ -65,7 +70,8 @@ describe("the addresses of the search file", () => {
         ids: `/cards/search/ids/${sha("b")}`,
         text: `/cards/search/text/${sha("c")}`,
         rank: `/cards/search/rank/${sha("d")}`,
-        more: `/cards/search/more/${sha("e")}`
+        more: `/cards/search/more/${sha("e")}`,
+        oracles: `/cards/search/oracles/${sha("f")}`
       }
     });
   });
@@ -109,9 +115,10 @@ describe("the addresses of the search file", () => {
     expect(kept.keys()).toEqual([]);
   });
 
-  it("leave out the part a generation built before it was written does not have", async () => {
+  it("leave out the parts a generation built before they were written does not have", async () => {
     const found = await searchAddresses(index(false), AT, cache());
     expect(found?.parts).not.toHaveProperty("more");
+    expect(found?.parts).not.toHaveProperty("oracles");
   });
 
   it("are read from the index again where the copy is not one this app wrote", async () => {
