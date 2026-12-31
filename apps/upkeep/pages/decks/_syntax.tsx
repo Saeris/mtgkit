@@ -106,6 +106,8 @@ export const Syntax = ({
         <h2>How to search</h2>
         {/* A press outside it closes it too, and Escape; on a phone it covers the page, and there is no outside. */}
         <button
+          // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+          tabIndex={0}
           type="button"
           popoverTarget={id}
           popoverTargetAction="hide"
@@ -127,6 +129,8 @@ export const Syntax = ({
               {terms.map(({ write, means }) => (
                 <li key={write}>
                   <button
+                    // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+                    tabIndex={0}
                     type="button"
                     data-term={write}
                     popoverTarget={id}

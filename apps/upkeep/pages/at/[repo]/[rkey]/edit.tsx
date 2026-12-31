@@ -1437,6 +1437,8 @@ const Editor = ({
               </Button>
               {/* A word on what changed, for the deck's history, which most saves go without: behind a button, so that it is no line of the page and nothing to get past on the way to saving. The button says whether there is one. */}
               <button
+                // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+                tabIndex={0}
                 type="button"
                 className="button quiet icon end"
                 aria-label={
@@ -1569,6 +1571,8 @@ const Editor = ({
                     <Plus aria-hidden />
                   </Button>
                   <button
+                    // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+                    tabIndex={0}
                     type="button"
                     className="button quiet"
                     popoverTarget="reading"

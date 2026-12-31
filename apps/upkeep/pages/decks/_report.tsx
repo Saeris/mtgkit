@@ -197,7 +197,13 @@ export const Report = ({
     <section className={styles.report} aria-labelledby="report-title">
       <header>
         <p id="report-title">Report</p>
-        <button type="button" className={deck.why} popoverTarget="report-how">
+        <button
+          // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+          tabIndex={0}
+          type="button"
+          className={deck.why}
+          popoverTarget="report-how"
+        >
           How is this worked out?
         </button>
       </header>

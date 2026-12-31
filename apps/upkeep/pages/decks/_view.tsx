@@ -355,9 +355,10 @@ const useResting = (
     },
     [rest]
   );
-  // A mouse that presses the name has opened the card by resting there, and the button by itself would close it again under the pointer.
+  // A mouse that presses the name has opened the card by resting there, and the button by itself would close it again under the pointer. The press is its own answer: a card the rest was still about to open is left to it, or Escape straight after the press would shut the card and the rest would open it again.
   const press = useCallback(
     (event: React.MouseEvent) => {
+      clearTimeout(timer.current);
       if (
         over.current &&
         document.getElementById(id)?.matches(":popover-open")
@@ -402,6 +403,8 @@ const Format = ({
   return (
     <li onPointerEnter={enter} onPointerLeave={leave}>
       <button
+        // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+        tabIndex={0}
         type="button"
         className={styles.format}
         style={anchor}
@@ -470,6 +473,8 @@ const WhyNot = ({
     // The card is inside what the mouse rests on, so a pointer that has crossed to it, to scroll it, has not left.
     <span onPointerEnter={enter} onPointerLeave={leave}>
       <button
+        // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+        tabIndex={0}
         type="button"
         className={styles.info}
         popoverTarget="why-not"
@@ -593,7 +598,13 @@ const Checked = ({
     )}
     {problems.length > 0 ? (
       <>
-        <button type="button" className={styles.why} popoverTarget="check-why">
+        <button
+          // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+          tabIndex={0}
+          type="button"
+          className={styles.why}
+          popoverTarget="check-why"
+        >
           {problems.length} to put right
         </button>
         <div id="check-why" popover="auto" className={styles.reasons}>
@@ -708,8 +719,8 @@ const Entry = ({
 }): React.JSX.Element => {
   const { near, want, enter, leave, press, hush } = useResting(id);
   const { less, more, move } = useRowEdit(row, edit);
-  // In the editor each board is one stop for Tab, with the arrow keys moving between its rows and along a row's controls (React Aria's grid list): the controls are not each a stop for Tab, which a deck of sixty cards would make two hundred presses of.
-  const held = edit ? -1 : undefined;
+  // In the editor each board is one stop for Tab, with the arrow keys moving between its rows and along a row's controls (React Aria's grid list): the controls are not each a stop for Tab, which a deck of sixty cards would make two hundred presses of. On the deck's own page each is a stop as a button is, and says so: a tab index of its own is what has Safari give a button the focus when a mouse presses it.
+  const held = edit ? -1 : 0;
   // A card that is open goes with the focus: shut behind it, and the card of the row the focus comes to opened, so that reading down a list is one key a row.
   const followed = useCallback(
     (event: React.FocusEvent) => {

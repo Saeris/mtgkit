@@ -229,6 +229,8 @@ export const Rating = ({
   return (
     <>
       <button
+        // A tab index of its own, which is what has Safari give a button the focus when a mouse presses it.
+        tabIndex={0}
         type="button"
         className={styles.standing}
         popoverTarget="rating"
