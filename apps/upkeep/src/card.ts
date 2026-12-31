@@ -8,6 +8,7 @@ import {
 import { formats } from "@mtgkit/formats";
 import {
   card as shape,
+  type About,
   type Card,
   type CardIndex
 } from "@mtgkit/scrykit/dataset";
@@ -30,8 +31,43 @@ export const CARD_KEPT = 3600;
 /** What keeps a card, which is the Cache API's cache where the Worker runs. */
 export type CardKept = Pick<Cache, "match" | "put">;
 
+/** A card as its page has it: the printing that stands for it, and what the index keeps of the card apart from any printing, its every printing and the rulings on it, where the index's generation has that. */
+export interface Whole {
+  card: Card;
+  about?: About;
+}
+
+/** A card as a data centre keeps it. A copy kept by a deploy that kept another shape is read from the index again. */
+const whole = v.object({
+  card: shape,
+  about: v.exactOptional(
+    v.object({
+      printings: v.array(
+        v.object({
+          id: v.string(),
+          set: v.string(),
+          collector_number: v.string(),
+          set_name: v.exactOptional(v.string()),
+          rarity: v.exactOptional(v.string()),
+          released_at: v.exactOptional(v.string())
+        })
+      ),
+      rulings: v.array(
+        v.object({
+          published_at: v.string(),
+          source: v.string(),
+          comment: v.string()
+        })
+      )
+    })
+  )
+});
+
+/** The most objects reading what is kept of a card apart from its printings can read, after a lookup of the card: the pointer and the manifest, should the reader's copy of them have aged since, and the shard; and all of it again, as a lookup is charged, since a publish that lands while it reads makes the reader read everything again in the new generation. */
+const ABOUT_READS = 2 * 3;
+
 /**
- * The card of an Oracle id: the printing that stands for it, as a search shows it. Null where the index has no such card, and nothing when the index cannot answer (no bucket bound, the day's reads spent, a read that failed), which is said in the Worker's log. From this data centre's copy where it has one; otherwise from the index, charged before it is read, and kept for `CARD_KEPT`. That there is no such card is not kept: every address that is not a card's would be a thing to keep.
+ * The card of an Oracle id: the printing that stands for it, as a search shows it, with its every printing and the rulings on it. Null where the index has no such card, and nothing when the index cannot answer (no bucket bound, the day's reads spent, a read that failed), which is said in the Worker's log. From this data centre's copy where it has one; otherwise from the index, charged before it is read, and kept for `CARD_KEPT`. That there is no such card is not kept: every address that is not a card's would be a thing to keep.
  * @param at an address of this app, whose origin the copy is kept under.
  */
 export const cardBy = async (
@@ -39,12 +75,12 @@ export const cardBy = async (
   oracle: string,
   at: URL,
   kept?: CardKept
-): Promise<Card | null | undefined> => {
+): Promise<Whole | null | undefined> => {
   const cache = kept ?? (await caches.open("cards"));
   const key = new URL(`/cards/kept/${oracle}`, at);
   const had = await cache.match(key);
   if (had) {
-    const read = v.safeParse(shape, await had.json());
+    const read = v.safeParse(whole, await had.json());
     if (read.success) {
       return read.output;
     }
@@ -53,7 +89,7 @@ export const cardBy = async (
     return undefined;
   }
   const identifiers = [{ oracle_id: oracle }];
-  const most = mostReads(identifiers);
+  const most = mostReads(identifiers) + ABOUT_READS;
   const charged = new Date();
   if (!(await budget.spend({ "r2-reads": most }))) {
     return undefined;
@@ -69,11 +105,27 @@ export const cardBy = async (
     );
     return undefined;
   }
-  budget.refund({ "r2-reads": most - looked.reads }, charged);
-  const [found] = looked.found;
-  if (found === undefined) {
+  const [card] = looked.found;
+  if (card === undefined) {
+    budget.refund({ "r2-reads": most - looked.reads }, charged);
     return null;
   }
+  // The card is the page; its printings and rulings are more of it. Where they cannot be read the card is shown without them, and is not kept, so that the next asking reads them.
+  let more;
+  try {
+    more = await index.about(oracle);
+  } catch (error) {
+    console.warn(
+      "Upkeep's card index could not answer for a card's printings and rulings:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return { card };
+  }
+  budget.refund(
+    { "r2-reads": most - looked.reads - (more?.reads ?? 0) },
+    charged
+  );
+  const found: Whole = more?.about ? { card, about: more.about } : { card };
   await cache.put(
     key,
     Response.json(found, {
@@ -82,6 +134,13 @@ export const cardBy = async (
   );
   return found;
 };
+
+/** A side of a card as another printing of it has that side: Scryfall's picture of the same side, by that printing's id, as the cards a search finds are shown. `image` is the picture of the side the page has, which says which side it is. */
+export const printingPicture = (image: string, id: string): string =>
+  pictureOf(id, "normal").replace(
+    "/front/",
+    image.includes("/back/") ? "/back/" : "/front/"
+  );
 
 /** How a card stands in a format, in the words its page says it in. */
 const STANDINGS: Record<string, string> = {
@@ -109,13 +168,38 @@ export interface CardPage {
   picture: string;
   /** The colour of the card's first colour, for the edge of what a link unfurls as. */
   tint?: string;
+  /** The card's printings, the one shown first and then the newest first, no more than `PRINTINGS` of them: each by what names it, its picture's id, and its page on Scryfall. None where the index's generation keeps none. */
+  printings: Array<{
+    id: string;
+    /** The set's name, or its code where the index has no name for it. */
+    set: string;
+    /** Its code and collector number, as a decklist names a printing: `FDC 213`. */
+    numbered: string;
+    rarity?: string;
+    year?: string;
+    scryfall: string;
+  }>;
+  /** How many printings the card has in all, and Scryfall's list of them, for a card with more than are listed here. */
+  printed: number;
+  everyPrinting: string;
+  /** The rulings on the card, the oldest first. */
+  rulings: Array<{ published: string; comment: string }>;
 }
+
+/** The most printings a card's page lists. A basic land has near a thousand, which is a page of nothing else and half a megabyte of it; the rest are a link away, on Scryfall. */
+export const PRINTINGS = 60;
 
 /** The longest a card is said in a line, in characters: about what an unfurled link shows of one. */
 const SAID = 300;
 
 /** What the page of `card` shows. Its pictures are asked of Scryfall's image host by whoever looks, as the cards a search finds are. */
-export const pageOf = (card: Card): CardPage => {
+export const pageOf = ({ card, about }: Whole): CardPage => {
+  const every = about?.printings ?? [];
+  // The printing the page shows is first, whatever its age, so that the list starts where the page does.
+  const listed = [
+    ...every.filter(({ id }) => id === card.id),
+    ...every.filter(({ id }) => id !== card.id)
+  ].slice(0, PRINTINGS);
   const faces = facesOf(card, (url) => url);
   const said = faces
     .map(({ type, text }) => [type, text].filter(Boolean).join(": "))
@@ -145,6 +229,22 @@ export const pageOf = (card: Card): CardPage => {
     ),
     says: said.length > SAID ? `${said.slice(0, SAID - 1).trimEnd()}…` : said,
     picture: pictureOf(card.id, "normal"),
-    ...(colour === undefined ? {} : { tint: colour })
+    ...(colour === undefined ? {} : { tint: colour }),
+    printings: listed.map((printing) => ({
+      id: printing.id,
+      set: printing.set_name ?? printing.set.toUpperCase(),
+      numbered: `${printing.set.toUpperCase()} ${printing.collector_number}`,
+      ...(printing.rarity === undefined ? {} : { rarity: printing.rarity }),
+      ...(printing.released_at === undefined
+        ? {}
+        : { year: printing.released_at.slice(0, 4) }),
+      scryfall: scryfallPage(printing)
+    })),
+    printed: every.length,
+    everyPrinting: `https://scryfall.com/search?q=${encodeURIComponent(`oracleid:${card.oracle_id ?? ""}`)}&unique=prints&order=released`,
+    rulings: (about?.rulings ?? []).map(({ published_at, comment }) => ({
+      published: published_at,
+      comment
+    }))
   };
 };
