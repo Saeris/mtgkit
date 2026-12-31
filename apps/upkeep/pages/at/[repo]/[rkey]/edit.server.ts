@@ -86,7 +86,7 @@ export const loader = defineHandler(async (c) => {
     codes: await sets(),
     cards: cards.map(withOurPictures),
     names: (await namesAddress(index)) ?? null,
-    search: (await searchAddresses(index)) ?? null
+    search: (await searchAddresses(index, new URL(c.req.url))) ?? null
   };
 });
 

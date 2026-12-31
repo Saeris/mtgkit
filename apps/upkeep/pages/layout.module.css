@@ -213,8 +213,9 @@
         display: none;
       }
 
-      /* Nor is the way to everyone's decks, which the field that finds anything still leads to: beside the way back to a person's own it took the bar to a second line. */
-      .nav a[href="/decks"] {
+      /* Nor are the ways to everyone's decks and to every card, which the field that finds anything still leads to: beside the way back to a person's own they took the bar to a second line. For whoever is signed in, that is: with nobody signed in the bar has room for them, and the field that finds anything leads nowhere. */
+      > .bar:has(.who) .nav a[href="/decks"],
+      > .bar:has(.who) .nav a[href="/cards"] {
         display: none;
       }
 

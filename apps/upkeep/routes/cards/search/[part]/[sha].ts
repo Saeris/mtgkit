@@ -6,14 +6,8 @@ import {
   searchPartAt
 } from "../../../../src/search.ts";
 
-// A part of the card index's search file (src/search.ts), which the deck editor fetches to search the cards in the browser. For whoever is signed in, as editing a deck is: it is the app's, to build decks with, and not a copy of Scryfall's data for anyone to take.
+// A part of the card index's search file (src/search.ts), which a page fetches to search the cards in the browser. For anyone, as the page that searches every card is (pages/cards/index.server.ts): what it holds of the cards is what Scryfall publishes of them for anyone to take. A part asked for costs a request to the Worker and nothing else, once this data centre has its copy.
 export const GET = defineHandler(async (c) => {
-  if (!c.get("account")) {
-    return new Response("Sign in to search the cards.", {
-      status: 401,
-      headers: { "Cache-Control": "no-store" }
-    });
-  }
   const part = c.req.param("part") ?? "";
   const sha256 = c.req.param("sha") ?? "";
   if (!isSearchPart(part) || !isSha256(sha256)) {

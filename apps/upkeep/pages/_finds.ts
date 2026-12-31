@@ -27,7 +27,8 @@ const STARTS = [
 // Where else the palette goes.
 const PAGES = [
   { path: "/", name: "Your decks", does: "Open the page" },
-  { path: "/decks", name: "Public decks", does: "Open the page" }
+  { path: "/decks", name: "Public decks", does: "Open the page" },
+  { path: "/cards", name: "Cards", does: "Open the page" }
 ] as const;
 
 const answer = v.object({

@@ -190,8 +190,10 @@ const askedForTheGallery: string[] = [];
 const noScryfall = async (browsing: BrowserContext): Promise<void> => {
   await browsing.route("https://cards.scryfall.io/**", async (asked) => {
     const address = asked.request().url();
+    const { pathname: shownOn } = new URL(asked.request().frame().url());
     const gallery =
-      new URL(asked.request().frame().url()).pathname.endsWith("/edit") &&
+      // The cards a search found, beside a deck or on the page of every card.
+      (shownOn.endsWith("/edit") || shownOn === "/cards") &&
       /^https:\/\/cards\.scryfall\.io\/(?:small|normal)\/front\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.jpg$/u.test(
         address
       );
@@ -3544,7 +3546,7 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Save to my account" }).click();
     await page.getByRole("heading", { name: "Built by the keys" }).waitFor();
 
-    // The editor fetches the search file's parts and searches them itself, so that no search is a request. A part is the app's, for building decks with, and not a copy of Scryfall's data for anyone to take: it is kept by the browser for good, at an address that names its bytes, and given to nobody who is not signed in.
+    // The editor fetches the search file's parts and searches them itself, so that no search is a request. A part is kept by the browser for good, at an address that names its bytes, and given to anyone, as the page that searches every card is.
     const part = page.waitForResponse((response) =>
       response.url().includes("/cards/search/cards/")
     );
@@ -3568,7 +3570,7 @@ describe("keeping decks in your own account", () => {
             .status,
         served.url()
       )
-    ).resolves.toBe(401);
+    ).resolves.toBe(200);
 
     // Every step by the keyboard, as someone who cannot use a pointer takes it, and as someone who can goes faster: to the search, to what it found, and the card into the deck, onto the sideboard and out again.
     const asked = askedOfScryfall.length;
@@ -4172,6 +4174,84 @@ describe("keeping decks in your own account", () => {
     await page.getByRole("button", { name: "Delete this deck" }).click();
     await page.getByRole("link", { name: "Import a deck" }).waitFor();
     await expect(listDecks(repo, alice.did)).resolves.toHaveLength(2);
+  });
+
+  it("searches every card for someone who is not signed in, and keeps the search in the page's address", async () => {
+    // A browser that has never been here: no cookie, no account. Looking a card up asks nobody to sign in, as seeing a deck does not.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    onTestFinished(async () => {
+      await visitor.close();
+    });
+    const cards = await visitor.newPage();
+    const said = async (): Promise<string | null> =>
+      cards.locator("#search-said").textContent();
+    const search = (): string => new URL(cards.url()).search;
+
+    // From any page, by the bar over it.
+    await cards.goto(`${origin}/decks`);
+    await cards.getByRole("link", { name: "Cards", exact: true }).click();
+    await cards.getByRole("heading", { name: "Cards", level: 1 }).waitFor();
+    const field = cards.getByLabel("Search the cards", { exact: true });
+    await expect.poll(said).toBe("6 cards");
+    // The page of the cards themselves is one a search engine may list.
+    await expect(cards.locator('meta[name="robots"]').count()).resolves.toBe(0);
+    // There is no deck here: nothing is said of one, and nothing changes one.
+    await expect(cards.getByLabel("Search among").count()).resolves.toBe(0);
+    await expect(
+      cards.getByRole("button", { name: /^Read / }).count()
+    ).resolves.toBe(0);
+    await expect(
+      cards.getByRole("group", { name: "Colours a deck may play" }).count()
+    ).resolves.toBe(1);
+
+    // A search is the page's address from then on, so that it can be sent to someone, and takes the place of the address before it: going back leaves the page, and not one letter of the search.
+    const before = await cards.evaluate(() => history.length);
+    await field.fill("elves");
+    await expect.poll(said).toBe("1 card where the name includes “elves”");
+    await expect.poll(search).toBe("?q=elves");
+    await expect(cards.evaluate(() => history.length)).resolves.toBe(before);
+
+    // With no deck to add it to, a card pressed, or Enter on it, opens it to be looked at where it is, and the searches it leads to are a press away.
+    await field.press("Enter");
+    await cards.keyboard.press("Enter");
+    const read = cards.locator("#reading");
+    await read
+      .getByRole("heading", { name: /Llanowar Elves/u, level: 2 })
+      .waitFor();
+    await read.getByRole("button", { name: "Search for Elf" }).click();
+    await expect.poll(async () => field.inputValue()).toBe("t=elf");
+    await expect.poll(search).toBe("?q=t%3Delf");
+    await expect.poll(async () => read.count()).toBe(0);
+
+    // The format is a filter here, as the colours are, where beside a deck it is the deck's own: chosen, it is counted with the filters and cleared with them.
+    await field.fill("");
+    await expect.poll(search).toBe("");
+    await cards.getByLabel("Format").selectOption("standard");
+    await expect.poll(said).toContain(" where ");
+    await cards.getByRole("button", { name: "Clear filters" }).click();
+    await expect.poll(said).toBe("6 cards");
+    await expect(cards.getByLabel("Format").inputValue()).resolves.toBe("");
+
+    // The address someone was sent is the search they see, written in the field as the page is drawn, before its script has come. Such a page is one of as many as there are searches, and nothing that reads the web is asked to list them.
+    const sent = await cards.goto(
+      `${origin}/cards?q=${encodeURIComponent("pow>=6 game:arena")}`
+    );
+    await expect(sent?.text()).resolves.toContain(
+      'value="pow&gt;=6 game:arena"'
+    );
+    await expect(field.inputValue()).resolves.toBe("pow>=6 game:arena");
+    await cards.getByText("2 cards", { exact: true }).waitFor();
+    await expect(
+      cards.locator('meta[name="robots"]').getAttribute("content")
+    ).resolves.toBe("noindex");
+    // And what heeds a site's word on where not to go is told of them, and of the search file's parts, before it asks for any.
+    const robots = await terrarium.fetch(new Request(`${origin}/robots.txt`));
+    const told = await robots.text();
+    expect(robots.status).toBe(200);
+    expect(told).toContain("Disallow: /cards?");
+    expect(told).toContain("Disallow: /cards/search/");
   });
 
   it("answers a search typed into the field before the page's script has come, and leaves it in the field", async () => {
