@@ -166,7 +166,11 @@ const prefer = (
 type Searched = Omit<SearchSource, "rarities" | "games" | "sets" | "year">;
 
 /** A printing as the search file has its card (search.ts). Its colours, and what else only a search asks, are not among what the index keeps of a card, so they are read from Scryfall's line: the card's own, or its faces' together where only they have any, as a card with a back has. */
-const searched = (output: Card, raw: Record<string, unknown>): Searched => {
+const searched = (
+  output: Card,
+  raw: Record<string, unknown>,
+  oracle: string
+): Searched => {
   const faces = output.card_faces ?? [];
   const sides: unknown[] = Array.isArray(raw["card_faces"])
     ? raw["card_faces"]
@@ -197,6 +201,7 @@ const searched = (output: Card, raw: Record<string, unknown>): Searched => {
     type: output.type_line,
     legalities: output.legalities ?? {},
     id: output.id.toLowerCase(),
+    oracle,
     twoSided:
       output.image_uris === undefined &&
       faces.filter((face) => face.image_uris !== undefined).length > 1,
@@ -412,7 +417,7 @@ export const build = async (
         if (held === undefined) {
           searchable.set(oracle, {
             ranked,
-            card: searched(output, raw),
+            card: searched(output, raw, oracle),
             rarities: new Set([output.rarity ?? ""]),
             games: new Set(strings(raw["games"])),
             sets: new Set([set]),
@@ -429,7 +434,7 @@ export const build = async (
           }
           if (isBetter(ranked, held.ranked)) {
             held.ranked = ranked;
-            held.card = searched(output, raw);
+            held.card = searched(output, raw, oracle);
           }
         }
       }
@@ -613,7 +618,8 @@ export const build = async (
     ids: await stored("ids"),
     text: await stored("text"),
     rank: await stored("rank"),
-    more: await stored("more")
+    more: await stored("more"),
+    oracles: await stored("oracles")
   };
 
   written.sort();

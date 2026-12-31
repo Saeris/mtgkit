@@ -25,6 +25,13 @@ const source = (
     .toString("hex")
     .padStart(12, "0")
     .slice(-12)}`,
+  // And another for the card itself, in the order of the names turned round, so that a row's two ids are not told apart by luck.
+  oracle: `11111111-1111-4111-8111-${Buffer.from(
+    card.name.split("").toReversed().join("")
+  )
+    .toString("hex")
+    .padStart(12, "0")
+    .slice(-12)}`,
   twoSided: false,
   text: "",
   rank: undefined,
@@ -247,9 +254,37 @@ describe("the search file", () => {
     );
   });
 
+  it("gives a card its Oracle id once the part with them is read, and none before, so that a page reads those bytes only where it names a card by it", () => {
+    const parts = writeSearch(cards);
+    const [row = -1] = reader().search('!"lightning bolt"').rows;
+
+    expect(reader().card(row)).not.toHaveProperty("oracle");
+    expect(
+      createCardSearch({
+        cards: text(parts.cards),
+        oracles: bytes(parts.oracles)
+      }).card(row)
+    ).toMatchObject({ name: "Lightning Bolt", oracle: cards[0]?.oracle });
+    // Not the printing's id, which the same row has in another part.
+    expect(cards[0]?.oracle).not.toBe(cards[0]?.id);
+  });
+
+  it("refuses a card with no Oracle id, which could then be named by no address of its own", () => {
+    expect(() => writeSearch([source({ name: "Opt", oracle: "" })])).toThrow(
+      "Opt has no Oracle id"
+    );
+  });
+
   it("refuses parts that are not of one generation, whose rows would name other cards than the search found", () => {
     const parts = writeSearch(cards);
     const fewer = writeSearch(cards.slice(1));
+
+    expect(() =>
+      createCardSearch({
+        cards: text(parts.cards),
+        oracles: bytes(fewer.oracles)
+      })
+    ).toThrow("not of one generation");
 
     expect(() =>
       createCardSearch({ cards: text(parts.cards), ids: bytes(fewer.ids) })
