@@ -1,25 +1,73 @@
 // A card by itself: its picture, whole, beside what it says, each side of a card that has two; how it stands in each format a deck is built for; and the searches it leads on to. For anyone, at an address that is the card's own (pages/cards/[oracle].server.ts).
 import { Link } from "@void/react";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { ListBox, ListBoxItem, type Selection } from "react-aria-components";
+import { printingPicture } from "../../src/card.ts";
 import { inWords } from "../../src/finding.ts";
 import { useBroken } from "../decks/_broken";
 import { Rules, sidesOf, Symbols } from "../decks/_view";
 import styles from "./card.module.css";
 import type { Props } from "./[oracle].server";
 
+// A ruling is of a day and of no hour: said as the day it names, wherever it is read, in the words the app says any day in.
+const day = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeZone: "UTC"
+});
+
+/** A printing's rarity as a word of a line: `Mythic`. */
+const titled = (word: string): string =>
+  `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+
 const CardPage = ({
   name,
   faces,
   scryfall,
   standings,
-  like
+  like,
+  printings,
+  printed,
+  everyPrinting,
+  rulings
 }: Props): React.JSX.Element => {
-  const { broken, ref, onError } = useBroken(scryfall);
+  // The printing whose picture is shown: the one the card stands by, until another is chosen from the list of them.
+  const [first] = printings;
+  const [chosen, setChosen] = useState(first?.id);
+  const choose = useCallback((keys: Selection) => {
+    const [key] = keys === "all" ? [] : keys;
+    if (typeof key === "string") {
+      setChosen(key);
+    }
+  }, []);
+  const shown = printings.find(({ id }) => id === chosen) ?? first;
+  const selected = useMemo(
+    () => (shown === undefined ? [] : [shown.id]),
+    [shown]
+  );
+  const page = shown?.scryfall ?? scryfall;
+  // Tried afresh for each printing: one whose picture does not arrive says nothing of the next.
+  const { broken, ref, onError } = useBroken(page);
   // A card whose pictures do not arrive is shown as a card with none: all it says, with no room kept for a picture.
   const sides = useMemo(
-    () => (broken ? [{ image: undefined, faces }] : sidesOf(faces)),
-    [faces, broken]
+    () =>
+      broken
+        ? [{ image: undefined, faces }]
+        : sidesOf(faces).map((side) =>
+            // The card's own pictures are those of the printing it stands by; another printing's are asked for by that printing's id.
+            side.image === undefined || shown === undefined || shown === first
+              ? side
+              : { ...side, image: printingPicture(side.image, shown.id) }
+          ),
+    [faces, broken, shown, first]
   );
+  // Rulings come many to a day, with each set a card is in: the day is said once, over what was ruled on it.
+  const ruled = useMemo(() => {
+    const days = new Map<string, string[]>();
+    for (const { published, comment } of rulings) {
+      days.set(published, [...(days.get(published) ?? []), comment]);
+    }
+    return [...days];
+  }, [rulings]);
   // A card of one face is named once, by the page: its cost is beside that name, and what it says needs no heading of its own.
   const [only] = faces.length === 1 ? faces : [];
   return (
@@ -101,12 +149,70 @@ const CardPage = ({
             </ul>
           </section>
         ) : null}
+        {first === undefined ? null : (
+          <section aria-labelledby="printings">
+            <h2 id="printings">Printings</h2>
+            <ListBox
+              aria-labelledby="printings"
+              className={styles.printings ?? ""}
+              items={printings}
+              layout="grid"
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={selected}
+              onSelectionChange={choose}
+            >
+              {({ id, set, numbered, rarity, year }) => (
+                <ListBoxItem id={id} textValue={`${set} ${numbered}`}>
+                  <span>{set}</span>
+                  <span>
+                    {[
+                      numbered,
+                      rarity === undefined ? "" : titled(rarity),
+                      year
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </ListBoxItem>
+              )}
+            </ListBox>
+            {printed > printings.length ? (
+              <p>
+                <a href={everyPrinting} rel="noreferrer">
+                  All {printed} printings on Scryfall
+                </a>
+              </p>
+            ) : null}
+          </section>
+        )}
         <p>
-          <a href={scryfall} rel="noreferrer">
+          <a href={page} rel="noreferrer">
             View on Scryfall
           </a>
         </p>
       </aside>
+      {ruled.length > 0 ? (
+        <section className={styles.rulings} aria-labelledby="rulings">
+          <h2 id="rulings">Rulings</h2>
+          {ruled.map(([published, comments]) => (
+            <section key={published}>
+              <h3>
+                <time dateTime={published}>
+                  {day.format(new Date(published))}
+                </time>
+              </h3>
+              <ul>
+                {comments.map((comment) => (
+                  <li key={comment}>
+                    <Rules text={comment} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </section>
+      ) : null}
     </article>
   );
 };
