@@ -1,6 +1,7 @@
 // Looks cards up in an index, wherever it is kept: an R2 bucket from a Worker, a folder on disk, or anything else that can give an object's text by its key. It never asks Scryfall: a card the index does not have is reported missing, for the caller to ask Scryfall about.
 import type { Card } from "./card.ts";
 import {
+  aboutKey,
   FORMAT,
   indexKey,
   manifestKey,
@@ -9,6 +10,7 @@ import {
   POINTER,
   printingKey,
   searchKey,
+  type About,
   type Kind,
   type Manifest,
   type Pointer,
@@ -48,6 +50,10 @@ export interface CardIndex {
   sets(): Promise<SetCode[]>;
   /** The cards the identifiers name. A card the index does not have is missing, not an error; a store that cannot be read, or an index that is broken, throws. */
   lookup(identifiers: readonly Identifier[]): Promise<Lookup>;
+  /** What is kept of a card apart from its printings, by its Oracle id: every printing it has, the newest first, each with its set's name, and the rulings on it, the oldest first. `about` is null for an id the index has no card of. Nothing at all for a generation built before this was kept. One read, and the pointer and the manifest where they are not held. */
+  about(
+    oracleId: string
+  ): Promise<{ about: About | null; reads: number } | undefined>;
   /** The generation the index reads, and how many card names its list of names has (`names`), which a generation built before the list was written does not. Reads the pointer and the manifest at most, as `sets` does. */
   generation(): Promise<{ generation: string; names?: number }>;
   /** A generation's list of card names, one a line, for `createNameMatcher`: the live generation's, or the one before it, which a page that started with it may still ask for. Null when the generation has no list, or is gone. One read. */
@@ -261,6 +267,68 @@ export const createCardIndex = (
     return { found: [...found.values()], missing };
   };
 
+  /** Reads from the live generation, and once more from the one the pointer names by then where the first was removed while it was read: a new one was published, and the one before it removed, since the pointer was read. Should that one be missing objects too, the index is broken, and that is thrown. */
+  const reading = async <Read>(
+    count: { reads: number },
+    from: (started: Live) => Promise<Read>
+  ): Promise<Read> => {
+    const started = await current(count);
+    try {
+      return await from(started);
+    } catch (error) {
+      if (!(error instanceof GoneError)) {
+        throw error;
+      }
+      const now = await current(count, true);
+      if (now.generation === started.generation) {
+        throw error;
+      }
+      return from(now);
+    }
+  };
+
+  const aboutIn = async (
+    { generation, manifest }: Live,
+    oracle: string,
+    count: { reads: number }
+  ): Promise<About | null | undefined> => {
+    if (manifest.about === undefined) {
+      return undefined;
+    }
+    const key = aboutKey(generation, manifest.about.shards, oracle);
+    const body = await read(key, count);
+    if (body === null) {
+      throw new GoneError(`${key} is missing`);
+    }
+    const line = lineOf(body, oracle);
+    if (line === undefined) {
+      return null;
+    }
+    // The index's own line, written by its builder: not checked again, as a card is not.
+    const [printings, rulings]: [
+      Array<[string, string, string, string, string]>,
+      Array<[string, string, string]>
+    ] = JSON.parse(line);
+    return {
+      printings: printings.map(([set, number, id, rarity, released]) => {
+        const name = manifest.sets[set]?.name;
+        return {
+          id,
+          set,
+          collector_number: number,
+          ...(name === undefined ? {} : { set_name: name }),
+          ...(rarity === "" ? {} : { rarity }),
+          ...(released === "" ? {} : { released_at: released })
+        };
+      }),
+      rulings: rulings.map(([published, source, comment]) => ({
+        published_at: published,
+        source,
+        comment
+      }))
+    };
+  };
+
   return {
     sets: async () => {
       const { manifest } = await current({ reads: 0 });
@@ -270,20 +338,17 @@ export const createCardIndex = (
     },
     lookup: async (identifiers) => {
       const count = { reads: 0 };
-      const started = await current(count);
-      try {
-        return { ...(await lookupIn(started, identifiers, count)), ...count };
-      } catch (error) {
-        if (!(error instanceof GoneError)) {
-          throw error;
-        }
-        // The generation this lookup started with was removed while it read: a new one was published, and the one before it removed, since the pointer was read. The lookup is made again, once, with the generation the pointer names now. Should that one be missing objects too, the index is broken, and that is thrown.
-        const now = await current(count, true);
-        if (now.generation === started.generation) {
-          throw error;
-        }
-        return { ...(await lookupIn(now, identifiers, count)), ...count };
-      }
+      const answered = await reading(count, async (from) =>
+        lookupIn(from, identifiers, count)
+      );
+      return { ...answered, ...count };
+    },
+    about: async (oracleId) => {
+      const count = { reads: 0 };
+      const about = await reading(count, async (from) =>
+        aboutIn(from, oracleId.toLowerCase(), count)
+      );
+      return about === undefined ? undefined : { about, ...count };
     },
     generation: async () => {
       const { generation, manifest } = await current({ reads: 0 });

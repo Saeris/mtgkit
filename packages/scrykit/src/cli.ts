@@ -4,7 +4,7 @@
 import { parseArgs } from "node:util";
 
 const usage = `Usage:
-  scrykit dataset fetch <folder>       Download Scryfall's default_cards bulk file (unless the folder holds it already) and /sets into <folder>.
+  scrykit dataset fetch <folder>       Download Scryfall's default_cards and rulings bulk files (unless the folder holds them already) and /sets into <folder>.
   scrykit dataset build <folder> <out> Build an index into the empty folder <out> from what fetch put in <folder>.
             [--chunk-bytes <n>]        The size a chunk is made close to (default 32000).
   scrykit dataset check                Print generation=, live= and changed= lines: whether Scryfall's file is newer than the live index.
@@ -48,9 +48,18 @@ const run = async (): Promise<void> => {
     case "fetch": {
       const [folder = ""] = needs(1);
       const { fetchSource } = await import("./dataset/scryfall.ts");
-      const { bulkData, downloaded } = await fetchSource(folder);
+      const { bulkData, downloaded, rulings } = await fetchSource(folder);
+      const said = (
+        fetched: boolean,
+        {
+          jsonl_download_uri: uri,
+          compressed_size: size,
+          updated_at: made
+        }: typeof bulkData
+      ): string =>
+        `${fetched ? "Downloaded" : "Kept the copy on disk of"} ${uri} (${count(size)} bytes, made ${made})`;
       console.log(
-        `${downloaded ? "Downloaded" : "Kept the copy on disk of"} ${bulkData.jsonl_download_uri} (${count(bulkData.compressed_size)} bytes, made ${bulkData.updated_at}), and /sets, into ${folder}`
+        `${said(downloaded, bulkData)}; ${said(rulings.downloaded, rulings.bulkData).replace(/^[DK]/u, (first) => first.toLowerCase())}; and /sets, into ${folder}`
       );
       return;
     }
@@ -72,6 +81,11 @@ const run = async (): Promise<void> => {
           `Built generation ${generation} into ${out} in ${((performance.now() - started) / 1000).toFixed(1)} s:`,
           `  ${count(printings)} printings (${count(refused)} lines refused), ${count(Object.keys(manifest.sets).length)} sets`,
           `  ${count(objects.count)} chunks and shards (${shards.id} by id, ${shards.oracle} by Oracle id, ${shards.name} by name) of ${count(objects.bytes)} bytes, and the manifest`,
+          ...(manifest.about === undefined
+            ? []
+            : [
+                `  ${count(manifest.about.cards)} cards' printings and ${count(manifest.about.rulings)} rulings, in ${count(manifest.about.shards)} of those shards`
+              ]),
           `  Publishing it writes ${count(objects.count + 2)} objects, the pointer among them, and charges at most ${count(reservation(objects.count + 1))} class A operations of the ${count(CLASS_A_PER_DAY)} a day the index may spend.`
         ].join("\n")
       );

@@ -1,4 +1,4 @@
-// A folder as `scrykit dataset fetch` fills it, made from the fixture: eleven real lines of Scryfall's default_cards file (a card of each kind the lookups meet), and the part of /sets that names their sets.
+// A folder as `scrykit dataset fetch` fills it, made from the fixture: eleven real lines of Scryfall's default_cards file (a card of each kind the lookups meet), the part of /sets that names their sets, and the rulings on those cards from Scryfall's rulings file, with one on a card the fixture does not have.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,20 +14,32 @@ export const fixtureLines = async (): Promise<string[]> =>
     .split("\n")
     .filter((line) => line !== "");
 
+/** The fixture's rulings, one a line. */
+export const fixtureRulings = async (): Promise<string[]> =>
+  (await readFile(join(fixtures, "rulings.jsonl"), "utf8"))
+    .split("\n")
+    .filter((line) => line !== "");
+
 export const temporary = async (): Promise<string> =>
   mkdtemp(join(tmpdir(), "scrykit-"));
 
-/** Writes a source folder from `lines`, gzipped, with /bulk-data saying the file was made at `updatedAt` and is `size` bytes (its real size unless given). `cut` drops that many bytes off the end of the gzipped file, as a download that stopped would. */
+/** Writes a source folder from `lines`, gzipped, with /bulk-data saying the file was made at `updatedAt` and is `size` bytes (its real size unless given). `cut` drops that many bytes off the end of the gzipped file, as a download that stopped would. `rulings` are the lines of the rulings file (the fixture's unless given), or `false` for a folder filled before that file was fetched; `rulingsCut` and `rulingsSize` are of it as `cut` and `size` are of the cards'. */
 export const source = async ({
   lines,
   updatedAt = "2026-12-12T10:06:27.281+00:00",
   size,
-  cut = 0
+  cut = 0,
+  rulings,
+  rulingsSize,
+  rulingsCut = 0
 }: {
   lines?: string[];
   updatedAt?: string;
   size?: number;
   cut?: number;
+  rulings?: string[] | false;
+  rulingsSize?: number;
+  rulingsCut?: number;
 } = {}): Promise<string> => {
   const folder = await temporary();
   const gzipped = gzipSync(`${(lines ?? (await fixtureLines())).join("\n")}\n`);
@@ -47,11 +59,29 @@ export const source = async ({
       compressed_size: size ?? written.length
     })
   );
+  if (rulings !== false) {
+    const whole = gzipSync(
+      `${(rulings ?? (await fixtureRulings())).join("\n")}\n`
+    );
+    const kept = whole.subarray(0, whole.length - rulingsCut);
+    await writeFile(join(folder, SOURCE.rulings), kept);
+    await writeFile(
+      join(folder, SOURCE.rulingsData),
+      JSON.stringify({
+        type: "rulings",
+        updated_at: updatedAt,
+        jsonl_download_uri: "https://data.scryfall.io/rulings/rulings.jsonl.gz",
+        compressed_size: rulingsSize ?? kept.length
+      })
+    );
+  }
   return folder;
 };
 
-/** The fixture is eleven printings of twelve sets, far fewer than a whole file's: the floors are lowered to it. */
-export const small: BuildOptions = { least: { printings: 1, sets: 1 } };
+/** The fixture is eleven printings of twelve sets and 28 rulings, far fewer than a whole file's: the floors are lowered to it. */
+export const small: BuildOptions = {
+  least: { printings: 1, sets: 1, rulings: 1 }
+};
 
 /** An index built from the fixture into a new folder. */
 export const builtIndex = async (
