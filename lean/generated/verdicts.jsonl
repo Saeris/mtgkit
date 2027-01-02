@@ -1,0 +1,9 @@
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"]}]},"refused":"expected JSON array, got 'null'"}
+{"given":{"cards":[{"name":"Bear","color_identity":["G"]}],"decks":[{"name":"deck","format":"modern","mainboard":[[60,"Bear"]]}]},"refused":"String expected"}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["C"]}],"decks":[{"name":"deck","format":"modern","mainboard":[[60,"Bear"]]}]},"refused":"C is not a colour"}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"],"oracle_text":"A deck can have up to many cards named Bear."}],"decks":[{"name":"deck","format":"modern","mainboard":[[60,"Bear"]]}]},"refused":"cannot read how many a deck can have: many cards named Bear."}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"]}],"decks":[{"name":"deck","format":"chess","mainboard":[[60,"Bear"]]}]},"refused":"deck: no format chess"}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"]}],"decks":[{"name":"deck","format":"modern","mainboard":[[60,"Bare"]]}]},"refused":"deck: no card Bare"}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"]}],"decks":[{"name":"deck","format":"modern","mainboard":[[-1,"Bear"]]}]},"refused":"Natural number expected"}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"]}],"decks":[{"name":"deck","format":"modern","mainboard":[[60,"Bear"]],"commander":[[1,"Bear"]]}]},"refused":"deck: a modern deck has no commander"}
+{"given":{"cards":[{"name":"Bear","type_line":"Creature — Bear","color_identity":["G"]}],"decks":[{"name":"deck","format":"commander","mainboard":[[60,"Bear"]],"companion":[[1,"Bear"]]}]},"refused":"deck: a companion beside a commander deck is not modelled"}

@@ -31,6 +31,7 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `scripts/compare.ts`                    | Says what another edition changes, and which of it this project cites.                                                           |
 | `scripts/rules.ts`                      | Writes `Pinned.lean` from it.                                                                                                    |
 | `scripts/fixture.ts`                    | Writes the decks, asks `verdicts` about them, and writes `packages/formats/src/generated/deck-verdicts.json`.                    |
+| `scripts/programs.ts`                   | Writes `generated`: what the programs answer and what they refuse, a line to an input.                                           |
 
 ## Building it
 
@@ -39,9 +40,10 @@ With [elan](https://github.com/leanprover/elan), the version in `lean-toolchain`
 ```sh
 lake build                 # checks every proof, and builds the executables: under a minute
 node scripts/fixture.ts    # rewrites the fixture from Lean's verdicts (after lake build)
+node scripts/programs.ts   # rewrites the samples of each program's answers (after lake build)
 ```
 
-Then, from the root of the repository, `vp test run packages/formats` compares the package with it. Both generated files come out byte for byte the same when nothing has changed, so `git diff` after either command shows what did.
+Then, from the root of the repository, `vp test run packages/formats` compares the package with it. All the generated files come out byte for byte the same when nothing has changed, so `git diff` after either command shows what did.
 
 `verdicts` reads `{ "cards": […], "decks": […] }` on stdin, the shape of the fixture, and answers for each deck with what it breaks:
 
@@ -92,7 +94,7 @@ The proofs are by `decide +kernel`, in which Lean's kernel looks each number up,
 
 ## In CI
 
-`.github/workflows/lean.yml` builds this on its own, apart from the rest of CI, when a pull request or a push to `main` changes `lean/`, `packages/formats/src/generated/` or the workflow. It writes the index of the rules and the fixture again, and fails if either differs from what is committed. When Wizards no longer gives the pinned edition, it warns that the index was not compared, and goes on.
+`.github/workflows/lean.yml` builds this on its own, apart from the rest of CI, when a pull request or a push to `main` changes `lean/`, `packages/formats/src/generated/` or the workflow. It writes the index of the rules, the fixture and the samples again, and fails if any differs from what is committed. When Wizards no longer gives the pinned edition, it warns that the index was not compared, and goes on.
 
 **Do not add it to the required checks of `main`'s ruleset.** A job that runs for some paths only never reports on a pull request that changes none of them, and a required check that never reports blocks the merge.
 
@@ -218,7 +220,7 @@ For every state and all choices of this model, with no other condition but the o
 - `settles_stable`, `settles_legends`: when it stops, nothing applies to what is left, and unless the game is over no player controls two legendary permanents of one name.
 - `settles_identity`: if the identities in the state are all different and below `next`, they are at the end too, and an object that is in another zone afterwards has an identity that none had before (400.7).
 
-The JSON is only run. `Situations.lean` has what would otherwise be tests, as examples that Lean's kernel checks.
+`Situations.lean` has what would otherwise be tests, as examples that Lean's kernel checks. The JSON is only run: `generated/settle.jsonl` has what `settle` answers to a few positions and what it refuses, and the workflow fails when that changes and the file does not. It is a sample of the format too.
 
 ### Which are modelled
 
