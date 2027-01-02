@@ -17,7 +17,7 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                   |
 | `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                          |
 | `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                         |
-| `Cited.lean`                            | The `cited` executable: the rules this project cites.                                                                            |
+| `Cited.lean`                            | The `cited` executable: how many of the rules, by section, this project cites, and which.                                        |
 | `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                |
 | `scripts/fetch-rules.ts`                | Downloads that text to `.rules`, which git ignores.                                                                              |
 | `scripts/parse.ts`                      | Reads the rules out of that text.                                                                                                |
@@ -70,9 +70,18 @@ node scripts/compare.ts ".rules/MagicCompRules ….txt"                         
 
 ### How a citation is checked
 
-A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is a value, `cr!"903.5a"`, whose type holds the proof that the edition has the rule. Both are refused on the spot when it does not, and `citations_exist` in `Audit.lean` is the theorem over every `cites` in the project: 95 of them today, to 42 rules.
+A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is a value, `cr!"903.5a"`, whose type holds the proof that the edition has the rule. Both are refused on the spot when it does not, and `citations_exist` in `Audit.lean` is the theorem over every `cites` in the project. `cited` prints that same list by section, out of how many rules each has:
 
-The proofs are by `decide +kernel`, in which Lean's kernel looks each number up, going to the section first and then to the rule. Measured on one desktop: 0.6 seconds for today's 95, and 50 seconds for a list of every rule of the edition, about 16 ms a rule. So it is linear, and comfortable into the hundreds of citations; one that cites thousands would want another way, such as sorting its citations and walking both lists at once, which has not been tried. Plain `decide` is the same check after a second one by the elaborator. `native_decide` was not needed, and was not used because it would have the theorem rest on Lean's compiler as well as its kernel, through an axiom of its own.
+```sh
+.lake/build/bin/cited
+# 42 of the 3183 rules effective 2026-11-06
+# 100: 3 of 19: 100.2a 100.4a 100.5
+# …
+```
+
+A rule on it has a definition here that says something the rule says, and not always all of it; what is left out is below.
+
+The proofs are by `decide +kernel`, in which Lean's kernel looks each number up, going to the section first and then to the rule. Measured on one desktop: 0.6 seconds for 95 citations, and 50 seconds for a list of every rule of the edition, about 16 ms a rule. So it is linear, and comfortable into the hundreds of citations; one that cites thousands would want another way, such as sorting its citations and walking both lists at once, which has not been tried. Plain `decide` is the same check after a second one by the elaborator. `native_decide` was not needed, and was not used because it would have the theorem rest on Lean's compiler as well as its kernel, through an axiom of its own.
 
 ## In CI
 
