@@ -1,0 +1,4 @@
+# What Lake builds
+/.lake/
+# The Comprehensive Rules' text, which scripts/fetch-rules.ts downloads: Wizards of the Coast's, and never committed
+/.rules/

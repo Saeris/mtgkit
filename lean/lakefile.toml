@@ -1,0 +1,13 @@
+name = "magic"
+defaultTargets = ["Magic", "verdicts"]
+
+[leanOptions]
+autoImplicit = false
+warningAsError = true
+
+[[lean_lib]]
+name = "Magic"
+
+[[lean_exe]]
+name = "verdicts"
+root = "Main"

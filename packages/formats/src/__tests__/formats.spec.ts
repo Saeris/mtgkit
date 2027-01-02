@@ -41,6 +41,16 @@ const codes = (deck: Parameters<typeof check>[0], format: string): string[] =>
     .find((verdict) => verdict.format === format)
     ?.problems.map(({ code }) => code) ?? ["no such format"];
 
+/** What keeps a deck this card leads, and nothing else is wrong with, out of Commander. */
+const ledBy = (name: string, type: string): string[] =>
+  codes(
+    {
+      commander: [of(1, card(name, { type_line: type }))],
+      mainboard: filler(99, 1)
+    },
+    "commander"
+  );
+
 describe("a deck's formats", () => {
   it("names every sixty-card format for sixty cards that are legal everywhere, the narrowest pool first", () => {
     // The first format named is the one a deck is most likely built for: a Standard deck is also a Modern one, and saying Modern first would hide that.
@@ -124,6 +134,57 @@ describe("a deck's formats", () => {
     ).toBe(true);
     expect(
       codes({ mainboard: [of(52, island), of(8, dwarves)] }, "standard")
+    ).toEqual(["too-many-copies"]);
+  });
+
+  it("counts a card printed under two interchangeable names as the one card it is, and calls it what the list calls it first", () => {
+    // Rule 201.3b: for deck construction, cards with interchangeable names have the same name. Scryfall gives every printing the card's one name, and a list may have the name on the printing; counted by the list's names, a deck could have eight of the card, or two in Commander.
+    const greymond = card("Greymond, Avacyn's Stalwart", {
+      type_line: "Legendary Creature — Human Soldier"
+    });
+    const rick = (quantity: number): Entry => ({
+      ...of(quantity, greymond),
+      name: "Rick, Steadfast Leader"
+    });
+
+    expect(
+      check({ mainboard: [...filler(56), rick(2), of(2, greymond)] }, "legacy")
+        .legal
+    ).toBe(true);
+    expect(
+      check(
+        { mainboard: [...filler(57), rick(3)], sideboard: [of(2, greymond)] },
+        "legacy"
+      ).problems
+    ).toMatchObject([
+      { code: "too-many-copies", card: "Rick, Steadfast Leader" }
+    ]);
+    expect(
+      codes(
+        {
+          commander: [of(1, greymond)],
+          mainboard: [...filler(98, 1), rick(1)]
+        },
+        "commander"
+      )
+    ).toEqual(["too-many-copies"]);
+  });
+
+  it("takes what one line of a list knows of a card for its other lines of the same name", () => {
+    // A double-faced card's own name is both its faces', and a list may say only the front one: the line with no card data is still of that card, and is not a card nobody knows.
+    const fable = card(
+      "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    );
+    const called = "Fable of the Mirror-Breaker";
+
+    expect(
+      codes(
+        {
+          mainboard: [...filler(58), { quantity: 2, name: called }],
+          sideboard: [{ quantity: 3, name: called, card: fable }]
+        },
+        "modern"
+      )
     ).toEqual(["too-many-copies"]);
   });
 
@@ -211,6 +272,22 @@ describe("a deck's formats", () => {
     expect(codes({ mainboard: filler(100, 1) }, "commander")).toEqual([
       "no-commander"
     ]);
+  });
+
+  it("takes a double-faced card for a commander by its front face, which is all of it a deck has", () => {
+    // Rule 712.6a: anywhere but on the battlefield and the stack, a double-faced card has only its front face's characteristics. A battle that turns into a legendary creature is not legendary when the deck is built.
+    expect(
+      ledBy(
+        "Invasion of Fiora // Marchesa, Resolute Monarch",
+        "Battle — Siege // Legendary Creature — Human Noble"
+      )
+    ).toEqual(["not-a-commander"]);
+    expect(
+      ledBy(
+        "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
+        "Legendary Creature — Elder Dragon // Legendary Planeswalker — Bolas"
+      )
+    ).toEqual([]);
   });
 
   it("does not take a deck with a commander for a sixty-card format", () => {

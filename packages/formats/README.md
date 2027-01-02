@@ -59,12 +59,13 @@ In every format:
 
 - A card is in or out by its `legalities` value for the format: `legal`, `not_legal` or `banned`. A `restricted` card is allowed once, between the deck and its sideboard.
 - Basic lands have no limit. Neither do cards that say "A deck can have any number of cards named …", and a card that says "up to seven" or "up to nine" has that limit.
+- A card counts by Scryfall's `name` for it, whatever the entry is called. Some cards are printed under a second name, interchangeable with the first, and for a deck the two are one card (Comprehensive Rules, 201.3b): four of Greymond, Avacyn's Stalwart is the most a deck can have with Rick, Steadfast Leader among them.
 - A card with no card data cannot be vouched for, so a deck with one is legal nowhere, and the problem names the card.
 
 In the formats with a commander:
 
 - There is a commander, or two.
-- A commander is legendary, or says it can be your commander.
+- A commander is legendary, or says it can be your commander. A double-faced card is legendary if its front face is, since in a deck it has only that one (Comprehensive Rules, 712.6a).
 - Every other card is within the commander's colour identity.
 - What a list calls a sideboard is not part of the deck, and is not judged.
 
