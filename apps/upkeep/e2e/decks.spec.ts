@@ -4385,6 +4385,28 @@ describe("keeping decks in your own account", () => {
     await expect(standing("Modern")).resolves.toBe("Banned");
     await expect(standing("Commander")).resolves.toBe("Legal");
     await expect(standing("Standard")).resolves.toBe("Not legal");
+    // Discord draws its own card from this, as it does of a deck, and the Open Graph card only when it cannot: the card's name linking to its page with its cost in the MTGKit application's mana emoji, what it says, its picture beside that, which is the one the Open Graph card names, and where it is banned.
+    const script = cards.locator('head > script[id="discord:component-embed"]');
+    await expect(script.getAttribute("type")).resolves.toBe("application/json");
+    const embed = (await script.textContent()) ?? "";
+    // Past 3,000 bytes Discord drops the payload, and can show no card at all; and nothing in it can close the script it is in.
+    expect(Buffer.byteLength(embed)).toBeLessThanOrEqual(3000);
+    expect(embed).not.toContain("<");
+    const {
+      component: { components: shown }
+    } = v.parse(discordEmbed, JSON.parse(embed));
+    expect(shown[0]?.components?.[0]?.["content"]).toMatch(
+      new RegExp(
+        `^${RegExp.escape(`## [Uro, Titan of Nature's Wrath](${origin}/cards/${oracleOf("Uro, Titan of Nature's Wrath")}) ${mana("{1}")}${mana("{G}")}${mana("{U}")}\n**Legendary Creature — Elder Giant · 6/6**\nWhen Uro enters, sacrifice it unless it escaped.\n`)}`,
+        "u"
+      )
+    );
+    expect(embed).toContain(
+      `"media":{"url":"${await cards.locator('meta[property="og:image"]').getAttribute("content")}"}`
+    );
+    expect(shown.at(-2)?.content).toBe(
+      "Legal in Timeless, Legacy, Vintage, Brawl and Commander. Banned in Pioneer, Historic and Modern."
+    );
     // What has been ruled on a card is what settles an argument about it: every ruling is on the card's own page, under the day it was made.
     const rulings = cards.getByRole("region", { name: "Rulings" });
     await rulings

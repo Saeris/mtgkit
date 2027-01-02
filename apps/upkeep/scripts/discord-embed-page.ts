@@ -1,9 +1,9 @@
-// Pages for trying a deck's Discord embed in Discord itself, which no test here can do: each a static page whose head has the embed of a deck, as a deck's page has it (src/discord-embed.ts), and an Open Graph card that says so when Discord shows it instead. Written to dist/discord-embed and served from there, on port 4319, logging each request's path and user agent, so that Discord's crawler (`Discordbot/2.0`) can be seen to fetch them. Not run by CI or the end-to-end run: it needs a tunnel and a person in Discord.
+// Pages for trying a deck's Discord embed in Discord itself, and a card's, which no test here can do: each a static page whose head has the embed of a deck, as a deck's page has it (src/discord-embed.ts), or of a card, as a card's page has it (src/discord-card-embed.ts), and an Open Graph card that says so when Discord shows it instead. Written to dist/discord-embed and served from there, on port 4319, logging each request's path and user agent, so that Discord's crawler (`Discordbot/2.0`) can be seen to fetch them. Not run by CI or the end-to-end run: it needs a tunnel and a person in Discord.
 //
 //     cloudflared tunnel --url http://localhost:4319          # in one terminal: note its https://<name>.trycloudflare.com
 //     vp run discord-embed-page https://<name>.trycloudflare.com
 //
-// Then paste https://<name>.trycloudflare.com/phoenix.html, /commander.html and /escaped.html into a Discord channel, or into the Embed Debugger (https://discord.com/developers/embeds). Discord keeps a preview for about 30 minutes: to see a change sooner, add a query (`?v=2`). Stop the server and the tunnel when done.
+// Then paste https://<name>.trycloudflare.com/phoenix.html, /commander.html and /escaped.html, and for a card /uro.html, /delver.html and /fireice.html, into a Discord channel, or into the Embed Debugger (https://discord.com/developers/embeds). Discord keeps a preview for about 30 minutes: to see a change sooner, add a query (`?v=2`). Stop the server and the tunnel when done.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -11,10 +11,14 @@ import { dirname, join } from "node:path";
 import { importArena } from "@mtgkit/arena/deck";
 import { viewDeck, type Catalogue } from "@mtgkit/decklist-tile/decks";
 import type { Deck } from "@mtgkit/lexicons";
+import { createCardIndex } from "@mtgkit/scrykit/dataset";
+import { buildIndex, objectsOf } from "../src/__tests__/card-index.ts";
 import {
   catalogue as commanderCards,
   commanderDeck
 } from "../src/__tests__/commander-deck.ts";
+import { pageOf } from "../src/card.ts";
+import { cardEmbed } from "../src/discord-card-embed.ts";
 import { discordEmbed, MOST_BYTES } from "../src/discord-embed.ts";
 
 const PORT = 4319;
@@ -72,19 +76,11 @@ const escapeHtml = (text: string): string =>
 
 const folder = join(import.meta.dirname, "../dist/discord-embed");
 mkdirSync(folder, { recursive: true });
-for (const { slug, deck, cards } of pages) {
+
+/** Writes the test page of `slug`, whose head has `embed`. */
+const write = (slug: string, titled: string, embed: string): void => {
   const url = `${origin}/${slug}.html`;
-  const view = viewDeck(deck, cards);
-  const embed = discordEmbed({
-    view,
-    format: deck.format,
-    handle: "alice.test",
-    url
-  });
-  if (embed === undefined) {
-    throw new Error(`${slug}: the deck has no embed.`);
-  }
-  const name = escapeHtml(view.name);
+  const name = escapeHtml(titled);
   writeFileSync(
     join(folder, `${slug}.html`),
     `<!DOCTYPE html>
@@ -100,15 +96,60 @@ for (const { slug, deck, cards } of pages) {
 <meta property="og:url" content="${url}">
 <script id="discord:component-embed" type="application/json">${embed}</script>
 </head>
-<body><h1>${name}</h1><p>A test page for how Discord draws Upkeep's embed of a deck.</p></body>
+<body><h1>${name}</h1><p>A test page for how Discord draws an embed of Upkeep's.</p></body>
 </html>
 `
   );
+};
+
+for (const { slug, deck, cards } of pages) {
+  const url = `${origin}/${slug}.html`;
+  const view = viewDeck(deck, cards);
+  const embed = discordEmbed({
+    view,
+    format: deck.format,
+    handle: "alice.test",
+    url
+  });
+  if (embed === undefined) {
+    throw new Error(`${slug}: the deck has no embed.`);
+  }
+  write(slug, view.name, embed);
   const lines = (embed.match(/\d+× /gu) ?? []).length;
   const more =
     /…and (?<left>\d+) more cards?/u.exec(embed)?.groups?.["left"] ?? "0";
   process.stdout.write(
     `${url}: ${Buffer.byteLength(embed)} of ${MOST_BYTES} bytes, ${lines} lines, ${more} cards left out\n`
+  );
+}
+
+// A card of one face, one that turns over, which is two pictures, and a split card, from the small index the app's tests read (real cards, as Scryfall gives them). Their pictures are Scryfall's own, which Discord fetches.
+const objects = await objectsOf(await buildIndex());
+const index = createCardIndex({
+  // oxlint-disable-next-line typescript/require-await -- a store answers with a promise.
+  get: async (key) => objects.get(key) ?? null
+});
+for (const [slug, oracle] of [
+  ["uro", "ee302659-59ed-4eef-babe-451b9ccf7f14"],
+  ["delver", "edd531b9-f615-4399-8c8c-1c5e18c4acbf"],
+  ["fireice", "ae92942b-919c-4ea9-b693-85fcef765d5a"]
+] as const) {
+  const url = `${origin}/${slug}.html`;
+  const {
+    found: [card]
+    // oxlint-disable-next-line no-await-in-loop -- three cards, one after another.
+  } = await index.lookup([{ oracle_id: oracle }]);
+  if (card === undefined) {
+    throw new Error(`${slug}: the index has no such card.`);
+  }
+  const page = pageOf({ card });
+  const embed = cardEmbed({ page, url });
+  if (embed === undefined) {
+    throw new Error(`${slug}: the card has no embed.`);
+  }
+  write(slug, page.name, embed);
+  process.stdout.write(
+    `${url}: ${Buffer.byteLength(embed)} of ${MOST_BYTES} bytes\n`
   );
 }
 

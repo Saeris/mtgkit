@@ -13,7 +13,7 @@ import emoji from "../../../.github/assets/discord-emoji/emoji.json" with { type
 /** The most a payload may be, in bytes of the script's text as the page has it, escapes at their full length (Discord's Component Embeds page). */
 export const MOST_BYTES = 3000;
 /** The longest a link button's address may be. */
-const LONGEST_URL = 512;
+export const LONGEST_URL = 512;
 
 const emojiOf: Record<string, { name: string; id: string } | undefined> = emoji;
 
@@ -82,10 +82,11 @@ const more = (count: number): string =>
   `…and ${count} more card${count === 1 ? "" : "s"}`;
 
 /** The payload's text, as it goes in the script: JSON whose every `<` is written `\u003c`, so that nothing in it can close the script or open a comment. */
-const serialise = (payload: unknown): string =>
+export const serialise = (payload: unknown): string =>
   JSON.stringify(payload).replaceAll("<", String.raw`\u003c`);
 
-const bytes = (text: string): number => new TextEncoder().encode(text).length;
+export const bytes = (text: string): number =>
+  new TextEncoder().encode(text).length;
 
 export interface Embed {
   view: DeckView;
