@@ -1,0 +1,51 @@
+import Magic.Oracle
+
+/-!
+# What the build itself guarantees
+
+Every `cites` in the project names a rule of the pinned edition, and the main theorems rest on Lean's standard axioms and no others: no `sorry`, no axiom of this project's, no trust in the compiler. Both are checked each time this is built, and a build that passes is the claim.
+-/
+
+namespace Magic
+
+set_option maxRecDepth 4096 in
+/-- Every rule cited by a definition anywhere in the project is in the pinned edition. (A `cr!` needs no such theorem: a `Citation` holds the proof for itself.) -/
+theorem citations_exist : citations%.all (fun (_, rule) => pinned.has rule) = true := by
+  decide +kernel
+
+/-! The axioms of the main theorems. `propext`, `Classical.choice` and `Quot.sound` are Lean's own. -/
+
+/-- info: 'Magic.citations_exist' does not depend on any axioms -/
+#guard_msgs in #print axioms citations_exist
+
+/-- info: 'Magic.mem_broken' depends on axioms: [propext] -/
+#guard_msgs in #print axioms mem_broken
+
+/-- info: 'Magic.legal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms legal_iff
+
+/-- info: 'Magic.constructed_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms constructed_iff
+
+/-- info: 'Magic.commander_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms commander_iff
+
+/-- info: 'Magic.brawl_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms brawl_iff
+
+/-- info: 'Magic.arenaBrawl_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms arenaBrawl_iff
+
+/-- info: 'Magic.copiesWithin_literal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms copiesWithin_literal
+
+/-- info: 'Magic.singleton_literal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms singleton_literal
+
+/-- info: 'Magic.legalConstructed_basicLand' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms legalConstructed_basicLand
+
+/-- info: 'Magic.commander_ignores_sideboard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms commander_ignores_sideboard
+
+end Magic
