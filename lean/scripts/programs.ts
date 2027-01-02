@@ -62,6 +62,20 @@ const creature = (
   ...more
 });
 
+const sorcery = (
+  id: number,
+  effects: unknown[],
+  more: Record<string, unknown> = {}
+): Record<string, unknown> => ({
+  id,
+  name: "Spell",
+  owner: 1,
+  zone: "hand",
+  types: ["sorcery"],
+  effects,
+  ...more
+});
+
 const queen = { supertypes: ["legendary"] };
 const queens = [creature(1, "Queen", queen), creature(2, "Queen", queen)];
 
@@ -143,6 +157,24 @@ const situations = [
       ],
       next: 20
     }
+  },
+  {
+    name: "a player leaves, and the spells they cast with them",
+    state: {
+      players: [{ id: 1, life: 0 }, { id: 2 }, { id: 3 }],
+      objects: [
+        {
+          id: 1,
+          name: "Bolt",
+          owner: 1,
+          zone: "stack",
+          types: ["instant"],
+          effects: [{ does: "damage", amount: 3 }],
+          targets: [{ player: 2 }]
+        },
+        creature(2, "Bear", { owner: 2, zone: "stack" })
+      ]
+    }
   }
 ];
 
@@ -198,7 +230,14 @@ write("settle", {
     objects(
       creature(1, "Bear"),
       creature(2, "Bear", { zone: "hand", attached: { object: 1 } })
-    )
+    ),
+    objects(creature(1, "Bear", { effects: [{ does: "destroy" }] })),
+    objects(sorcery(1, [{ does: "return" }])),
+    objects(sorcery(1, [{ does: "damage" }])),
+    objects(sorcery(1, [{ does: "destroy", amount: 1 }])),
+    objects(sorcery(1, [], { targets: [{ player: 1 }] })),
+    objects(sorcery(1, [{ does: "destroy" }], { zone: "stack" })),
+    objects({ id: 1, name: "Land", owner: 1, zone: "stack", types: ["land"] })
   ]
 });
 

@@ -74,6 +74,20 @@ structure Boost where
   reach : Reach
   deriving DecidableEq, Repr
 
+/-- What an instant or sorcery does as it resolves: one of these, or several in order. "You" in the comments is the spell's controller. -/
+inductive Effect where
+  /-- This much damage is dealt to target creature or player. -/
+  | damage (amount : Nat)
+  /-- Target creature is destroyed. -/
+  | destroy
+  /-- You draw this many cards. -/
+  | draw (count : Nat)
+  /-- You gain this much life. -/
+  | gain (amount : Nat)
+  /-- You lose this much life. -/
+  | lose (amount : Nat)
+  deriving DecidableEq, Repr
+
 @[cites "400.7"]
 structure Object where
   /-- Which object, and not which card: a card that changes zones is another object there, with another identity. -/
@@ -85,7 +99,7 @@ structure Object where
   controller : Nat := owner
   zone : Zone := .battlefield
   tapped : Bool := false
-  /-- Whether it has come under its controller's control since their most recent turn began, so that as a creature it cannot attack. Nothing enters the battlefield here, so a position begins with those there are, and its controller's next turn ends it. -/
+  /-- Whether it has come under its controller's control since their most recent turn began, so that as a creature it cannot attack. Every permanent is when it enters the battlefield, and its controller's next turn ends it. -/
   sick : Bool := false
   supertypes : List Supertype := []
   types : List CardType := []
@@ -98,6 +112,10 @@ structure Object where
   boosts : List Boost := []
   /-- What an Aura can enchant: any of these. -/
   enchant : List Enchantable := []
+  /-- What it does as it resolves, if it is an instant or a sorcery, in the order of its text. -/
+  effects : List Effect := []
+  /-- What a spell on the stack targets: one for each time it asks for a target, in the same order. -/
+  targets : List Host := []
   attached : Option Host := none
   /-- How many +1/+1 counters. -/
   plusOne : Nat := 0
@@ -114,7 +132,7 @@ structure Object where
 structure State where
   /-- The players in turn order, those who have lost among them: where they sat is still who comes after whom. -/
   players : List Player
-  /-- The cards of a library are in its order, the top one first. No other order here means anything. -/
+  /-- The cards of a library are in its order, the top one first, and so are the spells on the stack. No other order here means anything. -/
   objects : List Object
   /-- The identity the next new object takes. Every one in use is smaller. -/
   next : Nat
@@ -149,6 +167,10 @@ def State.library (s : State) (player : Nat) : List Object :=
 @[cites "402.1"]
 def State.hand (s : State) (player : Nat) : List Object :=
   s.objects.filter fun o => o.zone = .hand ∧ o.owner = player
+
+/-- The stack, the spell on top first. -/
+@[cites "405.2"]
+def State.stack (s : State) : List Object := s.objects.filter fun o => o.zone = .stack
 
 /-- The players still in the game in turn order, from `player` on, and from the next one on if `player` has left it. -/
 @[cites "101.4" "800.4j"]
@@ -189,7 +211,7 @@ def State.toughness (s : State) (o : Object) : Int :=
 
 /-! ## Changing zones -/
 
-/-- The object a card, token or copy becomes in another zone. It remembers nothing: no counter, no damage, nothing it was attached to. Only the battlefield and the stack have controllers, and nothing here moves one to either. -/
+/-- The object a card, token or copy becomes in another zone. It remembers nothing: no counter, no damage, no target, nothing it was attached to. Only the battlefield and the stack have controllers, and who controls what moves there is for `State.put` to say. -/
 @[cites "400.7" "122.2" "108.4a" "109.4"]
 def Object.moved (o : Object) (id : Nat) (zone : Zone) : Object where
   id; zone
@@ -204,6 +226,7 @@ def Object.moved (o : Object) (id : Nat) (zone : Zone) : Object where
   indestructible := o.indestructible
   boosts := o.boosts
   enchant := o.enchant
+  effects := o.effects
 
 /-- What becomes of an object in an event. -/
 inductive Fate where
@@ -386,6 +409,51 @@ theorem State.change_objects (s : State) (change : Object → Object) :
     | nil => rfl
     | cons o rest ih => simp only [Game.place, List.map_cons, ih]
   exact all s.next s.objects
+
+/-- One object is put into another zone, where it is a new one and the only one that is: its identity is the next. `change` is how it arrives there. -/
+@[cites "400.7"]
+def State.put (s : State) (object : Nat) (zone : Zone) (change : Object → Object := id) : State :=
+  (s.place fun o => if o.id = object then .moves zone else .stays id).change fun o =>
+    if o.id = s.next then change o else o
+
+private theorem place_none {object : Nat} (zone : Zone) (next : Nat) {objects : List Object}
+    (none : ∀ o ∈ objects, o.id ≠ object) :
+    (place (fun o => if o.id = object then .moves zone else .stays id) next objects).1 = objects := by
+  induction objects with
+  | nil => rfl
+  | cons o rest ih =>
+    rw [place]
+    simp [none o List.mem_cons_self, ih fun q hq => none q (List.mem_cons_of_mem _ hq)]
+
+private theorem place_one {object : Nat} (zone : Zone) (next : Nat) {objects : List Object}
+    (distinct : (objects.map Object.id).Nodup) :
+    (place (fun o => if o.id = object then .moves zone else .stays id) next objects).1 =
+      objects.map fun o => if o.id = object then o.moved next zone else o := by
+  induction objects with
+  | nil => rfl
+  | cons o rest ih =>
+    simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at distinct
+    rw [place]
+    by_cases same : o.id = object
+    · have others : ∀ q ∈ rest, q.id ≠ object := fun q hq e => distinct.1 q hq (e.trans same.symm)
+      have rest' : rest.map (fun o => if o.id = object then o.moved next zone else o) = rest :=
+        (List.map_congr_left fun q hq => by simp [others q hq]).trans (List.map_id _)
+      simp [same, place_none zone _ others, rest']
+    · simp [same, ih distinct.2]
+
+/-- Of a sound state nothing changes but the one object, which is the new one where the old one was. -/
+theorem State.put_objects {s : State} (sound : s.Sound) (object : Nat) (zone : Zone)
+    (change : Object → Object) :
+    (s.put object zone change).objects = s.objects.map fun o =>
+      if o.id = object then { change (o.moved s.next zone) with id := s.next, zone } else o := by
+  unfold State.put
+  rw [State.change_objects]
+  simp only [State.place, place_one zone s.next sound.distinct, List.map_map]
+  refine List.map_congr_left fun o ho => ?_
+  have := sound.fresh o ho
+  by_cases same : o.id = object
+  · simp [same, Object.moved]
+  · simp [same, Nat.ne_of_lt this]
 
 /-! ## What a turn does to objects -/
 

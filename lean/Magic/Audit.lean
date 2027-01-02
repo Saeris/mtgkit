@@ -1,5 +1,6 @@
 import Magic.Game.Games
 import Magic.Game.Situations
+import Magic.Game.SpellProofs
 import Magic.Oracle
 
 /-!
@@ -154,5 +155,26 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 
 /-- info: 'Magic.Game.Phase.next_attackers' depends on axioms: [propext] -/
 #guard_msgs in #print axioms Game.Phase.next_attackers
+
+/-- info: 'Magic.Game.admit_targets' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.admit_targets
+
+/-- info: 'Magic.Game.State.place_stack' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.State.place_stack
+
+/-- info: 'Magic.Game.State.propose_stack' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.propose_stack
+
+/-- info: 'Magic.Game.State.resolve_missed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.resolve_missed
+
+/-- info: 'Magic.Game.State.apply_illegal' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.State.apply_illegal
+
+/-- info: 'Magic.Game.State.resolve_permanent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.resolve_permanent
+
+/-- info: 'Magic.Game.State.resolve_gone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.resolve_gone
 
 end Magic

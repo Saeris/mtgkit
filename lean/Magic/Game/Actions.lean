@@ -127,15 +127,21 @@ def Object.isAura (o : Object) : Bool := o.subtypes.contains "Aura"
 def Object.isEquipment (o : Object) : Bool := o.subtypes.contains "Equipment"
 def Object.isFortification (o : Object) : Bool := o.subtypes.contains "Fortification"
 
+def Enchantable.allows (host : Object) : Enchantable → Bool
+  | .player => false
+  | .permanent => true
+  | .type t => host.is t
+
+/-- Whether `host` is a player in the game or a permanent that an enchant ability allows. -/
+@[cites "702.5a" "702.5d"]
+def State.enchantable (s : State) (what : List Enchantable) : Host → Bool
+  | .player id => what.contains .player && s.playing.any (·.id = id)
+  | .object id => s.permanents.any fun host => host.id = id && what.any (·.allows host)
+
 /-- Whether `host` is a player in the game or a permanent other than `o` that `o`'s enchant ability allows. That an Aura which is a creature can enchant nothing is not asked here: it becomes unattached first, by 704.5p, and is put into the graveyard by the next check. -/
 @[cites "303.4c" "303.4d" "702.5a"]
-def State.canEnchant (s : State) (o : Object) : Host → Bool
-  | .player id => o.enchant.contains .player && s.playing.any (·.id = id)
-  | .object id =>
-    s.permanents.any fun host => host.id = id && host.id ≠ o.id && o.enchant.any fun
-      | .player => false
-      | .permanent => true
-      | .type type => host.is type
+def State.canEnchant (s : State) (o : Object) (host : Host) : Bool :=
+  host ≠ .object o.id && s.enchantable o.enchant host
 
 /-- Whether `host` is what an Equipment or a Fortification can be attached to: a creature for the one and a land for the other, and never itself. -/
 @[cites "301.5" "301.5c" "301.6"]

@@ -25,6 +25,8 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Game/Json.lean`, `Settle.lean`   | Positions as JSON, and the `settle` executable. Not proved.                                                                          |
 | `Magic/Game/Turn.lean`                  | The turn as a chart: its phases and steps, what the game waits for in each, and which kinds of event answer it, as lists.            |
 | `Magic/Game/Combat.lean`                | Declarations of attackers and blockers, the division of damage, and what it does, with the theorems about that.                      |
+| `Magic/Game/Spells.lean`                | What can be cast and what it can target, putting it on the stack, and resolving it with what each effect does.                       |
+| `Magic/Game/SpellProofs.lean`           | The theorems about that.                                                                                                             |
 | `Magic/Game/Play.lean`                  | The machine: a position, an event, and what comes of it, or why it is refused.                                                       |
 | `Magic/Game/PlayProofs.lean`            | The theorems about the machine.                                                                                                      |
 | `Magic/Game/Games.lean`                 | Short games with a known course, run by Lean's kernel in every build.                                                                |
@@ -89,7 +91,7 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 ```sh
 .lake/build/bin/cited
-# 173 of the 3183 rules effective 2026-11-06
+# 203 of the 3183 rules effective 2026-11-06
 # 100: 3 of 19: 100.2a 100.4a 100.5
 # …
 ```
@@ -165,6 +167,13 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.Game.settles_destroyed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Position.strike_kills' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Phase.next_attackers' depends on axioms: [propext]
+'Magic.Game.admit_targets' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.place_stack' depends on axioms: [propext]
+'Magic.Game.State.propose_stack' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.resolve_missed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.apply_illegal' depends on axioms: [propext]
+'Magic.Game.State.resolve_permanent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.resolve_gone' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 **What is not proved, and cannot be, is that the statements say what the English says.** That is a reading, and the readings that could have gone another way are listed below. Nor is `Oracle.lean` proved, which turns Scryfall's type lines and text into the cards the theorems speak of: it is only tested, by the fixture.
@@ -234,7 +243,7 @@ echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
 
 The fields are those of `Magic/Game/State.lean`, and one left out has the value it has there. The state that comes out can go in again. A field it does not know, or a position that could not be, is an error.
 
-**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, whether it came under that control this turn, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first. One continuous effect is in it, the static ability that adds to the power and toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. A creature is given with both its power and its toughness, though no state-based action reads its power: combat does.
+**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, whether it came under that control this turn, what it does as a spell and what it targets, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first, and so are the spells on the stack. One continuous effect is in it, the static ability that adds to the power and toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. A creature is given with both its power and its toughness, though no state-based action reads its power: combat does.
 
 **Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` stops at that round and answers with the question, whose choice it is and among which objects, the rounds before it, and the state it is asked in.
 
