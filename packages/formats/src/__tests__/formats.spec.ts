@@ -127,6 +127,57 @@ describe("a deck's formats", () => {
     ).toEqual(["too-many-copies"]);
   });
 
+  it("counts a card printed under two interchangeable names as the one card it is, and calls it what the list calls it first", () => {
+    // Rule 201.3b: for deck construction, cards with interchangeable names have the same name. Scryfall gives every printing the card's one name, and a list may have the name on the printing; counted by the list's names, a deck could have eight of the card, or two in Commander.
+    const greymond = card("Greymond, Avacyn's Stalwart", {
+      type_line: "Legendary Creature — Human Soldier"
+    });
+    const rick = (quantity: number): Entry => ({
+      ...of(quantity, greymond),
+      name: "Rick, Steadfast Leader"
+    });
+
+    expect(
+      check({ mainboard: [...filler(56), rick(2), of(2, greymond)] }, "legacy")
+        .legal
+    ).toBe(true);
+    expect(
+      check(
+        { mainboard: [...filler(57), rick(3)], sideboard: [of(2, greymond)] },
+        "legacy"
+      ).problems
+    ).toMatchObject([
+      { code: "too-many-copies", card: "Rick, Steadfast Leader" }
+    ]);
+    expect(
+      codes(
+        {
+          commander: [of(1, greymond)],
+          mainboard: [...filler(98, 1), rick(1)]
+        },
+        "commander"
+      )
+    ).toEqual(["too-many-copies"]);
+  });
+
+  it("takes what one line of a list knows of a card for its other lines of the same name", () => {
+    // A double-faced card's own name is both its faces', and a list may say only the front one: the line with no card data is still of that card, and is not a card nobody knows.
+    const fable = card(
+      "Fable of the Mirror-Breaker // Reflection of Kiki-Jiki"
+    );
+    const called = "Fable of the Mirror-Breaker";
+
+    expect(
+      codes(
+        {
+          mainboard: [...filler(58), { quantity: 2, name: called }],
+          sideboard: [{ quantity: 3, name: called, card: fable }]
+        },
+        "modern"
+      )
+    ).toEqual(["too-many-copies"]);
+  });
+
   it("wants sixty cards and no more than fifteen beside them, the companion among the fifteen", () => {
     const companion = [of(1, card("Lurrus of the Dream-Den"))];
 

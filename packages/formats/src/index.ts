@@ -124,14 +124,20 @@ const limitOf = (card: Card, usual: number): number => {
   return counts[said?.toLowerCase() ?? ""] ?? usual;
 };
 
-/** The entries as one to a card, the copies of each added up. */
+/** The entries as one to a card, the copies of each added up. A card is known by its own name and not by the entry's: some cards are printed under a second name that is interchangeable with the first, which a list may use, and a deck's limits take the two for one (rule 201.3b). It keeps the name the list gives it first. */
 const byName = (entries: readonly Entry[]): Entry[] => {
+  // What one line knows of a card, another of the same name may not.
+  const known = new Map(
+    entries.filter(({ card }) => card).map(({ name, card }) => [name, card])
+  );
   const seen = new Map<string, Entry>();
   for (const entry of entries) {
-    const before = seen.get(entry.name);
-    seen.set(entry.name, {
-      ...entry,
-      card: entry.card ?? before?.card,
+    const card = entry.card ?? known.get(entry.name);
+    const name = card?.name ?? entry.name;
+    const before = seen.get(name);
+    seen.set(name, {
+      name: before?.name ?? entry.name,
+      card,
       quantity: entry.quantity + (before?.quantity ?? 0)
     });
   }

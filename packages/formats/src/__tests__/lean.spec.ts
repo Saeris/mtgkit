@@ -95,24 +95,9 @@ const differs = (deck: Judged): boolean =>
   found(deck).join(", ") !== proved(deck).join(", ");
 
 const led = formats.filter(({ commander }) => commander).map(({ key }) => key);
-const constructed = formats
-  .filter(({ commander }) => !commander)
-  .map(({ key }) => key);
 
 // The decks the two are known to disagree about, by the rule that settles it. In each of them lean/README.md reads the rule and finds this package wrong. Neither side is bent to the other: a deck leaves this list when `check` is corrected, and the test that expects its failure says so by failing then.
 const disagreements = [
-  {
-    rule: "201.3b",
-    wrong: "counts two interchangeable names of one card as two cards",
-    decks: ["5 of a card under interchangeable names"],
-    formats: constructed
-  },
-  {
-    rule: "201.3b",
-    wrong: "counts two interchangeable names of one card as two cards",
-    decks: ["2 of a card under interchangeable names"],
-    formats: led
-  },
   {
     rule: "903.3",
     wrong: "takes any legendary card for a commander",
