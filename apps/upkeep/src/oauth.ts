@@ -20,6 +20,7 @@ import { TILE } from "@mtgkit/decklist-tile/tile";
 import { DECK, DECK_VERSION, DECKBOX, PERSONAL } from "@mtgkit/lexicons";
 import { env } from "void/env";
 import { kv } from "void/kv";
+import { home } from "./home.ts";
 import { ratedBy } from "./rated-by.ts";
 import { collectionsOf } from "./rating.ts";
 
@@ -88,7 +89,7 @@ export const asked = ({ privately }: { privately: boolean }): string[] => {
  * The client. `sessions` is where an account's grant is kept, by its DID: the account's own Durable Object (durable-objects/account.ts).
  */
 export const oauthClient = (sessions: SessionStore): OAuthClient => {
-  const origin = env.PUBLIC_ORIGIN.replace(/\/$/u, "");
+  const origin = home();
   return new OAuthClient({
     metadata: {
       client_id: `${origin}/oauth/client-metadata.json`,

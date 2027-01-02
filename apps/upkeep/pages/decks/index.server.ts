@@ -1,6 +1,7 @@
 import { defineHandler, defineHead, type InferProps } from "void";
 import { everyone } from "../../durable-objects/account.ts";
 import { addressOf, askedOf, PAGE } from "../../src/browse.ts";
+import { home } from "../../src/home.ts";
 import { ratedBy } from "../../src/rated-by.ts";
 import { shown } from "./_everyone";
 
@@ -24,13 +25,13 @@ export const loader = defineHandler(async (c) => {
   };
 });
 
-export const head = defineHead<Props>((c, { asked }) => ({
+export const head = defineHead<Props>((_c, { asked }) => ({
   title: asked.q === "" ? "Public decks" : `${asked.q} · Public decks`,
   // One address for one search, however its parts were ordered or spelt by whoever wrote it.
   link: [
     {
       rel: "canonical",
-      href: `${new URL(c.req.url).origin}${addressOf({ ...asked, shown: PAGE })}`
+      href: `${home()}${addressOf({ ...asked, shown: PAGE })}`
     }
   ]
 }));

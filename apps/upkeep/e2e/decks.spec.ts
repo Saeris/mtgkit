@@ -4463,6 +4463,36 @@ describe("keeping decks in your own account", () => {
     expect(nonsense.status).toBe(404);
   });
 
+  it("names its default address as a public page's own, at whichever address the page was asked for", async () => {
+    // An instance may answer at a second address, kept as a way in while the first is out. It is the same app there, and what reads the web is to keep one copy of each page and not two: asked for at the second address, a page names the first as its own, and a link unfurled from there leads to the first. The sandbox serves the app at one address, so the Worker is asked here as Cloudflare would ask it for a request to the other.
+    const backup = "https://backup.example";
+    const asked = async (path: string): Promise<string> => {
+      const answer = await app.miniflare.dispatchFetch(`${backup}${path}`);
+      expect(answer.status).toBe(200);
+      return answer.text();
+    };
+    await expect(asked("/cards")).resolves.toContain(
+      `<link rel="canonical" href="${origin}/cards"`
+    );
+    await expect(asked("/decks")).resolves.toContain(
+      `<link rel="canonical" href="${origin}/decks"`
+    );
+    // A card's page says where it is to whatever unfurls a link to it, and the link it draws leads there.
+    const elves = String(
+      (await scryfallCards()).find(({ name }) => name === "Llanowar Elves")?.[
+        "oracle_id"
+      ]
+    );
+    const card = await asked(`/cards/${elves}`);
+    expect(card).toContain(
+      `<link rel="canonical" href="${origin}/cards/${elves}"`
+    );
+    expect(card).toContain(
+      `<meta property="og:url" content="${origin}/cards/${elves}"`
+    );
+    expect(card).not.toContain(backup);
+  });
+
   it("finds a card from any page by the field that finds anything, for anyone, and fetches nothing of the cards until one is searched for", async () => {
     // A card's name is known more often than where the card is: typed into the one field every page has, it leads to the card's page from wherever that was. Nobody signs in for it, as nobody does to look a card up on the page of every card.
     const visitor = await browser.newContext();

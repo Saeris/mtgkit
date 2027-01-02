@@ -1,4 +1,5 @@
 import { defineHandler, defineHead, type InferProps } from "void";
+import { home } from "../../src/home.ts";
 import { cardIndex } from "../../src/scryfall.ts";
 import { searchAddresses } from "../../src/search.ts";
 
@@ -13,7 +14,7 @@ export const loader = defineHandler(async (c) => ({
   search: (await searchAddresses(cardIndex(), new URL(c.req.url))) ?? null
 }));
 
-export const head = defineHead<Props>((c, { asked }) => ({
+export const head = defineHead<Props>((_c, { asked }) => ({
   title: "Cards",
   meta: [
     {
@@ -24,5 +25,5 @@ export const head = defineHead<Props>((c, { asked }) => ({
     // The page of a search is one of as many as there are searches, and each is this page: nothing that reads the web is to follow them all.
     ...(asked === "" ? [] : [{ name: "robots", content: "noindex" }])
   ],
-  link: [{ rel: "canonical", href: `${new URL(c.req.url).origin}/cards` }]
+  link: [{ rel: "canonical", href: `${home()}/cards` }]
 }));

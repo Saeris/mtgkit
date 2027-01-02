@@ -2,7 +2,7 @@
 
 Your Magic: The Gathering decks, kept in your own account. Sign in with your Atmosphere account (the one you use on Bluesky), paste a deck exported from MTG Arena, and it is saved to your own PDS as a `dev.mtgkit.test.deck` record. The import form says what is wrong with a pasted list, line by line, as it is typed, and marks those lines in the field itself. A list that names a card Scryfall does not have (a name no card has, a set code that is no set's, a set and number that are no printing) is refused and nothing is saved: those lines are listed, each with what is wrong with it, and marked in the field until each is changed. Before, such a line was saved as a card known only by the line's words, which no app can show. A name written otherwise than Scryfall writes it (in another case, without its accents or its apostrophe, the front of a card of two faces alone) is read as the card it is, with nothing said, and saved under Scryfall's name; a name a slip or two from a card's is a warning as it is typed, with a button for each card it could be, which writes that card's name into the line in place of the slip, as typing would, so that undoing takes it back. Left as it is, it is saved as the nearest. A name that is only part of a card's (`Jace`, `Bolt`) is an error, with a button for each of five cards it could be part of and how many more there are, since only the person knows which they meant: it is not saved as a guess. The app lists the decks your account holds as tiles, each told from the others by the art of the card that stands for it, its colours and the format it is built for. A deck's page, at `/at/<handle or DID>/<record key>`, which anyone can open without signing in, lists its cards (by card type or mana value, with the mana curve, each bar in the card types that make it up, and how many symbols of each colour its costs have), opens a card from its row to its picture and what it says, when the row is pressed or a mouse rests on it, says which formats the deck is legal in and why not the others, and lets its owner rename it and delete it. It is a deck's only page, so the address in its owner's address bar is the one that unfurls well when they share it. Its share menu copies that address, or the list as Arena text, plain text or Markdown, or copies or downloads the whole list as a picture, for where a post can carry nothing richer. A link to that page unfurls, where it is pasted (Discord, Bluesky, Slack, Mastodon, Messages), as the deck's name, a line that says its colours, the formats it is legal in, the cards it plays most and whose it is, and a picture of all that beside the art of the card that stands for it; in Discord, as the deck's list itself, each card's cost in mana symbols ([In Discord](#in-discord)). It keeps no copy: every page reads the account's repository.
 
-It is a [Void](https://void.cloud) app: React pages and Hono routes in one Cloudflare Worker, whose address is to be `https://upkeep.mtgkit.dev` ([Deploying it](#deploying-it)). It is not an npm package.
+It is a [Void](https://void.cloud) app: React pages and Hono routes in one Cloudflare Worker, whose address is to be `https://upkeep.at`, with `https://upkeep.mtgkit.dev`, where it began, kept as a second one ([Deploying it](#deploying-it)). It is not an npm package.
 
 The lexicon is still being tried, so decks are written under a test namespace, `dev.mtgkit.test.*`. When its shapes settle the records move to `dev.mtgkit.*`, and a deck saved under the test namespace stays where it is until something copies it across.
 
@@ -124,7 +124,7 @@ Paste `https://<name>.trycloudflare.com/phoenix.html`, `/commander.html` and `/e
 
 ## Deploying it
 
-The app is the Worker `mtgkit-upkeep`, at `https://upkeep.mtgkit.dev`, on the Cloudflare account that holds the `mtgkit.dev` zone.
+The app is the Worker `mtgkit-upkeep`, on the Cloudflare account that holds the `mtgkit.dev` and `upkeep.at` zones. It answers at two addresses ([Its two addresses](#its-two-addresses)): `https://upkeep.at`, which is the one it gives out, and `https://upkeep.mtgkit.dev`, which it had first.
 
 ### The first deploy
 
@@ -140,6 +140,23 @@ yarn void domain add upkeep.mtgkit.dev
 
 - The two secrets are the two values `.env` holds on a developer's machine, with values of their own: `.env` is never uploaded. `scripts/key.ts` prints a new signing key and keeps it nowhere, so it reached Cloudflare without being written to a file. Replacing the key ends every sign-in made with the old one.
 - The deploy made the Worker, the Durable Object class its accounts are kept in and the KV namespace that sign-ins in progress and card lookups are kept in, and `void domain add` gave it its address. All of that is recorded in `void.lock.json`, with the account's id and the namespace's: identifiers, not credentials. The file is committed, and every build reads it. The R2 bucket the card pictures are kept in came later: the first deploy that uses it makes it ([Card pictures](#card-pictures)).
+
+### Its two addresses
+
+The app began at `https://upkeep.mtgkit.dev` and is to be reached at `https://upkeep.at`, which the owner adds (step 17 of "What Only a Human Can Do" in the repository's `AGENTS.md`), once the domain answers:
+
+```sh
+yarn void domain add upkeep.at
+yarn void secret put PUBLIC_ORIGIN=https://upkeep.at
+```
+
+The Worker then answers at both, and the first address is kept as a way in while the second is out. Which of them is the app's own is what `PUBLIC_ORIGIN` says (`home` in `src/home.ts`), and the next deploy after the secret is put has it:
+
+- **One copy of a page.** A page anyone can open names its address at `PUBLIC_ORIGIN` as its own (`rel="canonical"`, `og:url`, and the link its Discord embed draws), whichever address it was asked for at, so that what reads the web keeps one copy of a deck and not two. Links already given out with the first address go on working, since the first address does.
+- **One place to be signed in.** An account's server reads who is asking from `PUBLIC_ORIGIN` and sends the person back there, and the cookie that says who is signed in is that host's alone (`src/session.ts`). So a sign-in begun at either address ends at `PUBLIC_ORIGIN`, signed in, and nobody is signed in at the other: its pages are what a visitor sees.
+- **What changing it ends.** Everyone signed in is asked to sign in again: leave was given to the app by the address it had, and the cookie was the old host's. Putting the secret back, should the new domain be out for long, does the same once more.
+- **What the second address costs.** Cloudflare keeps what it caches by address, so a card picture or a part of the search file asked for at both is read from R2 once for each in a data centre, and not once. Both are charged to the same budgets ([What it may spend](#what-it-may-spend)), which is what stops either short of the free allowance.
+- **What says the address in words.** The pictures a deck is shared as are signed `upkeep.at` (`src/picture.tsx`, `src/preview-picture.tsx`), and Scryfall is told the same (`src/scryfall.ts`).
 
 ### Every deploy after it
 
