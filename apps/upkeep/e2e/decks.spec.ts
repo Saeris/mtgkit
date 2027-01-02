@@ -2240,8 +2240,13 @@ describe("keeping decks in your own account", () => {
 
     // A deck for a format it is not legal in is not yet the deck it says it is: its page says so, and it is neither listed nor given a tile, whatever else would have it.
     await page.getByRole("link", { name: "Edit the deck" }).click();
-    await chosen.selectOption("modern");
-    await page.getByText(/^Modern 60 cards$/u).waitFor();
+    // Chosen until the page says so, as below: a choice made before the page's script has come is lost.
+    await expect
+      .poll(async () => {
+        await chosen.selectOption("modern");
+        return page.getByText(/^Modern 60 cards$/u).isVisible();
+      })
+      .toBe(true);
     await save();
     await expect(said()).resolves.toBe("modern");
     await expect(lists("Built for")).resolves.toEqual(["Modern"]);
@@ -2284,7 +2289,13 @@ describe("keeping decks in your own account", () => {
 
     // Taken away again, the format is gone from the record, and the deck is once more one of every format it is legal in.
     await page.getByRole("link", { name: "Edit the deck" }).click();
-    await chosen.selectOption("");
+    // Chosen until the page says so: the server draws the list of formats, and a choice made in it before the page's script has come is the browser's alone, which the draft never hears of and which React then puts back.
+    await expect
+      .poll(async () => {
+        await chosen.selectOption("");
+        return page.getByText("No format chosen").isVisible();
+      })
+      .toBe(true);
     await save();
     await expect(said()).resolves.toBeUndefined();
     await expect(lists("Legal in")).resolves.toEqual([
