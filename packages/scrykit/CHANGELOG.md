@@ -1,5 +1,14 @@
 # Changelog
 
+
+## 0.2.0
+<sub>2027-01-02</sub>
+
+- [#183](https://github.com/Saeris/mtgkit/pull/183)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  The search file has a sixth part, `oracles` (`s/oracles.bin`): each card's Oracle id, 16 bytes a row, which is the id every printing of a card shares and so what to name the card itself by, as in a link to it. `createCardSearch` takes it as `oracles`, and `card(row)` then gives the card's `oracle`; left out, as a page that only searches leaves it, nothing else changes. `SearchSource` has an `oracle` to write it from, and a card without one is refused by `writeSearch`. A generation is one object larger (about 570 KB for 35,605 cards) and a publish one Class A operation more; a generation built before this has no `search.parts.oracles`.
+- [#185](https://github.com/Saeris/mtgkit/pull/185)  *(minor)* Thanks [@Saeris](https://github.com/Saeris)!
+  The dataset keeps every printing of a card and the rulings on it, by the card's Oracle id, and `index.about(oracleId)` reads them in one object: `{ printings, rulings }`, the printings newest first and the rulings oldest first. `fetchSource` and `scrykit dataset fetch` download Scryfall's `rulings` bulk file beside `default_cards`, and `build` refuses a rulings file that is not whole. The manifest gains each set's name and an `about` count; a generation built before this has no `about`, and `index.about` answers `undefined` for it. A publish is about 230 more objects (5,906 in all, at most 6,029 of the day's 10,600 Class A operations charged), and a generation about 29 MB larger.
+
 ## 0.1.0
 <sub>2026-12-23</sub>
 
