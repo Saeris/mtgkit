@@ -43,58 +43,83 @@ def turn : List Phase :=
     .combat .combatDamage, .combat .endOfCombat, .postcombatMain, .ending .endStep,
     .ending .cleanup]
 
-/-- The steps that are skipped. No creature can be declared as an attacker here, so there are never blockers or combat damage. The draw step is skipped only in one turn of a game of two, which `firstDraw` says this is. -/
-@[cites "508.8" "103.8a" "500.11"]
-def skipped (firstDraw : Bool) : Phase → Bool
-  | .beginning .draw => firstDraw
-  | .combat .declareBlockers | .combat .combatDamage => true
+/-- Which steps the turn skips, as it stands. -/
+@[cites "508.8" "103.8a"]
+structure Skips where
+  /-- The draw step: this is the turn of a two-player game that has none. -/
+  draw : Bool
+  /-- The declare blockers and combat damage steps: no creature was declared as an attacker. -/
+  fight : Bool
+  deriving DecidableEq, Repr
+
+def skipped (skips : Skips) : Phase → Bool
+  | .beginning .draw => skips.draw
+  | .combat .declareBlockers | .combat .combatDamage => skips.fight
   | _ => false
 
 /-- What comes after a phase or step in the same turn: the first that is not skipped. After the cleanup step there is nothing. -/
 @[cites "500.1" "500.11"]
-def next (firstDraw : Bool) (p : Phase) : Option Phase :=
-  ((turn.dropWhile (· ≠ p)).drop 1).find? (!·.skipped firstDraw)
+def next (skips : Skips) (p : Phase) : Option Phase :=
+  ((turn.dropWhile (· ≠ p)).drop 1).find? (!·.skipped skips)
 
-/-- The phases and steps in which the game waits for a player. In the untap step no one receives priority, and the skipped ones never begin. -/
-@[cites "502.4" "508.8"]
+/-- The phases and steps in which the game waits for a player: all but the untap step, in which no one receives priority. -/
+@[cites "502.4"]
 def rests : Phase → Bool
-  | .beginning .untap | .combat .declareBlockers | .combat .combatDamage => false
+  | .beginning .untap => false
   | _ => true
+
+/-- The steps in which creatures are attacking, those that attack having been declared. -/
+@[cites "508.1k" "511.3"]
+def fights : Phase → Bool
+  | .combat .declareBlockers | .combat .combatDamage | .combat .endOfCombat => true
+  | _ => false
+
+/-- What there can be to skip. -/
+def Skips.all : List Skips := [⟨false, false⟩, ⟨false, true⟩, ⟨true, false⟩, ⟨true, true⟩]
+
+theorem Skips.mem_all (skips : Skips) : skips ∈ Skips.all := by
+  rcases skips with ⟨_ | _, _ | _⟩ <;> decide
 
 /-- All that can begin when a phase or step has ended: what is next in the turn, and after the cleanup step another one or the next turn. -/
 @[cites "500.1" "514.3a"]
 def successors (p : Phase) : List Phase :=
   turn.filter fun q =>
-    p.next false = some q || p.next true = some q ||
+    Skips.all.any (p.next · = some q) ||
       p = .ending .cleanup && (q = .ending .cleanup || q = .beginning .untap)
 
 theorem mem_turn (p : Phase) : p ∈ turn := by
   rcases p with (_ | _ | _) | _ | (_ | _ | _ | _ | _) | _ | (_ | _) <;> decide
 
 /-- What is next is later in the turn, and all between the two is skipped. -/
-theorem next_order {firstDraw : Bool} {p q : Phase} (h : p.next firstDraw = some q) :
+theorem next_order {skips : Skips} {p q : Phase} (h : p.next skips = some q) :
     turn.idxOf p < turn.idxOf q ∧
       ∀ r ∈ turn, turn.idxOf p < turn.idxOf r → turn.idxOf r < turn.idxOf q →
-        r.skipped firstDraw = true := by
-  have all : ∀ b ∈ [false, true], ∀ p ∈ turn, ∀ q ∈ turn, p.next b = some q →
+        r.skipped skips = true := by
+  have all : ∀ b ∈ Skips.all, ∀ p ∈ turn, ∀ q ∈ turn, p.next b = some q →
       turn.idxOf p < turn.idxOf q ∧ ∀ r ∈ turn, turn.idxOf p < turn.idxOf r →
         turn.idxOf r < turn.idxOf q → r.skipped b = true := by
     decide +kernel
-  exact all firstDraw (by cases firstDraw <;> simp) p p.mem_turn q q.mem_turn h
+  exact all skips skips.mem_all p p.mem_turn q q.mem_turn h
 
 /-- What is next is a phase or step the game waits in. -/
-theorem next_rests {firstDraw : Bool} {p q : Phase} (h : p.next firstDraw = some q) :
+theorem next_rests {skips : Skips} {p q : Phase} (h : p.next skips = some q) :
     q.rests = true := by
-  have all : ∀ b ∈ [false, true], ∀ p ∈ turn, ∀ q ∈ turn, p.next b = some q → q.rests = true := by
+  have all : ∀ b ∈ Skips.all, ∀ p ∈ turn, ∀ q ∈ turn, p.next b = some q → q.rests = true := by
     decide +kernel
-  exact all firstDraw (by cases firstDraw <;> simp) p p.mem_turn q q.mem_turn h
+  exact all skips skips.mem_all p p.mem_turn q q.mem_turn h
 
 /-- Only the cleanup step is the last. -/
-theorem next_none {firstDraw : Bool} {p : Phase} (h : p.next firstDraw = none) :
+theorem next_none {skips : Skips} {p : Phase} (h : p.next skips = none) :
     p = .ending .cleanup := by
-  have all : ∀ b ∈ [false, true], ∀ p ∈ turn, p.next b = none → p = .ending .cleanup := by
+  have all : ∀ b ∈ Skips.all, ∀ p ∈ turn, p.next b = none → p = .ending .cleanup := by
     decide +kernel
-  exact all firstDraw (by cases firstDraw <;> simp) p p.mem_turn h
+  exact all skips skips.mem_all p p.mem_turn h
+
+/-- Blockers are declared and damage is dealt when a creature attacks, and only then. -/
+@[cites "508.8" "506.1"]
+theorem next_attackers (skips : Skips) : (Phase.combat .declareAttackers).next skips =
+    some (.combat (if skips.fight then .endOfCombat else .declareBlockers)) := by
+  rcases skips with ⟨_ | _, _ | _⟩ <;> decide
 
 end Phase
 
@@ -106,20 +131,29 @@ inductive Mode where
   | priority
   /-- For the choice of the legend rule. -/
   | keep
+  /-- For the active player to declare attackers. -/
+  | attack
+  /-- For a defending player to declare blockers. -/
+  | block
+  /-- For the active player to divide an attacker's damage among the creatures blocking it. -/
+  | assign
   /-- For the cards to discard down to the maximum hand size. -/
   | discard
   deriving DecidableEq, Repr
 
 /-- What kind of thing a player does. -/
 inductive EventKind where
-  | pass | keep | discard | concede
+  | pass | keep | attack | block | assign | discard | concede
   deriving DecidableEq, Repr
 
 /-- The kinds of event that the game takes while it waits for this. A player can concede at any time. -/
-@[cites "117.3d" "704.5j" "514.1" "104.3a"]
+@[cites "117.3d" "704.5j" "508.1" "509.1" "510.1c" "514.1" "104.3a"]
 def Mode.offers : Mode → List EventKind
   | .priority => [.pass, .concede]
   | .keep => [.keep, .concede]
+  | .attack => [.attack, .concede]
+  | .block => [.block, .concede]
+  | .assign => [.assign, .concede]
   | .discard => [.discard, .concede]
 
 /-- Where the game stands between events: in a phase or step, waiting, or over. -/
@@ -133,10 +167,11 @@ def Control.offers : Control → List EventKind
   | .at _ mode => mode.offers
   | .over => []
 
-/-- Every control state. Priority, and with it the choice that can be needed before a player receives it, is in every phase and step the game waits in; the discard is in the cleanup step only. -/
-@[cites "117.3a" "117.5" "514.1" "514.3a"]
+/-- Every control state. Priority, and with it the choice that can be needed before a player receives it, is in every phase and step the game waits in; each of the other questions is in the one step it belongs to. -/
+@[cites "117.3a" "117.5" "508.1" "509.1" "510.1" "514.1" "514.3a"]
 def controls : List Control :=
   (Phase.turn.filter Phase.rests).flatMap (fun p => [.at p .priority, .at p .keep]) ++
-    [.at (.ending .cleanup) .discard, .over]
+    [.at (.combat .declareAttackers) .attack, .at (.combat .declareBlockers) .block,
+      .at (.combat .combatDamage) .assign, .at (.ending .cleanup) .discard, .over]
 
 end Magic.Game

@@ -1,4 +1,3 @@
-import Magic.Game.Combat
 import Magic.Game.Games
 import Magic.Game.Situations
 import Magic.Oracle
@@ -111,7 +110,7 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 /-- info: 'Magic.Game.Position.answered_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Game.Position.answered_once
 
-/-- info: 'Magic.Game.Position.over_iff' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'Magic.Game.Position.over_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Game.Position.over_iff
 
 /-- info: 'Magic.Game.Position.step_order' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -120,10 +119,10 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 /-- info: 'Magic.Game.Phase.next_order' depends on axioms: [propext] -/
 #guard_msgs in #print axioms Game.Phase.next_order
 
-/-- info: 'Magic.Game.Position.Follows.successors' depends on axioms: [propext] -/
+/-- info: 'Magic.Game.Position.Follows.successors' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms Game.Position.Follows.successors
 
-/-- info: 'Magic.Game.Position.control_mem' depends on axioms: [propext] -/
+/-- info: 'Magic.Game.Position.control_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Game.Position.control_mem
 
 /-- info: 'Magic.Game.Position.offers_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -149,5 +148,11 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 
 /-- info: 'Magic.Game.settles_destroyed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Game.settles_destroyed
+
+/-- info: 'Magic.Game.Position.strike_kills' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.strike_kills
+
+/-- info: 'Magic.Game.Phase.next_attackers' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.Phase.next_attackers
 
 end Magic

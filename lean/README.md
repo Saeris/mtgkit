@@ -2,7 +2,7 @@
 
 What a legal Magic: The Gathering deck is, stated from the Comprehensive Rules in [Lean 4](https://lean-lang.org), with a checker proved to accept exactly the decks the statements describe, and every statement citing its rule. Its verdicts on 829 decks are a test of [`@mtgkit/formats`](../packages/formats), which has the same rules in TypeScript, written apart from these.
 
-And the start of the game itself: [state-based actions](#state-based-actions), as far as a small state of the game can say them, and [the turn and priority](#the-turn-and-priority) as a state machine, in which nobody has a spell or an ability yet.
+And the start of the game itself: [state-based actions](#state-based-actions), as far as a small state of the game can say them, and [the turn and priority](#the-turn-and-priority) as a state machine, with [combat](#combat) in it, in which nobody has a spell or an ability yet.
 
 Nothing here is published, and nothing in the repository needs Lean: the TypeScript tests read a fixture that is committed. This folder is a Lake project outside the Yarn workspace.
 
@@ -89,7 +89,7 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 ```sh
 .lake/build/bin/cited
-# 168 of the 3183 rules effective 2026-11-06
+# 173 of the 3183 rules effective 2026-11-06
 # 100: 3 of 19: 100.2a 100.4a 100.5
 # …
 ```
@@ -150,11 +150,11 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.Game.Position.run_passes' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Position.legal_progress' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Position.answered_once' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Magic.Game.Position.over_iff' depends on axioms: [propext, Quot.sound]
+'Magic.Game.Position.over_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Position.step_order' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Phase.next_order' depends on axioms: [propext]
-'Magic.Game.Position.Follows.successors' depends on axioms: [propext]
-'Magic.Game.Position.control_mem' depends on axioms: [propext]
+'Magic.Game.Position.Follows.successors' depends on axioms: [propext, Quot.sound]
+'Magic.Game.Position.control_mem' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Position.offers_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.attacker_deals' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.blocker_deals' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -163,6 +163,8 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.Game.deal_marks' depends on axioms: [propext, Quot.sound]
 'Magic.Game.exists_division' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.settles_destroyed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.strike_kills' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Phase.next_attackers' depends on axioms: [propext]
 ```
 
 **What is not proved, and cannot be, is that the statements say what the English says.** That is a reading, and the readings that could have gone another way are listed below. Nor is `Oracle.lean` proved, which turns Scryfall's type lines and text into the cards the theorems speak of: it is only tested, by the fixture.
@@ -312,39 +314,53 @@ echo '{ "games": [{ "name": "an empty library", "active": 1, "turn": 2, "phase":
 #     {"does":"perform","rule":"704.3","round":[{"does":"lose","player":1,"rule":"704.5b"}]}]}],"state":{…}}]}
 ```
 
-`turn` is 1 and `phase` the untap step where they are left out. `legal` lists every event that would be performed.
+`turn` is 1 and `phase` the untap step where they are left out. `legal` is what would be performed: each event, or an offer where there can be too many to list, which is [below](#what-is-offered).
 
 ### The chart
 
-What is finite is data, in `Turn.lean`, so that a machine in another language can be held against the same lists. The phases have their steps inside them, and in each the game waits for one of three things:
+What is finite is data, in `Turn.lean`, so that a machine in another language can be held against the same lists. The phases have their steps inside them, and in each the game waits for one of these:
 
-| It waits for | Where                                                                                              | Events it takes      |
-| ------------ | -------------------------------------------------------------------------------------------------- | -------------------- |
-| `priority`   | Every phase and step but the untap step and those that are skipped: in the cleanup step, by 514.3a | `pass`, `concede`    |
-| `keep`       | The same: the legend rule needs a choice before the player would receive priority                  | `keep`, `concede`    |
-| `discard`    | The cleanup step, with more than seven cards in hand                                               | `discard`, `concede` |
-| `nothing`    | The game is over                                                                                   | none                 |
+| It waits for | Where                                                                                  | Events it takes      |
+| ------------ | -------------------------------------------------------------------------------------- | -------------------- |
+| `priority`   | Every phase and step but the untap step: in the cleanup step, by 514.3a                | `pass`, `concede`    |
+| `keep`       | The same: the legend rule needs a choice before the player would receive priority      | `keep`, `concede`    |
+| `attack`     | The declare attackers step, if the active player has a creature that can attack        | `attack`, `concede`  |
+| `block`      | The declare blockers step, for each player attacked who has a creature that can block  | `block`, `concede`   |
+| `assign`     | The combat damage step, if an attacker has damage to divide among two or more blockers | `assign`, `concede`  |
+| `discard`    | The cleanup step, with more than seven cards in hand                                   | `discard`, `concede` |
+| `nothing`    | The game is over                                                                       | none                 |
 
-That is 20 control states. `controls` lists them, `Mode.offers` the kinds of event each takes, and `Phase.successors` what can begin after each phase or step. `play chart` prints the three, a line to a phase or step, and `generated/chart.jsonl` is what it prints. The chart does not say who may do it or with what: that depends on the state, and `Position.legal` is the list of it. An event is refused as `over`, `notPlaying`, `notPriority`, `notAsked` or `notOffered`.
+That is 27 control states. `controls` lists them, `Mode.offers` the kinds of event each takes, and `Phase.successors` what can begin after each phase or step. `play chart` prints the three, a line to a phase or step, and `generated/chart.jsonl` is what it prints. The chart does not say who may do it or with what: that depends on the state, and `Position.legal` is the answer. An event is refused as `over`, `notPlaying`, `notPriority`, `notAsked` or `notOffered`.
+
+### What is offered
+
+A player with ten creatures that can attack one opponent has 1,024 declarations, and with two opponents 59,049, so `legal` does not list them. It is a list of `Offer`s, and an offer is one event or any of those that fit it:
+
+- **to attack**: each creature that can, with the players it can attack. A declaration fits when no creature is in it twice and each is given one of its own.
+- **to block**: each creature that can, with the attackers it can block. The same.
+- **to assign**: each attacker that has a choice, its damage, and the creatures blocking it. Shares fit when none is for the same two creatures twice, each is for an attacker and one of its blockers, and each attacker's add up to its damage.
+
+`Offer.admits` decides whether an event fits, from the offer and the event alone, so a client needs nothing else of the game to know what it may send. `Position.permits` is whether any offer admits an event. `step` does not ask it: it asks `AttackLegal`, `BlockLegal` or `DivisionLegal`, which say the rule about the whole declaration, and `legal_iff` is the proof that the two come to the same. One declaration can be written in more than one order, and a share of 0 can be written or left out.
+
+This is enough because nothing here says that a creature cannot or must attack or block, so each creature's part of a declaration is free of the others'. An ability that does say so (508.1c, 508.1d, 509.1b, 509.1c) would be added to the statement about the whole declaration, and the offer would have to carry it too, or `legal_iff` would fail.
 
 ### What is proved of the machine
 
-`begin_wellPosed` and `step_wellPosed`: a game begun from a sound state (`State.Ready`: there are players, no identity is used twice, nothing is on the stack) at any phase or step that is not skipped is over at once or comes only to positions that are `WellPosed`, whatever events are performed. Of every such position, except where it says otherwise:
+`begin_wellPosed` and `step_wellPosed`: a game begun from a sound state (`State.Ready`: there are players, no identity is used twice, nothing is on the stack) at any phase or step is over at once or comes only to positions that are `WellPosed`, whatever events are performed. Of every such position, except where it says otherwise:
 
-- `legal_iff`: an event is in `legal` exactly when `step` performs it. This is so of every position at all.
+- `legal_iff`: an event is one that `legal` offers exactly when `step` performs it. This is so of every position at all.
 - `legal_progress`: it never sticks. Until the game is over there is a legal event that is not a concession. `answered_once` adds that a legend rule choice that is made is not asked for again, and that no new one comes of it, while the state is the same.
 - `over_iff`: the machine is over exactly when the game is.
 - `step_settled`: where an event leaves a player with priority, no state-based action applies, **except** when the event was the concession of a player who did not have priority. This is how the rules are and not a gap in the proof: a check is made when a player would receive priority (117.5), and here one goes on having it. What left with the player who conceded may have been what kept a creature alive, and `Games.lean` has that game.
 - `advance_everyone`, `run_passes`: after a phase or step begins, those who have priority or are to receive it are all the players in the game, each once. When they pass one after another, from a state in which no state-based action applies, every pass is performed and the next phase or step begins.
-- `next_order`, `step_order`: what comes next in a turn is later in the order of the rules and all between is skipped; and whatever an event does, the phases and steps that begin come one right after another in that order, a cleanup step being followed by another one or by the next turn's untap step.
+- `next_order`, `step_order`: what comes next in a turn is later in the order of the rules and all between is skipped; the declare blockers step comes after the declare attackers step when a creature was declared as an attacker, and the end of combat step when none was (`next_attackers`); and whatever an event does, the phases and steps that begin come one right after another in that order, a cleanup step being followed by another one or by the next turn's untap step.
 - `control_mem`, `offers_iff`, `Follows.successors`: the chart is true of the machine. Every position is in a listed control state, the kinds of event listed for it are exactly the kinds that are legal, and what follows a phase or step is listed after it.
 
-What is not proved: that a game ends, which it should, since every turn draws a card and nothing puts one back; that `legal` lists an event once; and that every listed control state is reached, though `Games.lean` and the samples reach each kind. `Games.lean` has short games that Lean's kernel runs in every build. The JSON is only run, and `generated/play.jsonl` has samples and refusals, kept as those of `settle` are.
+What is not proved: that a game ends, which it should, since every turn draws a card and nothing puts one back; that no two offers are for the same event; and that every listed control state is reached, though `Games.lean` and the samples reach each kind. `Games.lean` has short games that Lean's kernel runs in every build. The JSON is only run, and `generated/play.jsonl` has samples and refusals, kept as those of `settle` are.
 
 ### What is left out, and what happens instead
 
 - **Spells, abilities, lands and the stack.** Nobody can cast, activate or play anything and nothing triggers, so the stack is always empty, and when all have passed the phase or step ends (500.2) and nothing ever resolves. There is no stack in the machine, and `play` refuses a position with an object on it.
-- **Attacking.** No creature can be declared as an attacker, so the declare attackers step has priority and nothing else, and the declare blockers and combat damage steps are always skipped (508.8).
 - **Other turn-based actions**: phasing, day and night, Sagas' lore counters, scheme and attraction rolls, mana emptying. There is nothing in the state for them to act on.
 - **Effects that change a turn**: extra or skipped turns, phases and steps, permanents that do not untap, effects that last until the end of the turn, and a maximum hand size other than seven.
 - **Before the game**: who begins, opening hands and mulligans. A game begins with the position it is given.
@@ -359,6 +375,41 @@ What is not proved: that a game ends, which it should, since every turn draws a 
 - **Discards** are given a card at a time and performed together when there are enough. Nothing can be taken back.
 - **The draw step that is skipped** (103.8a) is that of turn 1 of a game that two players began.
 - **"Any state-based actions"** in the cleanup step (514.3a) is asked after damage has worn off, and a legend rule that waits for a choice counts.
+
+## Combat
+
+The active player declares attackers, each attacking an opponent, and they are tapped. Each player attacked declares blockers, in turn order. Then every creature in combat assigns damage equal to its power, all of it is dealt at once, and the next thing that happens is the check for state-based actions before the active player receives priority.
+
+A player is asked only where there is something to choose. One with no creature that can attack or block is not asked for a declaration, and where no attacker has two blockers and power over 0 the damage is assigned without asking. A defending player never divides any, since a creature blocks one attacker.
+
+`generated/play.jsonl` has a combat with a double block, and `Games.lean` has among others an attack that is not blocked, a block in which both die, and a double block with its damage divided three ways.
+
+### What is proved of combat
+
+For every state, all attacks in which no creature is twice, and any division that is legal. Every well-posed position has such attacks, and the machine deals damage by no other division:
+
+- `attacker_deals`: an attacker deals damage equal to its power, however it is divided, and `blocker_deals`: so does a blocker. It is 0 where the power is less than that, where a blocked attacker has no blocker left or a blocker's attacker has gone, and where the player attacked has left the game.
+- `unblocked_deals`: an attacker with power that was not blocked deals all of it to the player it attacks, if they are in the game.
+- `deal_players`, `deal_marks`: the life a player loses and the damage marked on a creature are the sums of what was assigned to them. The creature is still there.
+- `strike_kills`: a creature that has then been dealt lethal damage, and is not indestructible, is gone by the time a player has priority. If the legend rule has a question first, it is still there while the game waits for the answer.
+- `exists_division`, `division_none`: there is always a legal division, and only the empty one where nobody is asked.
+
+### What is left out of combat
+
+- **Keywords**: first and double strike, trample, vigilance, haste, defender, flying and other evasion, menace, deathtouch, lifelink, infect, banding. Each is an ability, and there are none. `deathtouched` is still a mark that a position can be given with, and combat damage does not set it.
+- **Attacking planeswalkers and battles** (508.1b). Only players are attacked. A creature that is a planeswalker too loses loyalty when it is dealt damage in a block.
+- **Costs, requirements and restrictions** (508.1c to 508.1j, 509.1b to 509.1f).
+- **Creatures that enter attacking or blocking, or are removed from combat** by anything but leaving the battlefield.
+- **A game that begins with attackers declared.** It can begin at the declare attackers step or before it.
+
+### Readings of combat
+
+- **Several opponents.** All of them are defending players and each attacker may attack any, which is the attack multiple players option (802). A free-for-all game uses this or one of two others, by agreement (806.2b). With two players it makes no difference.
+- **No damage assignment order.** In this edition an attacker's damage is divided among its blockers as its controller likes, and none has to be given lethal damage before another (510.1c).
+- **Removed from combat** (506.4) is not noted anywhere. Here a creature leaves combat only by leaving the battlefield, and then it is a new object with a new identity (400.7), so the identity in the attack is of nothing. The attacks in `play`'s answers are as they were declared, and may name creatures that have gone.
+- **A blocked creature stays blocked** when its blockers are gone, and deals no damage (509.1h, 510.1c).
+- **A player who is attacked and leaves** is not asked to block, and the creatures attacking them deal no damage (800.4e).
+- **Summoning sickness** (302.6) is a mark, `sick`, on a permanent that came under its controller's control since their turn began, and their next turn takes it off. Nothing enters the battlefield here, so only the position given can have one.
 
 ## Whose the rules and the cards are
 

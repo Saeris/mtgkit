@@ -1,11 +1,12 @@
+import Magic.Game.Combat
 import Magic.Game.Turn
 
 /-!
 # Playing: the turn and priority as a machine
 
-A `Position` is where the game stands, and `Position.step` is what an event does to it: it is performed, with all that the rules then have happen without anyone choosing, up to the next time a player has something to decide; or it is refused, and nothing happens. There is nothing between: it answers for every position and every event. `Position.legal` lists the events it performs.
+A `Position` is where the game stands, and `Position.step` is what an event does to it: it is performed, with all that the rules then have happen without anyone choosing, up to the next time a player has something to decide; or it is refused, and nothing happens. There is nothing between: it answers for every position and every event. `Position.legal` lists what it performs: each event, or where there can be too many, an offer that says what each creature can do.
 
-Nobody can cast, activate, attack or play a land here, and nothing triggers. So the stack is always empty, and when all players have passed in succession the phase or step always ends.
+Nobody can cast, activate or play a land here, and nothing triggers. So the stack is always empty, and when all players have passed in succession the phase or step always ends.
 -/
 
 namespace Magic.Game
@@ -16,6 +17,12 @@ inductive Waiting where
   | priority (player : Nat) (rest : List Nat)
   /-- A check for state-based actions needs a choice. `kept` are the choices this check has been given, and `queue` are the players who receive priority after it, in order. -/
   | keep (question : Question) (queue : List Nat) (kept : List Nat)
+  /-- The active player declares attackers, and has at least one creature that can attack. -/
+  | attack
+  /-- `player` declares blockers, and has at least one creature that can block. Those of `later` who are attacked follow in that order. -/
+  | block (player : Nat) (later : List Nat)
+  /-- The active player has damage to divide. -/
+  | assign
   /-- The active player has more cards than the maximum hand size, and has chosen these to discard so far. -/
   | discard (chosen : List Nat)
   | over
@@ -29,6 +36,8 @@ structure Position where
   active : Nat
   phase : Phase
   waiting : Waiting
+  /-- The attacks of this combat, from the declaration of attackers to the end of the phase. -/
+  attacks : List Attack := []
   deriving DecidableEq, Repr
 
 inductive Event where
@@ -37,6 +46,12 @@ inductive Event where
   | keep (player : Nat) (object : Nat)
   /-- The player chooses a card to discard. Those chosen are discarded together once there are enough. -/
   | discard (player : Nat) (card : Nat)
+  /-- The player declares all their attackers, each with the player it attacks. -/
+  | attack (player : Nat) (attackers : Declaration)
+  /-- The player declares all their blockers, each with the attacker it blocks. -/
+  | block (player : Nat) (blockers : Declaration)
+  /-- The player divides the damage of each attacker that two or more creatures block. -/
+  | assign (player : Nat) (shares : List Share)
   | concede (player : Nat)
   deriving DecidableEq, Repr
 
@@ -44,7 +59,29 @@ def Event.kind : Event → EventKind
   | .pass _ => .pass
   | .keep .. => .keep
   | .discard .. => .discard
+  | .attack .. => .attack
+  | .block .. => .block
+  | .assign .. => .assign
   | .concede _ => .concede
+
+/-- What a player can do: one event, or any of those that fit. Every set of the creatures that can attack is a declaration, so there are as many as subsets, and the offer lists the creatures. -/
+inductive Offer where
+  | event (event : Event)
+  /-- Any declaration that gives each of its creatures a player it can attack. -/
+  | attack (player : Nat) (may : Options)
+  /-- Any declaration that gives each of its creatures an attacker it can block. -/
+  | block (player : Nat) (may : Options)
+  /-- Any shares that divide the whole damage of each attacker among the creatures blocking it. -/
+  | assign (player : Nat) (divide : List Division)
+  deriving DecidableEq, Repr
+
+/-- Whether an event is one of those offered. It reads the offer and the event, and nothing of the game. -/
+def Offer.admits : Offer → Event → Bool
+  | .event offered, e => e = offered
+  | .attack player may, .attack player' declared => player' = player ∧ may.admit declared
+  | .block player may, .block player' declared => player' = player ∧ may.admit declared
+  | .assign player divide, .assign player' shares => player' = player ∧ admitShares divide shares
+  | _, _ => false
 
 /-- Why an event is not performed. -/
 inductive Refusal where
@@ -56,7 +93,7 @@ inductive Refusal where
   | notPriority
   /-- Nobody asked the player for this. -/
   | notAsked
-  /-- They were asked, and this is not one of the answers. -/
+  /-- They were asked, and this is not one of the answers: a declaration or a division that is not legal is none. -/
   | notOffered
   deriving DecidableEq, Repr
 
@@ -74,6 +111,10 @@ inductive Did where
   | drew (player : Nat) (card : Option Nat)
   /-- One round of state-based actions. -/
   | performed (round : List Performed)
+  | attacked (player : Nat) (attackers : Declaration)
+  | blocked (player : Nat) (blockers : Declaration)
+  /-- All combat damage, at once. -/
+  | dealt (damage : List Damage)
   | discarded (player : Nat) (cards : List Nat)
   /-- Damage was removed from these. -/
   | healed (objects : List Nat)
@@ -91,6 +132,9 @@ def mode (g : Position) : Option Mode :=
   match g.waiting with
   | .priority .. => some .priority
   | .keep .. => some .keep
+  | .attack => some .attack
+  | .block .. => some .block
+  | .assign => some .assign
   | .discard _ => some .discard
   | .over => none
 
@@ -136,6 +180,54 @@ def receive (g : Position) (queue kept : List Nat) : Step :=
 @[cites "117.3a" "800.4j"]
 def receiveActive (g : Position) : Step := g.receive (g.state.turnOrder g.active) []
 
+/-! ## Combat -/
+
+/-- The active player is to declare attackers. If no creature of theirs can attack there is one declaration, of none, and they are not asked. Then the step goes on to priority. -/
+@[cites "508.1" "508.2" "800.4j"]
+def askAttack (g : Position) : Step :=
+  if g.active ∈ g.state.playing.map Player.id ∧ g.state.mayAttack g.active ≠ [] then
+    ([], { g with waiting := .attack })
+  else g.receiveActive
+
+/-- The attackers are declared, and tapped. -/
+@[cites "508.1f" "508.1k" "508.2"]
+def attack (g : Position) (declared : Declaration) : Step :=
+  after [.attacked g.active declared] { g with
+    state := g.state.tap (declared.map Prod.fst)
+    attacks := attacking declared }.receiveActive
+
+/-- Each of these players is to declare blockers, one after another. One who has no creature that can block anything is not asked. Then the active player receives priority. -/
+@[cites "509.1" "509.2" "802.4"]
+def askBlocks (g : Position) : List Nat → Step
+  | [] => g.receiveActive
+  | player :: later =>
+    if player ∈ g.state.playing.map Player.id ∧ g.state.mayBlock g.attacks player ≠ [] then
+      ([], { g with waiting := .block player later })
+    else g.askBlocks later
+
+/-- The players who are attacked, in the order in which they declare blockers. -/
+@[cites "802.4" "101.4"]
+def defenders (g : Position) : List Nat :=
+  (g.state.turnOrder g.active).filter fun p => g.attacks.any (·.defender = p)
+
+/-- A player's blockers are declared, and the next player is asked. -/
+@[cites "509.1g" "802.4"]
+def block (g : Position) (player : Nat) (later : List Nat) (declared : Declaration) : Step :=
+  after [.blocked player declared]
+    ({ g with attacks := Game.blocked g.attacks declared }.askBlocks later)
+
+/-- All combat damage is assigned, as these shares have it where there was a choice, and dealt at once. Then the active player would receive priority, and the check before that is the first to see what it did. -/
+@[cites "510.1" "510.2" "510.3"]
+def strike (g : Position) (shares : List Share) : Step :=
+  let dealt := g.state.assigned g.attacks shares
+  after (if dealt = [] then [] else [.dealt dealt])
+    { g with state := g.state.deal dealt }.receiveActive
+
+/-- Combat damage is to be assigned. Where no attacker's can be divided there is one way to, and nobody is asked. A defending player never is: a creature blocks one attacker. -/
+@[cites "510.1" "510.1c" "510.1d"]
+def askDamage (g : Position) : Step :=
+  if g.state.divisions g.attacks = [] then g.strike [] else ([], { g with waiting := .assign })
+
 /-! ## Phases and steps -/
 
 /-- `objects` by identity, as something that happened to them, if there are any. -/
@@ -177,9 +269,9 @@ def tidy (g : Position) (chosen : List Nat) : Step :=
   else ([], { g with waiting := .discard chosen })
 
 /-- A phase or step begins. Its turn-based actions come first, and then the active player receives priority. Those that the state has no means to perform are left out. -/
-@[cites "703.3" "504.1" "504.2" "505.6" "507.2" "508.2" "511.1" "513.1" "514.1"]
+@[cites "703.3" "504.1" "504.2" "505.6" "507.2" "508.1" "509.1" "510.1" "511.1" "513.1" "514.1"]
 def enter (g : Position) (phase : Phase) : Step :=
-  let g := { g with phase }
+  let g := { g with phase, attacks := if phase.fights then g.attacks else [] }
   match phase with
   | .beginning .untap => g.startTurn
   | .beginning .draw =>
@@ -188,17 +280,22 @@ def enter (g : Position) (phase : Phase) : Step :=
       after [.began g.moment g.active, .drew g.active card]
         { g with state := g.state.draw g.active }.receiveActive
     else after [.began g.moment g.active] g.receiveActive
+  | .combat .declareAttackers => after [.began g.moment g.active] g.askAttack
+  | .combat .declareBlockers => after [.began g.moment g.active] (g.askBlocks g.defenders)
+  | .combat .combatDamage => after [.began g.moment g.active] g.askDamage
   | .ending .cleanup => after [.began g.moment g.active] (g.tidy [])
   | _ => after [.began g.moment g.active] g.receiveActive
 
-/-- Whether this is the turn of a two-player game that has no draw step. -/
-@[cites "103.8a"]
-def firstDraw (g : Position) : Bool := g.turn = 1 ∧ g.state.players.length = 2
+/-- What is skipped this turn: the draw step of the first turn of a two-player game, and what follows the declaration of attackers if there were none. -/
+@[cites "103.8a" "508.8"]
+def skips (g : Position) : Phase.Skips where
+  draw := g.turn = 1 ∧ g.state.players.length = 2
+  fight := g.attacks = []
 
 /-- All players have passed in succession, with the stack empty: the phase or step ends and the next begins. After a cleanup step in which players had priority there is another. -/
 @[cites "117.4" "500.2" "514.3a"]
 def advance (g : Position) : Step :=
-  g.enter ((g.phase.next g.firstDraw).getD (.ending .cleanup))
+  g.enter ((g.phase.next g.skips).getD (.ending .cleanup))
 
 /-- The game at the beginning of a phase or step. -/
 def begin (state : State) (turn active : Nat) (phase : Phase) : Step :=
@@ -212,7 +309,7 @@ def begin (state : State) (turn active : Nat) (phase : Phase) : Step :=
 def _root_.Magic.Game.State.concede (s : State) (player : Nat) : State :=
   State.place { s with players := s.players.map (outcome [.lose player]) } (departure [.lose player])
 
-/-- A player concedes. If they had priority, the next player would receive it. If another player has it, they keep it. Either way, those who had passed are asked again. -/
+/-- A player concedes. If they had priority, the next player would receive it. If another player has it, they keep it. Either way, those who had passed are asked again. Whoever is asked something in combat is asked again too, if they are still there and there still is something to ask: creatures may have left. -/
 @[cites "104.3a" "104.2a" "800.4a" "800.4j" "117.4"]
 def concede (g : Position) (player : Nat) : Step :=
   let state := g.state.concede player
@@ -224,13 +321,16 @@ def concede (g : Position) (player : Nat) : Step :=
       if player = holder then g'.receive (state.turnOrder holder) []
       else ([], { g' with waiting := .priority holder (state.turnOrder holder).tail })
     | .keep _ queue kept => g'.receive (state.turnOrder (queue.headD 0)) kept
+    | .attack => g'.askAttack
+    | .block defender later => g'.askBlocks (defender :: later)
+    | .assign => g'.askDamage
     | .discard chosen => if player = g.active then g'.tidy [] else ([], { g' with waiting := .discard chosen })
     | .over => ([], g')
 
 /-! ## Events -/
 
 /-- What an event does: it is performed, or refused with the reason. -/
-@[cites "117.3d" "117.4" "704.5j" "514.1" "104.3a"]
+@[cites "117.3d" "117.4" "704.5j" "508.1" "509.1" "510.1e" "514.1" "104.3a"]
 def step (g : Position) (e : Event) : Except Refusal Step :=
   match g.waiting, e with
   | .over, _ => .error .over
@@ -253,19 +353,38 @@ def step (g : Position) (e : Event) : Except Refusal Step :=
     else if card ∈ (g.state.hand g.active).map Object.id ∧ card ∉ chosen then
       .ok (g.tidy (card :: chosen))
     else .error .notOffered
+  | .attack, .attack player declared =>
+    if player ≠ g.active then .error .notAsked
+    else if g.state.AttackLegal g.active declared then .ok (g.attack declared)
+    else .error .notOffered
+  | .block defender later, .block player declared =>
+    if player ≠ defender then .error .notAsked
+    else if g.state.BlockLegal g.attacks defender declared then
+      .ok (g.block defender later declared)
+    else .error .notOffered
+  | .assign, .assign player shares =>
+    if player ≠ g.active then .error .notAsked
+    else if g.state.DivisionLegal g.attacks shares then .ok (g.strike shares)
+    else .error .notOffered
   | _, _ => .error .notAsked
 
-/-- The events that can be performed now. -/
-@[cites "117.3d" "704.5j" "514.1" "104.3a"]
-def legal (g : Position) : List Event :=
-  let concessions := g.state.playing.map (Event.concede ·.id)
+/-- What can be done now. -/
+@[cites "117.3d" "704.5j" "508.1" "509.1" "510.1c" "514.1" "104.3a"]
+def legal (g : Position) : List Offer :=
+  let concessions := g.state.playing.map (Offer.event <| .concede ·.id)
   match g.waiting with
   | .over => []
-  | .priority holder _ => .pass holder :: concessions
-  | .keep question _ _ => question.among.map (.keep question.player) ++ concessions
+  | .priority holder _ => .event (.pass holder) :: concessions
+  | .keep question _ _ => question.among.map (.event <| .keep question.player ·) ++ concessions
+  | .attack => .attack g.active (g.state.mayAttack g.active) :: concessions
+  | .block player _ => .block player (g.state.mayBlock g.attacks player) :: concessions
+  | .assign => .assign g.active (g.state.divisions g.attacks) :: concessions
   | .discard chosen =>
-    (((g.state.hand g.active).map Object.id).filter (· ∉ chosen)).map (.discard g.active) ++
-      concessions
+    (((g.state.hand g.active).map Object.id).filter (· ∉ chosen)).map
+      (.event <| .discard g.active ·) ++ concessions
+
+/-- Whether an event is offered: whether it can be performed now. -/
+def permits (g : Position) (e : Event) : Bool := g.legal.any (·.admits e)
 
 /-- Events one after another: what happened at each and the position at the end, or the first refusal. -/
 def run (g : Position) : List Event → Except Refusal Step
