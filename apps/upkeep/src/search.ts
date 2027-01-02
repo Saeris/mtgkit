@@ -40,6 +40,23 @@ const addresses = v.object({
   })
 });
 
+/** The addresses as something kept or sent has them (the Cache API's copy, the answer of routes/cards/search/addresses.ts), or nothing where that is not what it has. */
+export const addressesOf = (kept: unknown): SearchAddresses | undefined => {
+  const read = v.safeParse(addresses, kept);
+  if (!read.success) {
+    return undefined;
+  }
+  const { more, oracles, ...parts } = read.output.parts;
+  return {
+    cards: read.output.cards,
+    parts: {
+      ...parts,
+      ...(more === undefined ? {} : { more }),
+      ...(oracles === undefined ? {} : { oracles })
+    }
+  };
+};
+
 /** For how long, in seconds, a data centre gives the addresses it last read without reading them again. The page that searches the cards is anyone's to open (pages/cards/index.server.ts), and finding the live generation is two reads of R2: asked of the index at every visit, something that opened the page as often as the Worker's 100,000 requests a day allow would spend 200,000 of the day's 290,322 reads (src/budgets.ts) on it, and leave the decks' pages without their pictures. Kept this long, it is two reads every five minutes in each data centre, however many open it. A generation published meanwhile is found that much later, which costs nothing: the parts of the one before are kept by the index and by the data centre, and are still the cards of at most a day ago. */
 export const ADDRESSES_KEPT = 300;
 
@@ -59,17 +76,9 @@ export const searchAddresses = async (
   const key = new URL("/cards/search/live", at);
   const had = await cache.match(key);
   if (had) {
-    const read = v.safeParse(addresses, await had.json());
-    if (read.success) {
-      const { more, oracles, ...parts } = read.output.parts;
-      return {
-        cards: read.output.cards,
-        parts: {
-          ...parts,
-          ...(more === undefined ? {} : { more }),
-          ...(oracles === undefined ? {} : { oracles })
-        }
-      };
+    const read = addressesOf(await had.json());
+    if (read !== undefined) {
+      return read;
     }
   }
   const live = await cards.search();
