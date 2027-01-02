@@ -1,6 +1,8 @@
-# The rules of deck construction, in Lean
+# The rules of Magic, in Lean
 
 What a legal Magic: The Gathering deck is, stated from the Comprehensive Rules in [Lean 4](https://lean-lang.org), with a checker proved to accept exactly the decks the statements describe, and every statement citing its rule. Its verdicts on 829 decks are a test of [`@mtgkit/formats`](../packages/formats), which has the same rules in TypeScript, written apart from these.
+
+And the start of the game itself: [state-based actions](#state-based-actions), as far as a small state of the game can say them, and [the turn and priority](#the-turn-and-priority) as a state machine, in which nobody has a spell or an ability yet.
 
 Nothing here is published, and nothing in the repository needs Lean: the TypeScript tests read a fixture that is committed. This folder is a Lake project outside the Yarn workspace.
 
@@ -16,22 +18,37 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Deck/Commander.lean`             | Commander and its Brawl option: size, commander, partners, one of each, colour identity, basic land types.                       |
 | `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                   |
 | `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                          |
+| `Magic/Game/State.lean`                 | A game as far as the rules here read one: players, objects in zones, toughness, and what changing zones does to an object.       |
+| `Magic/Game/Actions.lean`               | The state-based actions, each a definition with its rule.                                                                        |
+| `Magic/Game/Check.lean`                 | Performing them as one event, and checking again until none applies. The theorems about that.                                    |
+| `Magic/Game/Situations.lean`            | Positions with a known outcome, run by Lean's kernel in every build.                                                             |
+| `Magic/Game/Json.lean`, `Settle.lean`   | Positions as JSON, and the `settle` executable. Not proved.                                                                      |
+| `Magic/Game/Turn.lean`                  | The turn as a chart: its phases and steps, what the game waits for in each, and which kinds of event answer it, as lists.        |
+| `Magic/Game/Play.lean`                  | The machine: a position, an event, and what comes of it, or why it is refused.                                                   |
+| `Magic/Game/PlayProofs.lean`            | The theorems about the machine.                                                                                                  |
+| `Magic/Game/Games.lean`                 | Short games with a known course, run by Lean's kernel in every build.                                                            |
+| `Magic/Game/PlayJson.lean`, `Play.lean` | Games as JSON, and the `play` executable. Not proved.                                                                            |
 | `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                         |
+| `Cited.lean`                            | The `cited` executable: how many of the rules, by section, this project cites, and which.                                        |
 | `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                |
 | `scripts/fetch-rules.ts`                | Downloads that text to `.rules`, which git ignores.                                                                              |
+| `scripts/parse.ts`                      | Reads the rules out of that text.                                                                                                |
+| `scripts/compare.ts`                    | Says what another edition changes, and which of it this project cites.                                                           |
 | `scripts/rules.ts`                      | Writes `Pinned.lean` from it.                                                                                                    |
 | `scripts/fixture.ts`                    | Writes the decks, asks `verdicts` about them, and writes `packages/formats/src/generated/deck-verdicts.json`.                    |
+| `scripts/programs.ts`                   | Writes `generated`: what the programs answer and what they refuse, a line to an input, and the chart of the turn.                |
 
 ## Building it
 
 With [elan](https://github.com/leanprover/elan), the version in `lean-toolchain` (4.36.0) is fetched by itself. Without it, unpack that release from [Lean's releases](https://github.com/leanprover/lean4/releases/tag/v4.36.0) anywhere and call its `bin/lake` by its path. There are no dependencies: no Mathlib, only what comes with Lean. From this folder:
 
 ```sh
-lake build                 # checks every proof, and builds the executable: about half a minute
+lake build                 # checks every proof, and builds the executables: about a minute
 node scripts/fixture.ts    # rewrites the fixture from Lean's verdicts (after lake build)
+node scripts/programs.ts   # rewrites the samples of each program's answers (after lake build)
 ```
 
-Then, from the root of the repository, `vp test run packages/formats` compares the package with it. Both generated files come out byte for byte the same when nothing has changed, so `git diff` after either command shows what did.
+Then, from the root of the repository, `vp test run packages/formats` compares the package with it. All the generated files come out byte for byte the same when nothing has changed, so `git diff` after either command shows what did.
 
 `verdicts` reads `{ "cards": […], "decks": […] }` on stdin, the shape of the fixture, and answers for each deck with what it breaks:
 
@@ -52,21 +69,37 @@ node scripts/rules.ts          # writes Magic/Rules/Pinned.lean
 lake build
 ```
 
-`fetch-rules.ts` keeps the file only if it is the one pinned. It fails if Wizards no longer gives it, which will happen: an edition does not stay at its address for ever. To move to another edition, take the address of its TXT from the rules page, put that, the file's name and its SHA-256 in `scripts/edition.ts` and above, and run the same three commands.
+`fetch-rules.ts` keeps the file only if it is the one pinned. It fails if Wizards no longer gives it, which will happen: an edition does not stay at its address for ever. To move to another edition, take the address of its TXT from the rules page and see first what it changes:
+
+```sh
+node scripts/fetch-rules.ts "https://media.wizards.com/…/MagicCompRules ….txt"   # also to .rules, and says its SHA-256
+node scripts/compare.ts ".rules/MagicCompRules ….txt"                             # after lake build
+```
+
+`compare.ts` lists the numbers of the rules that are added, gone, or have different words, and under each list those that this project cites, which are the ones to read again. It prints no rule's words. One new section moves all that come after it, so most of a long list can be rules that only have another number: for a rule cited here it gives the number its words have in the other edition, when they are there unchanged. Then put the address, the file's name and its SHA-256 in `scripts/edition.ts` and above, and run the three commands.
 
 - A rule cited that is gone stops the build where it is cited: `the edition pinned has no rule 903.5b`. Lake reports the modules it can reach, so mending one can show the next.
-- A rule that is still there and says something else does **not** stop the build, and neither does a number that now belongs to another rule. Its hash changes, one rule to a line, so `git diff Magic/Rules/Pinned.lean` lists those to read again. Compare it with the rules this project cites (`git grep -n cites`).
-- `rules.ts` refuses a file whose numbers have a gap, since a gap is a line it did not read.
+- A rule that is still there and says something else does **not** stop the build, and neither does a number that now belongs to another rule. That is what `compare.ts` is for.
+- `parse.ts` refuses a file whose numbers have a gap, since a gap is a line it did not read.
 
 ### How a citation is checked
 
-A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is a value, `cr!"903.5a"`, whose type holds the proof that the edition has the rule. Both are refused on the spot when it does not, and `citations_exist` in `Audit.lean` is the theorem over every `cites` in the project: 95 of them today, to 42 rules.
+A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is a value, `cr!"903.5a"`, whose type holds the proof that the edition has the rule. Both are refused on the spot when it does not, and `citations_exist` in `Audit.lean` is the theorem over every `cites` in the project. `cited` prints that same list by section, out of how many rules each has:
 
-The proofs are by `decide +kernel`, in which Lean's kernel looks each number up, going to the section first and then to the rule. Measured on one desktop: 0.6 seconds for today's 95, and 50 seconds for a list of every rule of the edition, about 16 ms a rule. So it is linear, and comfortable into the hundreds of citations; one that cites thousands would want another way, such as sorting its citations and walking both lists at once, which has not been tried. Plain `decide` is the same check after a second one by the elaborator. `native_decide` was not needed, and was not used because it would have the theorem rest on Lean's compiler as well as its kernel, through an axiom of its own.
+```sh
+.lake/build/bin/cited
+# 134 of the 3183 rules effective 2026-11-06
+# 100: 3 of 19: 100.2a 100.4a 100.5
+# …
+```
+
+A rule on it has a definition here that says something the rule says, and not always all of it; what is left out is below.
+
+The proofs are by `decide +kernel`, in which Lean's kernel looks each number up, going to the section first and then to the rule. Measured on one desktop: 0.6 seconds for 95 citations, and 50 seconds for a list of every rule of the edition, about 16 ms a rule. So it is linear, and comfortable into the hundreds of citations; one that cites thousands would want another way, such as sorting its citations and walking both lists at once, which has not been tried. Plain `decide` is the same check after a second one by the elaborator. `native_decide` was not needed, and was not used because it would have the theorem rest on Lean's compiler as well as its kernel, through an axiom of its own.
 
 ## In CI
 
-`.github/workflows/lean.yml` builds this on its own, apart from the rest of CI, when a pull request or a push to `main` changes `lean/`, `packages/formats/src/generated/` or the workflow. It writes the index of the rules and the fixture again, and fails if either differs from what is committed. When Wizards no longer gives the pinned edition, it warns that the index was not compared, and goes on.
+`.github/workflows/lean.yml` builds this on its own, apart from the rest of CI, when a pull request or a push to `main` changes `lean/`, `packages/formats/src/generated/` or the workflow. It writes the index of the rules, the fixture and the samples again, and fails if any differs from what is committed. When Wizards no longer gives the pinned edition, it warns that the index was not compared, and goes on.
 
 **Do not add it to the required checks of `main`'s ruleset.** A job that runs for some paths only never reports on a pull request that changes none of them, and a required check that never reports blocks the merge.
 
@@ -80,6 +113,8 @@ For every deck, and not only those tested:
 - `legalConstructed_basicLand`: adding a basic land to a legal constructed deck leaves it legal (100.2a, 100.5).
 - `commander_ignores_sideboard`: what a list keeps in a sideboard changes nothing in Commander (903.5f).
 - `citations_exist`: above.
+
+What is proved of state-based actions is [with them](#what-is-proved-of-them), and of the turn [with it](#what-is-proved-of-the-machine).
 
 There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lean print them and fails the build if the answer ever differs from this:
 
@@ -95,6 +130,31 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.singleton_literal' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.legalConstructed_basicLand' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.commander_ignores_sideboard' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.mem_applicable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.questions_eq_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.perform_congr' depends on axioms: [propext, Quot.sound]
+'Magic.Game.size_perform_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settle_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settle_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_length' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_stable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_legends' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.legal_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.step_wellPosed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.begin_wellPosed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.step_settled' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.advance_everyone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.run_passes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.legal_progress' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.answered_once' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.over_iff' depends on axioms: [propext, Quot.sound]
+'Magic.Game.Position.step_order' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Phase.next_order' depends on axioms: [propext]
+'Magic.Game.Position.Follows.successors' depends on axioms: [propext]
+'Magic.Game.Position.control_mem' depends on axioms: [propext]
+'Magic.Game.Position.offers_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 **What is not proved, and cannot be, is that the statements say what the English says.** That is a reading, and the readings that could have gone another way are listed below. Nor is `Oracle.lean` proved, which turns Scryfall's type lines and text into the cards the theorems speak of: it is only tested, by the fixture.
@@ -121,7 +181,7 @@ Two more were found by this and have been corrected in the package: it counted a
 
 One thing the package says it is unsure of, the rules confirm: a Standard Brawl deck is exactly sixty cards (903.12d).
 
-## Readings
+## Readings of deck construction
 
 Where the rules, or how they meet a decklist, could be read another way, this is what was chosen.
 
@@ -135,7 +195,7 @@ Where the rules, or how they meet a decklist, could be read another way, this is
 - **A companion** in constructed play is counted among the fifteen of the sideboard. The rules say only that it is outside the game, as a sideboard is (400.11a); that it comes from the sideboard is the tournament rules'.
 - **A sideboard listed beside a Commander deck** is ignored and is not a fault, since 903.5f says only that the games do not use one.
 
-## What is left out
+## What is left out of deck construction
 
 - **The card pool.** Which cards a format takes, bans or restricts is not a rule of construction. That leaves out a restricted card's limit of one.
 - **A companion's condition** (702.139a), and a companion beside a Commander or Brawl deck. `verdicts` refuses such a deck and does not judge it by half.
@@ -145,8 +205,155 @@ Where the rules, or how they meet a decklist, could be read another way, this is
 - **The two names of a split card** (709.4a) are kept as the one name Scryfall gives it.
 - **Silver-bordered and acorn cards**, which the rules do not cover (100.7), such as Once More with Feeling, which says a deck can have only one.
 
+## State-based actions
+
+`Magic/Game` has a state of the game, the state-based actions that state can express, and the loop of 704.3: all that apply are performed as one event, and then there is another check, until one finds nothing. `settle` runs it on positions from stdin:
+
+```sh
+echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
+  "players": [{ "id": 1 }, { "id": 2 }],
+  "objects": [
+    { "id": 1, "name": "Captain", "owner": 1, "types": ["creature"], "toughness": 2, "damage": 2,
+      "boosts": [{ "toughness": 1, "reach": "yourOthers" }] },
+    { "id": 2, "name": "Bear", "owner": 1, "types": ["creature"], "toughness": 2, "damage": 2 }
+  ] } }] }' | .lake/build/bin/settle
+# {"edition":"2026-11-06","results":[{"name":"a captain dies",
+#   "rounds":[[{"does":"destroy","object":1,"rule":"704.5g"}],[{"does":"destroy","object":2,"rule":"704.5g"}]],
+#   "state":{"next":5,"objects":[…],"players":[…]}}]}
+```
+
+The fields are those of `Magic/Game/State.lean`, and one left out has the value it has there. The state that comes out can go in again. A field it does not know, or a position that could not be, is an error.
+
+**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first. One continuous effect is in it, the static ability that adds to the toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. Power is left out, since no state-based action reads it.
+
+**Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` stops at that round and answers with the question, whose choice it is and among which objects, the rounds before it, and the state it is asked in.
+
+### What is proved of them
+
+For every state and all choices of this model, with no other condition but the one the last names:
+
+- `mem_applicable`: the actions a check finds are exactly those that apply.
+- `size_perform_lt`, `settles_length`: it ends. Every round makes `State.size` smaller, a number that counts the players still in the game, the objects, and what can be taken from each, and there are no more rounds than that. This is a fact about the actions modelled and the lack of anything that answers them: the whole game has effects that replace an action or forbid it, and for them this would have to be proved again.
+- `settle_sound`, `settle_complete`: the program ends in a state exactly when the statement of 704.3 (`Settles`) does, and in the same one. Otherwise it asks for a choice.
+- `settles_unique`, `perform_congr`: the state and the choices determine the state at the end. The order in which the actions of a round are listed makes no difference.
+- `settles_stable`, `settles_legends`: when it stops, nothing applies to what is left, and unless the game is over no player controls two legendary permanents of one name.
+- `settles_identity`: if the identities in the state are all different and below `next`, they are at the end too, and an object that is in another zone afterwards has an identity that none had before (400.7).
+
+`Situations.lean` has what would otherwise be tests, as examples that Lean's kernel checks. The JSON is only run: `generated/settle.jsonl` has what `settle` answers to a few positions and what it refuses, and the workflow fails when that changes and the file does not. It is a sample of the format too.
+
+### Which are modelled
+
+| Rule      | What it is about                                             | Modelled                                                                                                                  |
+| --------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| 704.5a    | No life                                                      | Yes                                                                                                                       |
+| 704.5b    | Drawing from an empty library                                | Yes                                                                                                                       |
+| 704.5c    | Ten poison counters                                          | Yes                                                                                                                       |
+| 704.5d    | Tokens off the battlefield                                   | Yes                                                                                                                       |
+| 704.5e    | Copies of spells and cards out of their zones                | Yes                                                                                                                       |
+| 704.5f    | Toughness 0 or less                                          | Yes                                                                                                                       |
+| 704.5g    | Lethal damage                                                | Yes, but for regeneration, which is a replacement effect                                                                  |
+| 704.5h    | Damage from deathtouch                                       | Yes, but for regeneration                                                                                                 |
+| 704.5i    | No loyalty                                                   | Yes                                                                                                                       |
+| 704.5j    | The legend rule                                              | Yes. The choice is given                                                                                                  |
+| 704.5k    | The world rule                                               | No: it needs how long each permanent has been a world one                                                                 |
+| 704.5m    | Auras attached to nothing, or to what they cannot enchant    | Yes, by card type, permanent or player. Not protection, or an enchant ability that asks for more ("creature you control") |
+| 704.5n    | Equipment and Fortifications attached to what they cannot be | Yes, by card type. Not protection, or an ability that limits what can be equipped                                         |
+| 704.5p    | Battles, creatures and others that cannot be attached        | Yes                                                                                                                       |
+| 704.5q    | +1/+1 and -1/-1 counters                                     | Yes                                                                                                                       |
+| 704.5r    | A limit on counters                                          | No: it needs the abilities that set one                                                                                   |
+| 704.5s    | Sagas at their last chapter                                  | No: it needs chapter abilities, and which are on the stack                                                                |
+| 704.5t    | Finished dungeons                                            | No: there are no dungeons, or abilities on the stack                                                                      |
+| 704.5u    | Space sculptor                                               | No: there are no sectors                                                                                                  |
+| 704.5v    | Sieges with no defense                                       | No: it needs which abilities are on the stack                                                                             |
+| 704.5w    | Other battles with no defense                                | No: it could be said, but waits for the rest of what a battle is                                                          |
+| 704.5x, y | Battles without a proper protector                           | No: there are no protectors, and no combat                                                                                |
+| 704.5z    | Two Roles of one player                                      | No: it needs timestamps                                                                                                   |
+| 704.5aa   | Starting engines                                             | No: there is no speed                                                                                                     |
+| 704.6a, b | Life and poison of a team                                    | No: there are no teams                                                                                                    |
+| 704.6c    | Combat damage from one commander                             | No: it follows a card through its zones, and an object here does not say which card it is                                 |
+| 704.6d    | Returning a commander to the command zone                    | No: the same, and a choice                                                                                                |
+| 704.6e    | Schemes                                                      | No: there is no scheme deck, and no abilities on the stack                                                                |
+| 704.6f    | Phenomena                                                    | No: there is no planar deck, and no abilities on the stack                                                                |
+
+Of 704.3 itself, putting triggered abilities on the stack between checks is left out. Who gets priority after them is [below](#the-turn-and-priority).
+
+### Readings of state-based actions
+
+- **Players who lose leave at once** (104.5, 800.4a), after the round in which they lose and before the next check. What they own leaves with them, and what else they control is exiled. An effect that gave them control would end instead, but there is none in the state: a permanent that is not its controller's own is taken to have come onto the battlefield that way.
+- **When the game is over** (104.2a, 104.4a) there are no more checks, so whatever else would have died does not. It is over when a player has lost and no more than one is left.
+- **Indestructible** (702.12b) means that 704.5g and 704.5h do not apply, and not that they apply and do nothing. If they did, the check would be repeated for ever.
+- **An Equipment whose creature has left** is unattached by 704.5n at the next check, which is what 301.5c says. 701.3d can be read to say that it is unattached when the creature leaves; then the state at the end is the same and there can be a round less.
+- **An Aura that is a creature** is unattached by 704.5p and put into the graveyard by the next check, in the order 303.4d gives, and not by 704.5m in the first.
+- **One object under several rules** has all of them in the round. If any puts it into the graveyard, that is where it goes, and what the others would have done to it is lost.
+- **The order of a graveyard** is not kept, so its owner's choice of one (404.3) is not asked for.
+
+## The turn and priority
+
+`Position.step` takes a position and an event and is total: it performs the event, with everything the rules then have happen without anyone deciding, up to the next decision; or it refuses, says why, and changes nothing. `play` runs it on games from stdin:
+
+```sh
+echo '{ "games": [{ "name": "an empty library", "active": 1, "turn": 2, "phase": { "beginning": "upkeep" },
+  "state": { "players": [{ "id": 1 }, { "id": 2 }], "objects": [] },
+  "events": [{ "player": 1, "does": "pass" }, { "player": 1, "does": "pass" }, { "player": 2, "does": "pass" }]
+}] }' | .lake/build/bin/play
+# {"edition":"2026-11-06","results":[{"name":"an empty library","begins":{…},"events":[
+#   {"event":{"does":"pass","player":1},"did":[],"stands":{"waits":"priority","player":2,"legal":[…],…}},
+#   {"event":{"does":"pass","player":1},"refused":"notPriority"},
+#   {"event":{"does":"pass","player":2},"stands":{"waits":"nothing",…},"did":[
+#     {"does":"begin","phase":{"beginning":"draw"},"rule":"501.1",…},{"does":"draw","object":null,"rule":"504.1",…},
+#     {"does":"perform","rule":"704.3","round":[{"does":"lose","player":1,"rule":"704.5b"}]}]}],"state":{…}}]}
+```
+
+`turn` is 1 and `phase` the untap step where they are left out. `legal` lists every event that would be performed.
+
+### The chart
+
+What is finite is data, in `Turn.lean`, so that a machine in another language can be held against the same lists. The phases have their steps inside them, and in each the game waits for one of three things:
+
+| It waits for | Where                                                                                              | Events it takes      |
+| ------------ | -------------------------------------------------------------------------------------------------- | -------------------- |
+| `priority`   | Every phase and step but the untap step and those that are skipped: in the cleanup step, by 514.3a | `pass`, `concede`    |
+| `keep`       | The same: the legend rule needs a choice before the player would receive priority                  | `keep`, `concede`    |
+| `discard`    | The cleanup step, with more than seven cards in hand                                               | `discard`, `concede` |
+| `nothing`    | The game is over                                                                                   | none                 |
+
+That is 20 control states. `controls` lists them, `Mode.offers` the kinds of event each takes, and `Phase.successors` what can begin after each phase or step. `play chart` prints the three, a line to a phase or step, and `generated/chart.jsonl` is what it prints. The chart does not say who may do it or with what: that depends on the state, and `Position.legal` is the list of it. An event is refused as `over`, `notPlaying`, `notPriority`, `notAsked` or `notOffered`.
+
+### What is proved of the machine
+
+`begin_wellPosed` and `step_wellPosed`: a game begun from a sound state (`State.Ready`: there are players, no identity is used twice, nothing is on the stack) at any phase or step that is not skipped is over at once or comes only to positions that are `WellPosed`, whatever events are performed. Of every such position, except where it says otherwise:
+
+- `legal_iff`: an event is in `legal` exactly when `step` performs it. This is so of every position at all.
+- `legal_progress`: it never sticks. Until the game is over there is a legal event that is not a concession. `answered_once` adds that a legend rule choice that is made is not asked for again, and that no new one comes of it, while the state is the same.
+- `over_iff`: the machine is over exactly when the game is.
+- `step_settled`: where an event leaves a player with priority, no state-based action applies, **except** when the event was the concession of a player who did not have priority. This is how the rules are and not a gap in the proof: a check is made when a player would receive priority (117.5), and here one goes on having it. What left with the player who conceded may have been what kept a creature alive, and `Games.lean` has that game.
+- `advance_everyone`, `run_passes`: after a phase or step begins, those who have priority or are to receive it are all the players in the game, each once. When they pass one after another, from a state in which no state-based action applies, every pass is performed and the next phase or step begins.
+- `next_order`, `step_order`: what comes next in a turn is later in the order of the rules and all between is skipped; and whatever an event does, the phases and steps that begin come one right after another in that order, a cleanup step being followed by another one or by the next turn's untap step.
+- `control_mem`, `offers_iff`, `Follows.successors`: the chart is true of the machine. Every position is in a listed control state, the kinds of event listed for it are exactly the kinds that are legal, and what follows a phase or step is listed after it.
+
+What is not proved: that a game ends, which it should, since every turn draws a card and nothing puts one back; that `legal` lists an event once; and that every listed control state is reached, though `Games.lean` and the samples reach each kind. `Games.lean` has short games that Lean's kernel runs in every build. The JSON is only run, and `generated/play.jsonl` has samples and refusals, kept as those of `settle` are.
+
+### What is left out, and what happens instead
+
+- **Spells, abilities, lands and the stack.** Nobody can cast, activate or play anything and nothing triggers, so the stack is always empty, and when all have passed the phase or step ends (500.2) and nothing ever resolves. There is no stack in the machine, and `play` refuses a position with an object on it.
+- **Attacking.** No creature can be declared as an attacker, so the declare attackers step has priority and nothing else, and the declare blockers and combat damage steps are always skipped (508.8).
+- **Other turn-based actions**: phasing, day and night, Sagas' lore counters, scheme and attraction rolls, mana emptying. There is nothing in the state for them to act on.
+- **Effects that change a turn**: extra or skipped turns, phases and steps, permanents that do not untap, effects that last until the end of the turn, and a maximum hand size other than seven.
+- **Before the game**: who begins, opening hands and mulligans. A game begins with the position it is given.
+- **Teams**, and concessions or losses that an effect forbids.
+
+### Readings of the turn
+
+- **Passing in succession when a player leaves.** 117.4 asks that all players pass in succession and does not say what becomes of passes made before someone left. Here they no longer count: everyone still in the game has to pass again.
+- **A concession is not a check.** The player leaves at once (104.3a, 800.4a). If they had priority, the next player would receive it, and there is a check first. If not, there is none until someone would.
+- **The turn of a player who has left** goes on without them (800.4j): the next player in turn order receives priority where they would have. Nobody draws, and nobody discards.
+- **Several players asked at once.** The active player's choice is asked first and then the others' in turn order (101.4). A player with two pairs of legends is asked about one and then the other. All are performed as one round after the last answer.
+- **Discards** are given a card at a time and performed together when there are enough. Nothing can be taken back.
+- **The draw step that is skipped** (103.8a) is that of turn 1 of a game that two players began.
+- **"Any state-based actions"** in the cleanup step (514.3a) is asked after damage has worn off, and a legend rule that waits for a choice counts.
+
 ## Whose the rules and the cards are
 
-The Comprehensive Rules are property of Wizards of the Coast. Their text is fetched from Wizards for development and is never redistributed by this project: `.rules` is ignored by git, and what is committed is rule numbers, hashes, and statements written for this project. The fixture's card facts and card text come from [Scryfall](https://scryfall.com), which the file says itself.
+The Comprehensive Rules are property of Wizards of the Coast. Their text is fetched from Wizards for development and is never redistributed by this project: `.rules` is ignored by git, and what is committed is rule numbers, hashes, and statements written for this project. The names in `Situations.lean` are not of cards. The fixture's card facts and card text come from [Scryfall](https://scryfall.com), which the file says itself.
 
 mtgkit is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Nor is it affiliated with Scryfall.

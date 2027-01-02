@@ -1,6 +1,6 @@
 name: Lean
 
-# Checks the Lean project in lean/, apart from CI because nothing else in the repository needs Lean: that every proof still holds and every rule cited exists (`lake build`), and that what is generated from it is what is committed, the index of the rules and the decks packages/formats is tested with. It runs only when one of those changes. That is why it must not be a required check of main's ruleset: a pull request it does not run for would wait for it for ever.
+# Checks the Lean project in lean/, apart from CI because nothing else in the repository needs Lean: that every proof still holds and every rule cited exists (`lake build`), and that what is generated from it is what is committed, the index of the rules, the decks packages/formats is tested with, and samples of what each program answers. It runs only when one of those changes. That is why it must not be a required check of main's ruleset: a pull request it does not run for would wait for it for ever.
 
 on:
   push:
@@ -86,6 +86,9 @@ jobs:
 
       - name: Write the decks and Lean's verdicts again
         run: node lean/scripts/fixture.ts
+
+      - name: Write what the programs answer and refuse again
+        run: node lean/scripts/programs.ts
 
       - name: Check that what was written is what is committed
         run: git diff --exit-code
