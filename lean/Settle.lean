@@ -3,7 +3,7 @@ import Magic.Game.Json
 /-!
 # `settle`: what state-based actions do to a position
 
-Reads `{ "situations": […] }` on stdin and writes `{ "edition": …, "results": […] }` on stdout, a result to a situation and in the same order: the rounds, each with what was performed and the rule it follows, and the state they end in; or the choice that is needed and was not given. Anything it cannot read stops it with an error, and nothing is settled.
+Reads `{ "situations": […] }` on stdin and writes `{ "edition": …, "results": […] }` on stdout, a result to a situation and in the same order: the rounds, each with what was performed and the rule it follows, and the state they end in; or, where a choice is needed and was not given, the question, with the rounds before it and the state it is asked in. Anything it cannot read stops it with an error, and nothing is settled.
 -/
 
 open Lean Magic Game

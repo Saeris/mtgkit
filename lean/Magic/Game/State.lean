@@ -13,18 +13,11 @@ structure Player where
   life : Int := 20
   /-- How many poison counters. -/
   poison : Nat := 0
-  /-- How many cards are in the library. They are counted and are not among the objects, since nothing here looks at one. -/
-  library : Nat := 0
   /-- Whether the player tried to draw from an empty library since state-based actions were last checked. -/
   drewFromEmpty : Bool := false
   /-- Whether the player has lost, and so has left the game. -/
   lost : Bool := false
   deriving DecidableEq, Repr
-
-/-- The player draws a card, or tries to. -/
-@[cites "121.4"]
-def Player.draw (p : Player) : Player :=
-  if p.library = 0 then { p with drewFromEmpty := true } else { p with library := p.library - 1 }
 
 @[cites "400.1"]
 inductive Zone where
@@ -90,6 +83,7 @@ structure Object where
   /-- Who controls it on the battlefield or the stack, and its owner elsewhere. No effect that changes control is in the state: a permanent that is not its owner's came onto the battlefield that way. -/
   controller : Nat := owner
   zone : Zone := .battlefield
+  tapped : Bool := false
   supertypes : List Supertype := []
   types : List CardType := []
   subtypes : List String := []
@@ -113,7 +107,9 @@ structure Object where
   deriving DecidableEq, Repr
 
 structure State where
+  /-- The players in turn order, those who have lost among them: where they sat is still who comes after whom. -/
   players : List Player
+  /-- The cards of a library are in its order, the top one first. No other order here means anything. -/
   objects : List Object
   /-- The identity the next new object takes. Every one in use is smaller. -/
   next : Nat
@@ -139,6 +135,27 @@ def State.permanents (s : State) : List Object := s.objects.filter fun o => o.zo
 def Object.is (o : Object) (type : CardType) : Bool := o.types.contains type
 
 def Object.isLegendary (o : Object) : Bool := o.supertypes.contains .legendary
+
+/-- A player's library, the top card first. -/
+@[cites "401.2"]
+def State.library (s : State) (player : Nat) : List Object :=
+  s.objects.filter fun o => o.zone = .library ∧ o.owner = player
+
+@[cites "402.1"]
+def State.hand (s : State) (player : Nat) : List Object :=
+  s.objects.filter fun o => o.zone = .hand ∧ o.owner = player
+
+/-- The players still in the game in turn order, from `player` on, and from the next one on if `player` has left it. -/
+@[cites "101.4" "800.4j"]
+def State.turnOrder (s : State) (player : Nat) : List Nat :=
+  ((s.players.dropWhile (·.id ≠ player) ++ s.players.takeWhile (·.id ≠ player)).filter
+    fun p => !p.lost).map Player.id
+
+/-- It is every player still in the game, each as often as they are in it. -/
+theorem State.turnOrder_perm (s : State) (player : Nat) :
+    (s.turnOrder player).Perm (s.playing.map Player.id) := by
+  refine ((List.perm_append_comm.trans ?_).filter _).map _
+  rw [List.takeWhile_append_dropWhile]
 
 /-! ## Toughness -/
 
@@ -257,6 +274,22 @@ theorem place_distinct (fate : Object → Fate) (next : Nat) (objects : List Obj
       · have := fresh' q hq; omega
       · omega
 
+/-- One identity is one object. -/
+theorem State.Sound.same {s : State} (h : s.Sound) {a b : Object} (ha : a ∈ s.objects)
+    (hb : b ∈ s.objects) (id : a.id = b.id) : a = b := by
+  have distinct := h.distinct
+  generalize s.objects = objects at *
+  clear h
+  induction objects with
+  | nil => cases ha
+  | cons o rest ih =>
+    simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at distinct
+    rcases List.mem_cons.mp ha with first | inA <;> rcases List.mem_cons.mp hb with second | inB
+    · exact first.trans second.symm
+    · exact absurd (id.symm.trans (congrArg Object.id first)) (distinct.1 b inB)
+    · exact absurd (id.trans (congrArg Object.id second)) (distinct.1 a inA)
+    · exact ih inA inB distinct.2
+
 /-- No event brings two objects to one identity, or uses up the one kept for the next. -/
 theorem State.Sound.place {s : State} (h : s.Sound) (fate : Object → Fate) :
     (s.place fate).Sound where
@@ -267,5 +300,76 @@ theorem State.Sound.place {s : State} (h : s.Sound) (fate : Object → Fate) :
     · have := h.fresh q hq
       simp only [State.place]; omega
     · exact h'.2
+
+/-- What is true of every object, and stays true of each in an event whatever its fate, is true of every object after it. -/
+theorem place_all {P : Object → Prop} (fate : Object → Fate) (next : Nat) (objects : List Object)
+    (h : ∀ o ∈ objects, match fate o with
+      | .gone => True
+      | .stays change => P { change o with id := o.id, zone := o.zone }
+      | .moves zone => ∀ id, P (o.moved id zone)) :
+    ∀ o ∈ (place fate next objects).1, P o := by
+  induction objects generalizing next with
+  | nil => simp [place]
+  | cons o rest ih =>
+    have here := h o List.mem_cons_self
+    have rest := fun next => ih next fun q hq => h q (List.mem_cons_of_mem _ hq)
+    rw [place]
+    split <;> rename_i same <;> simp only [same] at here
+    · exact rest next
+    · intro q hq
+      rcases List.mem_cons.mp hq with rfl | hq
+      · exact here
+      · exact rest next q hq
+    · intro q hq
+      rcases List.mem_cons.mp hq with rfl | hq
+      · exact here next
+      · exact rest (next + 1) q hq
+
+/-- An event that leaves alone every object of some kind, and makes none of it, leaves those objects as they were. -/
+theorem place_filter {kind : Object → Bool} (fate : Object → Fate) (next : Nat)
+    (objects : List Object)
+    (h : ∀ o ∈ objects, match fate o with
+      | .gone => kind o = false
+      | .stays change => change = id
+      | .moves zone => kind o = false ∧ ∀ id, kind (o.moved id zone) = false) :
+    (place fate next objects).1.filter kind = objects.filter kind := by
+  induction objects generalizing next with
+  | nil => simp [place]
+  | cons o rest ih =>
+    have here := h o List.mem_cons_self
+    have rest := fun next => ih next fun q hq => h q (List.mem_cons_of_mem _ hq)
+    rw [place]
+    split <;> rename_i same <;> simp only [same] at here <;>
+      simp only [List.filter_cons, rest, here, id, Bool.false_eq_true, ite_false]
+
+/-- Every object with its fate the same object where it was, changed by `change`. -/
+def State.change (s : State) (change : Object → Object) : State := s.place fun _ => .stays change
+
+/-! ## What a turn does to objects -/
+
+/-- The player draws a card: the top one of their library is another object in their hand. With no card there, it is noted that they tried. -/
+@[cites "121.1" "121.4" "400.7"]
+def State.draw (s : State) (player : Nat) : State :=
+  match s.library player with
+  | [] =>
+    let note (p : Player) := if p.id = player then { p with drewFromEmpty := true } else p
+    { s with players := s.players.map note }
+  | top :: _ => s.place fun o => if o.id = top.id then .moves .hand else .stays id
+
+/-- Cards of a hand are put into the graveyard, all at once. -/
+@[cites "701.9a" "400.7"]
+def State.discard (s : State) (cards : List Nat) : State :=
+  s.place fun o => if o.id ∈ cards then .moves .graveyard else .stays id
+
+/-- Every permanent the player controls untaps. -/
+@[cites "502.3"]
+def State.untap (s : State) (player : Nat) : State :=
+  s.change fun o =>
+    { o with tapped := o.tapped && !(o.zone = .battlefield && o.controller = player) }
+
+/-- All damage is removed from permanents. -/
+@[cites "514.2"]
+def State.heal (s : State) : State :=
+  s.change fun o => { o with damage := if o.zone = .battlefield then 0 else o.damage }
 
 end Magic.Game

@@ -55,13 +55,14 @@ def State.oneKept (c : Choices) (s : State) (o : Object) : Bool :=
 def Answered (c : Choices) (s : State) : Prop :=
   s.over = true ∨ ∀ o ∈ s.objects, s.Rivalled o → s.oneKept c o
 
-def ask (c : Choices) (s : State) : Option Question :=
-  if s.over then none else
-    (s.objects.find? fun o => s.Rivalled o && !s.oneKept c o).map fun o =>
+/-- The choices this check needs and has not been given. Each is there once for every permanent it is about. -/
+def questions (c : Choices) (s : State) : List Question :=
+  if s.over then [] else
+    (s.objects.filter fun o => s.Rivalled o && !s.oneKept c o).map fun o =>
       ⟨o.controller, o.name, (s.namesakes o).map Object.id⟩
 
-theorem ask_eq_none {c : Choices} {s : State} : ask c s = none ↔ Answered c s := by
-  unfold ask Answered
+theorem questions_eq_nil {c : Choices} {s : State} : questions c s = [] ↔ Answered c s := by
+  unfold questions Answered
   split <;> simp_all
 
 /-! ## One event -/
@@ -311,6 +312,12 @@ theorem size_perform_lt {c : Choices} {s : State} {p : Performed} {acts : List A
 /-- The rounds of a check that is repeated until it finds nothing: what each performed, and the state at the end. -/
 abbrev Outcome := List (List Performed) × State
 
+/-- Where a check stops for a choice it was not given: the rounds before that, the state they led to, and what it asks. -/
+structure Pending where
+  rounds : List (List Performed)
+  state : State
+  question : Question
+
 private theorem size_round_lt {c : Choices} {s : State} (some : applicable c s ≠ []) :
     (s.perform ((applicable c s).map (·.action))).size < s.size := by
   obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ some
@@ -318,25 +325,25 @@ private theorem size_round_lt {c : Choices} {s : State} (some : applicable c s �
 
 /-- `settle`, with a bound on its rounds and the proof that the bound is enough: where it is 0, nothing is left that could apply. -/
 def settleWithin (c : Choices) :
-    (bound : Nat) → (s : State) → s.size ≤ bound → Except Question Outcome
+    (bound : Nat) → (s : State) → s.size ≤ bound → Except Pending Outcome
   | 0, s, _ =>
-    match ask c s with
-    | some question => .error question
-    | none => .ok ([], s.checked)
+    match questions c s with
+    | question :: _ => .error ⟨[], s, question⟩
+    | [] => .ok ([], s.checked)
   | bound + 1, s, enough =>
-    match ask c s with
-    | some question => .error question
-    | none =>
+    match questions c s with
+    | question :: _ => .error ⟨[], s, question⟩
+    | [] =>
       if stop : applicable c s = [] then .ok ([], s.checked)
       else
         match settleWithin c bound (s.perform ((applicable c s).map (·.action)))
           (by have := size_round_lt stop; omega) with
-        | .error question => .error question
+        | .error p => .error { p with rounds := applicable c s :: p.rounds }
         | .ok (later, last) => .ok (applicable c s :: later, last)
 
-/-- Checks for state-based actions and performs them, until a check finds none. It answers with the rounds and the state they end in, or with the first choice it needs and was not given. -/
+/-- Checks for state-based actions and performs them, until a check finds none. It answers with the rounds and the state they end in, or stops before the first round that needs a choice it was not given. -/
 @[cites "704.3"]
-def settle (c : Choices) (s : State) : Except Question Outcome :=
+def settle (c : Choices) (s : State) : Except Pending Outcome :=
   settleWithin c s.size s (Nat.le_refl _)
 
 /-! ## The loop, as the rule states it -/
@@ -351,40 +358,40 @@ inductive Settles (c : Choices) : State → List (List Performed) → State → 
     (rest : Settles c (s.perform (acts.map (·.action))) rounds s') :
     Settles c s (acts :: rounds) s'
 
-private theorem settles_done {c : Choices} {s : State} (answered : ask c s = none)
+private theorem settles_done {c : Choices} {s : State} (answered : questions c s = [])
     (stop : applicable c s = []) : Settles c s [] s.checked :=
-  .done (ask_eq_none.mp answered) fun p hp => by simpa [stop] using mem_applicable.mpr hp
+  .done (questions_eq_nil.mp answered) fun p hp => by simpa [stop] using mem_applicable.mpr hp
 
 /-- `settleWithin` answers with an outcome the rule allows, or else the rule has no outcome: it waits for a choice. -/
 private theorem settleWithin_spec (c : Choices) (bound : Nat) (s : State) (enough : s.size ≤ bound) :
     match settleWithin c bound s enough with
     | .ok out => Settles c s out.1 out.2
     | .error _ => ∀ rounds s', ¬ Settles c s rounds s' := by
-  have asks {s question} (asked : ask c s = some question) (rounds s') :
+  have asks {s question rest} (asked : questions c s = question :: rest) (rounds s') :
       ¬ Settles c s rounds s' := by
     intro h
     cases h with
-    | done answered | again answered => simp [ask_eq_none.mpr answered] at asked
+    | done answered | again answered => simp [questions_eq_nil.mpr answered] at asked
   induction bound generalizing s with
   | zero =>
     unfold settleWithin
-    cases asked : ask c s with
-    | some question => exact asks asked
-    | none =>
+    cases asked : questions c s with
+    | cons question rest => exact asks asked
+    | nil =>
       refine settles_done asked (Classical.byContradiction fun some => ?_)
       have := size_round_lt some; omega
   | succ bound ih =>
     unfold settleWithin
-    cases asked : ask c s with
-    | some question => exact asks asked
-    | none =>
+    cases asked : questions c s with
+    | cons question rest => exact asks asked
+    | nil =>
       by_cases stop : applicable c s = []
       · simpa [stop] using settles_done asked stop
       · have next := ih (s.perform ((applicable c s).map (·.action)))
           (by have := size_round_lt stop; omega)
         simp only [stop, dite_false]
         split at next <;> rename_i same <;> simp only [same]
-        · exact .again (ask_eq_none.mp asked) stop (fun _ => mem_applicable) next
+        · exact .again (questions_eq_nil.mp asked) stop (fun _ => mem_applicable) next
         · intro rounds s' h
           cases h with
           | done _ nothing =>
@@ -429,6 +436,38 @@ theorem settle_complete {c : Choices} {s s' : State} {rounds : List (List Perfor
     rw [← settle, settled] at this
     exact absurd h (this _ _)
 
+/-- What a check leaves as it was is so wherever it stops: at the end, or at a choice it was not given, which is then one that state needs. -/
+theorem settle_invariant {P : State → Prop} {c : Choices}
+    (perform : ∀ s acts, P s → P (s.perform acts)) (checked : ∀ s, P s → P s.checked)
+    {s : State} (h : P s) :
+    match settle c s with
+    | .ok out => P out.2
+    | .error p => P p.state ∧ p.question ∈ questions c p.state := by
+  suffices ∀ bound s enough, P s → match settleWithin c bound s enough with
+      | .ok out => P out.2
+      | .error p => P p.state ∧ p.question ∈ questions c p.state from this _ s _ h
+  clear h s
+  intro bound
+  induction bound with
+  | zero =>
+    intro s _ h
+    unfold settleWithin
+    cases asked : questions c s with
+    | cons question rest => exact ⟨h, by simp [asked]⟩
+    | nil => exact checked s h
+  | succ bound ih =>
+    intro s _ h
+    unfold settleWithin
+    cases asked : questions c s with
+    | cons question rest => exact ⟨h, by simp [asked]⟩
+    | nil =>
+      by_cases stop : applicable c s = []
+      · simpa [stop] using checked s h
+      · have next := ih (s.perform ((applicable c s).map (·.action)))
+          (by have := size_round_lt stop; omega) (perform s _ h)
+        simp only [stop, dite_false]
+        split at next <;> rename_i same <;> simp only [same] <;> exact next
+
 /-- There are no more rounds than the state's size. -/
 @[cites "704.3"]
 theorem settles_length {c : Choices} {s s' : State} {rounds : List (List Performed)}
@@ -455,7 +494,7 @@ private theorem namesakes_checked (s : State) (o : Object) :
     s.checked.namesakes o.checked = (s.namesakes o).map Object.checked := by
   simp only [State.namesakes, permanents_checked, List.filter_map]; rfl
 
-private theorem playing_checked (s : State) :
+theorem playing_checked (s : State) :
     s.checked.playing = s.playing.map Player.checked := by
   simp only [State.playing, State.checked, List.filter_map]; rfl
 
@@ -470,7 +509,7 @@ private theorem canEquip_checked (s : State) (o : Object) :
   funext host
   cases host <;> simp only [State.canEquip, permanents_checked, List.any_map]; rfl
 
-private theorem over_checked (s : State) : s.checked.over = s.over := by
+theorem over_checked (s : State) : s.checked.over = s.over := by
   simp only [State.over, playing_checked, List.length_map]
   simp only [State.checked, List.any_map]; rfl
 
@@ -551,6 +590,20 @@ theorem settles_legends {c : Choices} {s s' : State} {rounds : List (List Perfor
     exact rivalled
   | again _ _ _ _ ih => exact ih going
 
+/-- When it stops, nothing applies whatever would be chosen, since nothing is left to choose. -/
+@[cites "704.3"]
+theorem settles_settled {c : Choices} {s s' : State} {rounds : List (List Performed)}
+    (h : Settles c s rounds s') (c' : Choices) (p : Performed) : ¬ Applies c' s' p := by
+  intro ⟨going, r, hr, rule, applies⟩
+  have legends := settles_legends h going
+  refine settles_stable h p ⟨going, r, hr, rule, ?_⟩
+  simp only [stateBased, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  case' inr.inr.inr.inr.inr.inr.inr.inr.inr.inl =>
+    obtain ⟨o, ho, ⟨_, rivalled, _⟩, _⟩ := applies
+    exact absurd rivalled (legends o ho)
+  all_goals exact applies
+
 /-! ## Who is who afterwards -/
 
 private theorem perform_origin (s : State) (acts : List Action) :
@@ -567,7 +620,7 @@ private theorem perform_origin (s : State) (acts : List Action) :
     · exact .inr (id ▸ h)
   · exact .inr (Nat.le_trans first.1 h)
 
-private theorem perform_sound {s : State} (sound : s.Sound) (acts : List Action) :
+theorem perform_sound {s : State} (sound : s.Sound) (acts : List Action) :
     (s.perform acts).Sound := by
   refine State.Sound.place (State.Sound.place (s := { s.checked with players := _ }) ⟨?_, ?_⟩ _) _
   · simpa [State.checked, Function.comp_def, Object.checked] using sound.distinct

@@ -24,12 +24,12 @@ private def legend (id : Nat) (controller : Nat := 1) : Object :=
 
 private def did (cite : Citation) (action : Action) : Performed := ⟨cite.rule, action⟩
 
-/-- What `settle` comes to: each round, and the identity, name and zone of each object left, or the question it stops at. -/
+/-- What `settle` comes to: each round, and the identity, name and zone of each object left, and the question it stops at if it does. -/
 private def outcome (objects : List Object) (keep : List Nat := []) (players := players) :
     Option Question × List (List Performed) × List (Nat × String × Zone) :=
   match settle { keep } { players, objects, next := 10 } with
   | .ok (rounds, s) => (none, rounds, s.objects.map fun o => (o.id, o.name, o.zone))
-  | .error question => (some question, [], [])
+  | .error p => (some p.question, p.rounds, p.state.objects.map fun o => (o.id, o.name, o.zone))
 
 /-- A Bear with 2 damage lives as a 3/3 while the Captain does. The Captain's death is what kills it, and that is seen by the next check and not by the one that finds the Captain. -/
 example : outcome [{ captain 1 with damage := 2 }, { bear 2 with damage := 2 }, bear 3] =
@@ -56,11 +56,11 @@ example : outcome [legend 1, legend 2] (keep := [2]) =
   decide +kernel
 
 /-- and without one nothing is done: the check asks. Keeping both is no answer. -/
-example : outcome [legend 1, legend 2] = (some ⟨1, "Queen", [1, 2]⟩, [], []) := by
+example : outcome [legend 1, legend 2] = (some ⟨1, "Queen", [1, 2]⟩, [], [(1, "Queen", .battlefield), (2, "Queen", .battlefield)]) := by
   decide +kernel
 
 example : outcome [legend 1, legend 2] (keep := [1, 2]) =
-    (some ⟨1, "Queen", [1, 2]⟩, [], []) := by
+    (some ⟨1, "Queen", [1, 2]⟩, [], [(1, "Queen", .battlefield), (2, "Queen", .battlefield)]) := by
   decide +kernel
 
 /-- It asks nothing of two players with one each. -/
@@ -118,8 +118,8 @@ example : outcome [bear 1,
       [(1, "Bear", .battlefield), (10, "Pact", .graveyard)]) := by
   decide +kernel
 
-/-- A player who draws from an empty library loses at the next check. With three players the game goes on: what the loser owned has left, what else they controlled is exiled, and a creature that lived by the loser's enchantment dies. -/
-example : outcome (players := [Player.draw { id := 1 }, { id := 2 }, { id := 3 }])
+/-- A player who has tried to draw from an empty library loses at the next check. With three players the game goes on: what the loser owned has left, what else they controlled is exiled, and a creature that lived by the loser's enchantment dies. -/
+example : outcome (players := [{ id := 1, drewFromEmpty := true }, { id := 2 }, { id := 3 }])
       [{ id := 1, name := "Banner", owner := 1, types := [.enchantment]
          boosts := [{ toughness := 1, reach := .others }] },
         { bear 2 2 with controller := 1 }, { bear 3 3 with damage := 2 }] =

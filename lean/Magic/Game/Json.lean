@@ -50,40 +50,45 @@ instance : ToJson Question where
   }
 
 /-- A field, or `default` where it is missing. -/
-private def field {α} [FromJson α] (json : Json) (name : String) (default : α) : Except String α :=
+def field {α} [FromJson α] (json : Json) (name : String) (default : α) : Except String α :=
   match json.getObjVal? name with
   | .error _ | .ok .null => pure default
   | .ok value => (fromJson? value).mapError (s!"{name}: {·}")
 
-private def only (json : Json) (known : List String) : Except String Unit := do
+/-- A field that has to be there. -/
+def need (α) [FromJson α] (json : Json) (name : String) : Except String α :=
+  (json.getObjValAs? α name).mapError (s!"{name}: {·}")
+
+/-- Refuses a field that is none of these. -/
+def only (json : Json) (known : List String) : Except String Unit := do
   for (name, _) in (← json.getObj?).toList do
     unless known.contains name do throw s!"there is no field {name}"
 
 private def player (json : Json) : Except String Player := do
-  only json ["id", "life", "poison", "library", "drewFromEmpty", "lost"]
-  let p : Player := { id := ← json.getObjValAs? Nat "id" }
+  only json ["id", "life", "poison", "drewFromEmpty", "lost"]
+  let p : Player := { id := ← need Nat json "id" }
   return { p with
     life := ← field json "life" p.life
     poison := ← field json "poison" p.poison
-    library := ← field json "library" p.library
     drewFromEmpty := ← field json "drewFromEmpty" p.drewFromEmpty
     lost := ← field json "lost" p.lost }
 
 private def object (json : Json) : Except String Object := do
-  only json ["id", "name", "kind", "owner", "controller", "zone", "supertypes", "types", "subtypes",
-    "toughness", "indestructible", "boosts", "enchant", "attached", "plusOne", "minusOne", "loyalty",
+  only json ["id", "name", "kind", "owner", "controller", "zone", "tapped", "supertypes", "types",
+    "subtypes", "toughness", "indestructible", "boosts", "enchant", "attached", "plusOne", "minusOne", "loyalty",
     "damage", "deathtouched"]
   let o : Object := {
-    id := ← json.getObjValAs? Nat "id"
-    name := ← json.getObjValAs? String "name"
-    owner := ← json.getObjValAs? Nat "owner"
+    id := ← need Nat json "id"
+    name := ← need String json "name"
+    owner := ← need Nat json "owner"
     types := ← field json "types" []
   }
-  if o.is .creature then discard <| json.getObjValAs? Int "toughness"
+  if o.is .creature then discard <| need Int json "toughness"
   return { o with
     kind := ← field json "kind" o.kind
     controller := ← field json "controller" o.controller
     zone := ← field json "zone" o.zone
+    tapped := ← field json "tapped" o.tapped
     supertypes := ← field json "supertypes" o.supertypes
     subtypes := ← field json "subtypes" o.subtypes
     toughness := ← field json "toughness" o.toughness
@@ -103,8 +108,6 @@ private def possible (s : State) (o : Object) : Except String Unit := do
     unless s.playing.any (·.id = id) do throw s!"object {o.id}: no player {id} is in the game"
   unless o.zone = .battlefield || o.zone = .stack || o.controller = o.owner do
     throw s!"object {o.id}: only the battlefield and the stack have controllers"
-  if o.zone = .library && o.kind = .card then
-    throw s!"object {o.id}: a card in a library is counted in its player's library"
   if let some host := o.attached then
     unless o.zone = .battlefield do throw s!"object {o.id}: only a permanent is attached to anything"
     let there := match host with
@@ -112,10 +115,10 @@ private def possible (s : State) (o : Object) : Except String Unit := do
       | .player id => s.playing.any (·.id = id)
     unless there do throw s!"object {o.id}: what it is attached to is not there"
 
-private def state (json : Json) : Except String State := do
+def state (json : Json) : Except String State := do
   only json ["players", "objects", "next"]
-  let players ← (← json.getObjValAs? (List Json) "players").mapM player
-  let objects ← (← json.getObjValAs? (List Json) "objects").mapM object
+  let players ← (← need (List Json) json "players").mapM player
+  let objects ← (← need (List Json) json "objects").mapM object
   let ids := objects.map Object.id
   let least := ids.foldl (fun least id => max least (id + 1)) 1
   let s : State := { players, objects, next := ← field json "next" least }
@@ -128,13 +131,12 @@ private def state (json : Json) : Except String State := do
 instance : ToJson State where
   toJson s := json% {
     players: $(s.players.map fun p => json% {
-      id: $p.id, life: $p.life, poison: $p.poison, library: $p.library,
-      drewFromEmpty: $p.drewFromEmpty, lost: $p.lost
+      id: $p.id, life: $p.life, poison: $p.poison, drewFromEmpty: $p.drewFromEmpty, lost: $p.lost
     }),
     objects: $(s.objects.map fun o => json% {
       id: $o.id, name: $o.name, kind: $o.kind, owner: $o.owner, controller: $o.controller,
-      zone: $o.zone, supertypes: $o.supertypes, types: $o.types, subtypes: $o.subtypes,
-      toughness: $o.toughness, indestructible: $o.indestructible, boosts: $o.boosts,
+      zone: $o.zone, tapped: $o.tapped, supertypes: $o.supertypes, types: $o.types,
+      subtypes: $o.subtypes, toughness: $o.toughness, indestructible: $o.indestructible, boosts: $o.boosts,
       enchant: $o.enchant, attached: $o.attached, plusOne: $o.plusOne, minusOne: $o.minusOne,
       loyalty: $o.loyalty, damage: $o.damage, deathtouched: $o.deathtouched
     }),
@@ -143,12 +145,13 @@ instance : ToJson State where
 
 /-- A situation, `{ "name": …, "state": …, "keep": […] }`, settled. -/
 def settleJson (json : Json) : Except String Json := do
-  let name ← json.getObjValAs? String "name"
+  let name ← need String json "name"
   (do
     only json ["name", "state", "keep"]
     let s ← state (← json.getObjVal? "state")
     match settle { keep := ← field json "keep" [] } s with
-    | .error question => return json% { name: $name, asks: $question }
+    | .error p =>
+      return json% { name: $name, asks: $p.question, rounds: $p.rounds, state: $p.state }
     | .ok (rounds, s) => return json% { name: $name, rounds: $rounds, state: $s }
   ).mapError (s!"{name}: {·}")
 

@@ -55,8 +55,8 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 /-- info: 'Magic.Game.mem_applicable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Game.mem_applicable
 
-/-- info: 'Magic.Game.ask_eq_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms Game.ask_eq_none
+/-- info: 'Magic.Game.questions_eq_nil' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.questions_eq_nil
 
 /-- info: 'Magic.Game.perform_congr' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms Game.perform_congr

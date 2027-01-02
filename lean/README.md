@@ -83,7 +83,7 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 ```sh
 .lake/build/bin/cited
-# 94 of the 3183 rules effective 2026-11-06
+# 102 of the 3183 rules effective 2026-11-06
 # 100: 3 of 19: 100.2a 100.4a 100.5
 # …
 ```
@@ -126,7 +126,7 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.legalConstructed_basicLand' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.commander_ignores_sideboard' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.mem_applicable' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Magic.Game.ask_eq_none' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.questions_eq_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.perform_congr' depends on axioms: [propext, Quot.sound]
 'Magic.Game.size_perform_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.settle_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -205,9 +205,9 @@ echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
 
 The fields are those of `Magic/Game/State.lean`, and one left out has the value it has there. The state that comes out can go in again. A field it does not know, or a position that could not be, is an error.
 
-**The state** is players (life, poison, how many cards are in the library, whether they tried to draw from an empty one) and objects (characteristics, owner and controller, zone, counters, damage, what it is attached to). One continuous effect is in it, the static ability that adds to the toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. Power is left out, since no state-based action reads it.
+**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first. One continuous effect is in it, the static ability that adds to the toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. Power is left out, since no state-based action reads it.
 
-**Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` performs nothing and answers with the question: whose choice it is, and among which objects.
+**Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` stops at that round and answers with the question, whose choice it is and among which objects, the rounds before it, and the state it is asked in.
 
 ### What is proved of them
 
