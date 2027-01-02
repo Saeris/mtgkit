@@ -62,6 +62,20 @@ const creature = (
   ...more
 });
 
+const sorcery = (
+  id: number,
+  effects: unknown[],
+  more: Record<string, unknown> = {}
+): Record<string, unknown> => ({
+  id,
+  name: "Spell",
+  owner: 1,
+  zone: "hand",
+  types: ["sorcery"],
+  effects,
+  ...more
+});
+
 const queen = { supertypes: ["legendary"] };
 const queens = [creature(1, "Queen", queen), creature(2, "Queen", queen)];
 
@@ -143,6 +157,24 @@ const situations = [
       ],
       next: 20
     }
+  },
+  {
+    name: "a player leaves, and the spells they cast with them",
+    state: {
+      players: [{ id: 1, life: 0 }, { id: 2 }, { id: 3 }],
+      objects: [
+        {
+          id: 1,
+          name: "Bolt",
+          owner: 1,
+          zone: "stack",
+          types: ["instant"],
+          effects: [{ does: "damage", amount: 3 }],
+          targets: [{ player: 2 }]
+        },
+        creature(2, "Bear", { owner: 2, zone: "stack" })
+      ]
+    }
   }
 ];
 
@@ -198,7 +230,14 @@ write("settle", {
     objects(
       creature(1, "Bear"),
       creature(2, "Bear", { zone: "hand", attached: { object: 1 } })
-    )
+    ),
+    objects(creature(1, "Bear", { effects: [{ does: "destroy" }] })),
+    objects(sorcery(1, [{ does: "return" }])),
+    objects(sorcery(1, [{ does: "damage" }])),
+    objects(sorcery(1, [{ does: "destroy", amount: 1 }])),
+    objects(sorcery(1, [], { targets: [{ player: 1 }] })),
+    objects(sorcery(1, [{ does: "destroy" }], { zone: "stack" })),
+    objects({ id: 1, name: "Land", owner: 1, zone: "stack", types: ["land"] })
   ]
 });
 
@@ -349,6 +388,114 @@ const games = [
       { player: 3, does: "concede" },
       ...passes(2)
     ]
+  },
+  {
+    name: "a land is played and a second is not, and a creature is cast that does not attack this turn",
+    active: 1,
+    phase: "precombatMain",
+    state: {
+      players,
+      objects: [
+        { id: 1, name: "Land", owner: 1, zone: "hand", types: ["land"] },
+        { id: 2, name: "Land", owner: 1, zone: "hand", types: ["land"] },
+        creature(3, "Bear", { zone: "hand" })
+      ]
+    },
+    events: [
+      { player: 1, does: "play", object: 1 },
+      { player: 1, does: "play", object: 2 },
+      { player: 1, does: "cast", object: 3 },
+      ...passes(1),
+      { player: 1, does: "pay" },
+      ...passes(1, 2, 1, 2, 1, 2)
+    ]
+  },
+  {
+    name: "a spell is answered, and has one target left of two",
+    active: 1,
+    phase: "precombatMain",
+    state: {
+      players,
+      objects: [
+        creature(1, "Bear", { owner: 2 }),
+        sorcery(2, [
+          { does: "destroy" },
+          { does: "damage", amount: 3 },
+          { does: "draw", amount: 1 },
+          { does: "lose", amount: 1 }
+        ]),
+        sorcery(3, [{ does: "gain", amount: 1 }], { owner: 2 }),
+        sorcery(
+          4,
+          [
+            { does: "damage", amount: 2 },
+            { does: "gain", amount: 2 }
+          ],
+          { owner: 2, types: ["instant"] }
+        ),
+        ...cards("library", 1, 5)
+      ]
+    },
+    events: [
+      { player: 1, does: "cast", object: 2 },
+      { player: 1, does: "target", targets: [{ player: 2 }, { object: 1 }] },
+      { player: 1, does: "target", targets: [{ object: 1 }, { player: 2 }] },
+      { player: 1, does: "pay" },
+      ...passes(1),
+      { player: 2, does: "cast", object: 3 },
+      { player: 2, does: "cast", object: 4 },
+      { player: 2, does: "target", targets: [{ object: 1 }] },
+      { player: 2, does: "pay" },
+      ...passes(2, 1, 1, 2)
+    ]
+  },
+  {
+    name: "an Aura is cast, and its target is gone before it resolves",
+    active: 1,
+    phase: "precombatMain",
+    state: {
+      players,
+      objects: [
+        creature(1, "Bear", { owner: 2 }),
+        {
+          id: 2,
+          name: "Shackles",
+          owner: 1,
+          zone: "hand",
+          types: ["enchantment"],
+          subtypes: ["Aura"],
+          enchant: ["creature"]
+        },
+        sorcery(3, [{ does: "destroy" }], { types: ["instant"] })
+      ]
+    },
+    events: [
+      { player: 1, does: "cast", object: 2 },
+      { player: 1, does: "target", targets: [{ object: 1 }] },
+      { player: 1, does: "pay" },
+      { player: 1, does: "cast", object: 3 },
+      { player: 1, does: "target", targets: [{ object: 1 }] },
+      { player: 1, does: "pay" },
+      ...passes(1, 2, 1, 2)
+    ]
+  },
+  {
+    name: "a player leaves with the only creature a spell could target, and its casting is undone",
+    active: 1,
+    phase: "precombatMain",
+    state: {
+      players: [...players, { id: 3 }],
+      objects: [
+        creature(1, "Bear", { owner: 3 }),
+        sorcery(2, [{ does: "destroy" }])
+      ]
+    },
+    events: [
+      { player: 1, does: "cast", object: 2 },
+      { player: 3, does: "concede" },
+      { player: 1, does: "cast", object: 2 },
+      ...passes(1, 2)
+    ]
   }
 ];
 
@@ -378,6 +525,8 @@ write("play", {
       state: { players, objects: [creature(1, "Bear", { zone: "stack" })] }
     }),
     game({ events: [{ player: 1, does: "cast" }] }),
+    game({ events: [{ player: 1, does: "target", targets: [{ card: 1 }] }] }),
+    game({ events: [{ player: 1, does: "activate", object: 1 }] }),
     game({ events: [{ player: 1, does: "attack" }] }),
     game({
       events: [

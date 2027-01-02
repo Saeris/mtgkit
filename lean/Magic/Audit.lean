@@ -155,4 +155,55 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 /-- info: 'Magic.Game.Phase.next_attackers' depends on axioms: [propext] -/
 #guard_msgs in #print axioms Game.Phase.next_attackers
 
+/-- info: 'Magic.Game.admit_targets' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.admit_targets
+
+/-- info: 'Magic.Game.State.place_stack' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.State.place_stack
+
+/-- info: 'Magic.Game.State.propose_stack' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.propose_stack
+
+/-- info: 'Magic.Game.State.resolve_missed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.resolve_missed
+
+/-- info: 'Magic.Game.State.apply_illegal' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.State.apply_illegal
+
+/-- info: 'Magic.Game.State.resolve_permanent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.resolve_permanent
+
+/-- info: 'Magic.Game.State.resolve_gone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.State.resolve_gone
+
+/-- info: 'Magic.Game.Position.offers_listed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.offers_listed
+
+/-- info: 'Magic.Game.Position.offers_showing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.offers_showing
+
+/-- info: 'Magic.Game.Position.run_passes_resolve' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.run_passes_resolve
+
+/-- info: 'Magic.Game.Position.resolve_everyone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.resolve_everyone
+
+/-- info: 'Magic.Game.Position.cast_everyone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.cast_everyone
+
+/-- info: 'Magic.Game.Position.step_stack' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.step_stack
+
+/-- info: 'Magic.Game.Position.run_lands' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.run_lands
+
+/-- info: 'Magic.Game.Position.step_casting' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.step_casting
+
+/-- info: 'Magic.Game.Position.cast_before' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.cast_before
+
+/-- info: 'Magic.Game.Position.undone_state' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.undone_state
+
 end Magic

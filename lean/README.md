@@ -2,7 +2,7 @@
 
 What a legal Magic: The Gathering deck is, stated from the Comprehensive Rules in [Lean 4](https://lean-lang.org), with a checker proved to accept exactly the decks the statements describe, and every statement citing its rule. Its verdicts on 829 decks are a test of [`@mtgkit/formats`](../packages/formats), which has the same rules in TypeScript, written apart from these.
 
-And the start of the game itself: [state-based actions](#state-based-actions), as far as a small state of the game can say them, and [the turn and priority](#the-turn-and-priority) as a state machine, with [combat](#combat) in it, in which nobody has a spell or an ability yet.
+And the start of the game itself: [state-based actions](#state-based-actions), as far as a small state of the game can say them, and [the turn and priority](#the-turn-and-priority) as a state machine, with [combat](#combat) and [lands and spells](#lands-and-spells) in it, in which spells cost nothing and nothing has an ability yet.
 
 Nothing here is published, and nothing in the repository needs Lean: the TypeScript tests read a fixture that is committed. This folder is a Lake project outside the Yarn workspace.
 
@@ -25,8 +25,11 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Game/Json.lean`, `Settle.lean`   | Positions as JSON, and the `settle` executable. Not proved.                                                                          |
 | `Magic/Game/Turn.lean`                  | The turn as a chart: its phases and steps, what the game waits for in each, and which kinds of event answer it, as lists.            |
 | `Magic/Game/Combat.lean`                | Declarations of attackers and blockers, the division of damage, and what it does, with the theorems about that.                      |
+| `Magic/Game/Spells.lean`                | What can be cast and what it can target, putting it on the stack, and resolving it with what each effect does.                       |
+| `Magic/Game/SpellProofs.lean`           | The theorems about that.                                                                                                             |
 | `Magic/Game/Play.lean`                  | The machine: a position, an event, and what comes of it, or why it is refused.                                                       |
 | `Magic/Game/PlayProofs.lean`            | The theorems about the machine.                                                                                                      |
+| `Magic/Game/StackProofs.lean`           | Those about the order of the stack, lands and casting, over everything an event leads to.                                            |
 | `Magic/Game/Games.lean`                 | Short games with a known course, run by Lean's kernel in every build.                                                                |
 | `Magic/Game/PlayJson.lean`, `Play.lean` | Games as JSON, and the `play` executable. Not proved.                                                                                |
 | `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                             |
@@ -89,7 +92,7 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 ```sh
 .lake/build/bin/cited
-# 173 of the 3183 rules effective 2026-11-06
+# 223 of the 3183 rules effective 2026-11-06
 # 100: 3 of 19: 100.2a 100.4a 100.5
 # …
 ```
@@ -165,6 +168,23 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.Game.settles_destroyed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Position.strike_kills' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.Game.Phase.next_attackers' depends on axioms: [propext]
+'Magic.Game.admit_targets' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.place_stack' depends on axioms: [propext]
+'Magic.Game.State.propose_stack' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.resolve_missed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.apply_illegal' depends on axioms: [propext]
+'Magic.Game.State.resolve_permanent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.State.resolve_gone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.offers_listed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.offers_showing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.run_passes_resolve' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.resolve_everyone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.cast_everyone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.step_stack' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.run_lands' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.step_casting' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.cast_before' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.Position.undone_state' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 **What is not proved, and cannot be, is that the statements say what the English says.** That is a reading, and the readings that could have gone another way are listed below. Nor is `Oracle.lean` proved, which turns Scryfall's type lines and text into the cards the theorems speak of: it is only tested, by the fixture.
@@ -234,7 +254,7 @@ echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
 
 The fields are those of `Magic/Game/State.lean`, and one left out has the value it has there. The state that comes out can go in again. A field it does not know, or a position that could not be, is an error.
 
-**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, whether it came under that control this turn, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first. One continuous effect is in it, the static ability that adds to the power and toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. A creature is given with both its power and its toughness, though no state-based action reads its power: combat does.
+**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, whether it came under that control this turn, what it does as a spell and what it targets, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first, and so are the spells on the stack. One continuous effect is in it, the static ability that adds to the power and toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. A creature is given with both its power and its toughness, though no state-based action reads its power: combat does.
 
 **Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` stops at that round and answers with the question, whose choice it is and among which objects, the rounds before it, and the state it is asked in.
 
@@ -320,47 +340,62 @@ echo '{ "games": [{ "name": "an empty library", "active": 1, "turn": 2, "phase":
 
 What is finite is data, in `Turn.lean`, so that a machine in another language can be held against the same lists. The phases have their steps inside them, and in each the game waits for one of these:
 
-| It waits for | Where                                                                                  | Events it takes      |
-| ------------ | -------------------------------------------------------------------------------------- | -------------------- |
-| `priority`   | Every phase and step but the untap step: in the cleanup step, by 514.3a                | `pass`, `concede`    |
-| `keep`       | The same: the legend rule needs a choice before the player would receive priority      | `keep`, `concede`    |
-| `attack`     | The declare attackers step, if the active player has a creature that can attack        | `attack`, `concede`  |
-| `block`      | The declare blockers step, for each player attacked who has a creature that can block  | `block`, `concede`   |
-| `assign`     | The combat damage step, if an attacker has damage to divide among two or more blockers | `assign`, `concede`  |
-| `discard`    | The cleanup step, with more than seven cards in hand                                   | `discard`, `concede` |
-| `nothing`    | The game is over                                                                       | none                 |
+| It waits for | Where                                                                                  | Events it takes                                   |
+| ------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `priority`   | Every phase and step but the untap step: in the cleanup step, by 514.3a                | `pass`, `cast`, in a main phase `play`, `concede` |
+| `target`     | The same: the player casting a spell chooses its targets, if it has any                | `target`, `concede`                               |
+| `pay`        | The same: the player casting a spell pays for it                                       | `pay`, `concede`                                  |
+| `keep`       | The same: the legend rule needs a choice before the player would receive priority      | `keep`, `concede`                                 |
+| `attack`     | The declare attackers step, if the active player has a creature that can attack        | `attack`, `concede`                               |
+| `block`      | The declare blockers step, for each player attacked who has a creature that can block  | `block`, `concede`                                |
+| `assign`     | The combat damage step, if an attacker has damage to divide among two or more blockers | `assign`, `concede`                               |
+| `discard`    | The cleanup step, with more than seven cards in hand                                   | `discard`, `concede`                              |
+| `nothing`    | The game is over                                                                       | none                                              |
 
-That is 27 control states. `controls` lists them, `Mode.offers` the kinds of event each takes, and `Phase.successors` what can begin after each phase or step. `play chart` prints the three, a line to a phase or step, and `generated/chart.jsonl` is what it prints. The chart does not say who may do it or with what: that depends on the state, and `Position.legal` is the answer. An event is refused as `over`, `notPlaying`, `notPriority`, `notAsked` or `notOffered`.
+That is 49 control states. `controls` lists them, `Control.offers` the kinds of event each takes, and `Phase.successors` what can begin after each phase or step. `casting` is the chart inside the chart, that every spell goes through in whatever phase or step it is cast:
+
+| It waits for | Event    | Then it waits for                                                    |
+| ------------ | -------- | -------------------------------------------------------------------- |
+| `priority`   | `cast`   | `target`, or `pay` if the spell asks for no target                   |
+| `target`     | `target` | `pay`                                                                |
+| `pay`        | `pay`    | `priority`, or what a check before it comes to: `keep`, or `nothing` |
+
+`play chart` prints the four, a line to a phase or step and then a line to each step of casting, and `generated/chart.jsonl` is what it prints. The chart does not say who may do it or with what: that depends on the state, and `Position.legal` is the answer. An event is refused as `over`, `notPlaying`, `notPriority`, `notAsked` or `notOffered`.
 
 ### What is offered
+
+What a player with priority can play and cast is listed, an event to a card: `cast` only if it can be cast now, by what it is, whose turn and which phase it is and what is on the stack, and only if there is something for each of its targets.
 
 A player with ten creatures that can attack one opponent has 1,024 declarations, and with two opponents 59,049, so `legal` does not list them. It is a list of `Offer`s, and an offer is one event or any of those that fit it:
 
 - **to attack**: each creature that can, with the players it can attack. A declaration fits when no creature is in it twice and each is given one of its own.
 - **to block**: each creature that can, with the attackers it can block. The same.
+- **to target**: a list for each target the spell asks for, of every permanent and player that can be it. A choice fits when it has one from each list, in order.
 - **to assign**: each attacker that has a choice, its damage, and the creatures blocking it. Shares fit when none is for the same two creatures twice, each is for an attacker and one of its blockers, and each attacker's add up to its damage.
 
-`Offer.admits` decides whether an event fits, from the offer and the event alone, so a client needs nothing else of the game to know what it may send. `Position.permits` is whether any offer admits an event. `step` does not ask it: it asks `AttackLegal`, `BlockLegal` or `DivisionLegal`, which say the rule about the whole declaration, and `legal_iff` is the proof that the two come to the same. One declaration can be written in more than one order, and a share of 0 can be written or left out.
+`Offer.admits` decides whether an event fits, from the offer and the event alone, so a client needs nothing else of the game to know what it may send. `Position.permits` is whether any offer admits an event. `step` does not ask it: it asks `AttackLegal`, `BlockLegal`, `DivisionLegal` or `TargetsLegal`, which say the rule about the whole declaration or choice, and `legal_iff` is the proof that the two come to the same. One declaration can be written in more than one order, and a share of 0 can be written or left out.
 
 This is enough because nothing here says that a creature cannot or must attack or block, so each creature's part of a declaration is free of the others'. An ability that does say so (508.1c, 508.1d, 509.1b, 509.1c) would be added to the statement about the whole declaration, and the offer would have to carry it too, or `legal_iff` would fail.
 
 ### What is proved of the machine
 
-`begin_wellPosed` and `step_wellPosed`: a game begun from a sound state (`State.Ready`: there are players, no identity is used twice, nothing is on the stack) at any phase or step is over at once or comes only to positions that are `WellPosed`, whatever events are performed. Of every such position, except where it says otherwise:
+`begin_wellPosed` and `step_wellPosed`: a game begun from a sound state (`State.Ready`: there are players, and no identity is used twice) at any phase or step is over at once or comes only to positions that are `WellPosed`, whatever events are performed. Of every such position, except where it says otherwise:
 
 - `legal_iff`: an event is one that `legal` offers exactly when `step` performs it. This is so of every position at all.
 - `legal_progress`: it never sticks. Until the game is over there is a legal event that is not a concession. `answered_once` adds that a legend rule choice that is made is not asked for again, and that no new one comes of it, while the state is the same.
 - `over_iff`: the machine is over exactly when the game is.
-- `step_settled`: where an event leaves a player with priority, no state-based action applies, **except** when the event was the concession of a player who did not have priority. This is how the rules are and not a gap in the proof: a check is made when a player would receive priority (117.5), and here one goes on having it. What left with the player who conceded may have been what kept a creature alive, and `Games.lean` has that game.
-- `advance_everyone`, `run_passes`: after a phase or step begins, those who have priority or are to receive it are all the players in the game, each once. When they pass one after another, from a state in which no state-based action applies, every pass is performed and the next phase or step begins.
+- `step_settled`: where an event leaves a player with priority, no state-based action applies, **except** when the event was the concession of a player other than the one who had priority or was casting a spell. This is how the rules are and not a gap in the proof: a check is made when a player would receive priority (117.5), and here one goes on having it. What left with the player who conceded may have been what kept a creature alive, and `Games.lean` has that game.
+- `advance_everyone`, `resolve_everyone`, `cast_everyone`: after a phase or step begins, after a spell resolves and after one is cast, no state-based action applies when a player has priority, and those who have it or are to receive it are all the players in the game, each once. After a spell resolves the first of them is the active player, and after one is cast the player who cast it, if they are still in the game and no two players have one identity.
+- `run_passes`, `run_passes_resolve`: when they pass one after another, from a state in which no state-based action applies, every pass is performed. **If the stack is empty** the next phase or step begins. **If it is not**, the spell on top of it resolves and no phase or step begins.
 - `next_order`, `step_order`: what comes next in a turn is later in the order of the rules and all between is skipped; the declare blockers step comes after the declare attackers step when a creature was declared as an attacker, and the end of combat step when none was (`next_attackers`); and whatever an event does, the phases and steps that begin come one right after another in that order, a cleanup step being followed by another one or by the next turn's untap step.
-- `control_mem`, `offers_iff`, `Follows.successors`: the chart is true of the machine. Every position is in a listed control state, the kinds of event listed for it are exactly the kinds that are legal, and what follows a phase or step is listed after it.
+- `control_mem`, `offers_iff`, `Follows.successors`: the chart is true of the machine. Every position is in a listed control state, every legal event is of a kind listed for it (`offers_listed`), and what follows a phase or step is listed after it. Every kind that is listed is legal too, but for playing a land and casting a spell, for which a player may have no card: `offers_showing` is that in each phase and step there is a position where they can.
 
-What is not proved: that a game ends, which it should, since every turn draws a card and nothing puts one back; that no two offers are for the same event; and that every listed control state is reached, though `Games.lean` and the samples reach each kind. `Games.lean` has short games that Lean's kernel runs in every build. The JSON is only run, and `generated/play.jsonl` has samples and refusals, kept as those of `settle` are.
+What is not proved: that a game ends, which it should, since every turn draws a card, every land and spell uses one up, and nothing puts one back; that no two offers are for the same event; and that every listed control state is reached, though `Games.lean` and the samples reach each kind. `Games.lean` has short games that Lean's kernel runs in every build. The JSON is only run, and `generated/play.jsonl` has samples and refusals, kept as those of `settle` are.
 
 ### What is left out, and what happens instead
 
-- **Spells, abilities, lands and the stack.** Nobody can cast, activate or play anything and nothing triggers, so the stack is always empty, and when all have passed the phase or step ends (500.2) and nothing ever resolves. There is no stack in the machine, and `play` refuses a position with an object on it.
+- **Abilities.** Nothing can be activated and nothing triggers. What is left out of spells is [with them](#what-is-left-out-of-spells).
+- **A game that begins in the middle of a phase or step.** It begins with one, when the stack is empty (500.2), so `play` refuses a position with a spell on the stack. `settle` takes one.
 - **Other turn-based actions**: phasing, day and night, Sagas' lore counters, scheme and attraction rolls, mana emptying. There is nothing in the state for them to act on.
 - **Effects that change a turn**: extra or skipped turns, phases and steps, permanents that do not untap, effects that last until the end of the turn, and a maximum hand size other than seven.
 - **Before the game**: who begins, opening hands and mulligans. A game begins with the position it is given.
@@ -409,7 +444,59 @@ For every state, all attacks in which no creature is twice, and any division tha
 - **Removed from combat** (506.4) is not noted anywhere. Here a creature leaves combat only by leaving the battlefield, and then it is a new object with a new identity (400.7), so the identity in the attack is of nothing. The attacks in `play`'s answers are as they were declared, and may name creatures that have gone.
 - **A blocked creature stays blocked** when its blockers are gone, and deals no damage (509.1h, 510.1c).
 - **A player who is attacked and leaves** is not asked to block, and the creatures attacking them deal no damage (800.4e).
-- **Summoning sickness** (302.6) is a mark, `sick`, on a permanent that came under its controller's control since their turn began, and their next turn takes it off. Nothing enters the battlefield here, so only the position given can have one.
+- **Summoning sickness** (302.6) is a mark, `sick`, on a permanent that came under its controller's control since their turn began, and their next turn takes it off. Every permanent has it when it enters the battlefield, whatever it is, since a noncreature can become a creature.
+
+## Lands and spells
+
+A player with priority plays a land or casts a spell from their hand. To cast one is four things in a row (601.2): the card is put on top of the stack, where it is a new object; its targets are chosen; its cost is determined and paid; and it is cast, and the player has priority again. The game waits for the player at the second and the third, and nobody else can do anything until it is done but concede.
+
+**The cost is a step in which nothing is owed.** The machine stops at `pay` and goes on at the event, so that mana can be put there without another chart. There is no mana, and no land gives any.
+
+When all players have passed in succession, the spell on top of the stack resolves, state-based actions are performed, and the active player has priority. What the spell does, if it is an instant or a sorcery, is a list of these:
+
+| Effect    | What it does                                                          | Its target             | Rules                 |
+| --------- | --------------------------------------------------------------------- | ---------------------- | --------------------- |
+| `damage`  | The spell deals this much damage: life a player loses, or marked      | A creature or a player | 120.3a, 120.3e, 120.8 |
+| `destroy` | The creature is put into its owner's graveyard, if not indestructible | A creature             | 701.8a, 702.12b       |
+| `draw`    | The spell's controller draws this many cards, one after another       | None                   | 121.1, 121.2, 121.4   |
+| `gain`    | The spell's controller gains this much life                           | None                   | 119.3                 |
+| `lose`    | The spell's controller loses this much life                           | None                   | 119.3                 |
+
+Any other spell becomes a permanent its controller controls, and an Aura one that is attached to what it targeted.
+
+`Effect` is the type, `Effect.want` is what each targets, and `State.apply` is the interpreter. None of them lasts and none asks anything as it resolves, so a spell resolves in one go. `generated/play.jsonl` has a land, a creature, a spell that is answered and loses one of its two targets, an Aura that loses its only one, and a casting that is undone. `Games.lean` has these and more.
+
+### What is proved of spells
+
+Of every well-posed position, or of every sound state where there is no machine in it:
+
+- `propose_stack`, `step_stack`: what is put on the stack is put on top, and whatever an event leads to, what is on the stack after it is what is left of what was there, in the same order, with the one new spell on top if there is one. With `run_passes_resolve` that is last in, first out. `resolve_gone`: the spell that was to resolve is then nowhere as the object it was.
+- `resolve_missed`: a spell with targets, none of them legal any more, changes nothing but its own zone: every player and every other object is what it was. `apply_illegal`: where only some are illegal, the effects that have those do nothing.
+- `resolve_permanent`: a permanent spell with a legal target or none becomes a new permanent of its controller's, which as a creature cannot attack yet, and nothing else changes.
+- `run_lands`: in whatever events there are in one turn, no more than one land is played.
+- `step_casting`: casting goes as its chart has it. So a casting that has begun is not undone by itself. `cast_before`, `undone_state`: one is undone only when another player leaves the game, and the state is then the one in which it began, without that player.
+- `step_wellPosed` has it that casting and resolving keep the state sound: no identity is used twice. That no object is in two zones needs no proof, since an object has one zone.
+
+Not proved: that each effect does what its rule says, beyond what is proved of [damage](#what-is-proved-of-combat), since its definition is the statement; and that a spell that is cast resolves in the end.
+
+### What is left out of spells
+
+- **Costs and mana** (601.2f to 601.2h): every spell is free.
+- **Everything else that is announced** (601.2b, 601.2d): modes, X, kicker and other additional or alternative costs, and damage that is divided.
+- **Any other effect.** In particular none that lasts, none that has a choice as it resolves, and no counterspell: nothing takes a spell off the stack but its resolving and its player leaving.
+- **Planeswalkers and battles** cannot be cast. They enter with counters, and there is no number for them in the state. In a hand, they stay there. Neither are they a target for damage, which is to a creature or a player and not to "any target" (115.4).
+- **Copies of spells**, and spells cast or lands played from anywhere but the hand or more than one a turn.
+- **Protection, hexproof, ward and flash**, which are abilities, as is anything that says when or whether something can be cast, but for the rule about legendary instants and sorceries (205.4e).
+
+### Readings of spells
+
+- **A spell that wants a target for which there is nothing is not offered**, and refused. By the rules its casting can be begun, and then it is undone (601.2c, 734.1), which comes to the same. So it can be undone only if what it wanted goes while its targets are being chosen, and that takes a player who leaves.
+- **Undone is as it was**: the card is in hand as the object it was, the player has priority as they had, and there is no check. The identity that the spell had on the stack is free, and the next new object takes it.
+- **A player leaves while another casts.** If the targets are still to be chosen, they are asked for anew from what is left. If they are chosen and one has gone, the spell is cast all the same, and looks at its targets when it resolves.
+- **All targets are chosen in one event**, and the same permanent or player can be chosen for two of them, since each effect with a target is another instance of the word (115.3).
+- **Which targets are legal is decided once**, before the first effect (608.2b). An effect whose target was legal, and which an effect before it in the same spell removed, does nothing.
+- **Losing waits for the spell to finish**: a player at 0 life in the middle of a spell, or who has drawn from an empty library, loses at the check after it.
+- **A card that is a land and something else** is only ever played as a land (305.9).
 
 ## Whose the rules and the cards are
 

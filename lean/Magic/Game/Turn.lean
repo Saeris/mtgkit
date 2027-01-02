@@ -74,6 +74,12 @@ def fights : Phase → Bool
   | .combat .declareBlockers | .combat .combatDamage | .combat .endOfCombat => true
   | _ => false
 
+/-- The two main phases. -/
+@[cites "505.1"]
+def main : Phase → Bool
+  | .precombatMain | .postcombatMain => true
+  | _ => false
+
 /-- What there can be to skip. -/
 def Skips.all : List Skips := [⟨false, false⟩, ⟨false, true⟩, ⟨true, false⟩, ⟨true, true⟩]
 
@@ -139,22 +145,35 @@ inductive Mode where
   | assign
   /-- For the cards to discard down to the maximum hand size. -/
   | discard
+  /-- For the targets of the spell that is being cast. -/
+  | target
+  /-- For the cost of the spell that is being cast to be determined and paid. Nothing is owed here. -/
+  | pay
   deriving DecidableEq, Repr
 
 /-- What kind of thing a player does. -/
 inductive EventKind where
-  | pass | keep | attack | block | assign | discard | concede
+  | pass | play | cast | target | pay | keep | attack | block | assign | discard | concede
   deriving DecidableEq, Repr
 
 /-- The kinds of event that the game takes while it waits for this. A player can concede at any time. -/
-@[cites "117.3d" "704.5j" "508.1" "509.1" "510.1c" "514.1" "104.3a"]
+@[cites "117.1a" "117.3d" "116.2a" "601.2c" "601.2h" "704.5j" "508.1" "509.1" "510.1c" "514.1" "104.3a"]
 def Mode.offers : Mode → List EventKind
-  | .priority => [.pass, .concede]
+  | .priority => [.pass, .play, .cast, .concede]
   | .keep => [.keep, .concede]
   | .attack => [.attack, .concede]
   | .block => [.block, .concede]
   | .assign => [.assign, .concede]
   | .discard => [.discard, .concede]
+  | .target => [.target, .concede]
+  | .pay => [.pay, .concede]
+
+/-- The chart of casting a spell, which each of them goes through: from what the game waited for, by which event, to what it can wait for next. A spell without targets goes past that question. Once it is cast a player receives priority, which state-based actions come before: so the legend rule can have a question first, or the game be over, here `none`. -/
+@[cites "601.2" "601.2a" "601.2c" "601.2f" "601.2h" "601.2i" "117.3c"]
+def casting : List (Mode × EventKind × List (Option Mode)) :=
+  [(.priority, .cast, [some .target, some .pay]),
+    (.target, .target, [some .pay]),
+    (.pay, .pay, [some .priority, some .keep, none])]
 
 /-- Where the game stands between events: in a phase or step, waiting, or over. -/
 @[cites "104.1"]
@@ -163,14 +182,17 @@ inductive Control where
   | over
   deriving DecidableEq, Repr
 
+/-- The kinds of event a control state takes: those of what it waits for, but that lands are played in a main phase only. -/
+@[cites "305.1"]
 def Control.offers : Control → List EventKind
-  | .at _ mode => mode.offers
+  | .at phase mode => mode.offers.filter fun kind => kind ≠ .play || phase.main
   | .over => []
 
-/-- Every control state. Priority, and with it the choice that can be needed before a player receives it, is in every phase and step the game waits in; each of the other questions is in the one step it belongs to. -/
-@[cites "117.3a" "117.5" "508.1" "509.1" "510.1" "514.1" "514.3a"]
+/-- Every control state. Priority is in every phase and step the game waits in, and with it the choice that can be needed before a player receives it and the questions of casting a spell; each of the other questions is in the one step it belongs to. -/
+@[cites "117.3a" "117.5" "117.1a" "508.1" "509.1" "510.1" "514.1" "514.3a"]
 def controls : List Control :=
-  (Phase.turn.filter Phase.rests).flatMap (fun p => [.at p .priority, .at p .keep]) ++
+  (Phase.turn.filter Phase.rests).flatMap (fun p =>
+      [.at p .priority, .at p .keep, .at p .target, .at p .pay]) ++
     [.at (.combat .declareAttackers) .attack, .at (.combat .declareBlockers) .block,
       .at (.combat .combatDamage) .assign, .at (.ending .cleanup) .discard, .over]
 

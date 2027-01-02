@@ -1,15 +1,27 @@
-import Magic.Game.Combat
+import Magic.Game.Spells
 import Magic.Game.Turn
 
 /-!
 # Playing: the turn and priority as a machine
 
-A `Position` is where the game stands, and `Position.step` is what an event does to it: it is performed, with all that the rules then have happen without anyone choosing, up to the next time a player has something to decide; or it is refused, and nothing happens. There is nothing between: it answers for every position and every event. `Position.legal` lists what it performs: each event, or where there can be too many, an offer that says what each creature can do.
+A `Position` is where the game stands, and `Position.step` is what an event does to it: it is performed, with all that the rules then have happen without anyone choosing, up to the next time a player has something to decide; or it is refused, and nothing happens. There is nothing between: it answers for every position and every event. `Position.legal` lists what it performs: each event, or where there can be too many, an offer that says what each creature can do or each target can be.
 
-Nobody can cast, activate or play a land here, and nothing triggers. So the stack is always empty, and when all players have passed in succession the phase or step always ends.
+Players play lands and cast spells. Nothing has an ability, so nothing else is activated, and nothing triggers. A spell costs nothing here, but its casting does stop where the cost is paid.
 -/
 
 namespace Magic.Game
+
+/-- A spell that is being cast. -/
+@[cites "601.2" "734.1"]
+structure Casting where
+  player : Nat
+  /-- What the card is on the stack. -/
+  spell : Nat
+  /-- The targets it asks for. -/
+  wants : List Want
+  /-- The state before its casting was proposed, for if it cannot be completed. -/
+  before : State
+  deriving DecidableEq, Repr
 
 /-- What the game waits for, and what it has to remember until then. -/
 inductive Waiting where
@@ -25,6 +37,10 @@ inductive Waiting where
   | assign
   /-- The active player has more cards than the maximum hand size, and has chosen these to discard so far. -/
   | discard (chosen : List Nat)
+  /-- The player casting a spell chooses its targets, and there is at least one for each that it wants. -/
+  | target (casting : Casting)
+  /-- The player casting a spell pays for it. -/
+  | pay (casting : Casting)
   | over
   deriving DecidableEq, Repr
 
@@ -38,10 +54,20 @@ structure Position where
   waiting : Waiting
   /-- The attacks of this combat, from the declaration of attackers to the end of the phase. -/
   attacks : List Attack := []
+  /-- How many lands the active player has played this turn. -/
+  lands : Nat := 0
   deriving DecidableEq, Repr
 
 inductive Event where
   | pass (player : Nat)
+  /-- The player plays a land from their hand. -/
+  | play (player : Nat) (card : Nat)
+  /-- The player begins to cast a card from their hand. -/
+  | cast (player : Nat) (card : Nat)
+  /-- The player chooses all targets of the spell they are casting, one for each that it wants, in order. -/
+  | target (player : Nat) (chosen : List Host)
+  /-- The player pays for the spell they are casting. -/
+  | pay (player : Nat)
   /-- The player's answer to the legend rule: this is the one they keep. -/
   | keep (player : Nat) (object : Nat)
   /-- The player chooses a card to discard. Those chosen are discarded together once there are enough. -/
@@ -57,6 +83,10 @@ inductive Event where
 
 def Event.kind : Event → EventKind
   | .pass _ => .pass
+  | .play .. => .play
+  | .cast .. => .cast
+  | .target .. => .target
+  | .pay _ => .pay
   | .keep .. => .keep
   | .discard .. => .discard
   | .attack .. => .attack
@@ -73,6 +103,8 @@ inductive Offer where
   | block (player : Nat) (may : Options)
   /-- Any shares that divide the whole damage of each attacker among the creatures blocking it. -/
   | assign (player : Nat) (divide : List Division)
+  /-- Any choice of one from each list, in order. -/
+  | target (player : Nat) (may : List (List Host))
   deriving DecidableEq, Repr
 
 /-- Whether an event is one of those offered. It reads the offer and the event, and nothing of the game. -/
@@ -81,6 +113,7 @@ def Offer.admits : Offer → Event → Bool
   | .attack player may, .attack player' declared => player' = player ∧ may.admit declared
   | .block player may, .block player' declared => player' = player ∧ may.admit declared
   | .assign player divide, .assign player' shares => player' = player ∧ admitShares divide shares
+  | .target player may, .target player' chosen => player' = player ∧ admitTargets may chosen
   | _, _ => false
 
 /-- Why an event is not performed. -/
@@ -93,7 +126,7 @@ inductive Refusal where
   | notPriority
   /-- Nobody asked the player for this. -/
   | notAsked
-  /-- They were asked, and this is not one of the answers: a declaration or a division that is not legal is none. -/
+  /-- They were asked, and this is not one of the answers: a declaration, a division or a choice of targets that is not legal is none, and neither is a card that cannot be played or cast now. -/
   | notOffered
   deriving DecidableEq, Repr
 
@@ -119,6 +152,17 @@ inductive Did where
   /-- Damage was removed from these. -/
   | healed (objects : List Nat)
   | conceded (player : Nat)
+  /-- The land is on the battlefield, as this permanent. -/
+  | played (player card permanent : Nat)
+  /-- The card is on the stack, as this spell, and its casting has begun. -/
+  | proposed (player card spell : Nat)
+  | targeted (player spell : Nat) (chosen : List Host)
+  /-- It is paid for, and cast. -/
+  | cast (player spell : Nat)
+  /-- It could not be cast, and is the card in hand that it was. -/
+  | undone (player spell : Nat)
+  /-- It was on top of the stack when all had passed, and this came of it. -/
+  | resolved (spell : Nat) (came : Resolution)
   deriving DecidableEq, Repr
 
 /-- What happened, and the position it led to. -/
@@ -136,6 +180,8 @@ def mode (g : Position) : Option Mode :=
   | .block .. => some .block
   | .assign => some .assign
   | .discard _ => some .discard
+  | .target _ => some .target
+  | .pay _ => some .pay
   | .over => none
 
 /-- The control state the position is in. -/
@@ -179,6 +225,80 @@ def receive (g : Position) (queue kept : List Nat) : Step :=
 /-- The active player would receive priority, or if they have left the game the next player in turn order. -/
 @[cites "117.3a" "800.4j"]
 def receiveActive (g : Position) : Step := g.receive (g.state.turnOrder g.active) []
+
+/-! ## Playing a land -/
+
+/-- Whether a player can do what is done only in their own main phase while the stack is empty. That they have priority is asked where this is used. -/
+@[cites "307.5" "117.1a" "305.1"]
+def AtLeisure (g : Position) (player : Nat) : Prop :=
+  player = g.active ∧ g.phase.main ∧ g.state.stack = []
+
+instance (g : Position) (player : Nat) : Decidable (g.AtLeisure player) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+/-- Whether a card in hand is a land that can be played now: one a turn. -/
+@[cites "116.2a" "305.1" "305.2" "305.2a" "305.3"]
+def Playable (g : Position) (player : Nat) (o : Object) : Prop :=
+  o.is .land ∧ g.AtLeisure player ∧ g.lands < 1
+
+instance (g : Position) (player : Nat) (o : Object) : Decidable (g.Playable player o) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+/-- The land is put onto the battlefield, and the player receives priority again. -/
+@[cites "116.2a" "116.3" "305.1" "305.2a"]
+def play (g : Position) (player card : Nat) : Step :=
+  after [.played player card g.state.next] <|
+    { g with
+      state := g.state.put card .battlefield fun o => { o with controller := player, sick := true }
+      lands := g.lands + 1 }.receive (g.state.turnOrder player) []
+
+/-! ## Casting a spell -/
+
+/-- Whether a card in hand can be cast now: an instant at any time the player has priority, anything else when they are at leisure. A spell that wants a target for which there is nothing cannot be: its casting could only be undone. -/
+@[cites "117.1a" "302.1" "304.1" "307.1" "601.3" "601.2c" "205.4e"]
+def Castable (g : Position) (player : Nat) (o : Object) : Prop :=
+  o.isCastable ∧ (o.is .instant ∨ g.AtLeisure player) ∧ g.state.Allows player o ∧
+    ∀ want ∈ o.wants, g.state.targets want ≠ []
+
+instance (g : Position) (player : Nat) (o : Object) : Decidable (g.Castable player o) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
+
+/-- The next question of casting a spell. Its targets come first: if there is nothing left for one of them, the casting is undone, and the player who had priority before it has it again. Without targets it is the cost. -/
+@[cites "601.2c" "601.2f" "734.1"]
+def askTargets (g : Position) (casting : Casting) : Step :=
+  if casting.wants = [] then ([], { g with waiting := .pay casting })
+  else if ∀ want ∈ casting.wants, g.state.targets want ≠ [] then
+    ([], { g with waiting := .target casting })
+  else ([.undone casting.player casting.spell], { g with
+    state := casting.before
+    waiting := .priority casting.player (casting.before.turnOrder casting.player).tail })
+
+/-- The card is put on the stack. -/
+@[cites "601.2a" "601.2c"]
+def propose (g : Position) (player : Nat) (o : Object) : Step :=
+  after [.proposed player o.id g.state.next] <|
+    { g with state := g.state.propose o.id player }.askTargets
+      { player, spell := g.state.next, wants := o.wants, before := g.state }
+
+/-- The targets are chosen, and the cost is next. -/
+@[cites "601.2c" "601.2f"]
+def target (g : Position) (casting : Casting) (chosen : List Host) : Step :=
+  ([.targeted casting.player casting.spell chosen], { g with
+    state := g.state.aim casting.spell chosen
+    waiting := .pay casting })
+
+/-- The cost is paid, which is none here, and the spell is cast. Its controller receives priority. -/
+@[cites "601.2h" "601.2i" "117.3c"]
+def cast (g : Position) (casting : Casting) : Step :=
+  after [.cast casting.player casting.spell] (g.receive (g.state.turnOrder casting.player) [])
+
+/-! ## Resolving -/
+
+/-- All players have passed in succession, with this spell on top of the stack: it resolves, and then the active player would receive priority. -/
+@[cites "117.4" "405.5" "608.1" "117.3b"]
+def resolve (g : Position) (spell : Object) : Step :=
+  let (came, state) := g.state.resolve spell
+  after [.resolved spell.id came] { g with state }.receiveActive
 
 /-! ## Combat -/
 
@@ -234,11 +354,11 @@ def askDamage (g : Position) : Step :=
 def having (did : List Nat → Did) (objects : List Nat) : List Did :=
   if objects = [] then [] else [did objects]
 
-/-- A turn begins: the active player untaps their permanents, and no one receives priority before the upkeep step. -/
-@[cites "502.3" "502.4" "500.3" "503.1"]
+/-- A turn begins: the active player has played no land in it, they untap their permanents, and no one receives priority before the upkeep step. -/
+@[cites "502.3" "502.4" "500.3" "503.1" "305.2"]
 def startTurn (g : Position) : Step :=
   let untaps := (g.state.permanents.filter fun o => o.tapped ∧ o.controller = g.active).map Object.id
-  let g := { g with state := g.state.untap g.active, phase := .beginning .upkeep }
+  let g := { g with state := g.state.untap g.active, phase := .beginning .upkeep, lands := 0 }
   after (.began ⟨g.turn, .beginning .untap⟩ g.active :: having .untapped untaps ++
     [.began g.moment g.active]) g.receiveActive
 
@@ -297,6 +417,13 @@ def skips (g : Position) : Phase.Skips where
 def advance (g : Position) : Step :=
   g.enter ((g.phase.next g.skips).getD (.ending .cleanup))
 
+/-- All players have passed in succession: the spell on top of the stack resolves, and only if there is none does the phase or step end. -/
+@[cites "117.4" "405.5" "500.2"]
+def proceed (g : Position) : Step :=
+  match g.state.stack with
+  | [] => g.advance
+  | spell :: _ => g.resolve spell
+
 /-- The game at the beginning of a phase or step. -/
 def begin (state : State) (turn active : Nat) (phase : Phase) : Step :=
   let g : Position := { state, turn, active, phase, waiting := .over }
@@ -309,8 +436,13 @@ def begin (state : State) (turn active : Nat) (phase : Phase) : Step :=
 def _root_.Magic.Game.State.concede (s : State) (player : Nat) : State :=
   State.place { s with players := s.players.map (outcome [.lose player]) } (departure [.lose player])
 
-/-- A player concedes. If they had priority, the next player would receive it. If another player has it, they keep it. Either way, those who had passed are asked again. Whoever is asked something in combat is asked again too, if they are still there and there still is something to ask: creatures may have left. -/
-@[cites "104.3a" "104.2a" "800.4a" "800.4j" "117.4"]
+/-- The casting, when another player has left the game. If it is undone they have left all the same. -/
+@[cites "734.1" "800.4a"]
+def _root_.Magic.Game.Casting.without (casting : Casting) (player : Nat) : Casting :=
+  { casting with before := casting.before.concede player }
+
+/-- A player concedes. If they had priority, the next player would receive it. If another player has it, they keep it. Either way, those who had passed are asked again. Whoever is asked something in combat is asked again too, if they are still there and there still is something to ask: creatures may have left. So is a player choosing the targets of a spell. If the player casting a spell leaves, so does the spell, and the next player receives priority. -/
+@[cites "104.3a" "104.2a" "800.4a" "800.4j" "117.4" "601.2c" "734.1"]
 def concede (g : Position) (player : Nat) : Step :=
   let state := g.state.concede player
   let g' := { g with state }
@@ -324,13 +456,19 @@ def concede (g : Position) (player : Nat) : Step :=
     | .attack => g'.askAttack
     | .block defender later => g'.askBlocks (defender :: later)
     | .assign => g'.askDamage
+    | .target casting =>
+      if player = casting.player then g'.receive (state.turnOrder player) []
+      else g'.askTargets (casting.without player)
+    | .pay casting =>
+      if player = casting.player then g'.receive (state.turnOrder player) []
+      else ([], { g' with waiting := .pay (casting.without player) })
     | .discard chosen => if player = g.active then g'.tidy [] else ([], { g' with waiting := .discard chosen })
     | .over => ([], g')
 
 /-! ## Events -/
 
 /-- What an event does: it is performed, or refused with the reason. -/
-@[cites "117.3d" "117.4" "704.5j" "508.1" "509.1" "510.1e" "514.1" "104.3a"]
+@[cites "117.1a" "116.2a" "601.2" "608.1" "117.3d" "117.4" "704.5j" "508.1" "509.1" "510.1e" "514.1" "104.3a"]
 def step (g : Position) (e : Event) : Except Refusal Step :=
   match g.waiting, e with
   | .over, _ => .error .over
@@ -339,10 +477,25 @@ def step (g : Position) (e : Event) : Except Refusal Step :=
   | .priority holder rest, .pass player =>
     if player = holder then
       .ok (match rest with
-        | [] => g.advance
+        | [] => g.proceed
         | _ => g.receive rest [])
     else .error .notPriority
-  | _, .pass _ => .error .notPriority
+  | .priority holder _, .play player card =>
+    if player ≠ holder then .error .notPriority
+    else if ∃ o ∈ g.state.hand player, o.id = card ∧ g.Playable player o then
+      .ok (g.play player card)
+    else .error .notOffered
+  | .priority holder _, .cast player card =>
+    if player ≠ holder then .error .notPriority
+    else ((g.state.hand player).find? fun o => o.id = card ∧ g.Castable player o).elim
+      (.error .notOffered) fun o => .ok (g.propose player o)
+  | _, .pass _ | _, .play .. | _, .cast .. => .error .notPriority
+  | .target casting, .target player chosen =>
+    if player ≠ casting.player then .error .notAsked
+    else if g.state.TargetsLegal casting.wants chosen then .ok (g.target casting chosen)
+    else .error .notOffered
+  | .pay casting, .pay player =>
+    if player ≠ casting.player then .error .notAsked else .ok (g.cast casting)
   | .keep question queue kept, .keep player object =>
     if player ≠ question.player then .error .notAsked
     else if object ∈ question.among then
@@ -369,12 +522,19 @@ def step (g : Position) (e : Event) : Except Refusal Step :=
   | _, _ => .error .notAsked
 
 /-- What can be done now. -/
-@[cites "117.3d" "704.5j" "508.1" "509.1" "510.1c" "514.1" "104.3a"]
+@[cites "117.1a" "116.2a" "601.2c" "601.2h" "117.3d" "704.5j" "508.1" "509.1" "510.1c" "514.1" "104.3a"]
 def legal (g : Position) : List Offer :=
   let concessions := g.state.playing.map (Offer.event <| .concede ·.id)
   match g.waiting with
   | .over => []
-  | .priority holder _ => .event (.pass holder) :: concessions
+  | .priority holder _ =>
+    let hand := g.state.hand holder
+    .event (.pass holder) ::
+      ((hand.filter (g.Playable holder ·)).map (.event <| .play holder ·.id) ++
+        (hand.filter (g.Castable holder ·)).map (.event <| .cast holder ·.id) ++ concessions)
+  | .target casting =>
+    .target casting.player (casting.wants.map g.state.targets) :: concessions
+  | .pay casting => .event (.pay casting.player) :: concessions
   | .keep question _ _ => question.among.map (.event <| .keep question.player ·) ++ concessions
   | .attack => .attack g.active (g.state.mayAttack g.active) :: concessions
   | .block player _ => .block player (g.state.mayBlock g.attacks player) :: concessions

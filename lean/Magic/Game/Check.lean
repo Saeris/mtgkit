@@ -502,7 +502,8 @@ private theorem canEnchant_checked (s : State) (o : Object) :
     s.checked.canEnchant o.checked = s.canEnchant o := by
   funext host
   cases host <;>
-    simp only [State.canEnchant, permanents_checked, playing_checked, List.any_map] <;> rfl
+    simp only [State.canEnchant, State.enchantable, permanents_checked, playing_checked,
+      List.any_map] <;> rfl
 
 private theorem canEquip_checked (s : State) (o : Object) :
     s.checked.canEquip o.checked = s.canEquip o := by

@@ -1,11 +1,11 @@
 import Magic.Game.PlayJson
 
 /-!
-# `play`: a game without spells, event by event
+# `play`: a game, event by event
 
 Reads `{ "games": […] }` on stdin and writes `{ "edition": …, "results": […] }` on stdout, a result to a game and in the same order: what happens before anyone has a decision to make and where the game then stands; for each event, what was done with the rules it follows and where that leads, or why it was refused; and the state at the end. Anything it cannot read stops it with an error, and nothing is played.
 
-`play chart` writes the control states, and the kinds of event each takes, as lines of JSON.
+`play chart` writes the control states, the kinds of event each takes, and the chart of casting a spell, as lines of JSON.
 -/
 
 open Lean Magic Game
