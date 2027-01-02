@@ -1,6 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { cardPath, isOracleId, pageOf } from "../../src/card.ts";
+import { cardEmbed } from "../../src/discord-card-embed.ts";
 import { oracleCard } from "../../src/scryfall.ts";
 
 export type Props = InferProps<typeof loader>;
@@ -26,29 +27,40 @@ export const loader = defineHandler(async (c) => {
 });
 
 // What a link to the card unfurls as: its name, what it says in a line, and its picture, which whatever unfurls it asks of Scryfall's image host as a browser does.
-export const head = defineHead<Props>(
-  (c, { oracle, name, says, picture, tint }) => {
-    const canonical = `${new URL(c.req.url).origin}${cardPath(oracle)}`;
-    return {
-      title: name,
-      link: [{ rel: "canonical", href: canonical }],
-      meta: [
-        { name: "description", content: says },
-        { property: "og:type", content: "website" },
-        { property: "og:site_name", content: "Upkeep" },
-        { property: "og:title", content: name },
-        { property: "og:description", content: says },
-        { property: "og:url", content: canonical },
-        { property: "og:image", content: picture },
-        { property: "og:image:type", content: "image/jpeg" },
-        // Scryfall's `normal` picture of a card, which is upright: given, a platform lays it out without fetching it to measure it.
-        { property: "og:image:width", content: "488" },
-        { property: "og:image:height", content: "680" },
-        { property: "og:image:alt", content: `${name}, the card` },
-        // The picture small, beside the words: a card is upright, and drawn large under them it is taller than the window of a chat.
-        { name: "twitter:card", content: "summary" },
-        ...(tint === undefined ? [] : [{ name: "theme-color", content: tint }])
-      ]
-    };
-  }
-);
+export const head = defineHead<Props>((c, page) => {
+  const { oracle, name, says, picture, tint } = page;
+  const canonical = `${new URL(c.req.url).origin}${cardPath(oracle)}`;
+  // Discord draws this in place of the Open Graph card below, which it falls back to when it cannot (src/discord-card-embed.ts), as it does a deck's.
+  const embed = cardEmbed({ page, url: canonical });
+  return {
+    title: name,
+    link: [{ rel: "canonical", href: canonical }],
+    script:
+      embed === undefined
+        ? []
+        : [
+            {
+              id: "discord:component-embed",
+              type: "application/json",
+              innerHTML: embed
+            }
+          ],
+    meta: [
+      { name: "description", content: says },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "Upkeep" },
+      { property: "og:title", content: name },
+      { property: "og:description", content: says },
+      { property: "og:url", content: canonical },
+      { property: "og:image", content: picture },
+      { property: "og:image:type", content: "image/jpeg" },
+      // Scryfall's `normal` picture of a card, which is upright: given, a platform lays it out without fetching it to measure it.
+      { property: "og:image:width", content: "488" },
+      { property: "og:image:height", content: "680" },
+      { property: "og:image:alt", content: `${name}, the card` },
+      // The picture small, beside the words: a card is upright, and drawn large under them it is taller than the window of a chat.
+      { name: "twitter:card", content: "summary" },
+      ...(tint === undefined ? [] : [{ name: "theme-color", content: tint }])
+    ]
+  };
+});
