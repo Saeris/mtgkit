@@ -1,6 +1,8 @@
-# The rules of deck construction, in Lean
+# The rules of Magic, in Lean
 
 What a legal Magic: The Gathering deck is, stated from the Comprehensive Rules in [Lean 4](https://lean-lang.org), with a checker proved to accept exactly the decks the statements describe, and every statement citing its rule. Its verdicts on 829 decks are a test of [`@mtgkit/formats`](../packages/formats), which has the same rules in TypeScript, written apart from these.
+
+And the start of the game itself: [state-based actions](#state-based-actions), as far as a small state of the game can say them.
 
 Nothing here is published, and nothing in the repository needs Lean: the TypeScript tests read a fixture that is committed. This folder is a Lake project outside the Yarn workspace.
 
@@ -16,6 +18,11 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Deck/Commander.lean`             | Commander and its Brawl option: size, commander, partners, one of each, colour identity, basic land types.                       |
 | `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                   |
 | `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                          |
+| `Magic/Game/State.lean`                 | A game as far as state-based actions read one: players, objects in zones, toughness, and what changing zones does to an object.  |
+| `Magic/Game/Actions.lean`               | The state-based actions, each a definition with its rule.                                                                        |
+| `Magic/Game/Check.lean`                 | Performing them as one event, and checking again until none applies. The theorems about that.                                    |
+| `Magic/Game/Situations.lean`            | Positions with a known outcome, run by Lean's kernel in every build.                                                             |
+| `Magic/Game/Json.lean`, `Settle.lean`   | Positions as JSON, and the `settle` executable. Not proved.                                                                      |
 | `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                         |
 | `Cited.lean`                            | The `cited` executable: how many of the rules, by section, this project cites, and which.                                        |
 | `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                |
@@ -30,7 +37,7 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 With [elan](https://github.com/leanprover/elan), the version in `lean-toolchain` (4.36.0) is fetched by itself. Without it, unpack that release from [Lean's releases](https://github.com/leanprover/lean4/releases/tag/v4.36.0) anywhere and call its `bin/lake` by its path. There are no dependencies: no Mathlib, only what comes with Lean. From this folder:
 
 ```sh
-lake build                 # checks every proof, and builds the executable: about half a minute
+lake build                 # checks every proof, and builds the executables: under a minute
 node scripts/fixture.ts    # rewrites the fixture from Lean's verdicts (after lake build)
 ```
 
@@ -74,7 +81,7 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 ```sh
 .lake/build/bin/cited
-# 42 of the 3183 rules effective 2026-11-06
+# 94 of the 3183 rules effective 2026-11-06
 # 100: 3 of 19: 100.2a 100.4a 100.5
 # …
 ```
@@ -100,6 +107,8 @@ For every deck, and not only those tested:
 - `commander_ignores_sideboard`: what a list keeps in a sideboard changes nothing in Commander (903.5f).
 - `citations_exist`: above.
 
+What is proved of state-based actions is [with them](#what-is-proved-of-them).
+
 There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lean print them and fails the build if the answer ever differs from this:
 
 ```
@@ -114,6 +123,17 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.singleton_literal' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.legalConstructed_basicLand' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Magic.commander_ignores_sideboard' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.mem_applicable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.ask_eq_none' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.perform_congr' depends on axioms: [propext, Quot.sound]
+'Magic.Game.size_perform_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settle_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settle_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_length' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_stable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_legends' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 **What is not proved, and cannot be, is that the statements say what the English says.** That is a reading, and the readings that could have gone another way are listed below. Nor is `Oracle.lean` proved, which turns Scryfall's type lines and text into the cards the theorems speak of: it is only tested, by the fixture.
@@ -140,7 +160,7 @@ Two more were found by this and have been corrected in the package: it counted a
 
 One thing the package says it is unsure of, the rules confirm: a Standard Brawl deck is exactly sixty cards (903.12d).
 
-## Readings
+## Readings of deck construction
 
 Where the rules, or how they meet a decklist, could be read another way, this is what was chosen.
 
@@ -154,7 +174,7 @@ Where the rules, or how they meet a decklist, could be read another way, this is
 - **A companion** in constructed play is counted among the fifteen of the sideboard. The rules say only that it is outside the game, as a sideboard is (400.11a); that it comes from the sideboard is the tournament rules'.
 - **A sideboard listed beside a Commander deck** is ignored and is not a fault, since 903.5f says only that the games do not use one.
 
-## What is left out
+## What is left out of deck construction
 
 - **The card pool.** Which cards a format takes, bans or restricts is not a rule of construction. That leaves out a restricted card's limit of one.
 - **A companion's condition** (702.139a), and a companion beside a Commander or Brawl deck. `verdicts` refuses such a deck and does not judge it by half.
@@ -164,8 +184,90 @@ Where the rules, or how they meet a decklist, could be read another way, this is
 - **The two names of a split card** (709.4a) are kept as the one name Scryfall gives it.
 - **Silver-bordered and acorn cards**, which the rules do not cover (100.7), such as Once More with Feeling, which says a deck can have only one.
 
+## State-based actions
+
+`Magic/Game` has a state of the game, the state-based actions that state can express, and the loop of 704.3: all that apply are performed as one event, and then there is another check, until one finds nothing. `settle` runs it on positions from stdin:
+
+```sh
+echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
+  "players": [{ "id": 1 }, { "id": 2 }],
+  "objects": [
+    { "id": 1, "name": "Captain", "owner": 1, "types": ["creature"], "toughness": 2, "damage": 2,
+      "boosts": [{ "toughness": 1, "reach": "yourOthers" }] },
+    { "id": 2, "name": "Bear", "owner": 1, "types": ["creature"], "toughness": 2, "damage": 2 }
+  ] } }] }' | .lake/build/bin/settle
+# {"edition":"2026-11-06","results":[{"name":"a captain dies",
+#   "rounds":[[{"does":"destroy","object":1,"rule":"704.5g"}],[{"does":"destroy","object":2,"rule":"704.5g"}]],
+#   "state":{"next":5,"objects":[…],"players":[…]}}]}
+```
+
+The fields are those of `Magic/Game/State.lean`, and one left out has the value it has there. The state that comes out can go in again. A field it does not know, or a position that could not be, is an error.
+
+**The state** is players (life, poison, how many cards are in the library, whether they tried to draw from an empty one) and objects (characteristics, owner and controller, zone, counters, damage, what it is attached to). One continuous effect is in it, the static ability that adds to the toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. Power is left out, since no state-based action reads it.
+
+**Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` performs nothing and answers with the question: whose choice it is, and among which objects.
+
+### What is proved of them
+
+For every state and all choices of this model, with no other condition but the one the last names:
+
+- `mem_applicable`: the actions a check finds are exactly those that apply.
+- `size_perform_lt`, `settles_length`: it ends. Every round makes `State.size` smaller, a number that counts the players still in the game, the objects, and what can be taken from each, and there are no more rounds than that. This is a fact about the actions modelled and the lack of anything that answers them: the whole game has effects that replace an action or forbid it, and for them this would have to be proved again.
+- `settle_sound`, `settle_complete`: the program ends in a state exactly when the statement of 704.3 (`Settles`) does, and in the same one. Otherwise it asks for a choice.
+- `settles_unique`, `perform_congr`: the state and the choices determine the state at the end. The order in which the actions of a round are listed makes no difference.
+- `settles_stable`, `settles_legends`: when it stops, nothing applies to what is left, and unless the game is over no player controls two legendary permanents of one name.
+- `settles_identity`: if the identities in the state are all different and below `next`, they are at the end too, and an object that is in another zone afterwards has an identity that none had before (400.7).
+
+The JSON is only run. `Situations.lean` has what would otherwise be tests, as examples that Lean's kernel checks.
+
+### Which are modelled
+
+| Rule      | What it is about                                             | Modelled                                                                                                                  |
+| --------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| 704.5a    | No life                                                      | Yes                                                                                                                       |
+| 704.5b    | Drawing from an empty library                                | Yes                                                                                                                       |
+| 704.5c    | Ten poison counters                                          | Yes                                                                                                                       |
+| 704.5d    | Tokens off the battlefield                                   | Yes                                                                                                                       |
+| 704.5e    | Copies of spells and cards out of their zones                | Yes                                                                                                                       |
+| 704.5f    | Toughness 0 or less                                          | Yes                                                                                                                       |
+| 704.5g    | Lethal damage                                                | Yes, but for regeneration, which is a replacement effect                                                                  |
+| 704.5h    | Damage from deathtouch                                       | Yes, but for regeneration                                                                                                 |
+| 704.5i    | No loyalty                                                   | Yes                                                                                                                       |
+| 704.5j    | The legend rule                                              | Yes. The choice is given                                                                                                  |
+| 704.5k    | The world rule                                               | No: it needs how long each permanent has been a world one                                                                 |
+| 704.5m    | Auras attached to nothing, or to what they cannot enchant    | Yes, by card type, permanent or player. Not protection, or an enchant ability that asks for more ("creature you control") |
+| 704.5n    | Equipment and Fortifications attached to what they cannot be | Yes, by card type. Not protection, or an ability that limits what can be equipped                                         |
+| 704.5p    | Battles, creatures and others that cannot be attached        | Yes                                                                                                                       |
+| 704.5q    | +1/+1 and -1/-1 counters                                     | Yes                                                                                                                       |
+| 704.5r    | A limit on counters                                          | No: it needs the abilities that set one                                                                                   |
+| 704.5s    | Sagas at their last chapter                                  | No: it needs chapter abilities, and which are on the stack                                                                |
+| 704.5t    | Finished dungeons                                            | No: there are no dungeons, or abilities on the stack                                                                      |
+| 704.5u    | Space sculptor                                               | No: there are no sectors                                                                                                  |
+| 704.5v    | Sieges with no defense                                       | No: it needs which abilities are on the stack                                                                             |
+| 704.5w    | Other battles with no defense                                | No: it could be said, but waits for the rest of what a battle is                                                          |
+| 704.5x, y | Battles without a proper protector                           | No: there are no protectors, and no combat                                                                                |
+| 704.5z    | Two Roles of one player                                      | No: it needs timestamps                                                                                                   |
+| 704.5aa   | Starting engines                                             | No: there is no speed                                                                                                     |
+| 704.6a, b | Life and poison of a team                                    | No: there are no teams                                                                                                    |
+| 704.6c    | Combat damage from one commander                             | No: it follows a card through its zones, and an object here does not say which card it is                                 |
+| 704.6d    | Returning a commander to the command zone                    | No: the same, and a choice                                                                                                |
+| 704.6e    | Schemes                                                      | No: there is no scheme deck, and no abilities on the stack                                                                |
+| 704.6f    | Phenomena                                                    | No: there is no planar deck, and no abilities on the stack                                                                |
+
+Of 704.3 itself, putting triggered abilities on the stack between checks is left out, as is who gets priority.
+
+### Readings of state-based actions
+
+- **Players who lose leave at once** (104.5, 800.4a), after the round in which they lose and before the next check. What they own leaves with them, and what else they control is exiled. An effect that gave them control would end instead, but there is none in the state: a permanent that is not its controller's own is taken to have come onto the battlefield that way.
+- **When the game is over** (104.2a, 104.4a) there are no more checks, so whatever else would have died does not. It is over when a player has lost and no more than one is left.
+- **Indestructible** (702.12b) means that 704.5g and 704.5h do not apply, and not that they apply and do nothing. If they did, the check would be repeated for ever.
+- **An Equipment whose creature has left** is unattached by 704.5n at the next check, which is what 301.5c says. 701.3d can be read to say that it is unattached when the creature leaves; then the state at the end is the same and there can be a round less.
+- **An Aura that is a creature** is unattached by 704.5p and put into the graveyard by the next check, in the order 303.4d gives, and not by 704.5m in the first.
+- **One object under several rules** has all of them in the round. If any puts it into the graveyard, that is where it goes, and what the others would have done to it is lost.
+- **The order of a graveyard** is not kept, so its owner's choice of one (404.3) is not asked for.
+
 ## Whose the rules and the cards are
 
-The Comprehensive Rules are property of Wizards of the Coast. Their text is fetched from Wizards for development and is never redistributed by this project: `.rules` is ignored by git, and what is committed is rule numbers, hashes, and statements written for this project. The fixture's card facts and card text come from [Scryfall](https://scryfall.com), which the file says itself.
+The Comprehensive Rules are property of Wizards of the Coast. Their text is fetched from Wizards for development and is never redistributed by this project: `.rules` is ignored by git, and what is committed is rule numbers, hashes, and statements written for this project. The names in `Situations.lean` are not of cards. The fixture's card facts and card text come from [Scryfall](https://scryfall.com), which the file says itself.
 
 mtgkit is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Nor is it affiliated with Scryfall.

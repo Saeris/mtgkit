@@ -1,3 +1,4 @@
+import Magic.Game.Situations
 import Magic.Oracle
 
 /-!
@@ -50,5 +51,38 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 
 /-- info: 'Magic.commander_ignores_sideboard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms commander_ignores_sideboard
+
+/-- info: 'Magic.Game.mem_applicable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.mem_applicable
+
+/-- info: 'Magic.Game.ask_eq_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.ask_eq_none
+
+/-- info: 'Magic.Game.perform_congr' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Game.perform_congr
+
+/-- info: 'Magic.Game.size_perform_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.size_perform_lt
+
+/-- info: 'Magic.Game.settle_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settle_sound
+
+/-- info: 'Magic.Game.settle_complete' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settle_complete
+
+/-- info: 'Magic.Game.settles_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settles_unique
+
+/-- info: 'Magic.Game.settles_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settles_length
+
+/-- info: 'Magic.Game.settles_stable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settles_stable
+
+/-- info: 'Magic.Game.settles_legends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settles_legends
+
+/-- info: 'Magic.Game.settles_identity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.settles_identity
 
 end Magic

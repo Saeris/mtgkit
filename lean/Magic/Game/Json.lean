@@ -1,0 +1,155 @@
+import Lean.Data.Json
+import Magic.Game.Check
+
+/-!
+# A situation as JSON
+
+The way in and out of `settle` for whatever is not Lean, and not proved. The fields have the names they have in `Magic/Game/State.lean`, and one that is left out has the value it has there. What is written can be read again. A field that is not known is an error, and so is a position the state has no meaning for: nothing is settled by half.
+-/
+
+namespace Magic.Game
+
+open Lean
+
+deriving instance FromJson, ToJson for Zone, Kind, CardType, Supertype, Reach, Boost
+
+instance : FromJson Enchantable where
+  fromJson?
+    | "player" => pure .player
+    | "permanent" => pure .permanent
+    | json => .type <$> fromJson? json
+
+instance : ToJson Enchantable where
+  toJson
+    | .player => "player"
+    | .permanent => "permanent"
+    | .type type => toJson type
+
+instance : FromJson Host where
+  fromJson? json := .object <$> json.getObjValAs? Nat "object" <|> .player <$> json.getObjValAs? Nat "player"
+
+instance : ToJson Host where
+  toJson
+    | .object id => json% { object: $id }
+    | .player id => json% { player: $id }
+
+instance : ToJson Performed where
+  toJson p :=
+    let (does, whom, id) := match p.action with
+      | .lose id => ("lose", "player", id)
+      | .cease id => ("cease", "object", id)
+      | .bury id => ("bury", "object", id)
+      | .destroy id => ("destroy", "object", id)
+      | .unattach id => ("unattach", "object", id)
+      | .cancel id => ("cancel", "object", id)
+    .mkObj [("rule", toString p.rule), ("does", does), (whom, id)]
+
+instance : ToJson Question where
+  toJson q := json% {
+    rule: $(toString legendRule.cite.rule), player: $q.player, name: $q.name, among: $q.among
+  }
+
+/-- A field, or `default` where it is missing. -/
+private def field {α} [FromJson α] (json : Json) (name : String) (default : α) : Except String α :=
+  match json.getObjVal? name with
+  | .error _ | .ok .null => pure default
+  | .ok value => (fromJson? value).mapError (s!"{name}: {·}")
+
+private def only (json : Json) (known : List String) : Except String Unit := do
+  for (name, _) in (← json.getObj?).toList do
+    unless known.contains name do throw s!"there is no field {name}"
+
+private def player (json : Json) : Except String Player := do
+  only json ["id", "life", "poison", "library", "drewFromEmpty", "lost"]
+  let p : Player := { id := ← json.getObjValAs? Nat "id" }
+  return { p with
+    life := ← field json "life" p.life
+    poison := ← field json "poison" p.poison
+    library := ← field json "library" p.library
+    drewFromEmpty := ← field json "drewFromEmpty" p.drewFromEmpty
+    lost := ← field json "lost" p.lost }
+
+private def object (json : Json) : Except String Object := do
+  only json ["id", "name", "kind", "owner", "controller", "zone", "supertypes", "types", "subtypes",
+    "toughness", "indestructible", "boosts", "enchant", "attached", "plusOne", "minusOne", "loyalty",
+    "damage", "deathtouched"]
+  let o : Object := {
+    id := ← json.getObjValAs? Nat "id"
+    name := ← json.getObjValAs? String "name"
+    owner := ← json.getObjValAs? Nat "owner"
+    types := ← field json "types" []
+  }
+  if o.is .creature then discard <| json.getObjValAs? Int "toughness"
+  return { o with
+    kind := ← field json "kind" o.kind
+    controller := ← field json "controller" o.controller
+    zone := ← field json "zone" o.zone
+    supertypes := ← field json "supertypes" o.supertypes
+    subtypes := ← field json "subtypes" o.subtypes
+    toughness := ← field json "toughness" o.toughness
+    indestructible := ← field json "indestructible" o.indestructible
+    boosts := ← field json "boosts" o.boosts
+    enchant := ← field json "enchant" o.enchant
+    attached := ← field json "attached" o.attached
+    plusOne := ← field json "plusOne" o.plusOne
+    minusOne := ← field json "minusOne" o.minusOne
+    loyalty := ← field json "loyalty" o.loyalty
+    damage := ← field json "damage" o.damage
+    deathtouched := ← field json "deathtouched" o.deathtouched }
+
+/-- Refuses an object that could not be where or whose it is said to be. -/
+private def possible (s : State) (o : Object) : Except String Unit := do
+  for id in [o.owner, o.controller] do
+    unless s.playing.any (·.id = id) do throw s!"object {o.id}: no player {id} is in the game"
+  unless o.zone = .battlefield || o.zone = .stack || o.controller = o.owner do
+    throw s!"object {o.id}: only the battlefield and the stack have controllers"
+  if o.zone = .library && o.kind = .card then
+    throw s!"object {o.id}: a card in a library is counted in its player's library"
+  if let some host := o.attached then
+    unless o.zone = .battlefield do throw s!"object {o.id}: only a permanent is attached to anything"
+    let there := match host with
+      | .object id => s.permanents.any (·.id = id)
+      | .player id => s.playing.any (·.id = id)
+    unless there do throw s!"object {o.id}: what it is attached to is not there"
+
+private def state (json : Json) : Except String State := do
+  only json ["players", "objects", "next"]
+  let players ← (← json.getObjValAs? (List Json) "players").mapM player
+  let objects ← (← json.getObjValAs? (List Json) "objects").mapM object
+  let ids := objects.map Object.id
+  let least := ids.foldl (fun least id => max least (id + 1)) 1
+  let s : State := { players, objects, next := ← field json "next" least }
+  unless (players.map Player.id).Nodup do throw "two players have one id"
+  unless ids.Nodup do throw "two objects have one id"
+  unless least ≤ s.next do throw s!"next is {s.next}, and an object has that id or a greater one"
+  objects.forM (possible s)
+  return s
+
+instance : ToJson State where
+  toJson s := json% {
+    players: $(s.players.map fun p => json% {
+      id: $p.id, life: $p.life, poison: $p.poison, library: $p.library,
+      drewFromEmpty: $p.drewFromEmpty, lost: $p.lost
+    }),
+    objects: $(s.objects.map fun o => json% {
+      id: $o.id, name: $o.name, kind: $o.kind, owner: $o.owner, controller: $o.controller,
+      zone: $o.zone, supertypes: $o.supertypes, types: $o.types, subtypes: $o.subtypes,
+      toughness: $o.toughness, indestructible: $o.indestructible, boosts: $o.boosts,
+      enchant: $o.enchant, attached: $o.attached, plusOne: $o.plusOne, minusOne: $o.minusOne,
+      loyalty: $o.loyalty, damage: $o.damage, deathtouched: $o.deathtouched
+    }),
+    next: $s.next
+  }
+
+/-- A situation, `{ "name": …, "state": …, "keep": […] }`, settled. -/
+def settleJson (json : Json) : Except String Json := do
+  let name ← json.getObjValAs? String "name"
+  (do
+    only json ["name", "state", "keep"]
+    let s ← state (← json.getObjVal? "state")
+    match settle { keep := ← field json "keep" [] } s with
+    | .error question => return json% { name: $name, asks: $question }
+    | .ok (rounds, s) => return json% { name: $name, rounds: $rounds, state: $s }
+  ).mapError (s!"{name}: {·}")
+
+end Magic.Game
