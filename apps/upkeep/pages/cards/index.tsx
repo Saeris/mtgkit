@@ -9,6 +9,7 @@ import { inWords, likeOf, sketchOf } from "../../src/finding.ts";
 import { shutJustNow, useOpened } from "../../src/opened.ts";
 import { byKeys, dataOf } from "../../src/pressed.ts";
 import { askOracle } from "../../src/searching.ts";
+import { useSearchField } from "../_card-finds.tsx";
 import { Finder, useFinderKeys } from "../decks/_gallery";
 import { Oracle } from "../decks/_view";
 import space from "../decks/workspace.module.css";
@@ -28,7 +29,11 @@ const addressOf = (query: string): string =>
 /** Each search made is the page's address from then on, in place of the one before and not after it: going back leaves the page, as it does a page that was only typed in. */
 const told = (query: string): void => {
   const address = addressOf(query);
-  if (address !== `${location.pathname}${location.search}`) {
+  // Only once the address is this page's. On the way in from another page of the app the page is drawn, and its first search made, before the address is changed: what was rewritten then was the page before's, which Back led to as this page again, so that the first press of it did nothing to see.
+  if (
+    location.pathname === "/cards" &&
+    address !== `${location.pathname}${location.search}`
+  ) {
     history.replaceState(history.state, "", address);
   }
 };
@@ -40,6 +45,14 @@ const Cards = ({ asked, search }: Props): React.JSX.Element => {
     ((text: string, quietly?: boolean, held?: boolean) => void) | null
   >(null);
   useFinderKeys(field, list);
+  // The palette's search of every card is made here, in the field, while this is the page open. The field has the focus after it where there are keys to go on with: a finger's keyboard would come up over the cards found.
+  const type = useCallback((query: string) => {
+    searches.current?.(
+      query,
+      !matchMedia("(hover: hover) and (pointer: fine)").matches
+    );
+  }, []);
+  useSearchField(type);
 
   const [reading, setReading] = useState<{ found: Found }>();
   const read = useCallback((found: Found): void => {

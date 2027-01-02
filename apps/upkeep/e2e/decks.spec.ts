@@ -184,7 +184,7 @@ const fakeImageHost = async (request: Request): Promise<Response> => {
     : new Response("Not found", { status: 404 });
 };
 
-// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. Two exceptions are noted apart. One is the editor's gallery of the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as. The other is a card's own page, which anything that reads the web may ask for, for every card there is: its pictures are Scryfall's own so that being read fills no bucket of the app's, the card's own as the index names them and another printing's, once one is chosen there, as its JPEG by that printing's id.
+// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. Two exceptions are noted apart. One is the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as: the editor's gallery of them and the page of every card's, and on any page the picture beside the palette of the card chosen there. The other is a card's own page, which anything that reads the web may ask for, for every card there is: its pictures are Scryfall's own so that being read fills no bucket of the app's, the card's own as the index names them and another printing's, once one is chosen there, as its JPEG by that printing's id.
 const askedOfScryfallByBrowsers: string[] = [];
 const askedForTheGallery: string[] = [];
 const askedForACard: string[] = [];
@@ -193,11 +193,15 @@ const noScryfall = async (browsing: BrowserContext): Promise<void> => {
     const address = asked.request().url();
     const { pathname: shownOn } = new URL(asked.request().frame().url());
     const gallery =
-      // The cards a search found, beside a deck or on the page of every card.
-      (shownOn.endsWith("/edit") || shownOn === "/cards") &&
+      // The cards a search found, beside a deck or on the page of every card; and the one chosen in the palette, whatever page that is over, which is drawn whole.
       /^https:\/\/cards\.scryfall\.io\/(?:small|normal)\/front\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.jpg$/u.test(
         address
-      );
+      ) &&
+      (shownOn.endsWith("/edit") ||
+        shownOn === "/cards" ||
+        // Not on a card's own page, whose picture is the page's and is noted as that.
+        (address.includes("/normal/") &&
+          !/^\/cards\/[0-9a-f-]{36}$/u.test(shownOn)));
     const card =
       // A card's own page, or the page of every card on the way to one: a press there draws the card's page before the address is its own.
       /^\/cards(?:\/[0-9a-f-]{36})?$/u.test(shownOn) &&
@@ -4446,6 +4450,130 @@ describe("keeping decks in your own account", () => {
       new Request(`${origin}/cards/llanowar-elves`)
     );
     expect(nonsense.status).toBe(404);
+  });
+
+  it("finds a card from any page by the field that finds anything, for anyone, and fetches nothing of the cards until one is searched for", async () => {
+    // A card's name is known more often than where the card is: typed into the one field every page has, it leads to the card's page from wherever that was. Nobody signs in for it, as nobody does to look a card up on the page of every card.
+    const visitor = await browser.newContext();
+    await route(visitor, terrarium);
+    await noScryfall(visitor);
+    onTestFinished(async () => {
+      await visitor.close();
+    });
+    const printed = await scryfallCards();
+    const uro = String(
+      printed.find(({ name }) => name === "Uro, Titan of Nature's Wrath")?.[
+        "oracle_id"
+      ]
+    );
+    // A card chosen in the field has its page drawn before the address is the page's, so its picture is asked for from the page the field was over: that one picture, of this one printing, is the card's page's here, wherever it was asked from.
+    const uroPrinting = String(
+      printed.find(({ name }) => name === "Uro, Titan of Nature's Wrath")?.[
+        "id"
+      ]
+    );
+    await visitor.route(
+      `https://cards.scryfall.io/grid/front/*/*/${uroPrinting}.webp?*`,
+      async (picture) => {
+        askedForACard.push(picture.request().url());
+        await picture.abort("connectionrefused");
+      }
+    );
+    const cards = await visitor.newPage();
+    // What is asked of the search file, which is some 1.2 MB the first time: its addresses, and each part by its name.
+    const asked: string[] = [];
+    cards.on("request", (request) => {
+      const [, , under, part] = new URL(request.url()).pathname.split("/");
+      if (under === "search" && part !== undefined) {
+        asked.push(part);
+      }
+    });
+    await cards.goto(`${origin}/decks`);
+    const palette = cards.getByRole("dialog", { name: "Find anything" });
+    const chosen = palette.locator('[role="option"][data-due]');
+    /** Opens the field by its button, pressed again until the page's script, which may still be starting, has heard it. */
+    const open = async (): Promise<void> => {
+      await expect
+        .poll(async () => {
+          if (!(await palette.isVisible())) {
+            await cards.getByRole("button", { name: "Find anything" }).click();
+          }
+          return palette.isVisible();
+        })
+        .toBe(true);
+    };
+
+    // Most pages are left without a card being searched for, and most openings of the field are for something else: neither the page, nor opening the field, nor one letter, which is most of the cards and as often the start of a deck's name, fetches anything of the cards.
+    await open();
+    await cards.keyboard.type("7");
+    await palette.getByText("Nothing found for “7”.").waitFor();
+    expect(asked).toStrictEqual([]);
+    await cards.keyboard.press("Backspace");
+    // Two letters are a search: the addresses of the search file, and the three parts a search by name reads. Not the rules text, which no search here has read, nor the cards' ids, which no card has been chosen to need.
+    await cards.keyboard.type("uro");
+    await chosen.filter({ hasText: "Uro, Titan of Nature's Wrath" }).waitFor();
+    expect(asked.toSorted()).toStrictEqual([
+      "addresses",
+      "cards",
+      "ids",
+      "rank"
+    ]);
+    // What Enter does is said before it is done, and here it is not what it does beside a deck, where a card found is added.
+    await palette
+      .getByRole("list", { name: "What the keys do here" })
+      .getByText("Open the card’s page")
+      .waitFor();
+    await cards.keyboard.press("Enter");
+    await cards.waitForURL(`${origin}/cards/${uro}`);
+    await cards
+      .getByRole("heading", {
+        name: /^Uro, Titan of Nature's Wrath/u,
+        level: 1
+      })
+      .waitFor();
+    // The card's page is named by the card's id, which is a part of its own, fetched when the first card is chosen.
+    expect(asked).toContain("oracles");
+    // The way back is one press: the card's page came after the page it was found from, and took the place of nothing.
+    await cards.goBack();
+    await cards.waitForURL(`${origin}/decks`);
+    await cards
+      .getByRole("heading", { name: "Public decks", level: 1 })
+      .waitFor();
+
+    // A search that is more than a name finds more than a few rows show: the last row leads to all of them, on the page of every card, with the search in its field and in its address.
+    const field = cards.getByLabel("Search the cards", { exact: true });
+    const all = palette.getByRole("option", { name: /^Search the cards for/u });
+    await open();
+    await cards.keyboard.type("t:elf");
+    await all.filter({ hasText: "“t:elf”" }).click();
+    await cards.waitForURL(`${origin}/cards?q=t%3Aelf`);
+    await expect(field.inputValue()).resolves.toBe("t:elf");
+    await expect
+      .poll(async () => cards.locator("#search-said").textContent())
+      .toBe("1 card where the type includes “elf”");
+    // On that page the same row searches in the page's own field, which is there already: the address follows it, in place of the one before.
+    await open();
+    await cards.keyboard.type("delver");
+    await all.filter({ hasText: "“delver”" }).click();
+    await expect.poll(async () => field.inputValue()).toBe("delver");
+    await expect.poll(() => new URL(cards.url()).search).toBe("?q=delver");
+    // And Back leaves the page for the one it was come to from. The page's first search used to be made before the address was the page's own, on the way in from another page of the app, and rewrote that page's address to this one's: the first press of Back then led here again.
+    await cards.goBack();
+    await cards.waitForURL(`${origin}/decks`);
+    await cards
+      .getByRole("heading", { name: "Public decks", level: 1 })
+      .waitFor();
+    // The same by the bar's link, which is how the page was reached before the palette led to it.
+    await cards.getByRole("link", { name: "Cards", exact: true }).click();
+    await cards.getByRole("heading", { name: "Cards", level: 1 }).waitFor();
+    await expect
+      .poll(async () => cards.locator("#search-said").textContent())
+      .toBe("6 cards");
+    await cards.goBack();
+    await cards.waitForURL(`${origin}/decks`);
+    await cards
+      .getByRole("heading", { name: "Public decks", level: 1 })
+      .waitFor();
   });
 
   it("answers a search typed into the field before the page's script has come, and leaves it in the field", async () => {

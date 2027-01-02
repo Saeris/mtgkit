@@ -83,6 +83,8 @@ export interface Finds {
   title: string;
   /** Where its group is among the others, the lower the nearer the top; the commands are always first. Groups of one order are in the order they were given. */
   order?: number;
+  /** Set by what the page in hand gives of a group the app gives on every page too, under the same title: while both are given, the page's is the one asked, and the app's is not. A deck's editor finds cards to add them, where every other page finds them to open them. */
+  own?: boolean;
   /** What `query` finds, the best answer first; with nothing typed, what is worth showing before anything is. */
   find: (query: string) => readonly Find[] | Promise<readonly Find[]>;
 }
@@ -93,9 +95,14 @@ const NONE: readonly Finds[] = [];
 let sources: readonly Finds[] = NONE;
 const watching = new Set<() => void>();
 const changed = (): void => {
-  sources = [...given].toSorted(
-    (one, other) => (one.order ?? 0) - (other.order ?? 0)
-  );
+  const all = [...given];
+  sources = all
+    .filter(
+      (source) =>
+        source.own === true ||
+        !all.some(({ title, own }) => own === true && title === source.title)
+    )
+    .toSorted((one, other) => (one.order ?? 0) - (other.order ?? 0));
   for (const tell of watching) {
     tell();
   }
@@ -556,15 +563,19 @@ export const Palette = ({
     },
     [due, again, forget]
   );
+  // Until everything asked has answered what is typed, that nothing was found is not yet so: something asked of the network, as the cards are the first time, answers a moment after the rest.
+  const looking = answers.some(({ ready }) => !ready);
   const nothing = useCallback(
     () => (
       <p>
         {query.trim() === ""
           ? "There is nothing to find here yet."
-          : `Nothing found for “${query.trim()}”.`}
+          : looking
+            ? `Looking for “${query.trim()}”…`
+            : `Nothing found for “${query.trim()}”.`}
       </p>
     ),
-    [query]
+    [query, looking]
   );
   const seen =
     (pointed?.opened === opened
