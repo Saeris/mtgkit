@@ -1,4 +1,4 @@
-import Magic.Game.PlayProofs
+import Magic.Game.StackProofs
 
 /-!
 # Games, checked by the kernel
@@ -263,6 +263,161 @@ example : combat [creature 1 1 20 1] ([.attack 1 [(1, 2)]] ++ round ++ round) =
     .ok ([.attacked 1 [(1, 2)], .began ⟨2, .combat .declareBlockers⟩ 1,
       .began ⟨2, .combat .combatDamage⟩ 1, .dealt [⟨1, .player 2, 20⟩],
       .performed [⟨cr!"704.5a".rule, .lose 2⟩]], [20, 0], [(1, true)], .over) := by
+  decide +kernel
+
+/-! ## Lands and spells -/
+
+private def inHand (o : Object) : Object := { o with zone := .hand }
+
+private def spell (id owner : Nat) (type : CardType) (effects : List Effect) : Object :=
+  { id, name := "Spell", owner, zone := .hand, types := [type], effects }
+
+private def land (id : Nat) (owner : Nat := 1) : Object :=
+  { id, name := "Land", owner, zone := .hand, types := [.land] }
+
+/-- A phase or step of player 1's turn, and the events from there: what happened, the life of each player, where each object is, and where the game stands. -/
+private def main (objects : List Object) (events : List Event) (phase : Phase := .precombatMain)
+    (players := players) : Except Refusal (List Did × List Int × List (Nat × Zone) × Control) :=
+  match (position objects phase (players := players)).2.run events with
+  | .ok (did, g) => .ok (did, g.state.players.map Player.life,
+      g.state.objects.map fun o => (o.id, o.zone), g.control)
+  | .error refusal => .error refusal
+
+private def cast (player card : Nat) : List Event := [.cast player card, .pay player]
+
+private def castAt (player card : Nat) (targets : List Host) : List Event :=
+  [.cast player card, .target player targets, .pay player]
+
+/-- A creature card is put on the stack, paid for and cast. When both players have passed it is a creature on the battlefield, and the active player has priority. -/
+example : main [inHand (creature 1 1 2 2)] (cast 1 1 ++ round) =
+    .ok ([.proposed 1 1 100, .cast 1 100, .resolved 100 (.entered 101)], [20, 20],
+      [(101, .battlefield)], .at .precombatMain .priority) := by
+  decide +kernel
+
+/-- It cannot attack in the turn it came: its controller is not asked for attackers. -/
+example : (main [inHand (creature 1 1 2 2)] (cast 1 1 ++ round ++ round ++ round)).map (·.2.2.2) =
+    .ok (.at (.combat .declareAttackers) .priority) := by
+  decide +kernel
+
+/-- In their next turn it can, and it deals its damage. -/
+example :
+    let passes (n : Nat) (first second : Nat) :=
+      (List.replicate n [Event.pass first, .pass second]).flatten
+    (main ([inHand (creature 1 1 2 2)] ++ cards .library 1 [11] ++ cards .library 2 [12])
+      (cast 1 1 ++ round ++ passes 6 1 2 ++ passes 8 2 1 ++ passes 4 1 2 ++
+        [.attack 1 [(101, 2)]] ++ round ++ round)).map (fun end_ => (end_.2.1, end_.2.2.2)) =
+    .ok ([20, 18], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+private def kill : Object := spell 10 1 .sorcery [.destroy, .draw 1]
+private def shock : Object := spell 20 2 .instant [.damage 2]
+
+/-- Player 2 answers a spell with another, which resolves first. The creature that both wanted is gone when the spell under it is to resolve, so that one does not, and its player draws no card. -/
+example : main [creature 1 2 2 2, kill, shock]
+      (castAt 1 10 [.object 1] ++ [.pass 1] ++ castAt 2 20 [.object 1] ++ [.pass 2, .pass 1] ++ round) =
+    .ok ([.proposed 1 10 100, .targeted 1 100 [.object 1], .cast 1 100,
+      .proposed 2 20 101, .targeted 2 101 [.object 1], .cast 2 101,
+      .resolved 101 (.did [.dealt ⟨101, .object 1, 2⟩]),
+      .performed [⟨cr!"704.5g".rule, .destroy 1⟩], .resolved 100 .unresolved], [20, 20],
+      [(102, .graveyard), (104, .graveyard), (103, .graveyard)],
+      .at .precombatMain .priority) := by
+  decide +kernel
+
+/-- A spell that has lost one of two targets does the rest: it destroys nothing, deals its damage, and its player gains life. With both it does all of it. -/
+example : (main [creature 1 2 2 2, creature 2 2 3 3, shock,
+      spell 10 1 .instant [.destroy, .damage 3, .gain 2]]
+      (castAt 1 10 [.object 1, .object 2] ++ [.pass 1] ++ castAt 2 20 [.object 1] ++
+        [.pass 2, .pass 1] ++ round)).map (fun end_ => (end_.1.drop 8, end_.2.1)) =
+      .ok ([.resolved 100 (.did [.dealt ⟨100, .object 2, 3⟩, .gained 1 2]),
+        .performed [⟨cr!"704.5g".rule, .destroy 2⟩]], [22, 20]) ∧
+    (main [creature 2 2 3 3, spell 10 1 .instant [.destroy, .damage 3, .gain 2]]
+      (castAt 1 10 [.object 2, .player 2] ++ round)).map (·.2) =
+      .ok ([22, 17], [(102, .graveyard), (101, .graveyard)], .at .precombatMain .priority) := by
+  decide +kernel
+
+/-- Each "target" is asked for, in order, with what the word allows. -/
+example : refusal (main [creature 1 2 2 2, kill] [.cast 1 10, .target 1 []]) = some .notOffered ∧
+    refusal (main [creature 1 2 2 2, kill] [.cast 1 10, .target 1 [.player 2]]) =
+      some .notOffered ∧
+    refusal (main [creature 1 2 2 2, kill] [.cast 1 10, .target 2 [.object 1]]) =
+      some .notAsked ∧
+    refusal (main [creature 1 2 2 2, kill] [.cast 1 10, .pay 1]) = some .notAsked ∧
+    refusal (main [creature 1 2 2 2, kill] [.cast 1 10, .pass 1]) = some .notPriority := by
+  decide +kernel
+
+/-- Where there is nothing to target, the spell cannot be cast. -/
+example : refusal (main [kill] [.cast 1 10]) = some .notOffered := by
+  decide +kernel
+
+/-- One land a turn. -/
+example : main [land 1, land 2] [.play 1 1] =
+    .ok ([.played 1 1 100], [20, 20], [(100, .battlefield), (2, .hand)],
+      .at .precombatMain .priority) := by
+  decide +kernel
+
+/-- A second is refused, in the other main phase too. -/
+example : refusal (main [land 1, land 2] [.play 1 1, .play 1 2]) = some .notOffered ∧
+    refusal (main [land 1, land 2]
+      ([.play 1 1] ++ (List.replicate 4 round).flatten ++ [.play 1 2])) = some .notOffered := by
+  decide +kernel
+
+/-- A sorcery, a creature and a land wait for a main phase of their player's own turn and an empty stack; an instant does not. -/
+example :
+    let idle := spell 30 1 .instant []
+    let held := [creature 1 2 2 2, kill, inHand (creature 11 1 2 2), land 12, idle]
+    (∀ event ∈ [Event.cast 1 10, .cast 1 11, .play 1 12],
+      refusal (main held [event]) = none ∧
+        refusal (main held (cast 1 30 ++ [event])) = some .notOffered ∧
+        refusal (main held [event] (.beginning .upkeep)) = some .notOffered) ∧
+    refusal (main held [.cast 1 30] (.beginning .upkeep)) = none ∧
+    refusal (main [creature 1 1 2 2, spell 10 2 .sorcery [.destroy], land 12 2]
+      [.pass 1, .cast 2 10]) = some .notOffered ∧
+    refusal (main [land 12 2] [.pass 1, .play 2 12]) = some .notOffered ∧
+    refusal (main [shock] [.pass 1, .cast 2 20]) = none ∧
+    refusal (main [shock] [.cast 2 20]) = some .notPriority := by
+  decide +kernel
+
+/-- An Aura spell targets what it is to enchant and enters attached to it. This one takes 2 from a creature's toughness, so the creature dies, and then the Aura does. -/
+example :
+    let aura : Object := { inHand (bear 5) with
+      types := [.enchantment], subtypes := ["Aura"], enchant := [.type .creature]
+      boosts := [{ toughness := -2, reach := .attached }] }
+    main [creature 1 2 2 2, aura] (castAt 1 5 [.object 1] ++ round) =
+    .ok ([.proposed 1 5 100, .targeted 1 100 [.object 1], .cast 1 100,
+      .resolved 100 (.entered 101), .performed [⟨cr!"704.5f".rule, .bury 1⟩],
+      .performed [⟨cr!"704.5m".rule, .bury 101⟩]], [20, 20],
+      [(103, .graveyard), (102, .graveyard)], .at .precombatMain .priority) := by
+  decide +kernel
+
+/-- Player 3 leaves while player 1 chooses a target, and with them the only creature. The spell cannot be cast, and is the card in hand it was. -/
+example : main [creature 1 3 2 2, kill] [.cast 1 10, .concede 3] (players := three) =
+    .ok ([.proposed 1 10 100, .conceded 3, .undone 1 100], [20, 20, 20], [(10, .hand)],
+      .at .precombatMain .priority) := by
+  decide +kernel
+
+/-- A second legend resolves, and its controller chooses between the two before anyone has priority. -/
+example : (main [legend 1, inHand (legend 2)] (cast 1 2 ++ round)).map (·.2.2.2) =
+    .ok (.at .precombatMain .keep) := by
+  decide +kernel
+
+/-- Drawing from an empty library loses the game at the check after the spell. -/
+example : main [spell 10 1 .instant [.draw 2], { land 3 with zone := .library }]
+      (cast 1 10 ++ round) =
+    .ok ([.proposed 1 10 100, .cast 1 100,
+      .resolved 100 (.did [.drew 1 (some 101), .drew 1 none]),
+      .performed [⟨cr!"704.5b".rule, .lose 1⟩]], [20, 20], [], .over) := by
+  decide +kernel
+
+/-- An attacker destroyed before blocks are declared is not blocked and deals nothing, and there still is a declare blockers step. One whose blocker is destroyed stays blocked. -/
+example :
+    (combat [creature 1 1 2 2, creature 2 2 2 2, shock]
+      ([.attack 1 [(1, 2)], .pass 1] ++ castAt 2 20 [.object 1] ++ [.pass 2, .pass 1] ++ round)).map
+        (·.2) =
+      .ok ([20, 20], [(2, false)], .at (.combat .declareBlockers) .priority) ∧
+    (combat [creature 1 1 2 2, creature 2 2 2 2, spell 10 1 .instant [.damage 2]]
+      ([.attack 1 [(1, 2)]] ++ round ++ [.block 2 [(2, 1)]] ++ castAt 1 10 [.object 2] ++
+        round ++ round)).map (·.2) =
+      .ok ([20, 20], [(1, true)], .at (.combat .combatDamage) .priority) := by
   decide +kernel
 
 end Magic.Game.Games
