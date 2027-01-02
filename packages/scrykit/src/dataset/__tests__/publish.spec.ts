@@ -129,7 +129,7 @@ describe("publishing an index", () => {
       generation: "20261212T100627Z",
       previous: null,
       published: true,
-      uploaded: 22
+      uploaded: 23
     });
     expect(pointer()).toEqual({ generation: "20261212T100627Z" });
     // The switch, the listing of generations (none to remove), and the ledger lowered to what was spent.
@@ -138,8 +138,8 @@ describe("publishing an index", () => {
       "GET ?list",
       `PUT ${ledger}`
     ]);
-    // 22 objects, the pointer and the ledger three times written, three listings; the pointer and the ledger read, and the manifest read back.
-    expect(result.operations).toEqual({ classA: 29, classB: 3, free: 0 });
+    // 23 objects, the pointer and the ledger three times written, three listings; the pointer and the ledger read, and the manifest read back.
+    expect(result.operations).toEqual({ classA: 30, classB: 3, free: 0 });
     expect(result.operations).toEqual(billed());
   });
 
@@ -273,8 +273,8 @@ describe("charging the ledger, so that a publish cannot spend past the index's s
     bucket.log.filter((entry) => entry.startsWith("PUT"));
   const pointer = (): unknown =>
     JSON.parse(bucket.objects.get("current.json")?.toString() ?? "null");
-  // The fixture's generation: 14 chunks and shards, the list of names, the six parts of the search file, and the manifest.
-  const objects = 22;
+  // The fixture's generation: 14 chunks and shards, the one shard of what is kept of each card apart from its printings, the list of names, the six parts of the search file, and the manifest.
+  const objects = 23;
 
   it("charges the ledger before its first upload, and lowers the charge to what it spent once it has finished", async () => {
     const result = await publish(built, bucket.bucket, { now });

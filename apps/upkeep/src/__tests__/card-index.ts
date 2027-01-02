@@ -35,6 +35,18 @@ export const buildIndex = async (
     join(source, SOURCE.sets),
     await readFile(join(fixtures, "sets.json"))
   );
+  // The rulings on those cards, as Scryfall's rulings file has them.
+  const rulings = gzipSync(await readFile(join(fixtures, "rulings.jsonl")));
+  await writeFile(join(source, SOURCE.rulings), rulings);
+  await writeFile(
+    join(source, SOURCE.rulingsData),
+    JSON.stringify({
+      type: "rulings",
+      updated_at: updatedAt,
+      jsonl_download_uri: "https://data.scryfall.io/rulings/rulings.jsonl.gz",
+      compressed_size: rulings.length
+    })
+  );
   await writeFile(
     join(source, SOURCE.bulkData),
     JSON.stringify({
@@ -47,7 +59,7 @@ export const buildIndex = async (
   );
   const out = await mkdtemp(join(tmpdir(), "upkeep-index-"));
   // The fixture is far smaller than a whole file, which the builder refuses unless told.
-  await build(source, out, { least: { printings: 1, sets: 1 } });
+  await build(source, out, { least: { printings: 1, sets: 1, rulings: 1 } });
   return out;
 };
 

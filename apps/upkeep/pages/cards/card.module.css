@@ -21,6 +21,16 @@
       > h1 {
         grid-column: 1 / -1;
       }
+
+      /* The rulings are under the card, and the column beside it runs the height of both. On a narrower window they come last, after what is looked up at a glance. */
+      > .about {
+        grid-column: 2;
+        grid-row: 2 / span 2;
+      }
+
+      > .rulings {
+        grid-column: 1;
+      }
     }
   }
 
@@ -130,6 +140,98 @@
     :is([data-standing="Banned"], [data-standing="Restricted"]) dd {
       color: var(--danger);
       font-weight: 600;
+    }
+  }
+
+  /* The card's printings, of which one is chosen: its picture is the one the page shows. Each is its set over where it is in that set, two lines whatever the set is called, so that every row is the same height; in as many columns as fit where this is under the card and not beside it, as the formats are. No taller than six or so of them, and scrolled to the rest, so that a card printed sixty times is not a page of its printings. The rows' fill reaches past their words, which stay in line with the headings. */
+  .printings {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    align-content: start;
+    column-gap: var(--space-md);
+    max-block-size: 21rem;
+    margin-inline: calc(-1 * var(--space-xs));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    font-size: var(--text-sm);
+
+    > [role="option"] {
+      display: grid;
+      align-content: center;
+      padding: var(--space-2xs) var(--space-xs);
+      border-block-end: 1px solid var(--border);
+      outline-offset: -2px;
+      cursor: default;
+
+      > :last-child {
+        color: var(--fg-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      &[data-selected] {
+        background: var(--surface-2);
+
+        > :first-child {
+          font-weight: 600;
+        }
+      }
+
+      &[data-focus-visible] {
+        outline: 2px solid var(--focus);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        &[data-hovered]:not([data-selected]) {
+          background: color-mix(in oklch, var(--fg) 5%, transparent);
+        }
+      }
+
+      &[data-pressed] {
+        background: color-mix(in oklch, var(--fg) 10%, var(--surface-2));
+      }
+
+      /* A finger's worth of height. */
+      @media (pointer: coarse) {
+        min-block-size: 2.75rem;
+      }
+    }
+  }
+
+  /* The way to the printings the list stops short of, clear of the row the list is cut at. */
+  .printings + p {
+    margin-block-start: var(--space-sm);
+  }
+
+  /* What has been ruled on the card, by the day it was, at a width that reads. */
+  .rulings {
+    max-inline-size: 44rem;
+
+    & h2 {
+      margin-block-end: var(--space-xs);
+    }
+
+    & h3 {
+      margin-block: var(--space-md) var(--space-2xs);
+      color: var(--fg-muted);
+      font: inherit;
+      font-size: var(--text-sm);
+    }
+
+    > section:first-of-type > h3 {
+      margin-block-start: 0;
+    }
+
+    & ul {
+      display: grid;
+      gap: var(--space-sm);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    & p {
+      margin: 0;
     }
   }
 

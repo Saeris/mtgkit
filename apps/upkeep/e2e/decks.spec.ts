@@ -184,7 +184,7 @@ const fakeImageHost = async (request: Request): Promise<Response> => {
     : new Response("Not found", { status: 404 });
 };
 
-// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. Two exceptions are noted apart. One is the editor's gallery of the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as. The other is a card's own page, which anything that reads the web may ask for, for every card there is: its pictures are Scryfall's own so that being read fills no bucket of the app's.
+// A page loads its pictures from the app's copy, never from Scryfall's own host: one loaded from there is one that breaks when the host is down. Anything a browser here asks of that host is noted, and refused, as nothing in this run reaches the network. Two exceptions are noted apart. One is the editor's gallery of the cards a search found, whose pictures are Scryfall's own for now, as its JPEGs by a card's id, which nothing else of the app's is named as. The other is a card's own page, which anything that reads the web may ask for, for every card there is: its pictures are Scryfall's own so that being read fills no bucket of the app's, the card's own as the index names them and another printing's, once one is chosen there, as its JPEG by that printing's id.
 const askedOfScryfallByBrowsers: string[] = [];
 const askedForTheGallery: string[] = [];
 const askedForACard: string[] = [];
@@ -201,7 +201,7 @@ const noScryfall = async (browsing: BrowserContext): Promise<void> => {
     const card =
       // A card's own page, or the page of every card on the way to one: a press there draws the card's page before the address is its own.
       /^\/cards(?:\/[0-9a-f-]{36})?$/u.test(shownOn) &&
-      /^https:\/\/cards\.scryfall\.io\/grid\/(?:front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.webp\?\d+$/u.test(
+      /^https:\/\/cards\.scryfall\.io\/(?:grid\/(?:front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.webp\?\d+|normal\/(?:front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.jpg)$/u.test(
         address
       );
     (gallery
@@ -4333,6 +4333,40 @@ describe("keeping decks in your own account", () => {
     // Its picture is asked of Scryfall's own host by whoever looks, so that a page anything may read keeps nothing in the app's bucket.
     await expect.poll(() => askedForACard.length).toBeGreaterThan(0);
 
+    // A card is a different picture in each set it was printed in, and which of them someone has matters to them: the page lists its printings from the one it shows, and choosing another shows that one. The address stays the card's, which is no printing's.
+    const printings = cards.getByRole("listbox", { name: "Printings" });
+    await expect(printings.getByRole("option").count()).resolves.toBe(4);
+    await expect(
+      printings.getByRole("option", { selected: true }).textContent()
+    ).resolves.toBe("Foundations CommanderFDC 213 · Common · 2026");
+    const dominaria = String(
+      printed.find(
+        (card) => card["name"] === "Llanowar Elves" && card["set"] === "dom"
+      )?.["id"]
+    );
+    // By its set's code too: the promos of the set have the same number.
+    await printings
+      .getByRole("option")
+      .filter({ hasText: /^DominariaDOM 168/u })
+      .click();
+    await expect
+      .poll(async () =>
+        cards
+          .getByRole("link", { name: "View on Scryfall" })
+          .getAttribute("href")
+      )
+      .toBe("https://scryfall.com/card/dom/168");
+    await expect
+      .poll(() => askedForACard)
+      .toContain(
+        `https://cards.scryfall.io/normal/front/${dominaria.charAt(0)}/${dominaria.charAt(1)}/${dominaria}.jpg`
+      );
+    expect(cards.url()).toBe(`${origin}/cards/${elves}`);
+    // Nothing has been ruled on it, and the page has no heading over nothing.
+    await expect(
+      cards.getByRole("heading", { name: "Rulings" }).count()
+    ).resolves.toBe(0);
+
     // The card leads on to the searches it is one answer to, on the page of every card.
     await cards.getByRole("link", { name: "Elf", exact: true }).click();
     await cards.waitForURL(`${origin}/cards?q=t%3Delf`);
@@ -4351,6 +4385,17 @@ describe("keeping decks in your own account", () => {
     await expect(standing("Modern")).resolves.toBe("Banned");
     await expect(standing("Commander")).resolves.toBe("Legal");
     await expect(standing("Standard")).resolves.toBe("Not legal");
+    // What has been ruled on a card is what settles an argument about it: every ruling is on the card's own page, under the day it was made.
+    const rulings = cards.getByRole("region", { name: "Rulings" });
+    await rulings
+      .getByRole("heading", { name: "Jan 24, 2020", level: 3 })
+      .waitFor();
+    await expect(rulings.getByRole("listitem").count()).resolves.toBe(10);
+    await rulings
+      .getByText("Uro's effect doesn't count as playing a land.", {
+        exact: false
+      })
+      .waitFor();
 
     // A card of two sides is each of them, named: the page's own name is both.
     await cards.goto(

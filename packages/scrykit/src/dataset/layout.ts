@@ -17,6 +17,33 @@ export interface IndexedSet {
   printings: number;
   chunks: number;
   arena_code?: string;
+  /** The set's name as Scryfall has it, which a list of a card's printings names each by. A generation built before the names were kept has none. */
+  name?: string;
+}
+
+/** One printing of a card as a list of the card's printings has it: what names it (its set and collector number), what its picture and its page on Scryfall are found by, and what tells one printing from another at a glance. */
+export interface Printing {
+  id: string;
+  set: string;
+  collector_number: string;
+  /** The set's name, from the generation's list of sets. */
+  set_name?: string;
+  rarity?: string;
+  /** The day the printing was released, `yyyy-mm-dd`. */
+  released_at?: string;
+}
+
+/** A ruling on a card, as Scryfall's rulings file has it: when it was published, by whom (`wotc` or `scryfall`), and what it says, with mana symbols written as a card's text writes them. */
+export interface Ruling {
+  published_at: string;
+  source: string;
+  comment: string;
+}
+
+/** What is known of a card that is of no one printing of it: every printing it has, the newest first, and the rulings on it, the oldest first. */
+export interface About {
+  printings: Printing[];
+  rulings: Ruling[];
 }
 
 /** The kinds of key a card is found by, other than its set and collector number, each with its own shards. */
@@ -42,6 +69,8 @@ export interface Manifest {
   names?: number;
   /** The generation's search file (`searchKey`): how many cards each of its parts has a row for, and each part's size and SHA-256. A part whose bytes are those of the generation before has the same SHA-256, which is what a page asks for it by, so that a browser keeps it across generations. A generation built before the search file was written has none. */
   search?: { cards: number; parts: SearchObjects };
+  /** What is kept of each card apart from its printings (`aboutKey`): over how many shards, for how many cards, and how many rulings in all. A generation built before it was kept has none. */
+  about?: { shards: number; cards: number; rulings: number };
   /** Every object of the generation but the manifest: how many, their size together, and the SHA-256 of their keys and MD5s, one `<key>\t<md5>` line each in key order. A copy of the generation is whole when its objects give the same digest. */
   objects: { count: number; bytes: number; digest: string };
 }
@@ -141,6 +170,17 @@ export const shardKey = (
   kind: Kind,
   shard: number
 ): string => `${generationPrefix(generation)}${folders[kind]}/${shard}.tsv`;
+
+/** One shard of what is kept of each card apart from its printings: `<Oracle id>\t<JSON>` lines in key order, the JSON a pair of lists, the card's printings each as `[set, collector number, id, rarity, released]` and its rulings each as `[published, source, comment]`. Written small, since a card of many printings has a long line. */
+export const aboutShardKey = (generation: string, shard: number): string =>
+  `${generationPrefix(generation)}a/${shard}.tsv`;
+
+/** The shard that holds what is kept of a card, by its Oracle id. */
+export const aboutKey = (
+  generation: string,
+  shards: number,
+  oracle: string
+): string => aboutShardKey(generation, fnv1a(oracle) % shards);
 
 /** The shard that holds a key. */
 export const indexKey = (

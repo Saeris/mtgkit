@@ -45,6 +45,16 @@ const cardsIn = async (out: string): Promise<Card[]> => {
   );
 };
 
+/** A line of the rulings file: a ruling on Uro, its Oracle id in upper case, which the index keys in lower. */
+const rulingOn = (published: string, comment: string): string =>
+  JSON.stringify({
+    object: "ruling",
+    oracle_id: "EE302659-59ED-4EEF-BABE-451B9CCF7F14",
+    source: "wotc",
+    published_at: published,
+    comment
+  });
+
 describe("building an index", () => {
   it("keeps every printing of the file in the card's shape, named after the time Scryfall made the file", async () => {
     const out = await temporary();
@@ -84,10 +94,133 @@ describe("building an index", () => {
     await build(await source(), out, small);
     const { sets } = await manifestOf(out);
 
-    expect(sets["dom"]).toEqual({ printings: 1, chunks: 1, arena_code: "dar" });
+    // Each with its name, which a list of a card's printings names a printing's set by.
+    expect(sets["dom"]).toEqual({
+      printings: 1,
+      chunks: 1,
+      arena_code: "dar",
+      name: "Dominaria"
+    });
     // /sets lists the set before any of its cards are in the file; its codes are still wanted.
-    expect(sets["mdc"]).toEqual({ printings: 0, chunks: 0 });
-    expect(sets["thb"]).toEqual({ printings: 1, chunks: 1 });
+    expect(sets["mdc"]).toEqual({
+      printings: 0,
+      chunks: 0,
+      name: "Darkhold Destiny Commander"
+    });
+    expect(sets["thb"]).toEqual({
+      printings: 1,
+      chunks: 1,
+      name: "Theros Beyond Death"
+    });
+  });
+
+  it("keeps every printing of a card together, the newest first, and the rulings on it, which a lookup of one printing cannot give a card's page", async () => {
+    const out = await temporary();
+    const { manifest } = await build(await source(), out, small);
+    const index = createCardIndex(fromDirectory(out));
+
+    // Four printings of Llanowar Elves are in the file. A lookup by the card's Oracle id gives one of them; its page lists them all, and the two of one day are in the order of their sets.
+    const elves = await index.about("68954295-54e3-4303-a6bc-fc4547a4e3a3");
+    expect(
+      elves?.about?.printings.map(
+        ({ set, collector_number, released_at }) =>
+          `${set} ${collector_number} ${released_at}`
+      )
+    ).toEqual([
+      "fdc 213 2026-10-02",
+      "pana 4 2018-12-25",
+      "dom 168 2018-04-27",
+      "pdom 168 2018-04-27"
+    ]);
+    expect(elves?.about?.printings[0]).toEqual({
+      id: "5368ce20-0970-4630-8c46-439db2231a39",
+      set: "fdc",
+      collector_number: "213",
+      set_name: "Foundations Commander",
+      rarity: "common",
+      released_at: "2026-10-02"
+    });
+    expect(elves?.about?.rulings).toEqual([]);
+
+    // The rulings are Scryfall's, whole, by the card and not by a printing of it.
+    const uro = await index.about("ee302659-59ed-4eef-babe-451b9ccf7f14");
+    expect(uro?.about?.rulings).toHaveLength(10);
+    expect(uro?.about?.rulings).toContainEqual({
+      published_at: "2020-01-24",
+      source: "wotc",
+      comment:
+        "Uro's effect doesn't count as playing a land. It can put a land card onto the battlefield even if it's not your turn or if you've already played your land for the turn."
+    });
+
+    // A ruling on a card the file has no printing of is not kept: there is no card to read it on. The fixture has one such, of its 28.
+    expect(manifest.about).toEqual({ shards: 1, cards: 8, rulings: 27 });
+  });
+
+  it("puts a card's rulings in the order they were published, the oldest first, whatever order the file has them in", async () => {
+    const out = await temporary();
+    await build(
+      await source({
+        rulings: [
+          rulingOn("2024-06-07", "third"),
+          rulingOn("2020-01-24", "first"),
+          rulingOn("2020-01-24", "second")
+        ]
+      }),
+      out,
+      small
+    );
+    const uro = await createCardIndex(fromDirectory(out)).about(
+      "ee302659-59ed-4eef-babe-451b9ccf7f14"
+    );
+
+    // A card ruled on again years later reads as it was ruled, and rulings of one day stay as Scryfall has them.
+    expect(uro?.about?.rulings.map(({ comment }) => comment)).toEqual([
+      "first",
+      "second",
+      "third"
+    ]);
+  });
+
+  it("builds from a folder filled before the rulings file was fetched, with each card's printings and no rulings", async () => {
+    const out = await temporary();
+    const { manifest } = await build(
+      await source({ rulings: false }),
+      out,
+      small
+    );
+    const uro = await createCardIndex(fromDirectory(out)).about(
+      "ee302659-59ed-4eef-babe-451b9ccf7f14"
+    );
+
+    expect(manifest.about).toEqual({ shards: 1, cards: 8, rulings: 0 });
+    expect(uro?.about?.printings).toHaveLength(1);
+    expect(uro?.about?.rulings).toEqual([]);
+  });
+
+  it("refuses a rulings file that is not whole, as it does the cards', and writes nothing: cut short, of another size than /bulk-data said, far smaller than a whole one, or of lines that are not rulings", async () => {
+    // A generation with half the rulings would show cards as though nothing had been ruled on them, and nobody would know to doubt it.
+    const out = await temporary();
+    await expect(
+      build(await source({ rulingsCut: 200 }), out, small)
+    ).rejects.toThrow(/rulings file could not be read to its end/u);
+    await expect(
+      build(await source({ rulingsSize: 123 }), out, small)
+    ).rejects.toThrow(
+      /rulings file is \d+ bytes, and \/bulk-data says it is 123/u
+    );
+    await expect(
+      build(await source(), out, {
+        least: { ...small.least, rulings: 100 }
+      })
+    ).rejects.toThrow(/has 28 rulings, fewer than the 100 a whole one has/u);
+    const error = await build(
+      await source({ rulings: ["{}", "not JSON", '{"oracle_id":1}'] }),
+      out,
+      small
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RefusedError);
+    expect(String(error)).toMatch(/3 of 3 lines of the rulings file/u);
+    await expect(readdir(out)).resolves.toEqual([]);
   });
 
   it("lists every card's name once, for matching a name as a person wrote it, and leaves out tokens and art cards, which no deck names", async () => {

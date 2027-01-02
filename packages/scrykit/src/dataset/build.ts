@@ -4,12 +4,14 @@ import { createReadStream } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
+import { createGunzip, gunzipSync } from "node:zlib";
 import * as v from "valibot";
 import { card, type Card } from "./card.ts";
 import { createCardIndex, type Identifier } from "./client.ts";
 import { fromDirectory } from "./directory.ts";
 import {
+  aboutKey,
+  aboutShardKey,
   chunkKey,
   FORMAT,
   generationOf,
@@ -33,8 +35,10 @@ import { createCardSearch, writeSearch, type SearchSource } from "./search.ts";
 export interface BuildOptions {
   /** The size, in bytes, a chunk of printings or a shard of an index is made close to. Smaller chunks make a lookup read fewer bytes, and a generation more objects, each of which is a write when it is published. */
   chunkBytes?: number;
-  /** The fewest printings and sets a whole file has. A file with fewer is refused. */
-  least?: { printings?: number; sets?: number };
+  /** The size, in bytes, a shard of what is kept of each card apart from its printings is made close to: larger than a chunk, since a card's page reads one and a deck's lookup reads none, and each object fewer is a write fewer when the generation is published. */
+  aboutBytes?: number;
+  /** The fewest printings, sets and rulings a whole file has. A file with fewer is refused. */
+  least?: { printings?: number; sets?: number; rulings?: number };
   /** The share of lines that may be refused, as not JSON, not a card, or a printing already read. More, and the file is refused. */
   refusable?: number;
 }
@@ -46,8 +50,9 @@ export class RefusedError extends Error {
 
 export const defaults = {
   chunkBytes: 32_000,
-  // 120,287 printings and 1,070 sets on 12 December 2026, and only ever more.
-  least: { printings: 100_000, sets: 1000 },
+  aboutBytes: 128_000,
+  // 120,287 printings and 1,070 sets on 12 December 2026, and only ever more; 80,941 rulings on 31 December 2026, which are added to with each set and now and then replaced by fewer.
+  least: { printings: 100_000, sets: 1000, rulings: 60_000 },
   // None was refused on 12 December 2026.
   refusable: 0.001
 };
@@ -223,11 +228,57 @@ const searched = (
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
-const setsOf = (answer: unknown): Map<string, string | undefined> => {
+/** A printing as the list of a card's printings has it: its set, collector number, id, rarity and the day it was released, the last two empty where Scryfall gives none. */
+type Printed = [string, string, string, string, string];
+
+/** The newest printing first, and those of a day by set and then by number, as a person counts numbers. */
+const newest = (
+  [aSet, aNumber, , , aDay]: Printed,
+  [bSet, bNumber, , , bDay]: Printed
+): number =>
+  bDay.localeCompare(aDay) ||
+  aSet.localeCompare(bSet) ||
+  aNumber.localeCompare(bNumber, "en", { numeric: true });
+
+const ruling = v.object({
+  oracle_id: v.pipe(v.string(), v.toLowerCase()),
+  published_at: v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/u)),
+  source: v.string(),
+  comment: v.string()
+});
+
+/** A line of the rulings file as the index keeps a ruling: the card's Oracle id, then when it was published, by whom and what it says. Nothing for a line that is not a ruling. */
+const rulingOf = (
+  line: string
+): [string, string, string, string] | undefined => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  const parsed = v.safeParse(ruling, raw);
+  return parsed.success
+    ? [
+        parsed.output.oracle_id,
+        parsed.output.published_at,
+        parsed.output.source,
+        parsed.output.comment
+      ]
+    : undefined;
+};
+
+/** What /sets says of each set that the index keeps: Arena's code for it where that is not Scryfall's, and its name. */
+interface Listed {
+  arena: string | undefined;
+  name: string | undefined;
+}
+
+const setsOf = (answer: unknown): Map<string, Listed> => {
   const data =
     isRecord(answer) && Array.isArray(answer["data"]) ? answer["data"] : [];
   return new Map(
-    data.flatMap((set: unknown): Array<[string, string | undefined]> => {
+    data.flatMap((set: unknown): Array<[string, Listed]> => {
       if (!isRecord(set) || typeof set["code"] !== "string") {
         return [];
       }
@@ -235,7 +286,13 @@ const setsOf = (answer: unknown): Map<string, string | undefined> => {
       return [
         [
           set["code"],
-          typeof arena === "string" && arena !== set["code"] ? arena : undefined
+          {
+            arena:
+              typeof arena === "string" && arena !== set["code"]
+                ? arena
+                : undefined,
+            name: typeof set["name"] === "string" ? set["name"] : undefined
+          }
         ]
       ];
     })
@@ -299,6 +356,23 @@ const selfTest = async (out: string, sample: Sampled[]): Promise<void> => {
     (one) => nameKey(one.name),
     ({ name }) => nameKey(name)
   );
+  // And each printing is among the printings kept of its card.
+  const abouts = await Promise.all(
+    sample.map(async ({ oracle }) =>
+      oracle === undefined ? undefined : index.about(oracle)
+    )
+  );
+  for (const [at, asked] of sample.entries()) {
+    const about = abouts[at]?.about;
+    if (
+      asked.oracle !== undefined &&
+      !about?.printings.some(({ id }) => id === asked.id)
+    ) {
+      wrong.push(
+        `${asked.set} ${asked.collectorNumber} is not among its card's printings`
+      );
+    }
+  }
   if (wrong.length > 0) {
     throw new Error(
       `The index written to ${out} does not read back as it was written: ${wrong.slice(0, 5).join("; ")}`
@@ -316,6 +390,7 @@ export const build = async (
   options: BuildOptions = {}
 ): Promise<{ manifest: Manifest; refused: number }> => {
   const chunkBytes = options.chunkBytes ?? defaults.chunkBytes;
+  const aboutBytes = options.aboutBytes ?? defaults.aboutBytes;
   const least = { ...defaults.least, ...options.least };
   const refusable = options.refusable ?? defaults.refusable;
 
@@ -343,6 +418,8 @@ export const build = async (
   const ids: string[] = [];
   const oracles = new Map<string, Ranked>();
   const names = new Map<string, Ranked>();
+  // Every printing of each card, by its Oracle id, as the list of a card's printings has one (`aboutShardKey`).
+  const printed = new Map<string, Printed[]>();
   // Every card's whole name, for the list of names, which leaves the extras out: a token's name is no card a deck can name.
   const cardNames = new Set<string>();
   // The same cards, for the search file, each by its Oracle id: the printing that stands for it, as a bare Oracle id resolves to one, and every rarity it has been printed at.
@@ -405,6 +482,20 @@ export const build = async (
     const oracle = output.oracle_id?.toLowerCase();
     if (oracle !== undefined) {
       prefer(oracles, oracle, ranked);
+      const released = raw["released_at"];
+      const one: Printed = [
+        set,
+        collectorNumber,
+        id,
+        output.rarity ?? "",
+        typeof released === "string" ? released : ""
+      ];
+      const held = printed.get(oracle);
+      if (held === undefined) {
+        printed.set(oracle, [one]);
+      } else {
+        held.push(one);
+      }
     }
     prefer(names, nameKey(output.name), ranked);
     if (!extras.has(String(raw["layout"]))) {
@@ -501,6 +592,71 @@ export const build = async (
     );
   }
 
+  // The rulings on each card, by its Oracle id, from Scryfall's `rulings` file, each as `[published, source, comment]`. A folder filled before that file was fetched has none, and the generation then keeps each card's printings alone; a file that is there and is not whole is refused, as the cards' is.
+  const ruled = new Map<string, Array<[string, string, string]>>();
+  let rulings = 0;
+  const rulingsFile = await readFile(join(folder, SOURCE.rulings)).catch(
+    () => undefined
+  );
+  if (rulingsFile !== undefined) {
+    const said = await readFile(join(folder, SOURCE.rulingsData), "utf8").then(
+      (entry) => asBulkData(JSON.parse(entry)),
+      () => undefined
+    );
+    if (said !== undefined && said.compressed_size !== rulingsFile.length) {
+      throw new RefusedError(
+        `The rulings file is ${rulingsFile.length} bytes, and /bulk-data says it is ${said.compressed_size}`
+      );
+    }
+    let text: string;
+    try {
+      text = gunzipSync(rulingsFile).toString("utf8");
+    } catch (error) {
+      throw new RefusedError(
+        `The rulings file could not be read to its end: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    let read = 0;
+    let unread = 0;
+    for (const line of text.split("\n")) {
+      if (line.trim() !== "") {
+        read += 1;
+        const one = rulingOf(line);
+        if (one === undefined) {
+          unread += 1;
+        } else {
+          rulings += 1;
+          const [oracle, ...kept] = one;
+          const held = ruled.get(oracle);
+          if (held === undefined) {
+            ruled.set(oracle, [kept]);
+          } else {
+            held.push(kept);
+          }
+        }
+      }
+    }
+    if (unread > read * refusable) {
+      throw new RefusedError(
+        `${unread} of ${read} lines of the rulings file were refused, more than ${refusable * 100}%`
+      );
+    }
+    if (rulings < least.rulings) {
+      throw new RefusedError(
+        `The rulings file has ${rulings} rulings, fewer than the ${least.rulings} a whole one has`
+      );
+    }
+    // A ruling on a card the cards' file has no printing of has no page to be read on.
+    for (const [oracle, held] of ruled) {
+      if (printed.has(oracle)) {
+        held.sort(([a], [b]) => a.localeCompare(b));
+      } else {
+        rulings -= held.length;
+        ruled.delete(oracle);
+      }
+    }
+  }
+
   // Each object is written as soon as it is laid out, and each set's printings let go of once they are, so that no more than the file's cards are held at once.
   await mkdir(out, { recursive: true });
   const written: string[] = [];
@@ -512,17 +668,18 @@ export const build = async (
     written.push(`${key}\t${createHash("md5").update(body).digest("hex")}`);
     bytes += Buffer.byteLength(body);
   };
-  /** Spreads lines over as many objects as keep each near `chunkBytes`, by the key each line starts with, and writes them, every one, an empty one included. */
+  /** Spreads lines over as many objects as keep each near `near` bytes, by the key each line starts with, and writes them, every one, an empty one included. */
   const spread = async (
     lineList: string[],
     keyOf: (count: number, key: string) => string,
-    nth: (n: number) => string
+    nth: (n: number) => string,
+    near = chunkBytes
   ): Promise<number> => {
     const total = lineList.reduce(
       (sum, line) => sum + Buffer.byteLength(line) + 1,
       0
     );
-    const count = Math.max(1, Math.ceil(total / chunkBytes));
+    const count = Math.max(1, Math.ceil(total / near));
     const objects = new Map<string, string[]>(
       Array.from({ length: count }, (_, n) => [nth(n), []])
     );
@@ -545,7 +702,7 @@ export const build = async (
     ...new Set([...bySet.keys(), ...codes.keys()])
   ].toSorted()) {
     const held = bySet.get(code);
-    const arena = codes.get(code);
+    const { arena, name } = codes.get(code) ?? {};
     let chunks = 0;
     if (held !== undefined) {
       // oxlint-disable-next-line no-await-in-loop -- one set after another, for the same reason.
@@ -562,7 +719,8 @@ export const build = async (
     sets[code] = {
       printings: held?.size ?? 0,
       chunks,
-      ...(arena === undefined ? {} : { arena_code: arena })
+      ...(arena === undefined ? {} : { arena_code: arena }),
+      ...(name === undefined ? {} : { name })
     };
   }
   const pointing = (best: Map<string, Ranked>): string[] =>
@@ -582,6 +740,16 @@ export const build = async (
       (n) => shardKey(generation, kind, n)
     );
   }
+  // What is kept of each card apart from its printings: the printings themselves, the newest first, and the rulings on it, the oldest first, as they were published.
+  const aboutCount = await spread(
+    [...printed].map(
+      ([oracle, every]) =>
+        `${oracle}\t${JSON.stringify([every.toSorted(newest), ruled.get(oracle) ?? []])}`
+    ),
+    (count, oracle) => aboutKey(generation, count, oracle),
+    (n) => aboutShardKey(generation, n),
+    aboutBytes
+  );
   // One object, read whole: a name as a person wrote it is matched against every card's.
   const listed = [...cardNames].toSorted();
   await put(namesKey(generation), `${listed.join("\n")}\n`);
@@ -638,6 +806,7 @@ export const build = async (
     sets,
     names: listed.length,
     search: { cards: searchable.size, parts: search },
+    about: { shards: aboutCount, cards: printed.size, rulings },
     objects: {
       count: written.length,
       bytes,

@@ -141,6 +141,62 @@ describe("looking cards up", () => {
     expect(reads).toBe(asked.length);
   });
 
+  it("gives what is kept of a card apart from its printings in one read, by its Oracle id whatever its case, and says an id it has no card of is none", async () => {
+    const asked: string[] = [];
+    const index = createCardIndex({
+      get: async (key) => {
+        asked.push(key);
+        return fromDirectory(folder).get(key);
+      }
+    });
+    const delver = await index.about("EDD531B9-F615-4399-8C8C-1C5E18C4ACBF");
+
+    // A card's page reads this for every card it shows, so what it costs is what the page costs: the pointer and the manifest once, then one object a card.
+    expect(delver?.reads).toBe(3);
+    expect(delver?.about?.printings).toEqual([
+      {
+        id: "11bf83bb-c95b-4b4f-9a56-ce7a1816307a",
+        set: "isd",
+        collector_number: "51",
+        set_name: "Innistrad",
+        rarity: "common",
+        released_at: "2011-09-30"
+      }
+    ]);
+    expect(delver?.about?.rulings.map(({ comment }) => comment)).toEqual([
+      "You may reveal the card even if it's not an instant or sorcery. Whether or not you reveal it, the card stays on top of your library."
+    ]);
+    asked.length = 0;
+    await expect(
+      index.about("00000000-0000-4000-8000-000000000000")
+    ).resolves.toEqual({ about: null, reads: 1 });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("says a generation built before this was kept has none of it, and reads nothing to say so", async () => {
+    const objects = await inMemory(folder);
+    const { generation } = JSON.parse(objects.get("current.json") ?? "{}") as {
+      generation: string;
+    };
+    const { about: _, ...older } = JSON.parse(
+      objects.get(`g/${generation}/manifest.json`) ?? "{}"
+    ) as Record<string, unknown>;
+    objects.set(`g/${generation}/manifest.json`, JSON.stringify(older));
+    const asked: string[] = [];
+    const index = createCardIndex({
+      get: async (key) => {
+        asked.push(key);
+        return objects.get(key) ?? null;
+      }
+    });
+
+    // A page then shows the card without its printings and rulings, where an error would show no card.
+    await expect(
+      index.about("edd531b9-f615-4399-8c8c-1c5e18c4acbf")
+    ).resolves.toBeUndefined();
+    expect(asked).toEqual(["current.json", `g/${generation}/manifest.json`]);
+  });
+
   it("lists every set code with Arena's where it differs", async () => {
     const sets = await createCardIndex(fromDirectory(folder)).sets();
 
