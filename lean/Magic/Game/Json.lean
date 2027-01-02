@@ -11,7 +11,8 @@ namespace Magic.Game
 
 open Lean
 
-deriving instance FromJson, ToJson for Zone, Kind, CardType, Supertype, Reach, Boost
+deriving instance FromJson, ToJson for Zone, Kind, CardType, Supertype, Reach
+deriving instance ToJson for Boost
 
 instance : FromJson Enchantable where
   fromJson?
@@ -64,6 +65,14 @@ def only (json : Json) (known : List String) : Except String Unit := do
   for (name, _) in (← json.getObj?).toList do
     unless known.contains name do throw s!"there is no field {name}"
 
+instance : FromJson Boost where
+  fromJson? json := do
+    only json ["power", "toughness", "reach"]
+    return {
+      power := ← field json "power" 0
+      toughness := ← field json "toughness" 0
+      reach := ← need Reach json "reach" }
+
 private def player (json : Json) : Except String Player := do
   only json ["id", "life", "poison", "drewFromEmpty", "lost"]
   let p : Player := { id := ← need Nat json "id" }
@@ -74,8 +83,8 @@ private def player (json : Json) : Except String Player := do
     lost := ← field json "lost" p.lost }
 
 private def object (json : Json) : Except String Object := do
-  only json ["id", "name", "kind", "owner", "controller", "zone", "tapped", "supertypes", "types",
-    "subtypes", "toughness", "indestructible", "boosts", "enchant", "attached", "plusOne", "minusOne", "loyalty",
+  only json ["id", "name", "kind", "owner", "controller", "zone", "tapped", "sick", "supertypes",
+    "types", "subtypes", "power", "toughness", "indestructible", "boosts", "enchant", "attached", "plusOne", "minusOne", "loyalty",
     "damage", "deathtouched"]
   let o : Object := {
     id := ← need Nat json "id"
@@ -83,14 +92,18 @@ private def object (json : Json) : Except String Object := do
     owner := ← need Nat json "owner"
     types := ← field json "types" []
   }
-  if o.is .creature then discard <| need Int json "toughness"
+  if o.is .creature then
+    discard <| need Int json "power"
+    discard <| need Int json "toughness"
   return { o with
     kind := ← field json "kind" o.kind
     controller := ← field json "controller" o.controller
     zone := ← field json "zone" o.zone
     tapped := ← field json "tapped" o.tapped
+    sick := ← field json "sick" o.sick
     supertypes := ← field json "supertypes" o.supertypes
     subtypes := ← field json "subtypes" o.subtypes
+    power := ← field json "power" o.power
     toughness := ← field json "toughness" o.toughness
     indestructible := ← field json "indestructible" o.indestructible
     boosts := ← field json "boosts" o.boosts
@@ -135,8 +148,8 @@ instance : ToJson State where
     }),
     objects: $(s.objects.map fun o => json% {
       id: $o.id, name: $o.name, kind: $o.kind, owner: $o.owner, controller: $o.controller,
-      zone: $o.zone, tapped: $o.tapped, supertypes: $o.supertypes, types: $o.types,
-      subtypes: $o.subtypes, toughness: $o.toughness, indestructible: $o.indestructible, boosts: $o.boosts,
+      zone: $o.zone, tapped: $o.tapped, sick: $o.sick, supertypes: $o.supertypes, types: $o.types,
+      subtypes: $o.subtypes, power: $o.power, toughness: $o.toughness, indestructible: $o.indestructible, boosts: $o.boosts,
       enchant: $o.enchant, attached: $o.attached, plusOne: $o.plusOne, minusOne: $o.minusOne,
       loyalty: $o.loyalty, damage: $o.damage, deathtouched: $o.deathtouched
     }),

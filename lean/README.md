@@ -8,35 +8,36 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 
 ## What is here
 
-| File                                    | What it is                                                                                                                       |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `Magic/Rules/Pinned.lean`               | Generated. Every rule number of one edition, by chapter and section, with the SHA-256 of the rule's words.                       |
-| `Magic/Rules/Edition.lean`, `Cite.lean` | Rule numbers and editions, and how a definition cites a rule.                                                                    |
-| `Magic/Deck/Card.lean`                  | A card, as far as the rules of deck construction read one.                                                                       |
-| `Magic/Deck/Requirement.lean`           | What a rule is: a statement, a checker, the proof that they agree, and a citation. The theorems that carry it to a whole format. |
-| `Magic/Deck/Constructed.lean`           | Constructed play: size, sideboard, four copies.                                                                                  |
-| `Magic/Deck/Commander.lean`             | Commander and its Brawl option: size, commander, partners, one of each, colour identity, basic land types.                       |
-| `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                   |
-| `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                          |
-| `Magic/Game/State.lean`                 | A game as far as the rules here read one: players, objects in zones, toughness, and what changing zones does to an object.       |
-| `Magic/Game/Actions.lean`               | The state-based actions, each a definition with its rule.                                                                        |
-| `Magic/Game/Check.lean`                 | Performing them as one event, and checking again until none applies. The theorems about that.                                    |
-| `Magic/Game/Situations.lean`            | Positions with a known outcome, run by Lean's kernel in every build.                                                             |
-| `Magic/Game/Json.lean`, `Settle.lean`   | Positions as JSON, and the `settle` executable. Not proved.                                                                      |
-| `Magic/Game/Turn.lean`                  | The turn as a chart: its phases and steps, what the game waits for in each, and which kinds of event answer it, as lists.        |
-| `Magic/Game/Play.lean`                  | The machine: a position, an event, and what comes of it, or why it is refused.                                                   |
-| `Magic/Game/PlayProofs.lean`            | The theorems about the machine.                                                                                                  |
-| `Magic/Game/Games.lean`                 | Short games with a known course, run by Lean's kernel in every build.                                                            |
-| `Magic/Game/PlayJson.lean`, `Play.lean` | Games as JSON, and the `play` executable. Not proved.                                                                            |
-| `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                         |
-| `Cited.lean`                            | The `cited` executable: how many of the rules, by section, this project cites, and which.                                        |
-| `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                |
-| `scripts/fetch-rules.ts`                | Downloads that text to `.rules`, which git ignores.                                                                              |
-| `scripts/parse.ts`                      | Reads the rules out of that text.                                                                                                |
-| `scripts/compare.ts`                    | Says what another edition changes, and which of it this project cites.                                                           |
-| `scripts/rules.ts`                      | Writes `Pinned.lean` from it.                                                                                                    |
-| `scripts/fixture.ts`                    | Writes the decks, asks `verdicts` about them, and writes `packages/formats/src/generated/deck-verdicts.json`.                    |
-| `scripts/programs.ts`                   | Writes `generated`: what the programs answer and what they refuse, a line to an input, and the chart of the turn.                |
+| File                                    | What it is                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `Magic/Rules/Pinned.lean`               | Generated. Every rule number of one edition, by chapter and section, with the SHA-256 of the rule's words.                           |
+| `Magic/Rules/Edition.lean`, `Cite.lean` | Rule numbers and editions, and how a definition cites a rule.                                                                        |
+| `Magic/Deck/Card.lean`                  | A card, as far as the rules of deck construction read one.                                                                           |
+| `Magic/Deck/Requirement.lean`           | What a rule is: a statement, a checker, the proof that they agree, and a citation. The theorems that carry it to a whole format.     |
+| `Magic/Deck/Constructed.lean`           | Constructed play: size, sideboard, four copies.                                                                                      |
+| `Magic/Deck/Commander.lean`             | Commander and its Brawl option: size, commander, partners, one of each, colour identity, basic land types.                           |
+| `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                       |
+| `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                              |
+| `Magic/Game/State.lean`                 | A game as far as the rules here read one: players, objects in zones, power and toughness, and what changing zones does to an object. |
+| `Magic/Game/Actions.lean`               | The state-based actions, each a definition with its rule.                                                                            |
+| `Magic/Game/Check.lean`                 | Performing them as one event, and checking again until none applies. The theorems about that.                                        |
+| `Magic/Game/Situations.lean`            | Positions with a known outcome, run by Lean's kernel in every build.                                                                 |
+| `Magic/Game/Json.lean`, `Settle.lean`   | Positions as JSON, and the `settle` executable. Not proved.                                                                          |
+| `Magic/Game/Turn.lean`                  | The turn as a chart: its phases and steps, what the game waits for in each, and which kinds of event answer it, as lists.            |
+| `Magic/Game/Combat.lean`                | Declarations of attackers and blockers, the division of damage, and what it does, with the theorems about that.                      |
+| `Magic/Game/Play.lean`                  | The machine: a position, an event, and what comes of it, or why it is refused.                                                       |
+| `Magic/Game/PlayProofs.lean`            | The theorems about the machine.                                                                                                      |
+| `Magic/Game/Games.lean`                 | Short games with a known course, run by Lean's kernel in every build.                                                                |
+| `Magic/Game/PlayJson.lean`, `Play.lean` | Games as JSON, and the `play` executable. Not proved.                                                                                |
+| `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                             |
+| `Cited.lean`                            | The `cited` executable: how many of the rules, by section, this project cites, and which.                                            |
+| `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                    |
+| `scripts/fetch-rules.ts`                | Downloads that text to `.rules`, which git ignores.                                                                                  |
+| `scripts/parse.ts`                      | Reads the rules out of that text.                                                                                                    |
+| `scripts/compare.ts`                    | Says what another edition changes, and which of it this project cites.                                                               |
+| `scripts/rules.ts`                      | Writes `Pinned.lean` from it.                                                                                                        |
+| `scripts/fixture.ts`                    | Writes the decks, asks `verdicts` about them, and writes `packages/formats/src/generated/deck-verdicts.json`.                        |
+| `scripts/programs.ts`                   | Writes `generated`: what the programs answer and what they refuse, a line to an input, and the chart of the turn.                    |
 
 ## Building it
 
@@ -88,7 +89,7 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 ```sh
 .lake/build/bin/cited
-# 134 of the 3183 rules effective 2026-11-06
+# 168 of the 3183 rules effective 2026-11-06
 # 100: 3 of 19: 100.2a 100.4a 100.5
 # …
 ```
@@ -155,6 +156,13 @@ There is no `sorry`, and no axiom but Lean's standard ones. `Audit.lean` has Lea
 'Magic.Game.Position.Follows.successors' depends on axioms: [propext]
 'Magic.Game.Position.control_mem' depends on axioms: [propext]
 'Magic.Game.Position.offers_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.attacker_deals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.blocker_deals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.unblocked_deals' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.deal_players' does not depend on any axioms
+'Magic.Game.deal_marks' depends on axioms: [propext, Quot.sound]
+'Magic.Game.exists_division' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Magic.Game.settles_destroyed' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 **What is not proved, and cannot be, is that the statements say what the English says.** That is a reading, and the readings that could have gone another way are listed below. Nor is `Oracle.lean` proved, which turns Scryfall's type lines and text into the cards the theorems speak of: it is only tested, by the fixture.
@@ -213,9 +221,9 @@ Where the rules, or how they meet a decklist, could be read another way, this is
 echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
   "players": [{ "id": 1 }, { "id": 2 }],
   "objects": [
-    { "id": 1, "name": "Captain", "owner": 1, "types": ["creature"], "toughness": 2, "damage": 2,
+    { "id": 1, "name": "Captain", "owner": 1, "types": ["creature"], "power": 2, "toughness": 2, "damage": 2,
       "boosts": [{ "toughness": 1, "reach": "yourOthers" }] },
-    { "id": 2, "name": "Bear", "owner": 1, "types": ["creature"], "toughness": 2, "damage": 2 }
+    { "id": 2, "name": "Bear", "owner": 1, "types": ["creature"], "power": 2, "toughness": 2, "damage": 2 }
   ] } }] }' | .lake/build/bin/settle
 # {"edition":"2026-11-06","results":[{"name":"a captain dies",
 #   "rounds":[[{"does":"destroy","object":1,"rule":"704.5g"}],[{"does":"destroy","object":2,"rule":"704.5g"}]],
@@ -224,7 +232,7 @@ echo '{ "situations": [{ "name": "a captain dies", "keep": [], "state": {
 
 The fields are those of `Magic/Game/State.lean`, and one left out has the value it has there. The state that comes out can go in again. A field it does not know, or a position that could not be, is an error.
 
-**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first. One continuous effect is in it, the static ability that adds to the toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. Power is left out, since no state-based action reads it.
+**The state** is players in turn order (life, poison, whether they tried to draw from an empty library) and objects (characteristics, owner and controller, zone, whether it is tapped, whether it came under that control this turn, counters, damage, what it is attached to). A card in a hand or a library is an object there; the cards of a library are listed with the top one first. One continuous effect is in it, the static ability that adds to the power and toughness of other creatures or of the one it is attached to, so that one death can cause another. There are no layers, no abilities on the stack, no replacement effects and no effects that change control or characteristics. A creature is given with both its power and its toughness, though no state-based action reads its power: combat does.
 
 **Choices are given.** `keep` lists the legendary permanents that their controllers keep. Where the legend rule needs a choice and `keep` has none of them, or more than one, `settle` stops at that round and answers with the question, whose choice it is and among which objects, the rounds before it, and the state it is asked in.
 

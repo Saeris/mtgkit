@@ -57,6 +57,7 @@ const creature = (
   name,
   owner: 1,
   types: ["creature"],
+  power: 2,
   toughness: 2,
   ...more
 });
@@ -187,6 +188,7 @@ write("settle", {
     },
     objects(creature(1, "Bear", { toughnes: 3 })),
     objects({ id: 1, name: "Bear", owner: 1, types: ["creature"] }),
+    objects(creature(1, "Bear", { boosts: [{ toughness: 1 }] })),
     objects(creature(1, "Bear", { types: ["Creature"] })),
     objects(creature(1, "Bear", { damage: -1 })),
     objects(creature(1, "Bear"), creature(1, "Bear")),

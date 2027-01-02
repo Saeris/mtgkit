@@ -1,9 +1,9 @@
 import Magic.Rules.Cite
 
 /-!
-# A game, as far as state-based actions read one
+# A game, as far as the rules modelled here read one
 
-Players, and objects in zones. An object is here with the characteristics it has: no effect that changes them is in the state but one, the kind that adds to toughness, since that is what lets one death cause another. What is left out, and which state-based actions wait for it, is in the README.
+Players, and objects in zones. An object is here with the characteristics it has: no effect that changes them is in the state but one, the kind that adds to power and toughness, since that is what lets one death cause another. What is left out, and which state-based actions wait for it, is in the README.
 -/
 
 namespace Magic.Game
@@ -66,10 +66,11 @@ inductive Reach where
   | attached
   deriving DecidableEq, Repr
 
-/-- A static ability that adds to toughness, or takes from it. Power is left out throughout: no state-based action reads it. -/
+/-- A static ability that adds to power and toughness, or takes from them. -/
 @[cites "611.3" "613.4c"]
 structure Boost where
-  toughness : Int
+  power : Int := 0
+  toughness : Int := 0
   reach : Reach
   deriving DecidableEq, Repr
 
@@ -84,9 +85,13 @@ structure Object where
   controller : Nat := owner
   zone : Zone := .battlefield
   tapped : Bool := false
+  /-- Whether it has come under its controller's control since their most recent turn began, so that as a creature it cannot attack. Nothing enters the battlefield here, so a position begins with those there are, and its controller's next turn ends it. -/
+  sick : Bool := false
   supertypes : List Supertype := []
   types : List CardType := []
   subtypes : List String := []
+  /-- A creature's power, before what counters and other objects do to it. -/
+  power : Int := 0
   /-- A creature's toughness, before what counters and other objects do to it. -/
   toughness : Int := 0
   indestructible : Bool := false
@@ -157,7 +162,7 @@ theorem State.turnOrder_perm (s : State) (player : Nat) :
   refine ((List.perm_append_comm.trans ?_).filter _).map _
   rw [List.takeWhile_append_dropWhile]
 
-/-! ## Toughness -/
+/-! ## Power and toughness -/
 
 /-- Whether the ability `b` of `source` adds to `o`, if `o` is a creature. -/
 def Boost.reaches (b : Boost) (source o : Object) : Bool :=
@@ -166,16 +171,21 @@ def Boost.reaches (b : Boost) (source o : Object) : Bool :=
   | .yourOthers => o.id ≠ source.id ∧ o.controller = source.controller
   | .attached => source.attached = some (.object o.id)
 
-/-- What the abilities of permanents add to `o`'s toughness, as they stand now: when one of them leaves, what it added goes too. -/
+/-- What the abilities of permanents add to `o`'s power or toughness, `part`, as they stand now: when one of them leaves, what it added goes too. -/
 @[cites "611.3a" "611.3b"]
-def State.boost (s : State) (o : Object) : Int :=
+def State.boost (s : State) (part : Boost → Int) (o : Object) : Int :=
   (s.permanents.flatMap fun source =>
-    (source.boosts.filter (·.reaches source o)).map Boost.toughness).sum
+    (source.boosts.filter (·.reaches source o)).map part).sum
+
+/-- A creature's power. It can be less than 0. -/
+@[cites "613.4c" "122.1a" "107.1b"]
+def State.power (s : State) (o : Object) : Int :=
+  o.power + s.boost Boost.power o + o.plusOne - o.minusOne
 
 /-- A creature's toughness. All that changes it here adds to it, so the order in which it is added makes no difference. -/
 @[cites "613.4c" "122.1a"]
 def State.toughness (s : State) (o : Object) : Int :=
-  o.toughness + s.boost o + o.plusOne - o.minusOne
+  o.toughness + s.boost Boost.toughness o + o.plusOne - o.minusOne
 
 /-! ## Changing zones -/
 
@@ -189,6 +199,7 @@ def Object.moved (o : Object) (id : Nat) (zone : Zone) : Object where
   supertypes := o.supertypes
   types := o.types
   subtypes := o.subtypes
+  power := o.power
   toughness := o.toughness
   indestructible := o.indestructible
   boosts := o.boosts
@@ -249,6 +260,27 @@ theorem place_origin (fate : Object → Fate) (next : Nat) (objects : List Objec
       · rcases (ih (next + 1)).2 o' h with ⟨q, hq, e⟩ | h
         · exact .inl ⟨q, List.mem_cons_of_mem _ hq, e⟩
         · exact .inr ⟨by omega, h.2⟩
+
+/-- An object that keeps its identity is one that stayed. -/
+theorem place_stays (fate : Object → Fate) (next : Nat) (objects : List Object) :
+    ∀ o' ∈ (place fate next objects).1,
+      (∃ o ∈ objects, o'.id = o.id ∧ ∃ change, fate o = .stays change) ∨ next ≤ o'.id := by
+  induction objects generalizing next with
+  | nil => simp [place]
+  | cons o rest ih =>
+    intro o' h
+    have old (h : (∃ q ∈ rest, o'.id = q.id ∧ ∃ change, fate q = .stays change) ∨ next ≤ o'.id) :
+        (∃ q ∈ o :: rest, o'.id = q.id ∧ ∃ change, fate q = .stays change) ∨ next ≤ o'.id :=
+      h.imp_left fun ⟨q, hq, e⟩ => ⟨q, List.mem_cons_of_mem _ hq, e⟩
+    rw [place] at h
+    split at h <;> rename_i same
+    · exact old (ih next o' h)
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact .inl ⟨o, List.mem_cons_self, rfl, _, same⟩
+      · exact old (ih next o' h)
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact .inr (Nat.le_refl _)
+      · exact old ((ih (next + 1) o' h).imp_right fun h => by omega)
 
 theorem place_distinct (fate : Object → Fate) (next : Nat) (objects : List Object)
     (distinct : (objects.map Object.id).Nodup) (fresh : ∀ o ∈ objects, o.id < next) :
@@ -345,6 +377,16 @@ theorem place_filter {kind : Object → Bool} (fate : Object → Fate) (next : N
 /-- Every object with its fate the same object where it was, changed by `change`. -/
 def State.change (s : State) (change : Object → Object) : State := s.place fun _ => .stays change
 
+theorem State.change_objects (s : State) (change : Object → Object) :
+    (s.change change).objects = s.objects.map fun o => { change o with id := o.id, zone := o.zone } := by
+  have all (next : Nat) (objects : List Object) :
+      (Game.place (fun _ => .stays change) next objects).1 =
+        objects.map fun o => { change o with id := o.id, zone := o.zone } := by
+    induction objects with
+    | nil => rfl
+    | cons o rest ih => simp only [Game.place, List.map_cons, ih]
+  exact all s.next s.objects
+
 /-! ## What a turn does to objects -/
 
 /-- The player draws a card: the top one of their library is another object in their hand. With no card there, it is noted that they tried. -/
@@ -361,11 +403,17 @@ def State.draw (s : State) (player : Nat) : State :=
 def State.discard (s : State) (cards : List Nat) : State :=
   s.place fun o => if o.id ∈ cards then .moves .graveyard else .stays id
 
-/-- Every permanent the player controls untaps. -/
-@[cites "502.3"]
+/-- The player's turn begins: every permanent they control untaps, and has been theirs since then. -/
+@[cites "502.3" "302.6"]
 def State.untap (s : State) (player : Nat) : State :=
   s.change fun o =>
-    { o with tapped := o.tapped && !(o.zone = .battlefield && o.controller = player) }
+    let theirs := o.zone = .battlefield ∧ o.controller = player
+    { o with tapped := o.tapped && !theirs, sick := o.sick && !theirs }
+
+/-- These permanents are tapped. -/
+@[cites "701.26a"]
+def State.tap (s : State) (objects : List Nat) : State :=
+  s.change fun o => { o with tapped := o.tapped || o.id ∈ objects }
 
 /-- All damage is removed from permanents. -/
 @[cites "514.2"]
