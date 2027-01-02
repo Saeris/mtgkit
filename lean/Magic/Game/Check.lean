@@ -628,16 +628,10 @@ theorem perform_sound {s : State} (sound : s.Sound) (acts : List Action) :
     obtain ⟨o, ho, rfl⟩ := List.mem_map.mp h
     exact sound.fresh o ho
 
-/-- An object that is somewhere else afterwards is a new one: where the identities were sound, they still are, and every object is either one from before, in the same zone all along, or has an identity that no object had. -/
-@[cites "400.7"]
-theorem settles_identity {c : Choices} {s s' : State} {rounds : List (List Performed)}
+private theorem settles_origin {c : Choices} {s s' : State} {rounds : List (List Performed)}
     (sound : s.Sound) (h : Settles c s rounds s') :
     s'.Sound ∧ ∀ o' ∈ s'.objects,
-      (∃ o ∈ s.objects, o'.id = o.id ∧ o'.zone = o.zone) ∨ ∀ o ∈ s.objects, o'.id ≠ o.id := by
-  suffices s'.Sound ∧ ∀ o' ∈ s'.objects,
-      (∃ o ∈ s.objects, o'.id = o.id ∧ o'.zone = o.zone) ∨ s.next ≤ o'.id by
-    refine ⟨this.1, fun o' h => (this.2 o' h).imp_right fun new o ho => ?_⟩
-    have := sound.fresh o ho; omega
+      (∃ o ∈ s.objects, o'.id = o.id ∧ o'.zone = o.zone) ∨ s.next ≤ o'.id := by
   induction h with
   | @done s =>
     refine ⟨⟨?_, ?_⟩, fun o' h => ?_⟩
@@ -656,5 +650,50 @@ theorem settles_identity {c : Choices} {s s' : State} {rounds : List (List Perfo
       · exact .inl ⟨o, ho, id.trans id', zone.trans zone'⟩
       · exact .inr (id ▸ new)
     · exact .inr (Nat.le_trans step.1 new)
+
+/-- An object that is somewhere else afterwards is a new one: where the identities were sound, they still are, and every object is either one from before, in the same zone all along, or has an identity that no object had. -/
+@[cites "400.7"]
+theorem settles_identity {c : Choices} {s s' : State} {rounds : List (List Performed)}
+    (sound : s.Sound) (h : Settles c s rounds s') :
+    s'.Sound ∧ ∀ o' ∈ s'.objects,
+      (∃ o ∈ s.objects, o'.id = o.id ∧ o'.zone = o.zone) ∨ ∀ o ∈ s.objects, o'.id ≠ o.id := by
+  have origin := settles_origin sound h
+  refine ⟨origin.1, fun o' h => (origin.2 o' h).imp_right fun new o ho => ?_⟩
+  have := sound.fresh o ho; omega
+
+/-- What the first check finds to destroy is gone at the end, and nothing else has its identity. -/
+@[cites "704.3" "701.8a" "400.7"]
+theorem settles_destroyed {c : Choices} {s s' : State} {rounds : List (List Performed)}
+    (sound : s.Sound) (h : Settles c s rounds s') {rule : RuleNumber} {o : Nat}
+    (applies : Applies c s ⟨rule, .destroy o⟩) : ∀ o' ∈ s'.objects, o'.id ≠ o := by
+  have known : o < s.next := by
+    obtain ⟨_, r, hr, _, applies⟩ := applies
+    simp only [stateBased, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals
+      obtain ⟨q, hq, _, e⟩ := applies
+      cases e
+      try exact sound.fresh q hq
+  cases h with
+  | done _ nothing => exact absurd applies (nothing _)
+  | @again _ acts _ _ _ _ all later =>
+    have destroyed : .destroy o ∈ acts.map (·.action) := List.mem_map_of_mem ((all _).mpr applies)
+    have step := perform_origin s (acts.map (·.action))
+    intro o' h e
+    rcases (settles_origin (perform_sound sound _) later).2 o' h with ⟨q, hq, id, _⟩ | new
+    · rcases place_origin (departure _) _ _ |>.2 q hq with ⟨r, hr, id', _⟩ | ⟨new, _⟩
+      · rcases place_stays (fate _) _ _ r hr with ⟨t, _, id'', _, stays⟩ | new
+        · have : t.id = o := by omega
+          subst this
+          unfold fate at stays
+          simp only [destroyed, or_true, ite_true] at stays
+          split at stays <;> cases stays
+        · have : s.next ≤ r.id := new
+          omega
+      · have first := (place_origin (fate (acts.map (·.action))) s.next s.checked.objects).1
+        have : s.next ≤ q.id := Nat.le_trans first new
+        omega
+    · have := step.1
+      omega
 
 end Magic.Game

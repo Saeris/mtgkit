@@ -57,6 +57,7 @@ const creature = (
   name,
   owner: 1,
   types: ["creature"],
+  power: 2,
   toughness: 2,
   ...more
 });
@@ -187,6 +188,7 @@ write("settle", {
     },
     objects(creature(1, "Bear", { toughnes: 3 })),
     objects({ id: 1, name: "Bear", owner: 1, types: ["creature"] }),
+    objects(creature(1, "Bear", { boosts: [{ toughness: 1 }] })),
     objects(creature(1, "Bear", { types: ["Creature"] })),
     objects(creature(1, "Bear", { damage: -1 })),
     objects(creature(1, "Bear"), creature(1, "Bear")),
@@ -214,7 +216,7 @@ const cards = (
 
 const games = [
   {
-    name: "a turn in which everyone passes, and the next as far as its draw",
+    name: "a turn in which nobody attacks and everyone passes, and the next as far as its draw",
     active: 1,
     state: {
       players,
@@ -223,7 +225,11 @@ const games = [
         ...cards("library", 2, 2, 3)
       ]
     },
-    events: passes(1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 2, 1)
+    events: [
+      ...passes(1, 2, 1, 2, 1, 2),
+      { player: 1, does: "attack", attackers: [] },
+      ...passes(1, 2, 1, 2, 1, 2, 1, 2, 2, 1)
+    ]
   },
   {
     name: "a player with an empty library loses at their draw",
@@ -257,6 +263,69 @@ const games = [
       { player: 1, does: "discard", object: 4 },
       { player: 1, does: "discard", object: 4 },
       { player: 1, does: "discard", object: 1 }
+    ]
+  },
+  {
+    name: "two creatures attack, and two block one of them",
+    active: 1,
+    phase: { combat: "declareAttackers" },
+    state: {
+      players,
+      objects: [
+        creature(1, "Ogre", { power: 3, toughness: 3 }),
+        creature(2, "Bear"),
+        creature(3, "New Bear", { sick: true }),
+        creature(4, "Guard", { owner: 2 }),
+        creature(5, "Guard", { owner: 2 })
+      ]
+    },
+    events: [
+      ...passes(1),
+      {
+        player: 1,
+        does: "attack",
+        attackers: [{ creature: 3, attacks: 2 }]
+      },
+      {
+        player: 1,
+        does: "attack",
+        attackers: [
+          { creature: 1, attacks: 2 },
+          { creature: 2, attacks: 2 }
+        ]
+      },
+      ...passes(1, 2),
+      {
+        player: 2,
+        does: "block",
+        blockers: [
+          { creature: 4, blocks: 1 },
+          { creature: 4, blocks: 2 }
+        ]
+      },
+      {
+        player: 2,
+        does: "block",
+        blockers: [
+          { creature: 4, blocks: 1 },
+          { creature: 5, blocks: 1 }
+        ]
+      },
+      ...passes(1, 2),
+      {
+        player: 1,
+        does: "assign",
+        shares: [{ attacker: 1, blocker: 4, amount: 2 }]
+      },
+      {
+        player: 1,
+        does: "assign",
+        shares: [
+          { attacker: 1, blocker: 4, amount: 2 },
+          { attacker: 1, blocker: 5, amount: 1 }
+        ]
+      },
+      ...passes(1, 2)
     ]
   },
   {
@@ -308,7 +377,22 @@ write("play", {
     game({
       state: { players, objects: [creature(1, "Bear", { zone: "stack" })] }
     }),
+    game({ events: [{ player: 1, does: "cast" }] }),
     game({ events: [{ player: 1, does: "attack" }] }),
+    game({
+      events: [
+        { player: 1, does: "attack", attackers: [{ creature: 1, blocks: 2 }] }
+      ]
+    }),
+    game({
+      events: [
+        {
+          player: 1,
+          does: "assign",
+          shares: [{ attacker: 1, blocker: 2, amount: -1 }]
+        }
+      ]
+    }),
     game({ events: [{ player: 1, does: "pass", object: 1 }] }),
     game({ events: [{ player: 1, does: "keep" }] })
   ]

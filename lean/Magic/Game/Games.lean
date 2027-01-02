@@ -135,4 +135,134 @@ example : play start [.concede 3, .pass 1] =
       2, .at .precombatMain .priority) := by
   decide +kernel
 
+/-! ## Combat -/
+
+private def creature (id owner : Nat) (power toughness : Int) : Object :=
+  { id, name := "Creature", owner, types := [.creature], power, toughness }
+
+/-- Player 1's declare attackers step, and the events from there: what happened after that, the life of each player, the permanents left and which of them are tapped, and where the game stands. -/
+private def combat (objects : List Object) (events : List Event) (players := players) :
+    Except Refusal (List Did × List Int × List (Nat × Bool) × Control) :=
+  match (position objects (.combat .declareAttackers) (players := players)).2.run events with
+  | .ok (did, g) => .ok (did, g.state.players.map Player.life,
+      g.state.permanents.map fun o => (o.id, o.tapped), g.control)
+  | .error refusal => .error refusal
+
+/-- Why the events were not all performed, if they were not. -/
+private def refusal {α : Type} : Except Refusal α → Option Refusal
+  | .ok _ => none
+  | .error refusal => some refusal
+
+/-- An attack that is not blocked: the damage is the creature's power, and the player who could have blocked loses that much life. -/
+example : combat [creature 1 1 3 1, creature 2 2 2 2]
+      ([.attack 1 [(1, 2)]] ++ round ++ [.block 2 []] ++ round) =
+    .ok ([.attacked 1 [(1, 2)], .began ⟨2, .combat .declareBlockers⟩ 1, .blocked 2 [],
+      .began ⟨2, .combat .combatDamage⟩ 1, .dealt [⟨1, .player 2, 3⟩]],
+      [20, 17], [(1, true), (2, false)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- A block in which both die: after both have dealt their damage, in one round, and the player loses nothing. -/
+example : combat [creature 1 1 2 2, creature 2 2 2 2]
+      ([.attack 1 [(1, 2)]] ++ round ++ [.block 2 [(2, 1)]] ++ round) =
+    .ok ([.attacked 1 [(1, 2)], .began ⟨2, .combat .declareBlockers⟩ 1, .blocked 2 [(2, 1)],
+      .began ⟨2, .combat .combatDamage⟩ 1, .dealt [⟨1, .object 2, 2⟩, ⟨2, .object 1, 2⟩],
+      .performed [⟨cr!"704.5g".rule, .destroy 1⟩, ⟨cr!"704.5g".rule, .destroy 2⟩]],
+      [20, 20], [], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- Two creatures block one, and its controller divides its damage. -/
+private def doubleBlock (shares : List Share) :
+    Except Refusal (List Int × List (Nat × Bool) × Control) :=
+  (combat [creature 1 1 3 5, creature 2 2 2 2, creature 3 2 2 2] ([.attack 1 [(1, 2)]] ++ round ++
+    [.block 2 [(2, 1), (3, 1)]] ++ round ++ [.assign 1 shares])).map (·.2)
+
+/-- It decides which of them dies, -/
+example : doubleBlock [⟨1, 2, 2⟩, ⟨1, 3, 1⟩] =
+    .ok ([20, 20], [(1, true), (3, false)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- the other one, -/
+example : doubleBlock [⟨1, 2, 1⟩, ⟨1, 3, 2⟩] =
+    .ok ([20, 20], [(1, true), (2, false)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- or again the other with all of it. -/
+example : doubleBlock [⟨1, 3, 3⟩] =
+    .ok ([20, 20], [(1, true), (2, false)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- Less than its power, more, or a part for a creature that does not block it is no division. -/
+example : refusal (doubleBlock [⟨1, 2, 2⟩]) = some .notOffered ∧
+    refusal (doubleBlock [⟨1, 2, 2⟩, ⟨1, 3, 2⟩]) = some .notOffered ∧
+    refusal (doubleBlock [⟨1, 2, 2⟩, ⟨1, 1, 1⟩]) = some .notOffered := by
+  decide +kernel
+
+/-- With no attacker declared the next step is the end of combat. -/
+example : combat [creature 1 1 2 2, creature 2 2 2 2] ([.attack 1 []] ++ round) =
+    .ok ([.attacked 1 [], .began ⟨2, .combat .endOfCombat⟩ 1],
+      [20, 20], [(1, false), (2, false)], .at (.combat .endOfCombat) .priority) := by
+  decide +kernel
+
+/-- A tapped creature cannot attack or block, and one that came this turn cannot attack but can block. A player with none that can is not asked. -/
+example :
+    (position [{ creature 1 1 2 2 with tapped := true }, { creature 2 1 2 2 with sick := true }]
+      (.combat .declareAttackers)).2.control = .at (.combat .declareAttackers) .priority ∧
+    (combat [creature 1 1 2 2, { creature 2 2 2 2 with tapped := true }]
+      ([.attack 1 [(1, 2)]] ++ round)).map (·.2.2.2) =
+        .ok (.at (.combat .declareBlockers) .priority) ∧
+    (combat [creature 1 1 2 2, { creature 2 2 2 2 with sick := true }]
+      ([.attack 1 [(1, 2)]] ++ round ++ [.block 2 [(2, 1)]])).map (·.2.2.2) =
+        .ok (.at (.combat .declareBlockers) .priority) := by
+  decide +kernel
+
+/-- One creature cannot attack two players, or block two creatures. -/
+example : refusal (combat [creature 1 1 2 2] [.attack 1 [(1, 2), (1, 3)]] (players := three)) =
+      some .notOffered ∧
+    refusal (combat [creature 1 1 2 2, creature 2 1 2 2, creature 3 2 2 2]
+      ([.attack 1 [(1, 2), (2, 2)]] ++ round ++ [.block 2 [(3, 1), (3, 2)]])) =
+      some .notOffered := by
+  decide +kernel
+
+/-- A creature with the power of a Captain beside it. When the Captain dies in the same combat, what its ability added to the damage has been dealt. -/
+example :
+    let captain : Object := { creature 1 1 1 1 with
+      boosts := [{ power := 1, toughness := 1, reach := .yourOthers }] }
+    combat [captain, creature 2 1 1 1, creature 3 2 1 1]
+      ([.attack 1 [(1, 2), (2, 2)]] ++ round ++ [.block 2 [(3, 1)]] ++ round) =
+    .ok ([.attacked 1 [(1, 2), (2, 2)], .began ⟨2, .combat .declareBlockers⟩ 1,
+      .blocked 2 [(3, 1)], .began ⟨2, .combat .combatDamage⟩ 1,
+      .dealt [⟨1, .object 3, 1⟩, ⟨3, .object 1, 1⟩, ⟨2, .player 2, 2⟩],
+      .performed [⟨cr!"704.5g".rule, .destroy 1⟩, ⟨cr!"704.5g".rule, .destroy 3⟩]],
+      [20, 18], [(2, true)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- Two players are attacked. They declare blockers in turn order, and each can block only what attacks them. -/
+example : refusal (combat (players := three) [creature 1 1 1 1, creature 2 1 2 2,
+      creature 3 2 1 1, creature 4 3 1 1]
+      [.attack 1 [(1, 2), (2, 3)], .pass 1, .pass 2, .pass 3, .block 2 [(3, 2)]]) =
+      some .notOffered := by
+  decide +kernel
+
+example : (combat (players := three) [creature 1 1 1 1, creature 2 1 2 2, creature 3 2 1 1,
+      creature 4 3 1 1] [.attack 1 [(1, 2), (2, 3)], .pass 1, .pass 2, .pass 3,
+        .block 2 [(3, 1)], .block 3 [], .pass 1, .pass 2, .pass 3]).map (·.2) =
+      .ok ([20, 20, 18], [(2, true), (4, false)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- A creature stays blocked when what blocked it is gone. Player 2 blocks with a creature of player 3's, who concedes: it leaves with them, and the attacker deals no damage. -/
+example : combat (players := three) [creature 1 1 3 3, { creature 2 3 2 2 with controller := 2 }]
+      [.attack 1 [(1, 2)], .pass 1, .pass 2, .pass 3, .block 2 [(2, 1)], .concede 3,
+        .pass 1, .pass 2] =
+    .ok ([.attacked 1 [(1, 2)], .began ⟨2, .combat .declareBlockers⟩ 1, .blocked 2 [(2, 1)],
+      .conceded 3, .began ⟨2, .combat .combatDamage⟩ 1],
+      [20, 20, 20], [(1, true)], .at (.combat .combatDamage) .priority) := by
+  decide +kernel
+
+/-- Lethal damage to a player ends the game at the check after it. -/
+example : combat [creature 1 1 20 1] ([.attack 1 [(1, 2)]] ++ round ++ round) =
+    .ok ([.attacked 1 [(1, 2)], .began ⟨2, .combat .declareBlockers⟩ 1,
+      .began ⟨2, .combat .combatDamage⟩ 1, .dealt [⟨1, .player 2, 20⟩],
+      .performed [⟨cr!"704.5a".rule, .lose 2⟩]], [20, 0], [(1, true)], .over) := by
+  decide +kernel
+
 end Magic.Game.Games

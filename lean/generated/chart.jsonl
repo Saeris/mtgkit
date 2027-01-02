@@ -3,9 +3,9 @@
 {"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":["precombatMain"],"phase":{"beginning":"draw"}}
 {"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"combat":"beginningOfCombat"}],"phase":"precombatMain"}
 {"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"combat":"declareAttackers"}],"phase":{"combat":"beginningOfCombat"}}
-{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"declareAttackers"}}
-{"controls":[],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"declareBlockers"}}
-{"controls":[],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"combatDamage"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"},{"takes":["attack","concede"],"waits":"attack"}],"next":[{"combat":"declareBlockers"},{"combat":"endOfCombat"}],"phase":{"combat":"declareAttackers"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"},{"takes":["block","concede"],"waits":"block"}],"next":[{"combat":"combatDamage"},{"combat":"endOfCombat"}],"phase":{"combat":"declareBlockers"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"},{"takes":["assign","concede"],"waits":"assign"}],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"combatDamage"}}
 {"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":["postcombatMain"],"phase":{"combat":"endOfCombat"}}
 {"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"ending":"endStep"}],"phase":"postcombatMain"}
 {"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"ending":"cleanup"}],"phase":{"ending":"endStep"}}

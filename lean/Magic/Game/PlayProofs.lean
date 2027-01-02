@@ -3,7 +3,7 @@ import Magic.Game.Play
 /-!
 # What is proved of the machine
 
-That `legal` lists exactly what `step` performs, that steps come in the order of the rules, that a player who receives priority receives it when no state-based action applies, that the step ends when all players have passed, and that there is always something to do until the game is over.
+That what is offered is exactly what `step` performs, that steps come in the order of the rules, that a player who receives priority receives it when no state-based action applies, that the step ends when all players have passed, and that there is always something to do until the game is over.
 -/
 
 namespace Magic.Game
@@ -70,6 +70,20 @@ theorem Ready.discard {s : State} (h : s.Ready) (cards : List Nat) : (s.discard 
 theorem Ready.change {s : State} (h : s.Ready) (change : Object → Object) :
     (s.change change).Ready := h.place fun _ => by simp
 
+/-- The damage of a combat leaves who is in the game as it was. -/
+theorem playing_deal (s : State) (dealt : List Damage) :
+    (s.deal dealt).playing.map Player.id = s.playing.map Player.id := by
+  simp only [playing, deal_players, List.filter_map, List.map_map]; rfl
+
+theorem over_deal (s : State) (dealt : List Damage) : (s.deal dealt).over = s.over := by
+  have := congrArg List.length (playing_deal s dealt)
+  simp only [List.length_map] at this
+  simp only [over, this]
+  simp only [deal_players, List.any_map]; rfl
+
+theorem Ready.deal {s : State} (h : s.Ready) (dealt : List Damage) : (s.deal dealt).Ready :=
+  (h.players _).change _
+
 theorem over_draw (s : State) (player : Nat) : (s.draw player).over = s.over := by
   unfold State.draw
   split
@@ -135,14 +149,15 @@ private theorem ok_iff (s : Step) : (∃ s', (.ok s : Except Refusal Step) = .ok
 private theorem error_iff (r : Refusal) : (∃ s', (.error r : Except Refusal Step) = .ok s') ↔ False :=
   ⟨fun ⟨_, h⟩ => (by cases h), False.elim⟩
 
-/-- An event is in the list exactly when the machine performs it. This is so in every position, whether or not a game could come to it. -/
-@[cites "117.3d" "704.5j" "514.1" "104.3a"]
-theorem legal_iff (g : Position) (e : Event) : e ∈ g.legal ↔ ∃ s, g.step e = .ok s := by
+/-- An event is one that is offered exactly when the machine performs it. This is so in every position, whether or not a game could come to it. What `step` asks of a declaration or a division is the rule; what the offer asks is only that it fits the lists in the offer. -/
+@[cites "117.3d" "704.5j" "508.1" "509.1" "510.1e" "514.1" "104.3a"]
+theorem legal_iff (g : Position) (e : Event) : g.permits e = true ↔ ∃ s, g.step e = .ok s := by
   have branch {p : Prop} [Decidable p] {a b : Except Refusal Step} :
       (∃ s, (if p then a else b) = .ok s) ↔ if p then ∃ s, a = .ok s else ∃ s, b = .ok s := by
     split <;> rfl
-  unfold legal step
-  cases g.waiting <;> cases e <;> simp only [branch, ok_iff, error_iff] <;> grind
+  unfold permits legal step
+  cases g.waiting <;> cases e <;> simp only [branch, ok_iff, error_iff] <;>
+    simp [Offer.admits, admit_mayAttack, admit_mayBlock, admit_divisions] <;> grind
 
 /-! ## Positions a game comes to -/
 
@@ -150,11 +165,19 @@ theorem legal_iff (g : Position) (e : Event) : e ∈ g.legal ↔ ∃ s, g.step e
 structure WellPosed (g : Position) : Prop where
   ready : g.state.Ready
   rests : g.phase.rests = true
+  /-- No creature attacks or blocks twice. -/
+  once : (fighting g.attacks).Nodup
   waits : match g.waiting with
     | .priority player rest => g.state.over = false ∧
       ∀ p ∈ player :: rest, p ∈ g.state.playing.map Player.id
     | .keep question queue _ => g.state.over = false ∧ question.among ≠ [] ∧ queue ≠ [] ∧
       ∀ p ∈ queue, p ∈ g.state.playing.map Player.id
+    | .attack => g.state.over = false ∧ g.phase = .combat .declareAttackers ∧
+      g.active ∈ g.state.playing.map Player.id ∧ g.state.mayAttack g.active ≠ []
+    | .block player _ => g.state.over = false ∧ g.phase = .combat .declareBlockers ∧
+      player ∈ g.state.playing.map Player.id ∧ g.state.mayBlock g.attacks player ≠ []
+    | .assign => g.state.over = false ∧ g.phase = .combat .combatDamage ∧
+      g.state.divisions g.attacks ≠ []
     | .discard chosen => g.state.over = false ∧ g.phase = .ending .cleanup ∧
       chosen.length < excess g.state g.active
     | .over => g.state.over = true
@@ -196,7 +219,8 @@ private theorem firstQuestion_mem {p : Pending} {kept : List Nat} (active : Nat)
 /-- Whoever receives priority does so in a position that can be played on from, with no state-based action left to perform. -/
 @[cites "117.5" "704.3"]
 private theorem receive_spec {g : Position} {queue : List Nat} (kept : List Nat)
-    (ready : g.state.Ready) (rests : g.phase.rests = true) (some : queue ≠ [])
+    (ready : g.state.Ready) (rests : g.phase.rests = true) (once : (fighting g.attacks).Nodup)
+    (some : queue ≠ [])
     (here : ∀ p ∈ queue, p ∈ g.state.playing.map Player.id) :
     (g.receive queue kept).2.WellPosed ∧
       ∀ holder rest, (g.receive queue kept).2.waiting = .priority holder rest →
@@ -210,14 +234,14 @@ private theorem receive_spec {g : Position} {queue : List Nat} (kept : List Nat)
     simp only [settled] at spec
     have first := questions_spec (firstQuestion_mem g.active spec.2)
     have queue := requeue_spec spec.1 first.1 some here
-    exact ⟨⟨spec.1, rests, first.1, first.2, queue.1, queue.2⟩, fun _ _ h => by cases h⟩
+    exact ⟨⟨spec.1, rests, once, first.1, first.2, queue.1, queue.2⟩, fun _ _ h => by cases h⟩
   | ok out =>
     obtain ⟨rounds, state⟩ := out
     simp only [settled] at spec
     dsimp only
     by_cases over : state.over = true
     · simp only [over, ite_true]
-      exact ⟨⟨spec, rests, over⟩, fun _ _ h => by cases h⟩
+      exact ⟨⟨spec, rests, once, over⟩, fun _ _ h => by cases h⟩
     · have going : state.over = false := by simpa using over
       have next := requeue_spec spec going some here
       have all (everyone : queue.Perm (g.state.playing.map Player.id)) :
@@ -231,7 +255,7 @@ private theorem receive_spec {g : Position} {queue : List Nat} (kept : List Nat)
       | nil => exact absurd same next.1
       | cons player rest =>
         rw [same] at next all
-        refine ⟨⟨spec, rests, going, next.2⟩, fun holder rest' h => ?_⟩
+        refine ⟨⟨spec, rests, once, going, next.2⟩, fun holder rest' h => ?_⟩
         cases h
         exact ⟨settles_settled (settle_sound settled), all⟩
 
@@ -242,62 +266,115 @@ private structure Begun (g : Position) : Prop where
     g.state.Settled ∧ (holder :: rest).Perm (g.state.playing.map Player.id)
 
 private theorem receiveActive_begun {g : Position} (ready : g.state.Ready)
-    (going : g.state.over = false) (rests : g.phase.rests = true) : Begun g.receiveActive.2 := by
+    (going : g.state.over = false) (rests : g.phase.rests = true)
+    (once : (fighting g.attacks).Nodup) : Begun g.receiveActive.2 := by
   have everyone := g.state.turnOrder_perm g.active
-  have spec := receive_spec [] ready rests (ready.turnOrder going g.active) fun _ hp =>
+  have spec := receive_spec [] ready rests once (ready.turnOrder going g.active) fun _ hp =>
     everyone.mem_iff.mp hp
   exact ⟨spec.1, fun holder rest h => ⟨(spec.2 holder rest h).1, (spec.2 holder rest h).2 everyone⟩⟩
 
 private theorem startTurn_begun {g : Position} (ready : g.state.Ready)
-    (going : g.state.over = false) : Begun g.startTurn.2 :=
+    (going : g.state.over = false) (once : (fighting g.attacks).Nodup) : Begun g.startTurn.2 :=
   receiveActive_begun (g := { g with state := g.state.untap g.active, phase := .beginning .upkeep })
-    (ready.change _) going rfl
+    (ready.change _) going rfl once
 
 private theorem finish_begun {g : Position} (ready : g.state.Ready) (going : g.state.over = false)
-    (cleanup : g.phase = .ending .cleanup) : Begun g.finish.2 := by
+    (cleanup : g.phase = .ending .cleanup) (once : (fighting g.attacks).Nodup) :
+    Begun g.finish.2 := by
   have healed : g.state.heal.Ready := ready.change _
   unfold finish
   simp only [after]
   split
-  · exact startTurn_begun healed.checked ((over_checked _).trans going)
-  · exact receiveActive_begun (g := { g with state := g.state.heal }) healed going (by simp [cleanup, Phase.rests])
+  · exact startTurn_begun healed.checked ((over_checked _).trans going) once
+  · exact receiveActive_begun (g := { g with state := g.state.heal }) healed going
+      (by simp [cleanup, Phase.rests]) once
 
 private theorem tidy_begun {g : Position} (ready : g.state.Ready) (going : g.state.over = false)
-    (cleanup : g.phase = .ending .cleanup) (chosen : List Nat) : Begun (g.tidy chosen).2 := by
+    (cleanup : g.phase = .ending .cleanup) (once : (fighting g.attacks).Nodup)
+    (chosen : List Nat) : Begun (g.tidy chosen).2 := by
   unfold tidy
   split
-  · exact finish_begun (g := { g with state := g.state.discard chosen }) (ready.discard _) going cleanup
+  · exact finish_begun (g := { g with state := g.state.discard chosen }) (ready.discard _) going
+      cleanup once
   · rename_i few
-    exact ⟨⟨ready, by simp [cleanup, Phase.rests], going, cleanup, Nat.lt_of_not_le few⟩,
+    exact ⟨⟨ready, by simp [cleanup, Phase.rests], once, going, cleanup, Nat.lt_of_not_le few⟩,
       fun _ _ h => by cases h⟩
 
+private theorem askAttack_begun {g : Position} (ready : g.state.Ready)
+    (going : g.state.over = false) (attackers : g.phase = .combat .declareAttackers)
+    (once : (fighting g.attacks).Nodup) : Begun g.askAttack.2 := by
+  have rests : g.phase.rests = true := by rw [attackers]; rfl
+  unfold askAttack
+  split
+  · rename_i some
+    exact ⟨⟨ready, rests, once, going, attackers, some⟩, fun _ _ h => by cases h⟩
+  · exact receiveActive_begun ready going rests once
+
+private theorem attack_begun {g : Position} (ready : g.state.Ready)
+    (going : g.state.over = false) (rests : g.phase.rests = true) {declared : Declaration}
+    (legal : g.state.AttackLegal g.active declared) : Begun (g.attack declared).2 :=
+  receiveActive_begun (g := { g with
+      state := g.state.tap (declared.map Prod.fst), attacks := attacking declared })
+    (ready.change _) going rests (fighting_declared declared ▸ legal.1)
+
+private theorem askBlocks_begun {g : Position} (ready : g.state.Ready)
+    (going : g.state.over = false) (blockers : g.phase = .combat .declareBlockers)
+    (once : (fighting g.attacks).Nodup) (players : List Nat) : Begun (g.askBlocks players).2 := by
+  have rests : g.phase.rests = true := by rw [blockers]; rfl
+  induction players with
+  | nil => exact receiveActive_begun ready going rests once
+  | cons player later ih =>
+    unfold askBlocks
+    split
+    · rename_i some
+      exact ⟨⟨ready, rests, once, going, blockers, some⟩, fun _ _ h => by cases h⟩
+    · exact ih
+
+private theorem strike_begun {g : Position} (ready : g.state.Ready) (going : g.state.over = false)
+    (rests : g.phase.rests = true) (once : (fighting g.attacks).Nodup) (shares : List Share) :
+    Begun (g.strike shares).2 :=
+  receiveActive_begun (g := { g with state := g.state.deal (g.state.assigned g.attacks shares) })
+    (ready.deal _) ((State.over_deal _ _).trans going) rests once
+
+private theorem askDamage_begun {g : Position} (ready : g.state.Ready)
+    (going : g.state.over = false) (damage : g.phase = .combat .combatDamage)
+    (once : (fighting g.attacks).Nodup) : Begun g.askDamage.2 := by
+  have rests : g.phase.rests = true := by rw [damage]; rfl
+  unfold askDamage
+  split
+  · exact strike_begun ready going rests once []
+  · rename_i some
+    exact ⟨⟨ready, rests, once, going, damage, some⟩, fun _ _ h => by cases h⟩
+
 private theorem enter_begun {g : Position} (ready : g.state.Ready) (going : g.state.over = false)
-    {phase : Phase} (begins : phase = .beginning .untap ∨ phase.rests = true) :
-    Begun (g.enter phase).2 := by
+    (once : (fighting g.attacks).Nodup) (phase : Phase) : Begun (g.enter phase).2 := by
+  have once : (fighting (if phase.fights then g.attacks else [])).Nodup := by
+    split
+    · exact once
+    · exact List.nodup_nil
   unfold enter
   dsimp only
+  generalize (if phase.fights then g.attacks else []) = attacks at *
   split
-  · exact startTurn_begun (g := { g with phase := _ }) ready going
+  · exact startTurn_begun (g := { g with phase := _, attacks }) ready going once
   · split
-    · exact receiveActive_begun (g := { g with phase := _, state := _ }) (ready.draw _)
-        ((State.over_draw _ _).trans going) rfl
-    · exact receiveActive_begun (g := { g with phase := _ }) ready going rfl
-  · exact tidy_begun (g := { g with phase := .ending .cleanup }) ready going rfl _
-  · rename_i untap _ _
-    exact receiveActive_begun (g := { g with phase := _ }) ready going
-      (begins.resolve_left untap)
+    · exact receiveActive_begun (g := { g with phase := _, attacks, state := _ }) (ready.draw _)
+        ((State.over_draw _ _).trans going) rfl once
+    · exact receiveActive_begun (g := { g with phase := _, attacks }) ready going rfl once
+  · exact askAttack_begun (g := { g with phase := _, attacks }) ready going rfl once
+  · exact askBlocks_begun (g := { g with phase := _, attacks }) ready going rfl once _
+  · exact askDamage_begun (g := { g with phase := _, attacks }) ready going rfl once
+  · exact tidy_begun (g := { g with phase := .ending .cleanup, attacks }) ready going rfl once _
+  · rename_i untap _ _ _ _ _
+    refine receiveActive_begun (g := { g with phase := _, attacks }) ready going ?_ once
+    unfold Phase.rests
+    split <;> first | rfl | simp_all
 
-private theorem advance_begun {g : Position} (ready : g.state.Ready) (going : g.state.over = false) :
-    Begun g.advance.2 := by
-  refine enter_begun ready going (.inr ?_)
-  cases same : g.phase.next g.firstDraw with
-  | none => rfl
-  | some q => exact Phase.next_rests same
+private theorem advance_begun {g : Position} (ready : g.state.Ready) (going : g.state.over = false)
+    (once : (fighting g.attacks).Nodup) : Begun g.advance.2 := enter_begun ready going once _
 
-/-- A game can begin at any phase or step but the two that are always skipped. -/
-@[cites "508.8"]
-theorem begin_wellPosed {state : State} (ready : state.Ready) (turn active : Nat) {phase : Phase}
-    (begins : phase = .beginning .untap ∨ phase.rests = true) :
+/-- A game can begin at any phase or step. One that begins after attackers are declared begins with none. -/
+theorem begin_wellPosed {state : State} (ready : state.Ready) (turn active : Nat) (phase : Phase) :
     (begin state turn active phase).2.waiting ≠ .over →
     (begin state turn active phase).2.WellPosed := by
   unfold begin
@@ -305,7 +382,9 @@ theorem begin_wellPosed {state : State} (ready : state.Ready) (turn active : Nat
   split
   · intro h; simp at h
   · rename_i going
-    exact fun _ => (enter_begun ready (by simpa using going) begins).posed
+    exact fun _ => (enter_begun
+      (g := { state, turn, active, phase, waiting := .over }) ready (by simpa using going)
+      List.nodup_nil phase).posed
 
 private theorem playing_concede {s : State} {player p : Nat} (other : p ≠ player)
     (h : p ∈ s.playing.map Player.id) : p ∈ (s.concede player).playing.map Player.id := by
@@ -339,7 +418,7 @@ private theorem concede_spec {g : Position} (posed : g.WellPosed) (on : g.waitin
   dsimp only [after]
   by_cases over : (g.state.concede player).over = true
   · simp only [over, ite_true]
-    exact ⟨⟨ready, posed.rests, over⟩, fun _ _ h => by cases h⟩
+    exact ⟨⟨ready, posed.rests, posed.once, over⟩, fun _ _ h => by cases h⟩
   have going : (g.state.concede player).over = false := by simpa using over
   simp only [going, Bool.false_eq_true, ite_false]
   have order (p : Nat) := ready.turnOrder going p
@@ -354,27 +433,41 @@ private theorem concede_spec {g : Position} (posed : g.WellPosed) (on : g.waitin
     dsimp only
     split
     · have spec := receive_spec (g := { g with state }) []
-        ready posed.rests (order holder) (here holder)
+        ready posed.rests posed.once (order holder) (here holder)
       exact ⟨spec.1, fun h r w _ => (spec.2 h r w).1⟩
     · rename_i other
       simp only [waiting] at waits
-      refine ⟨⟨ready, posed.rests, going, fun p hp => ?_⟩,
+      refine ⟨⟨ready, posed.rests, posed.once, going, fun p hp => ?_⟩,
         fun _ _ _ same => absurd (same holder rest rfl) other⟩
       rcases List.mem_cons.mp hp with rfl | hp
       · exact others (Ne.symm other) (waits.2 _ List.mem_cons_self)
       · exact here holder p (List.mem_of_mem_tail hp)
   | keep question queue kept =>
     have spec := receive_spec (g := { g with state }) kept
-      ready posed.rests (order _) (here (queue.headD 0))
+      ready posed.rests posed.once (order _) (here (queue.headD 0))
     exact ⟨spec.1, fun h r w _ => (spec.2 h r w).1⟩
+  | attack =>
+    simp only [waiting] at waits
+    have spec := askAttack_begun (g := { g with state, waiting := .attack }) ready going waits.2.1 posed.once
+    exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
+  | block defender later =>
+    simp only [waiting] at waits
+    have spec := askBlocks_begun (g := { g with state, waiting := .block defender later }) ready going
+      waits.2.1 posed.once
+      (defender :: later)
+    exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
+  | assign =>
+    simp only [waiting] at waits
+    have spec := askDamage_begun (g := { g with state, waiting := .assign }) ready going waits.2.1 posed.once
+    exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
   | discard chosen =>
     simp only [waiting] at waits
     dsimp only
     split
-    · have spec := tidy_begun (g := { g with state }) ready going waits.2.1 []
+    · have spec := tidy_begun (g := { g with state }) ready going waits.2.1 posed.once []
       exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
     · rename_i other
-      refine ⟨⟨ready, posed.rests, going, waits.2.1, ?_⟩, fun _ _ h => by cases h⟩
+      refine ⟨⟨ready, posed.rests, posed.once, going, waits.2.1, ?_⟩, fun _ _ h => by cases h⟩
       simpa only [excess, hands (Ne.symm other)] using waits.2.2
 
 /-- What an event that is performed comes to: a position that can be played on from, where a player has priority with no state-based action left, but for what a player who did not have priority changes by conceding. -/
@@ -389,22 +482,32 @@ private theorem step_spec {g g' : Position} {e : Event} {did : List Did} (posed 
     (try split at h) <;> (try split at h) <;> (try cases h)
   case h_1 =>
     obtain rfl := congrArg Prod.snd (Except.ok.inj h)
-    have spec := advance_begun posed.ready waits.1
+    have spec := advance_begun posed.ready waits.1 posed.once
     exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
   case h_2 some =>
     obtain rfl := congrArg Prod.snd (Except.ok.inj h)
     have here := fun p hp => waits.2 p (List.mem_cons_of_mem _ hp)
-    exact ⟨(receive_spec _ posed.ready posed.rests some here).1,
-      fun h r w _ => ((receive_spec _ posed.ready posed.rests some here).2 h r w).1⟩
+    exact ⟨(receive_spec _ posed.ready posed.rests posed.once some here).1,
+      fun h r w _ => ((receive_spec _ posed.ready posed.rests posed.once some here).2 h r w).1⟩
   case keep.keep.isFalse.isTrue =>
     obtain rfl := congrArg Prod.snd (Except.ok.inj h)
     obtain ⟨_, _, some, here⟩ := waits
-    exact ⟨(receive_spec _ posed.ready posed.rests some here).1,
-      fun h r w _ => ((receive_spec _ posed.ready posed.rests some here).2 h r w).1⟩
+    exact ⟨(receive_spec _ posed.ready posed.rests posed.once some here).1,
+      fun h r w _ => ((receive_spec _ posed.ready posed.rests posed.once some here).2 h r w).1⟩
+  case attack.attack.isFalse.isTrue legal =>
+    have spec := attack_begun posed.ready waits.1 posed.rests legal
+    exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
+  case block.block.isFalse.isTrue legal =>
+    have spec := askBlocks_begun (g := { g with attacks := Game.blocked g.attacks _ }) posed.ready
+      waits.1 waits.2.1 (fighting_blocked posed.once legal) ‹List Nat›
+    exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
+  case assign.assign.isFalse.isTrue =>
+    have spec := strike_begun posed.ready waits.1 posed.rests posed.once ‹List Share›
+    exact ⟨spec.posed, fun h r w _ => (spec.priority h r w).1⟩
   case discard.discard.isFalse.isTrue =>
     obtain rfl := congrArg Prod.snd (Except.ok.inj h)
-    exact ⟨(tidy_begun posed.ready waits.1 waits.2.1 _).posed,
-      fun h r w _ => ((tidy_begun posed.ready waits.1 waits.2.1 _).priority h r w).1⟩
+    exact ⟨(tidy_begun posed.ready waits.1 waits.2.1 posed.once _).posed,
+      fun h r w _ => ((tidy_begun posed.ready waits.1 waits.2.1 posed.once _).priority h r w).1⟩
   all_goals exact ⟨(concede_spec posed (by simp [waiting]) _).1, fun h r w only =>
     (concede_spec posed (by simp [waiting]) _).2 h r w fun other rest' same =>
       only _ other rest' rfl (waiting.symm.trans same)⟩
@@ -426,23 +529,30 @@ theorem advance_everyone {g : Position} (posed : g.WellPosed) (going : g.state.o
     {holder : Nat} {rest : List Nat} (w : g.advance.2.waiting = .priority holder rest) :
     g.advance.2.state.Settled ∧
       (holder :: rest).Perm (g.advance.2.state.playing.map Player.id) :=
-  (advance_begun posed.ready going).priority holder rest w
+  (advance_begun posed.ready going posed.once).priority holder rest w
 
 /-! ## It never sticks -/
 
 /-- Until the game is over there is something to do, and not only to concede. -/
-@[cites "117.3d" "704.5j" "514.1"]
+@[cites "117.3d" "704.5j" "508.1" "509.1" "510.1c" "514.1"]
 theorem legal_progress {g : Position} (posed : g.WellPosed) (on : g.waiting ≠ .over) :
-    ∃ e ∈ g.legal, e.kind ≠ .concede := by
+    ∃ e, g.permits e = true ∧ e.kind ≠ .concede := by
   have waits := posed.waits
-  unfold legal
+  unfold permits legal
   cases waiting : g.waiting with
   | over => exact absurd waiting on
-  | priority holder rest => exact ⟨.pass holder, by simp, by simp [Event.kind]⟩
+  | priority holder rest => exact ⟨.pass holder, by simp [Offer.admits], by simp [Event.kind]⟩
   | keep question queue kept =>
     simp only [waiting] at waits
     obtain ⟨o, ho⟩ := List.exists_mem_of_ne_nil _ waits.2.1
-    exact ⟨.keep question.player o, by simp [ho], by simp [Event.kind]⟩
+    exact ⟨.keep question.player o, by simp [Offer.admits, ho], by simp [Event.kind]⟩
+  | attack => exact ⟨.attack g.active [], by simp [Offer.admits, Options.admit], by simp [Event.kind]⟩
+  | block player later =>
+    exact ⟨.block player [], by simp [Offer.admits, Options.admit], by simp [Event.kind]⟩
+  | assign =>
+    obtain ⟨shares, legal⟩ := exists_division (s := g.state) posed.once
+    exact ⟨.assign g.active shares, by simp [Offer.admits, admit_divisions, legal],
+      by simp [Event.kind]⟩
   | discard chosen =>
     simp only [waiting] at waits
     have ⟨card, held, free⟩ : ∃ card ∈ (g.state.hand g.active).map Object.id, card ∉ chosen := by
@@ -454,7 +564,10 @@ theorem legal_progress {g : Position} (posed : g.WellPosed) (on : g.waiting ≠ 
       have := waits.2.2
       simp only [excess, List.length_map] at *
       omega
-    exact ⟨.discard g.active card, by simpa [free] using held, by simp [Event.kind]⟩
+    refine ⟨.discard g.active card, ?_, by simp [Event.kind]⟩
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.mp held
+    simp only [List.any_append, List.any_map, Bool.or_eq_true, List.any_eq_true, List.mem_filter]
+    exact .inl ⟨o.id, ⟨held, by simpa using free⟩, by simp [Offer.admits]⟩
 
 /-- A choice that is made is not asked for again: with the answer, the state needs the choices it needed before but that one, and no others. -/
 @[cites "704.5j"]
@@ -526,43 +639,43 @@ theorem control_mem {g : Position} (posed : g.WellPosed) : g.control ∈ control
   cases waiting : g.waiting <;> simp only [waiting] at waits ⊢
   · exact here.1
   · exact here.2
-  · rw [waits.2.1]; decide
-  · decide
+  all_goals first | decide | (rw [waits.2.1]; decide)
 
 /-- The kinds of event a control state is listed with are exactly those of the events that are legal there. -/
 theorem offers_iff {g : Position} (posed : g.WellPosed) (kind : EventKind) :
-    kind ∈ g.control.offers ↔ ∃ e ∈ g.legal, e.kind = kind := by
+    kind ∈ g.control.offers ↔ ∃ e, g.permits e = true ∧ e.kind = kind := by
   by_cases on : g.waiting = .over
-  · simp [control, mode, legal, on, Control.offers]
+  · simp [control, mode, permits, legal, on, Control.offers]
   have ⟨e, he, other⟩ := legal_progress posed on
   have going : g.state.over = false := by
     simpa using fun over => on ((over_iff posed).mpr over)
   obtain ⟨p, hp⟩ := List.exists_mem_of_ne_nil _ (posed.ready.playing going)
-  have concedes : .concede p.id ∈ g.legal := by
-    unfold legal
-    cases waiting : g.waiting <;> simp_all
-    all_goals exact ⟨p, hp, rfl⟩
+  have concedes : g.permits (.concede p.id) = true := by
+    unfold permits legal
+    cases waiting : g.waiting <;> simp_all [Offer.admits]
+    all_goals grind
   constructor
   · intro h
     by_cases concede : kind = .concede
     · exact ⟨_, concedes, concede.symm⟩
     · refine ⟨e, he, ?_⟩
       unfold control mode at h
-      unfold legal at he
+      unfold permits legal at he
       cases waiting : g.waiting <;> simp only [waiting] at h he <;>
-        simp [Control.offers, Mode.offers, concede] at h he <;> grind [Event.kind]
+        simp [Control.offers, Mode.offers, concede] at h he <;>
+        cases e <;> simp_all [Offer.admits, Event.kind]
   · rintro ⟨e, he, rfl⟩
     unfold control mode
-    unfold legal at he
+    unfold permits legal at he
     cases waiting : g.waiting <;> simp only [waiting] at he ⊢ <;>
-      simp [Control.offers, Mode.offers] at he ⊢ <;> grind [Event.kind]
+      cases e <;> simp_all [Control.offers, Mode.offers, Offer.admits, Event.kind]
 
 /-! ## The steps come in order -/
 
 /-- `b` comes right after `a`: the next phase or step of the turn, or after a cleanup step another one or the next turn. -/
 @[cites "500.1" "500.12" "514.3a"]
 def Follows (a b : Moment) : Prop :=
-  b.turn = a.turn ∧ ((∃ firstDraw, a.phase.next firstDraw = some b.phase) ∨
+  b.turn = a.turn ∧ ((∃ skips, a.phase.next skips = some b.phase) ∨
       a.phase = .ending .cleanup ∧ b.phase = .ending .cleanup) ∨
     b.turn = a.turn + 1 ∧ a.phase = .ending .cleanup ∧ b.phase = .beginning .untap
 
@@ -570,8 +683,10 @@ def Follows (a b : Moment) : Prop :=
 @[cites "500.1" "514.3a"]
 theorem Follows.successors {a b : Moment} (h : Follows a b) : b.phase ∈ a.phase.successors := by
   refine List.mem_filter.mpr ⟨b.phase.mem_turn, ?_⟩
-  rcases h with ⟨_, ⟨firstDraw, next⟩ | ⟨last, again⟩⟩ | ⟨_, last, first⟩
-  · cases firstDraw <;> simp [next]
+  rcases h with ⟨_, ⟨skips, next⟩ | ⟨last, again⟩⟩ | ⟨_, last, first⟩
+  · have : Phase.Skips.all.any (a.phase.next · = some b.phase) = true :=
+      List.any_eq_true.mpr ⟨skips, skips.mem_all, by simpa using next⟩
+    simp [this]
   · simp [last, again]
   · simp [last, first]
 
@@ -612,8 +727,8 @@ private theorem leads_startTurn {g : Position} {a : Moment}
   simp only [List.cons_append, List.append_assoc]
   rw [show ∀ m p l, began (.began m p :: l) = m :: began l from fun _ _ _ => rfl, began_append,
     began_having _ fun _ => rfl, List.nil_append]
-  have next : Phase.next false (.beginning .untap) = some (.beginning .upkeep) := by decide
-  exact ⟨h, .inl ⟨rfl, .inl ⟨false, next⟩⟩, leads_receive _ _ _ rfl⟩
+  have next : Phase.next ⟨false, false⟩ (.beginning .untap) = some (.beginning .upkeep) := by decide
+  exact ⟨h, .inl ⟨rfl, .inl ⟨_, next⟩⟩, leads_receive _ _ _ rfl⟩
 
 private theorem leads_finish {g : Position} (cleanup : g.phase = .ending .cleanup) :
     Leads g.moment (began g.finish.1) g.finish.2.moment := by
@@ -633,22 +748,58 @@ private theorem leads_tidy {g : Position} (cleanup : g.phase = .ending .cleanup)
     exact leads_finish (g := { g with state := g.state.discard chosen }) cleanup
   · rfl
 
+private theorem leads_askAttack (g : Position) :
+    Leads g.moment (began g.askAttack.1) g.askAttack.2.moment := by
+  unfold askAttack
+  split
+  · rfl
+  · exact leads_receive _ _ _ rfl
+
+private theorem leads_askBlocks (g : Position) (players : List Nat) :
+    Leads g.moment (began (g.askBlocks players).1) (g.askBlocks players).2.moment := by
+  induction players with
+  | nil => exact leads_receive _ _ _ rfl
+  | cons player later ih =>
+    unfold askBlocks
+    split
+    · rfl
+    · exact ih
+
+private theorem leads_strike (g : Position) (shares : List Share) :
+    Leads g.moment (began (g.strike shares).1) (g.strike shares).2.moment := by
+  unfold strike
+  simp only [after, began_append]
+  rw [show began (if g.state.assigned g.attacks shares = [] then [] else
+      [.dealt (g.state.assigned g.attacks shares)]) = [] by split <;> rfl, List.nil_append]
+  exact leads_receive { g with state := _ } _ _ rfl
+
+private theorem leads_askDamage (g : Position) :
+    Leads g.moment (began g.askDamage.1) g.askDamage.2.moment := by
+  unfold askDamage
+  split
+  · exact leads_strike g []
+  · rfl
+
 private theorem leads_enter {g : Position} {phase : Phase} {a : Moment}
     (h : Follows a ⟨g.turn, phase⟩) :
     Leads a (began (g.enter phase).1) (g.enter phase).2.moment := by
   unfold enter
   dsimp only
+  generalize (if phase.fights then g.attacks else []) = attacks
   split
-  · exact leads_startTurn (g := { g with phase := _ }) h
+  · exact leads_startTurn (g := { g with phase := _, attacks }) h
   · split <;> simp only [after, receiveActive, began_append, began_receive] <;> exact ⟨h, rfl⟩
-  · exact ⟨h, leads_tidy (g := { g with phase := .ending .cleanup }) rfl []⟩
+  · exact ⟨h, leads_askAttack _⟩
+  · exact ⟨h, leads_askBlocks _ _⟩
+  · exact ⟨h, leads_askDamage _⟩
+  · exact ⟨h, leads_tidy (g := { g with phase := .ending .cleanup, attacks }) rfl []⟩
   · simp only [after, receiveActive, began_append, began_receive]
     exact ⟨h, rfl⟩
 
 private theorem leads_advance (g : Position) :
     Leads g.moment (began g.advance.1) g.advance.2.moment := by
   refine leads_enter (.inl ⟨rfl, ?_⟩)
-  cases same : g.phase.next g.firstDraw with
+  cases same : g.phase.next g.skips with
   | none => exact .inr ⟨Phase.next_none same, rfl⟩
   | some q => exact .inl ⟨_, same⟩
 
@@ -665,6 +816,9 @@ private theorem leads_concede {g : Position} (posed : g.WellPosed) (player : Nat
     · exact leads_receive _ _ _ rfl
     · rfl
   · exact leads_receive _ _ _ rfl
+  · exact leads_askAttack { g with state := g.state.concede player, waiting := .attack }
+  · exact leads_askBlocks { g with state := g.state.concede player, waiting := .block _ _ } _
+  · exact leads_askDamage { g with state := g.state.concede player, waiting := .assign }
   · split
     · exact leads_tidy (g := { g with state := g.state.concede player }) waits.2.1 []
     · rfl
@@ -690,11 +844,40 @@ theorem step_order {g g' : Position} {e : Event} {did : List Did} (posed : g.Wel
     obtain rfl := congrArg Prod.fst (Except.ok.inj h)
     obtain rfl := congrArg Prod.snd (Except.ok.inj h)
     exact leads_receive _ _ _ rfl
+  case attack.attack.isFalse.isTrue => exact leads_receive _ _ _ rfl
+  case block.block.isFalse.isTrue =>
+    exact leads_askBlocks { g with attacks := Game.blocked g.attacks _ } _
+  case assign.assign.isFalse.isTrue => exact leads_strike g _
   case discard.discard.isFalse.isTrue =>
     obtain rfl := congrArg Prod.fst (Except.ok.inj h)
     obtain rfl := congrArg Prod.snd (Except.ok.inj h)
     exact leads_tidy waits.2.1 _
   all_goals exact leads_concede posed _
+
+/-! ## What combat damage comes to -/
+
+/-- After combat damage, no creature that was dealt lethal damage is on the battlefield, or anywhere else as the object it was, by the time a player has priority, unless it is indestructible. Until then it is, whatever else it was dealt: `deal_marks`. If the legend rule asks something first, it is still there while the game waits for that. -/
+@[cites "510.3" "704.5g" "117.5" "120.5"]
+theorem strike_kills {g : Position} (ready : g.state.Ready) (going : g.state.over = false)
+    {shares : List Share} {holder : Nat} {rest : List Nat}
+    (w : (g.strike shares).2.waiting = .priority holder rest) {o : Object} :
+    let dealt := g.state.deal (g.state.assigned g.attacks shares)
+    o ∈ dealt.permanents → o.is .creature → 0 < dealt.toughness o → 0 < o.damage →
+      dealt.toughness o ≤ o.damage → o.indestructible = false →
+        ∀ o' ∈ (g.strike shares).2.state.objects, o'.id ≠ o.id := by
+  intro dealt ho creature alive damaged lethal mortal
+  obtain ⟨ho, zone⟩ := List.mem_filter.mp ho
+  have applies : Applies {} dealt ⟨lethalDamage.cite.rule, .destroy o.id⟩ :=
+    ⟨(State.over_deal _ _).trans going, lethalDamage, by simp [stateBased], rfl, o, ho,
+      ⟨of_decide_eq_true zone, creature, alive, damaged, lethal, mortal⟩, rfl⟩
+  have sound := (ready.deal (g.state.assigned g.attacks shares)).sound
+  unfold strike receiveActive receive after at w ⊢
+  dsimp only at w ⊢
+  cases settled : settle ⟨[]⟩ dealt with
+  | error p => simp [dealt, settled] at w
+  | ok out =>
+    have := settles_destroyed sound (settle_sound settled) applies
+    simpa only [dealt, settled] using this
 
 /-! ## All players passing -/
 
@@ -713,8 +896,7 @@ private theorem began_enter (g : Position) (phase : Phase) :
   split
   · exact ⟨_, rfl⟩
   · split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
+  all_goals exact ⟨_, rfl⟩
 
 /-- When the player with priority and then each of those to follow pass, and nothing else happens, every one of those passes is performed, and the phase or step ends: what begins is the one that is next. By `advance_everyone` they are all the players in the game. -/
 @[cites "117.3d" "117.4" "500.2"]
@@ -722,7 +904,7 @@ theorem run_passes {g : Position} {holder : Nat} {rest : List Nat}
     (w : g.waiting = .priority holder rest) (going : g.state.over = false)
     (settled : g.state.Settled) :
     ∃ did g', g.run ((holder :: rest).map .pass) = .ok (did, g') ∧ ∃ later,
-      began did = ⟨g.turn, (g.phase.next g.firstDraw).getD (.ending .cleanup)⟩ :: later := by
+      began did = ⟨g.turn, (g.phase.next g.skips).getD (.ending .cleanup)⟩ :: later := by
   induction rest generalizing g holder with
   | nil =>
     refine ⟨g.advance.1, g.advance.2, ?_, began_enter _ _⟩
@@ -736,7 +918,7 @@ theorem run_passes {g : Position} {holder : Nat} {rest : List Nat}
         simp [step, w]
       rw [List.map_cons, run, first, receive_settled going settled]
       simp only [ran, after, List.nil_append]
-    · simpa [firstDraw, State.checked] using next
+    · simpa [skips, State.checked] using next
 
 end Position
 
