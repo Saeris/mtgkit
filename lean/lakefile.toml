@@ -1,5 +1,5 @@
 name = "magic"
-defaultTargets = ["Magic", "verdicts"]
+defaultTargets = ["Magic", "verdicts", "cited"]
 
 [leanOptions]
 autoImplicit = false
@@ -11,3 +11,7 @@ name = "Magic"
 [[lean_exe]]
 name = "verdicts"
 root = "Main"
+
+[[lean_exe]]
+name = "cited"
+root = "Cited"

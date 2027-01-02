@@ -9,8 +9,11 @@ Every `cites` in the project names a rule of the pinned edition, and the main th
 namespace Magic
 
 set_option maxRecDepth 4096 in
+/-- Every `cites` in the project: the definition, and the rule. -/
+def citations : List (String × RuleNumber) := citations%
+
 /-- Every rule cited by a definition anywhere in the project is in the pinned edition. (A `cr!` needs no such theorem: a `Citation` holds the proof for itself.) -/
-theorem citations_exist : citations%.all (fun (_, rule) => pinned.has rule) = true := by
+theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = true := by
   decide +kernel
 
 /-! The axioms of the main theorems. `propext`, `Classical.choice` and `Quot.sound` are Lean's own. -/

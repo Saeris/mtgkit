@@ -17,8 +17,11 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                   |
 | `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                          |
 | `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                         |
+| `Cited.lean`                            | The `cited` executable: the rules this project cites.                                                                            |
 | `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                |
 | `scripts/fetch-rules.ts`                | Downloads that text to `.rules`, which git ignores.                                                                              |
+| `scripts/parse.ts`                      | Reads the rules out of that text.                                                                                                |
+| `scripts/compare.ts`                    | Says what another edition changes, and which of it this project cites.                                                           |
 | `scripts/rules.ts`                      | Writes `Pinned.lean` from it.                                                                                                    |
 | `scripts/fixture.ts`                    | Writes the decks, asks `verdicts` about them, and writes `packages/formats/src/generated/deck-verdicts.json`.                    |
 
@@ -52,11 +55,18 @@ node scripts/rules.ts          # writes Magic/Rules/Pinned.lean
 lake build
 ```
 
-`fetch-rules.ts` keeps the file only if it is the one pinned. It fails if Wizards no longer gives it, which will happen: an edition does not stay at its address for ever. To move to another edition, take the address of its TXT from the rules page, put that, the file's name and its SHA-256 in `scripts/edition.ts` and above, and run the same three commands.
+`fetch-rules.ts` keeps the file only if it is the one pinned. It fails if Wizards no longer gives it, which will happen: an edition does not stay at its address for ever. To move to another edition, take the address of its TXT from the rules page and see first what it changes:
+
+```sh
+node scripts/fetch-rules.ts "https://media.wizards.com/…/MagicCompRules ….txt"   # also to .rules, and says its SHA-256
+node scripts/compare.ts ".rules/MagicCompRules ….txt"                             # after lake build
+```
+
+`compare.ts` lists the numbers of the rules that are added, gone, or have different words, and under each list those that this project cites, which are the ones to read again. It prints no rule's words. One new section moves all that come after it, so most of a long list can be rules that only have another number: for a rule cited here it gives the number its words have in the other edition, when they are there unchanged. Then put the address, the file's name and its SHA-256 in `scripts/edition.ts` and above, and run the three commands.
 
 - A rule cited that is gone stops the build where it is cited: `the edition pinned has no rule 903.5b`. Lake reports the modules it can reach, so mending one can show the next.
-- A rule that is still there and says something else does **not** stop the build, and neither does a number that now belongs to another rule. Its hash changes, one rule to a line, so `git diff Magic/Rules/Pinned.lean` lists those to read again. Compare it with the rules this project cites (`git grep -n cites`).
-- `rules.ts` refuses a file whose numbers have a gap, since a gap is a line it did not read.
+- A rule that is still there and says something else does **not** stop the build, and neither does a number that now belongs to another rule. That is what `compare.ts` is for.
+- `parse.ts` refuses a file whose numbers have a gap, since a gap is a line it did not read.
 
 ### How a citation is checked
 
