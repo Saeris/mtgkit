@@ -17,7 +17,9 @@ Nothing here is published, and nothing in the repository needs Lean: the TypeScr
 | `Magic/Deck/Formats.lean`               | Which of these rules each of the package's twelve formats has.                                                                   |
 | `Magic/Oracle.lean`, `Main.lean`        | Reading decks of Scryfall's cards from JSON, and the `verdicts` executable. Not proved.                                          |
 | `Magic/Audit.lean`                      | What a build that passes guarantees: the citations exist, and the axioms are Lean's own.                                         |
-| `scripts/rules.ts`                      | Writes `Pinned.lean` from Wizards' text file.                                                                                    |
+| `scripts/edition.ts`                    | Which edition is pinned: where Wizards has its text, and the SHA-256 of the file.                                                |
+| `scripts/fetch-rules.ts`                | Downloads that text to `.rules`, which git ignores.                                                                              |
+| `scripts/rules.ts`                      | Writes `Pinned.lean` from it.                                                                                                    |
 | `scripts/fixture.ts`                    | Writes the decks, asks `verdicts` about them, and writes `packages/formats/src/generated/deck-verdicts.json`.                    |
 
 ## Building it
@@ -40,12 +42,17 @@ Then, from the root of the repository, `vp test run packages/formats` compares t
 
 ## The edition, and moving to the next
 
-The edition pinned is the one **effective 6 November 2026**, `MagicCompRules 20261106.txt`, the newest on Wizards' [rules page](https://magic.wizards.com/en/rules) on 2 January 2027: 3,183 rules in 147 sections. The SHA-256 of the file is `524f5195a1e5f54bb13c735edf399ac717a4458e2713f398d1a3e6877186b829`. Wizards states no licence for the rules' text, so neither the file nor any of its text is committed: `Pinned.lean` has numbers and hashes only. To write it again, or for a new edition, download the TXT from that page and run:
+The edition pinned is the one **effective 6 November 2026**, `MagicCompRules 20261106.txt`, the newest on Wizards' [rules page](https://magic.wizards.com/en/rules) on 2 January 2027: 3,183 rules in 147 sections. The SHA-256 of the file is `524f5195a1e5f54bb13c735edf399ac717a4458e2713f398d1a3e6877186b829`.
+
+The rules' text is Wizards of the Coast's and is not in the repository: `Pinned.lean` has numbers and hashes only. Nothing but writing that file again needs the text, and then it is downloaded from Wizards:
 
 ```sh
-node scripts/rules.ts "<where it was saved>/MagicCompRules 20261106.txt"
+node scripts/fetch-rules.ts    # to .rules, with a notice of whose it is
+node scripts/rules.ts          # writes Magic/Rules/Pinned.lean
 lake build
 ```
+
+`fetch-rules.ts` keeps the file only if it is the one pinned. It fails if Wizards no longer gives it, which will happen: an edition does not stay at its address for ever. To move to another edition, take the address of its TXT from the rules page, put that, the file's name and its SHA-256 in `scripts/edition.ts` and above, and run the same three commands.
 
 - A rule cited that is gone stops the build where it is cited: `the edition pinned has no rule 903.5b`. Lake reports the modules it can reach, so mending one can show the next.
 - A rule that is still there and says something else does **not** stop the build, and neither does a number that now belongs to another rule. Its hash changes, one rule to a line, so `git diff Magic/Rules/Pinned.lean` lists those to read again. Compare it with the rules this project cites (`git grep -n cites`).
@@ -131,3 +138,9 @@ Where the rules, or how they meet a decklist, could be read another way, this is
 - **Cards whose commander choices need more than their type line**: a colour chosen before the game (903.4b), or an ability that makes a card a creature everywhere, such as that of Grist, the Hunger Tide, which this takes for a planeswalker and refuses in Commander. There the package, which takes any legendary card, is right and this is wrong; no deck in the fixture has one.
 - **The two names of a split card** (709.4a) are kept as the one name Scryfall gives it.
 - **Silver-bordered and acorn cards**, which the rules do not cover (100.7), such as Once More with Feeling, which says a deck can have only one.
+
+## Whose the rules and the cards are
+
+The Comprehensive Rules are property of Wizards of the Coast. Their text is fetched from Wizards for development and is never redistributed by this project: `.rules` is ignored by git, and what is committed is rule numbers, hashes, and statements written for this project. The fixture's card facts and card text come from [Scryfall](https://scryfall.com), which the file says itself.
+
+mtgkit is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Nor is it affiliated with Scryfall.

@@ -1,7 +1,8 @@
-// Writes Magic/Rules/Pinned.lean from the Comprehensive Rules as Wizards publishes them in plain text: every rule's number, and the SHA-256 of its words. The words themselves stay out of the repository, since Wizards states no licence for them, so the file is an argument and is not kept: `node lean/scripts/rules.ts <MagicCompRules yyyymmdd.txt>`. The README says where to get it.
+// Writes Magic/Rules/Pinned.lean from the Comprehensive Rules as Wizards publishes them in plain text: every rule's number, and the SHA-256 of its words. The words themselves stay out of the repository, since they are Wizards' and no licence is stated for them: `node lean/scripts/fetch-rules.ts` downloads the edition pinned, and this reads it, or another file it is given: `node lean/scripts/rules.ts [MagicCompRules yyyymmdd.txt]`.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { file } from "./edition.ts";
 
 interface Rule {
   section: number;
@@ -12,9 +13,11 @@ interface Rule {
   lines: string[];
 }
 
-const [source] = process.argv.slice(2);
-if (source === undefined) {
-  throw new Error("Usage: node lean/scripts/rules.ts <MagicCompRules.txt>");
+const [source = file] = process.argv.slice(2);
+if (!existsSync(source)) {
+  throw new Error(
+    `There is no ${source}: run \`node lean/scripts/fetch-rules.ts\` first`
+  );
 }
 
 const lines = readFileSync(source, "utf8")

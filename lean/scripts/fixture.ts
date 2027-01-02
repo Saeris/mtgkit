@@ -32,7 +32,7 @@ const friends =
 const companion =
   "Doctor's companion (You can have two commanders if the other is the Doctor.)";
 
-/** Real cards, so that what the two sides disagree about is something a player could do. */
+/** Real cards, as Scryfall describes them, so that what the two sides disagree about is something a player could do. */
 const cards: Card[] = (
   [
     // No colour and no basic land type, and any number in a deck: what fills every deck here up to its size.
@@ -635,6 +635,10 @@ const {
   }>;
 } = JSON.parse(run.stdout);
 
+// The words the site and the app have for it. Kept in the file, since it is the file that holds the cards' text.
+const notice =
+  "Card facts and card text come from Scryfall. mtgkit is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.";
+
 /** One to a line, so that a change to a rule is a diff of the decks it changes. */
 const list = (items: unknown[]): string =>
   `[\n${items.map((item) => JSON.stringify(item)).join(",\n")}\n]`;
@@ -644,7 +648,7 @@ writeFileSync(
     import.meta.dirname,
     "../../packages/formats/src/generated/deck-verdicts.json"
   ),
-  `{\n"edition": ${JSON.stringify(edition)},\n"cards": ${list(cards)},\n"decks": ${list(
+  `{\n"notice": ${JSON.stringify(notice)},\n"edition": ${JSON.stringify(edition)},\n"cards": ${list(cards)},\n"decks": ${list(
     decks.map((deck, index) => {
       const verdict = verdicts[index];
       if (verdict?.name !== deck.name) {
