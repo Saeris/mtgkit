@@ -65,7 +65,7 @@ In every format:
 In the formats with a commander:
 
 - There is a commander, or two.
-- A commander is legendary, or says it can be your commander.
+- A commander is legendary, or says it can be your commander. A double-faced card is legendary if its front face is, since in a deck it has only that one (Comprehensive Rules, 712.6a).
 - Every other card is within the commander's colour identity.
 - What a list calls a sideboard is not part of the deck, and is not judged.
 

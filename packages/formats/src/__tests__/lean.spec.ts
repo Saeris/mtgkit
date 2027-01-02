@@ -114,12 +114,6 @@ const disagreements = [
     formats: ["commander"]
   },
   {
-    rule: "712.6a",
-    wrong: "reads the back of a double-faced card for its commander",
-    decks: ["a battle with a legendary creature on its back for a commander"],
-    formats: led
-  },
-  {
     rule: "702.124k",
     wrong: "takes a Background no commander chose",
     decks: ["a Background alone", "a Background nobody chose"],

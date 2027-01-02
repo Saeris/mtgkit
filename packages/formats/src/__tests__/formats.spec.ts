@@ -41,6 +41,16 @@ const codes = (deck: Parameters<typeof check>[0], format: string): string[] =>
     .find((verdict) => verdict.format === format)
     ?.problems.map(({ code }) => code) ?? ["no such format"];
 
+/** What keeps a deck this card leads, and nothing else is wrong with, out of Commander. */
+const ledBy = (name: string, type: string): string[] =>
+  codes(
+    {
+      commander: [of(1, card(name, { type_line: type }))],
+      mainboard: filler(99, 1)
+    },
+    "commander"
+  );
+
 describe("a deck's formats", () => {
   it("names every sixty-card format for sixty cards that are legal everywhere, the narrowest pool first", () => {
     // The first format named is the one a deck is most likely built for: a Standard deck is also a Modern one, and saying Modern first would hide that.
@@ -262,6 +272,22 @@ describe("a deck's formats", () => {
     expect(codes({ mainboard: filler(100, 1) }, "commander")).toEqual([
       "no-commander"
     ]);
+  });
+
+  it("takes a double-faced card for a commander by its front face, which is all of it a deck has", () => {
+    // Rule 712.6a: anywhere but on the battlefield and the stack, a double-faced card has only its front face's characteristics. A battle that turns into a legendary creature is not legendary when the deck is built.
+    expect(
+      ledBy(
+        "Invasion of Fiora // Marchesa, Resolute Monarch",
+        "Battle — Siege // Legendary Creature — Human Noble"
+      )
+    ).toEqual(["not-a-commander"]);
+    expect(
+      ledBy(
+        "Nicol Bolas, the Ravager // Nicol Bolas, the Arisen",
+        "Legendary Creature — Elder Dragon // Legendary Planeswalker — Bolas"
+      )
+    ).toEqual([]);
   });
 
   it("does not take a deck with a commander for a sixty-card format", () => {

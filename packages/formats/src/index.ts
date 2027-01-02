@@ -144,6 +144,10 @@ const byName = (entries: readonly Entry[]): Entry[] => {
   return [...seen.values()];
 };
 
+/** Whether the card is legendary where a deck is built: a double-faced card has only its front face there (rule 712.6a), which its type line has before the slashes. */
+const isLegendary = ({ type_line: types }: Card): boolean =>
+  /^[^/]*\bLegendary\b/u.test(types);
+
 /** What is wrong with the deck's shape: its size, its sideboard, its commander. */
 const shape = (
   { name, size, commander: led, ...rules }: Rules,
@@ -195,7 +199,7 @@ const shape = (
     ...problems,
     ...commander.flatMap((entry): Problem[] =>
       entry.card &&
-      !/\bLegendary\b/u.test(entry.card.type_line) &&
+      !isLegendary(entry.card) &&
       !/can be your commander/iu.test(textOf(entry.card))
         ? [
             {
