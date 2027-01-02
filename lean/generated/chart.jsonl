@@ -1,0 +1,13 @@
+{"controls":[],"next":[{"beginning":"upkeep"}],"phase":{"beginning":"untap"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"beginning":"draw"},"precombatMain"],"phase":{"beginning":"upkeep"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":["precombatMain"],"phase":{"beginning":"draw"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"combat":"beginningOfCombat"}],"phase":"precombatMain"}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"combat":"declareAttackers"}],"phase":{"combat":"beginningOfCombat"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"declareAttackers"}}
+{"controls":[],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"declareBlockers"}}
+{"controls":[],"next":[{"combat":"endOfCombat"}],"phase":{"combat":"combatDamage"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":["postcombatMain"],"phase":{"combat":"endOfCombat"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"ending":"endStep"}],"phase":"postcombatMain"}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"}],"next":[{"ending":"cleanup"}],"phase":{"ending":"endStep"}}
+{"controls":[{"takes":["pass","concede"],"waits":"priority"},{"takes":["keep","concede"],"waits":"keep"},{"takes":["discard","concede"],"waits":"discard"}],"next":[{"beginning":"untap"},{"ending":"cleanup"}],"phase":{"ending":"cleanup"}}
+{"controls":[{"takes":[],"waits":"nothing"}],"next":[],"phase":null}

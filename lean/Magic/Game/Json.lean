@@ -4,7 +4,7 @@ import Magic.Game.Check
 /-!
 # A situation as JSON
 
-The way in and out of `settle` for whatever is not Lean, and not proved. The fields have the names they have in `Magic/Game/State.lean`, and one that is left out has the value it has there. What is written can be read again. A field that is not known is an error, and so is a position the state has no meaning for: nothing is settled by half.
+The way in and out of `settle` and `play` for whatever is not Lean, and not proved. The fields have the names they have in `Magic/Game/State.lean`, and one that is left out has the value it has there. What is written can be read again. A field that is not known is an error, and so is a position the state has no meaning for: nothing is settled or played by half.
 -/
 
 namespace Magic.Game

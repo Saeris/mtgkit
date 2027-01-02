@@ -200,27 +200,153 @@ write("settle", {
   ]
 });
 
+// play
+
+const passes = (...ids: number[]): unknown[] =>
+  ids.map((player) => ({ player, does: "pass" }));
+
+const cards = (
+  zone: string,
+  owner: number,
+  ...ids: number[]
+): Array<Record<string, unknown>> =>
+  ids.map((id) => creature(id, `Card ${id}`, { owner, zone }));
+
+const games = [
+  {
+    name: "a turn in which everyone passes, and the next as far as its draw",
+    active: 1,
+    state: {
+      players,
+      objects: [
+        creature(1, "Bear", { tapped: true, damage: 1 }),
+        ...cards("library", 2, 2, 3)
+      ]
+    },
+    events: passes(1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 2, 1)
+  },
+  {
+    name: "a player with an empty library loses at their draw",
+    active: 1,
+    turn: 2,
+    phase: { beginning: "upkeep" },
+    state: { players, objects: [] },
+    events: passes(1, 2, 1)
+  },
+  {
+    name: "a legend is chosen before anyone has priority",
+    active: 1,
+    phase: "precombatMain",
+    state: { players, objects: queens },
+    events: [
+      ...passes(1),
+      { player: 2, does: "keep", object: 1 },
+      { player: 1, does: "keep", object: 3 },
+      { player: 1, does: "keep", object: 2 },
+      ...passes(2, 1)
+    ]
+  },
+  {
+    name: "two cards too many at the end of the turn",
+    active: 1,
+    phase: { ending: "endStep" },
+    state: { players, objects: cards("hand", 1, 1, 2, 3, 4, 5, 6, 7, 8, 9) },
+    events: [
+      { player: 1, does: "discard", object: 4 },
+      ...passes(1, 2),
+      { player: 1, does: "discard", object: 4 },
+      { player: 1, does: "discard", object: 4 },
+      { player: 1, does: "discard", object: 1 }
+    ]
+  },
+  {
+    name: "players leave, and the turn goes on without the one whose it was",
+    active: 1,
+    phase: { combat: "beginningOfCombat" },
+    state: {
+      players: [...players, { id: 3 }],
+      objects: [
+        creature(1, "Banner", {
+          owner: 1,
+          boosts: [{ toughness: 1, reach: "others" }]
+        }),
+        creature(2, "Bear", { owner: 2, minusOne: 2 })
+      ]
+    },
+    events: [
+      ...passes(1),
+      { player: 1, does: "concede" },
+      ...passes(1, 2, 3),
+      { player: 3, does: "concede" },
+      ...passes(2)
+    ]
+  }
+];
+
+/** A game that is fine but for this. */
+const game = (more: Record<string, unknown>): unknown => ({
+  games: [
+    {
+      name: "refused",
+      active: 1,
+      state: { players, objects: [] },
+      events: [],
+      ...more
+    }
+  ]
+});
+
+write("play", {
+  answered: games.map((given) => ({ games: [given] })),
+  refused: [
+    {},
+    game({ active: undefined }),
+    game({ active: 3 }),
+    game({ step: "upkeep" }),
+    game({ phase: "upkeep" }),
+    game({ phase: { combat: "combatDamage" } }),
+    game({
+      state: { players, objects: [creature(1, "Bear", { zone: "stack" })] }
+    }),
+    game({ events: [{ player: 1, does: "attack" }] }),
+    game({ events: [{ player: 1, does: "pass", object: 1 }] }),
+    game({ events: [{ player: 1, does: "keep" }] })
+  ]
+});
+
+const chart = spawnSync(
+  join(root, ".lake", "build", "bin", "play"),
+  ["chart"],
+  {
+    encoding: "utf8"
+  }
+);
+if (chart.status !== 0) {
+  throw new Error(`play chart failed: ${chart.stderr}`, { cause: chart.error });
+}
+writeFileSync(join(root, "generated", "chart.jsonl"), chart.stdout);
+
 // verdicts, whose answers packages/formats is tested with: only what it refuses is here
 
-const cards = [
+const pool = [
   { name: "Bear", type_line: "Creature — Bear", color_identity: ["G"] }
 ];
 const deck = { name: "deck", format: "modern", mainboard: [[60, "Bear"]] };
 
 /** Cards that cannot be read, or a deck that cannot be judged with the card that can. */
 const card = (more: Record<string, unknown>): unknown => ({
-  cards: [{ ...cards[0], ...more }],
+  cards: [{ ...pool[0], ...more }],
   decks: [deck]
 });
 const judged = (more: Record<string, unknown>): unknown => ({
-  cards,
+  cards: pool,
   decks: [{ ...deck, ...more }]
 });
 
 write("verdicts", {
   answered: [],
   refused: [
-    { cards },
+    { cards: pool },
     card({ type_line: undefined }),
     card({ color_identity: ["C"] }),
     card({ oracle_text: "A deck can have up to many cards named Bear." }),

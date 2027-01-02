@@ -1,3 +1,4 @@
+import Magic.Game.Games
 import Magic.Game.Situations
 import Magic.Oracle
 
@@ -84,5 +85,47 @@ theorem citations_exist : citations.all (fun (_, rule) => pinned.has rule) = tru
 
 /-- info: 'Magic.Game.settles_identity' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Game.settles_identity
+
+/-- info: 'Magic.Game.Position.legal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.legal_iff
+
+/-- info: 'Magic.Game.Position.step_wellPosed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.step_wellPosed
+
+/-- info: 'Magic.Game.Position.begin_wellPosed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.begin_wellPosed
+
+/-- info: 'Magic.Game.Position.step_settled' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.step_settled
+
+/-- info: 'Magic.Game.Position.advance_everyone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.advance_everyone
+
+/-- info: 'Magic.Game.Position.run_passes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.run_passes
+
+/-- info: 'Magic.Game.Position.legal_progress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.legal_progress
+
+/-- info: 'Magic.Game.Position.answered_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.answered_once
+
+/-- info: 'Magic.Game.Position.over_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.over_iff
+
+/-- info: 'Magic.Game.Position.step_order' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.step_order
+
+/-- info: 'Magic.Game.Phase.next_order' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.Phase.next_order
+
+/-- info: 'Magic.Game.Position.Follows.successors' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.Position.Follows.successors
+
+/-- info: 'Magic.Game.Position.control_mem' depends on axioms: [propext] -/
+#guard_msgs in #print axioms Game.Position.control_mem
+
+/-- info: 'Magic.Game.Position.offers_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Game.Position.offers_iff
 
 end Magic
