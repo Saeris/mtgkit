@@ -1,0 +1,91 @@
+name: Lean
+
+# Checks the Lean project in lean/, apart from CI because nothing else in the repository needs Lean: that every proof still holds and every rule cited exists (`lake build`), and that what is generated from it is what is committed, the index of the rules and the decks packages/formats is tested with. It runs only when one of those changes. That is why it must not be a required check of main's ruleset: a pull request it does not run for would wait for it for ever.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lean/**"
+      - "packages/formats/src/generated/**"
+      - ".github/workflows/lean.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "lean/**"
+      - "packages/formats/src/generated/**"
+      - ".github/workflows/lean.yml"
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; runs on `main` are never cancelled, so every commit there gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lean:
+    name: Lean
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Lean's version manager, by release and by the SHA-256 GitHub gives for its archive.
+      ELAN_VERSION: v4.5.0
+      ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The scripts import nothing but Node's own modules, so the workspace is not installed.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # elan and the one Lean it fetches, a download of about 600 MB.
+      - id: elan
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ env.ELAN_VERSION }}-${{ hashFiles('lean/lean-toolchain') }}
+
+      - name: Install elan
+        if: steps.elan.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfL -o elan.tar.gz "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$ELAN_SHA256  elan.tar.gz" | sha256sum --check
+          tar -xzf elan.tar.gz
+          ./elan-init -y --no-modify-path --default-toolchain none
+
+      - run: echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # Lake goes by what is in a file and not by its date, so an older build is a start and never a stale answer.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: lean/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/**/*.lean', 'lean/lakefile.toml') }}
+          restore-keys: lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain') }}-
+
+      # The rules' text is Wizards' and is not in the repository, so the index is written again from their copy. They do not keep an edition at its address for ever, and a file they no longer give is no fault of the change being checked; one that is not the file pinned is.
+      - name: Write the index of the rules again
+        run: |
+          status=0
+          node lean/scripts/fetch-rules.ts || status=$?
+          if [ "$status" -eq 0 ]; then
+            node lean/scripts/rules.ts
+          elif [ "$status" -eq 2 ]; then
+            echo "::warning file=lean/scripts/edition.ts::Wizards did not give the edition of the rules that is pinned, so lean/Magic/Rules/Pinned.lean was not compared with it. If its address is gone, move to the current edition (lean/README.md)."
+          else
+            exit "$status"
+          fi
+
+      - run: lake build
+        working-directory: lean
+
+      - name: Write the decks and Lean's verdicts again
+        run: node lean/scripts/fixture.ts
+
+      - name: Check that what was written is what is committed
+        run: git diff --exit-code

@@ -64,6 +64,12 @@ A definition carries `@[cites "903.5a"]`, and a rule's citation in a verdict is 
 
 The proofs are by `decide +kernel`, in which Lean's kernel looks each number up, going to the section first and then to the rule. Measured on one desktop: 0.6 seconds for today's 95, and 50 seconds for a list of every rule of the edition, about 16 ms a rule. So it is linear, and comfortable into the hundreds of citations; one that cites thousands would want another way, such as sorting its citations and walking both lists at once, which has not been tried. Plain `decide` is the same check after a second one by the elaborator. `native_decide` was not needed, and was not used because it would have the theorem rest on Lean's compiler as well as its kernel, through an axiom of its own.
 
+## In CI
+
+`.github/workflows/lean.yml` builds this on its own, apart from the rest of CI, when a pull request or a push to `main` changes `lean/`, `packages/formats/src/generated/` or the workflow. It writes the index of the rules and the fixture again, and fails if either differs from what is committed. When Wizards no longer gives the pinned edition, it warns that the index was not compared, and goes on.
+
+**Do not add it to the required checks of `main`'s ruleset.** A job that runs for some paths only never reports on a pull request that changes none of them, and a required check that never reports blocks the merge.
+
 ## What is proved
 
 For every deck, and not only those tested:
