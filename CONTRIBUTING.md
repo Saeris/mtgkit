@@ -45,6 +45,7 @@ Build before you trust `vp check`. The type-aware linter reads other workspace p
 | `docs`                   | `@mtgkit/docs`          | no        | The [mtgkit.dev](https://mtgkit.dev) site (Astro), deployed to Cloudflare Workers.                                   |
 | `plugins/figma`          | `@mtgkit/figma`         | no        | The Figma plugin. Released as a zip on GitHub, published to the Figma Community by hand.                             |
 | `scripts`                | none                    | no        | Repository scripts: the publish and announce commands, the logo and image generators, the `@mtgkit/source` resolver. |
+| `lean`                   | none                    | no        | The rules of deck construction, stated and proved in Lean 4, outside the Yarn workspace. See its README.             |
 
 Each workspace has its own `vite.config.ts` with its tasks and its `test` block; formatting and lint rules come from the root `vite.config.ts` only. Workspace packages depend on each other with `workspace:` ranges, and inside the repository they resolve to each other's TypeScript source through a private `@mtgkit/source` export condition, so tests and the docs site never need a `dist`.
 
