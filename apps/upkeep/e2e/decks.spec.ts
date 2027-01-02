@@ -4448,6 +4448,36 @@ describe("keeping decks in your own account", () => {
     expect(nonsense.status).toBe(404);
   });
 
+  it("names its default address as a public page's own, at whichever address the page was asked for", async () => {
+    // An instance may answer at a second address, kept as a way in while the first is out. It is the same app there, and what reads the web is to keep one copy of each page and not two: asked for at the second address, a page names the first as its own, and a link unfurled from there leads to the first. The sandbox serves the app at one address, so the Worker is asked here as Cloudflare would ask it for a request to the other.
+    const backup = "https://backup.example";
+    const asked = async (path: string): Promise<string> => {
+      const answer = await app.miniflare.dispatchFetch(`${backup}${path}`);
+      expect(answer.status).toBe(200);
+      return answer.text();
+    };
+    await expect(asked("/cards")).resolves.toContain(
+      `<link rel="canonical" href="${origin}/cards"`
+    );
+    await expect(asked("/decks")).resolves.toContain(
+      `<link rel="canonical" href="${origin}/decks"`
+    );
+    // A card's page says where it is to whatever unfurls a link to it, and the link it draws leads there.
+    const elves = String(
+      (await scryfallCards()).find(({ name }) => name === "Llanowar Elves")?.[
+        "oracle_id"
+      ]
+    );
+    const card = await asked(`/cards/${elves}`);
+    expect(card).toContain(
+      `<link rel="canonical" href="${origin}/cards/${elves}"`
+    );
+    expect(card).toContain(
+      `<meta property="og:url" content="${origin}/cards/${elves}"`
+    );
+    expect(card).not.toContain(backup);
+  });
+
   it("answers a search typed into the field before the page's script has come, and leaves it in the field", async () => {
     // The server draws the editor with its search field in it, and on a slow connection the field is there to be typed in for seconds before the script that answers a search. React leaves what was typed in the field as it takes the page over and tells nobody, so the next time the field was drawn it was emptied, under the hands of whoever was typing, and the cards shown were every card.
     const [deck] = await listDecks(repo, alice.did);

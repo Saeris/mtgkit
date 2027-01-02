@@ -42,7 +42,7 @@ let client: Scryfall | undefined;
 const scryfall = (): Scryfall => {
   client ??= createScryfall({
     // Scryfall requires a User-Agent that names the application.
-    userAgent: "mtgkit-upkeep/0.0 (+https://upkeep.mtgkit.dev)",
+    userAgent: "mtgkit-upkeep/0.0 (+https://upkeep.at)",
     origin: env.SCRYFALL_ORIGIN
   });
   return client;

@@ -21,6 +21,7 @@ import {
 } from "void";
 import { everyone, ratings, tiles } from "../../../durable-objects/account.ts";
 import { discordEmbed } from "../../../src/discord-embed.ts";
+import { home } from "../../../src/home.ts";
 import { declaredOf, playedIn } from "../../../src/legality.ts";
 import { describe, HEIGHT, pictureAlt, WIDTH } from "../../../src/preview.ts";
 import { absent, deleteHidden, personal } from "../../../src/private.ts";
@@ -148,7 +149,7 @@ export const loader = defineHandler(async (c) => {
 
 // What a link to the deck unfurls as. Whatever unfurls it (Discord, Bluesky, Slack, Mastodon, Messages) reads these tags from the page as the server sends it, and runs none of its script.
 export const head = defineHead<Props>(
-  (c, { did, handle, rkey, format, view, preview, version, visibility }) => {
+  (_c, { did, handle, rkey, format, view, preview, version, visibility }) => {
     // A private deck's page says its name to its owner's browser and nothing to anything that unfurls a link: an unfurl is a copy of the deck kept by whoever made it.
     if (visibility === "private") {
       return {
@@ -158,7 +159,7 @@ export const head = defineHead<Props>(
     }
     const description = describe(preview);
     // The deck's address by its account's DID, which stays the same when the handle changes, and without anything a link may have added after it: whichever address a link was shared by, it is the same deck.
-    const canonical = `${new URL(c.req.url).origin}/at/${did}/${rkey}`;
+    const canonical = `${home()}/at/${did}/${rkey}`;
     const colour = tint(view.colours[0] ?? "");
     // Discord draws this in place of the Open Graph card below, which it falls back to when it cannot (src/discord-embed.ts). Void writes a script's `innerHTML` into the head as it is, on the server only.
     const embed = discordEmbed({ view, format, handle, url: canonical });

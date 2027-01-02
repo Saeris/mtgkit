@@ -262,7 +262,7 @@ const Picture = ({
       >
         {/* The project's mark, the Legends set symbol. */}
         {icon(keyruneElement({ icon: ssLeg }), rules.keyrune, { fontSize: 22 })}
-        <span>upkeep.mtgkit.dev</span>
+        <span>upkeep.at</span>
       </div>
     </div>
   );

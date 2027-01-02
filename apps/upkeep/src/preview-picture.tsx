@@ -762,7 +762,7 @@ const Picture = ({
               {icon(keyruneElement({ icon: ssLeg }), rules.keyrune, {
                 fontSize: 21
               })}
-              <span style={{ color: theme.ink }}>upkeep.mtgkit.dev</span>
+              <span style={{ color: theme.ink }}>upkeep.at</span>
               {preview.by === undefined ? null : (
                 <span>{`· deck by ${preview.by}`}</span>
               )}

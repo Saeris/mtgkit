@@ -2,6 +2,7 @@ import { HTTPException } from "hono/http-exception";
 import { defineHandler, defineHead, type InferProps } from "void";
 import { cardPath, isOracleId, pageOf } from "../../src/card.ts";
 import { cardEmbed } from "../../src/discord-card-embed.ts";
+import { home } from "../../src/home.ts";
 import { oracleCard } from "../../src/scryfall.ts";
 
 export type Props = InferProps<typeof loader>;
@@ -27,9 +28,9 @@ export const loader = defineHandler(async (c) => {
 });
 
 // What a link to the card unfurls as: its name, what it says in a line, and its picture, which whatever unfurls it asks of Scryfall's image host as a browser does.
-export const head = defineHead<Props>((c, page) => {
+export const head = defineHead<Props>((_c, page) => {
   const { oracle, name, says, picture, tint } = page;
-  const canonical = `${new URL(c.req.url).origin}${cardPath(oracle)}`;
+  const canonical = `${home()}${cardPath(oracle)}`;
   // Discord draws this in place of the Open Graph card below, which it falls back to when it cannot (src/discord-card-embed.ts), as it does a deck's.
   const embed = cardEmbed({ page, url: canonical });
   return {
