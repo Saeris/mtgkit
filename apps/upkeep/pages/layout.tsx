@@ -17,7 +17,7 @@ import { useKeptHotkeys } from "../src/keys/kept.ts";
 import { Keys, useKeysOf } from "../src/keys/legend.tsx";
 import { useModalOpen, useTabAfterModal } from "../src/keys/modal.ts";
 import { Palette, togglePalette } from "../src/keys/palette.tsx";
-import { usePlaces } from "./_finds.ts";
+import { useCardFinds, usePlaces } from "./_finds.ts";
 import "./style.css";
 import styles from "./layout.module.css";
 
@@ -58,6 +58,7 @@ const Arrived = (): React.JSX.Element => {
 const Find = (): React.JSX.Element => {
   const { account } = useShared();
   usePlaces(account !== null);
+  useCardFinds();
   const keysOf = useKeysOf();
   const declared = useAppHotkeys();
   return (
@@ -148,7 +149,7 @@ const Layout = ({
             id={PALETTE}
             opens="go.anything"
             label="Find anything"
-            placeholder="A command, a deck, a card to add…"
+            placeholder="A command, a deck, a card…"
             remembers="upkeep:chosen"
           />
           {/* Every shortcut, and the way to change its keys: on every page, shut until it is asked for. */}

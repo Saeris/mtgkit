@@ -1,4 +1,4 @@
-// What the palette (src/keys/palette.tsx) finds on every page, for whoever is signed in: the ways to start a deck, their own decks and the app's pages, by name.
+// What the palette (src/keys/palette.tsx) finds on every page: for whoever is signed in, the ways to start a deck, their own decks and the app's pages, by name; and for anyone, the cards.
 import {
   useMutation,
   useQueryClient,
@@ -160,4 +160,34 @@ export const usePlaces = (signedIn: boolean): void => {
   useFinds(starts);
   useFinds(mine);
   useFinds(pages);
+};
+
+/** The fewest letters a card is searched for by from the palette: one letter is most of the cards, and is as often the first letter of a deck's name or a page's. */
+const FEWEST = 2;
+
+/** Gives the palette the cards, for anyone, on every page: those a search finds, each opening its own page (pages/_card-finds.tsx). Under the pages and a person's own things, which are fewer and are what a few letters more often mean. Nothing of the cards is fetched with a page: the search file is some 1.2 MB the first time, so it, and what searches it, are asked for when two letters have been typed into the palette and not before. A deck's editor gives the cards itself, to be added, and those are then the ones found (`own`). */
+export const useCardFinds = (): void => {
+  const router = useRouter();
+  const requests = useQueryClient();
+  const cards = useMemo<Finds>(
+    () => ({
+      title: "Cards",
+      order: 4,
+      find: async (query): Promise<Find[]> => {
+        const written = query.trim();
+        if (written.length < FEWEST) {
+          return [];
+        }
+        const { cardFinds } = await import("./_card-finds.tsx");
+        return cardFinds(written, {
+          requests,
+          visit: (path): void => {
+            void router.visit(path);
+          }
+        });
+      }
+    }),
+    [router, requests]
+  );
+  useFinds(cards);
 };

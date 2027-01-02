@@ -54,7 +54,6 @@ import {
   refuse,
   submitting
 } from "../../../../src/forms.ts";
-import { Ends } from "../../../../src/ends.tsx";
 import { appHotkeys, copiesAsked, SHORTCUTS } from "../../../../src/hotkeys.ts";
 import { toggleShortcuts } from "../../../../src/keys/drawer.tsx";
 import { Legend, type Hint } from "../../../../src/keys/legend.tsx";
@@ -75,7 +74,6 @@ import {
   filtersKey,
   inWords,
   likeOf,
-  pictureOf,
   readFilters,
   readRecent,
   RECENT_KEY,
@@ -96,7 +94,8 @@ import { Finder, useFinderKeys } from "../../../decks/_gallery";
 import { useKept } from "../../../decks/_kept";
 import { Hands } from "../../../decks/_hands";
 import { Move } from "../../../decks/_move";
-import { Deck, Drawn, Oracle, type Editor } from "../../../decks/_view";
+import { shownAs } from "../../../_card-finds.tsx";
+import { Deck, Oracle, type Editor } from "../../../decks/_view";
 import styles from "../../../decks/deck.module.css";
 import form from "../../../decks/new.module.css";
 import space from "../../../decks/workspace.module.css";
@@ -801,6 +800,8 @@ const Editor = ({
         ? null
         : {
             title: "Cards",
+            // In the place of the cards every page finds, which are opened and not added (pages/_finds.ts).
+            own: true,
             find: async (query): Promise<Find[]> => {
               const written = query.trim();
               if (written === "") {
@@ -832,9 +833,7 @@ const Editor = ({
                   : `Have ${many} in the ${titleOf(on).toLowerCase()}`;
               return [
                 ...found.cards.map((card) => ({
-                  id: String(card.row),
-                  name: card.name,
-                  label: <Ends of={card.name} />,
+                  ...shownAs(card),
                   // What it is, and how many of it the deck already has, which is what says whether another is wanted.
                   detail: [
                     card.type,
@@ -843,23 +842,6 @@ const Editor = ({
                         `${count} in the ${titleOf(on).toLowerCase()}`
                     )
                   ].join(" · "),
-                  ...(card.cost === ""
-                    ? {}
-                    : { aside: <Drawn text={card.cost} /> }),
-                  ...(card.id === undefined
-                    ? {}
-                    : {
-                        preview: (
-                          <img
-                            className={space.shown}
-                            src={pictureOf(card.id, "normal")}
-                            alt=""
-                            width={488}
-                            height={680}
-                            referrerPolicy="no-referrer"
-                          />
-                        )
-                      }),
                   does: have(board),
                   otherwise: have(other),
                   run: ({ other: instead }: { other: boolean }): void => {
